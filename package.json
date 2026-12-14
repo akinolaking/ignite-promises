@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@clerk/backend": "3.39.0",
-    "@neondatabase/serverless": "1.2.2"
+    "@neondatabase/serverless": "1.2.2",
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "jsdom": "31.3.0"

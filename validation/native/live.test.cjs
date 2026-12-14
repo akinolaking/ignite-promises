@@ -25,20 +25,21 @@ function postgres(db) {
   return sql;
 }
 
-function backend(db) {
+function backend(db,{userId='host',adFree=false,env={},allowErrors=false}={}) {
   const sql = postgres(db);
   const handler = liveHandler({
     connect: async () => sql,
+    env,
     authenticate: async req => {
       assert.equal(req.headers.authorization, 'Bearer test-token');
-      return { userId: 'host' };
+      return { userId,adFree };
     },
   });
   const shares = [];
   let room;
   async function respond(req) {
     if (req.url === '/v1/me' || req.url === '/v1/me?access=1') {
-      return Response.json({ profile: {}, history: [], sync: true, adFree: false, access: 'free' });
+      return Response.json({ profile: {}, history: [], sync: true, adFree, access: adFree?'included':'free' });
     }
     assert.ok(req.url.startsWith('/v1/live'));
     if (req.method === 'GET' || ['share','join','report','depart'].includes(req.body?.action)) {
@@ -51,6 +52,7 @@ function backend(db) {
       json(value) { result = value; },
     });
     if (status===410 && req.body?.action==='join') return Response.json(result,{status});
+    if(status!==200&&allowErrors)return Response.json(result,{status});
     assert.equal(status, 200, JSON.stringify(result));
     if (req.body?.action === 'create') room = result;
     if (req.body?.action === 'share') shares.push(result);
@@ -173,4 +175,145 @@ test('protected native gatherings keep the pass separate, display a QR and requi
   assert.ok(admitted);
   await guest.setAppState('background');await guest.setAppState('active');
   guest.has('Choose a theme');
+});
+
+test('native Host studio manages an encoder and an admitted co-host without opening Console in a browser', {timeout:45000}, async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  for(const name of ['schema','live','production','live-audio']){
+    await db.exec(readFileSync(path.resolve(__dirname,'../../db',name+'.sql'),'utf8'));
+  }
+  const env={LIVE_RELAY_KEY:'a'.repeat(64)};
+  const hostAPI=backend(db,{adFree:true,env,allowErrors:true});
+  const cohostAPI=backend(db,{userId:'helper',env,allowErrors:true});
+  let releaseEncoder;
+  const respondAsHost=req=>req.body?.action==='openRelay'?new Promise(resolve=>{
+    releaseEncoder=()=>resolve(hostAPI.respond(req));
+  }):hostAPI.respond(req);
+  const host=await mount(t,{signedIn:true,respond:respondAsHost});
+  const helper=await mount(t,{signedIn:true,platform:'android',respond:cohostAPI.respond});
+  await host.tap('You');
+  await host.tap('Host studio');
+  host.has('Your gatherings');
+  await host.tap('Host a session');
+  await host.input('Grace in the city');
+  await host.tap('Start session');
+  host.has('Manage gathering');
+  const code=hostAPI.room().code;
+  await host.tap('I have permission to broadcast this audio');
+  const prepare=host.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(label=>label.children.join('')==='Prepare device'));
+  let command;
+  await act(async()=>{command=prepare.props.onPress();});
+  await host.back();
+  host.has('Manage gathering');
+  await act(async()=>{releaseEncoder();await command;});
+  host.has('Encoder ready');
+  host.has('Stop device relay');
+  assert.doesNotMatch(host.screen(), /-\.\d+\.[\w-]{43}/);
+  await host.tap('Show encoder password');
+  assert.match(host.screen(), /-\.\d+\.[\w-]{43}/);
+  await host.setAppState('background');
+  assert.doesNotMatch(host.screen(), /-\.\d+\.[\w-]{43}/);
+  await host.setAppState('active');
+
+  await helper.tap('Join a live session');
+  await helper.input(code);
+  await helper.tap('Join session');
+  const joined=helper.calls.find(call=>call.body?.action==='join');
+  assert.equal(joined.headers.Authorization,undefined);
+  await host.tap('Refresh guest list');
+  const guest=host.root.findAllByType('Pressable').find(node=>node.props.accessibilityRole==='checkbox'&&
+    node.findAllByType('Text').some(label=>label.children.join('').startsWith('Guest ')));
+  assert.ok(guest,'Admitted guest can be selected as co-host');
+  await act(async()=>guest.props.onPress());
+  await host.tap('Allow updates to the reading and caption');
+  await host.tap('Create co-host code');
+  const invitation=host.calls.find(call=>call.body?.action==='delegate');
+  assert.ok(invitation);
+  assert.equal(invitation.body.mayCue,true);
+  assert.equal(invitation.body.mayEnd,false);
+  assert.ok(!host.screen().includes(invitation.body.token));
+  assert.ok(!helper.screen().includes('Stop audio for everyone'));
+
+  await helper.tap('Co-host access');
+  await helper.input(invitation.body.token);
+  await helper.tap('Accept and enter');
+  const accepted=helper.calls.find(call=>call.body?.action==='acceptRole');
+  assert.equal(accepted.body.seat,joined.body.token);
+  helper.has('Guide the room');
+  assert.ok(!helper.screen().includes('End session for everyone'));
+  await helper.input('Pray together');
+  await helper.tap('Share with everyone');
+  helper.has('Pray together');
+  await helper.tap('Stop audio for everyone');
+  assert.ok(helper.calls.some(call=>call.body?.action==='haltAudio'));
+
+  await host.tap('Refresh guest list');
+  await host.tap('Revoke co-host access');
+  await helper.tap('Refresh co-host controls');
+  assert.ok(!helper.screen().includes('Guide the room'));
+  assert.ok(!helper.screen().includes('Stop audio for everyone'));
+  await helper.back();
+  helper.has('Choose a theme');
+  await host.back();
+  host.has('Your gatherings');
+  await host.back();
+  host.has('Host studio');
+  assert.deepEqual(host.links,[]);
+  assert.deepEqual(helper.links,[]);
+});
+
+test('the Host studio schedules in local time, reopens an owned room and returns with Android Back',async t=>{
+  const startsAt=new Date();
+  startsAt.setDate(startsAt.getDate()+2);
+  startsAt.setHours(19,30,0,0);
+  const {format}=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'});
+  const room={code:'AB1234',admissionRequired:true,total:0,counts:{},title:'Worship together',
+    startsAt:startsAt.toISOString(),scheduled:true};
+  let scheduled=false;
+  const respond=async req=>{
+    if(req.url==='/v1/me')return Response.json({profile:{},sync:true,history:[]});
+    if(req.body.action==='rooms')return Response.json({rooms:scheduled?[room,{...room,code:'ZX5678',title:'Expired gathering'}]:[]});
+    if(req.body.action==='create'){
+      assert.equal(req.body.startsAt,startsAt.toISOString());
+      scheduled=true;
+      return Response.json(room);
+    }
+    if(req.body.action==='roleInfo')return Response.json({code:room.code,pending:[],guests:[],waiting:0});
+    assert.equal(req.body.action,'resume');
+    if(req.body.code==='ZX5678')return Response.json({error:'Ended'},{status:410});
+    assert.equal(req.body.code,room.code);
+    return Response.json(room);
+  };
+  const host=await mount(t,{signedIn:true,respond,platform:'android'});
+  await host.tap('You');
+  await host.tap('Host studio');
+  await host.tap('Host a session');
+  await host.input(room.title);
+  await host.tap('Schedule for later');
+  await host.tap('Schedule session');
+  host.has('Choose a valid local date');
+  const fill=(label,value)=>act(async()=>host.root.findAllByType('TextInput')
+    .find(node=>node.props.accessibilityLabel===label).props.onChangeText(value));
+  await fill('Start date, year month day',format(startsAt));
+  await fill('Local start time, hours and minutes','19:30');
+  await host.tap('Schedule session');
+  host.has('Scheduled for');
+  await host.back();
+  host.has('Open Worship together');
+  await host.tap('Open Expired gathering');
+  host.has('This session has ended');
+  await host.back();
+  await host.tap('Today');
+  await host.tap('Return to Ignite Live');
+  host.has('Scheduled for');
+  assert.ok(!host.screen().includes('This session has ended'));
+  await host.back();
+  await host.tap('You');
+  await host.tap('Host studio');
+  await host.tap('Open Worship together');
+  host.has('Manage gathering');
+  await host.tap('Close host controls');
+  host.has('Your gatherings');
+  assert.deepEqual(host.links,[]);
 });

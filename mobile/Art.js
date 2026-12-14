@@ -134,7 +134,7 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
       <VerseCard cardRef={card} width={size} story={story} scene={art} verse={verse}
         source={source} byline={signed ? byline : ''}/>
       <View style={s.options}>
-        <Text style={s.heading}>Make it yours.</Text>
+        <Text accessibilityRole="header" style={s.heading}>Make it yours.</Text>
         <View style={[s.seg,narrow&&{flexDirection:'column'}]} accessibilityRole="radiogroup" accessibilityLabel="Card format">
           {[true,false].map(isStory=>{
             const active = isStory===story;
@@ -176,7 +176,7 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:'#FFF'},
   bar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:20,paddingVertical:8},
-  title:{fontFamily:'DMBold',fontSize:16,flexShrink:1,textAlign:'center',color:ink},
+  title:{fontFamily:'DMBold',fontSize:17,lineHeight:23,flexShrink:1,textAlign:'center',color:ink},
   back:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:mist},
   body:{alignItems:'center',paddingHorizontal:20,paddingTop:10,paddingBottom:16},
   preview:{overflow:'hidden',borderRadius:18},
@@ -186,7 +186,7 @@ const s=StyleSheet.create({
   source:{fontFamily:'DMBold',textAlign:'center'},
   signature:{position:'absolute',left:'8%',right:'8%',color:'#F2EFFA',fontFamily:'DMSans',textAlign:'center',letterSpacing:.5},
   options:{width:'100%',maxWidth:450,marginTop:24},
-  heading:{fontSize:31,color:ink,fontFamily:'Newsreader',letterSpacing:-.7,marginBottom:14},
+  heading:{fontSize:22,lineHeight:29,color:ink,fontFamily:'Newsreader',letterSpacing:-.35,marginBottom:14},
   seg:{backgroundColor:mist,borderRadius:30,padding:4,flexDirection:'row'},
   segment:{minHeight:44,borderRadius:24,flexDirection:'row',flex:1,alignItems:'center',justifyContent:'center',gap:9},
   ratio:{borderWidth:1.5,borderRadius:3},

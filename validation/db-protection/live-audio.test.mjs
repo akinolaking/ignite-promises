@@ -34,10 +34,12 @@ test('PostgreSQL authorises broadcast, atomically reserves seats and purges desc
   await assert.rejects(db.query('SELECT * FROM promises_live_seats'), {code:'42501'});
   const raw=neon(dbURL);
   const key=randomBytes(32).toString('hex');
-  const handler=liveHandler({env:{LIVE_RELAY_KEY:key},
+  const env={LIVE_RELAY_KEY:key};
+  const makeHandler=()=>liveHandler({env,
     connect:ctx=>scopedNeon(raw,ctx,{VERCEL_ENV:'production',DATABASE_URL:dbURL}),
     authenticate:async(req,withBilling)=>({userId:req.headers.owner,adFree:withBilling&&req.headers.pro})
   });
+  let handler=makeHandler();
   async function request(body, owner=null, pro=false){
     let status, data;
     await handler({url:'/api/live',method:'POST',body,headers:{'content-type':'application/json',owner,pro}},{
@@ -227,6 +229,48 @@ test('PostgreSQL authorises broadcast, atomically reserves seats and purges desc
     assert.equal((await request(clients[1])).data.playback,undefined);
     await request({action:'end',code},host);
     assert.equal((await request(probe)).status,410);
+  });
+  await t.test('Phone relay grants are opt-in, leased, owner-scoped and safely closed by stream',async()=>{
+    const {code}= (await request({...session,requestId:randomUUID()},host,true)).data;
+    const open={action:'openRelay',code,licensed:true,mode:'phone'};
+    assert.equal((await request({action:'resume',code},host)).data.phoneRelayAvailable,false);
+    assert.equal((await request(open,host,true)).status,503);
+    env.LIVE_PHONE_RELAY_ENABLED='true';handler=makeHandler();
+    assert.equal((await request({action:'resume',code},host)).data.phoneRelayAvailable,true);
+    assert.equal((await request(open,host)).status,403);
+    assert.equal((await request(open,'stranger',true)).status,403);
+    assert.equal((await request({...open,mode:'unknown'},host,true)).status,400);
+    const rtc=(await request({action:'broadcast',code,stream:randomUUID()},host,true)).data;
+    assert.equal((await request(open,host,true)).data.code,'relay_busy');
+    await request({action:'stopAudio',code,stream:rtc.stream},host);
+    const attempts=await Promise.all([request(open,host,true),request(open,host,true)]);
+    const success=attempts.find(r=>r.status===200);
+    assert.equal(attempts.find(r=>r.status===409).data.code,'relay_busy');
+    const {url,password}=success.data;
+    assert.equal(new URL(url).origin,'wss://media.mypromises.xyz');
+    const stream=new URL(url).pathname.split('/').at(-1).replace('.pcm','');
+    assert.equal(verify(key,'phone',code,stream,password),'-');
+    assert.equal(verify(key,'publish',code,stream,password),null);
+    const probe={action:'relayProbe',code,stream,token:grant(key,'probe',code,stream)};
+    const joining={action:'join',code,token:randomUUID()};
+    assert.equal((await request(probe)).data.active,true);
+    assert.equal((await request({action:'broadcast',code,stream:randomUUID()},host,true)).data.code,'audio_busy');
+    assert.equal((await request(joining)).data.playback.includes(stream),true);
+    assert.equal((await request({action:'closeRelay',code,stream},'stranger')).status,403);
+    assert.deepEqual((await request({action:'closeRelay',code,stream:randomUUID()},host)).data,{ok:true,cleared:false});
+    await db.exec('RESET ROLE');
+    await db.query("UPDATE promises_live_sessions SET relay_phone_until=clock_timestamp()-interval '1 second' WHERE code=$1",[code]);
+    await db.exec('SET ROLE promises_runtime');
+    const expired=(await request({action:'resume',code},host)).data;
+    assert.equal(expired.relayActive,false);
+    assert.equal((await request(probe)).status,403);
+    assert.equal((await request(joining)).data.playback,undefined);
+    const replaced=(await request(open,host,true)).data;
+    const next=new URL(replaced.url).pathname.split('/').at(-1).replace('.pcm','');
+    assert.notEqual(next,stream);
+    assert.deepEqual((await request({action:'closeRelay',code,stream},host)).data,{ok:true,cleared:false});
+    assert.deepEqual((await request({action:'closeRelay',code,stream:next},host)).data,{ok:true,cleared:true});
+    assert.equal((await request(joining)).data.playback,undefined);
   });
   await t.test('private entry requires a separate pass and approval, rotation invalidates the queue, only the selected co-host can send cues',async()=>{
     const pass='123456abcdef', sessionOwner='stage-lead';

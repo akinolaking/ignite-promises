@@ -17,6 +17,7 @@ import {Live} from './Live';
 import {Partners} from './Partners';
 import {Welcome} from './Welcome';
 import {MemberGate,MemberCentre,Notices,DeleteAccount} from './MemberCare';
+import {MinisterConsole} from './MinisterConsole';
 import {Journey,exportJournal} from './Journal';
 import {journeyPages,visibleHistory} from './journeyPages.mjs';
 import {inviteCode} from './release.mjs';
@@ -34,6 +35,7 @@ const moodArt=[
 ];
 const sectionNames={check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
+  host:'Host studio',ministry:'Minister inbox',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
   models:'Model settings',support:'Support',signup:'Create account'};
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
@@ -131,7 +133,7 @@ function DisplaySettings({display,change}){
     <Btn text="Reset reading options" flat press={()=>change(defaultDisplay)}/>
   </View>;
 }
-function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPage,display,changeDisplay}){
+function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPage,display,changeDisplay}){
   const [accepted,setAccepted]=useState(false);
   const [saveError,setSaveError]=useState('');
   const [accessDraft,setAccessDraft]=useState(display);
@@ -139,12 +141,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   const narrow=width/fontScale<315;
   const largeTabs=width/fontScale<310;
   const [editing,setEditing]=useState(false);
-  const liveBack=useRef(null),studioBack=useRef(null),liveFrom=useRef('today'),careGuard=useRef(null);
+  const liveBack=useRef(null),studioBack=useRef(null),liveFrom=useRef(initialRoute.from||'today'),careGuard=useRef(null);
+  const ministryBack=useRef(null);
   const checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
-  const [page,setPage]=useState(initialPage), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
+  const [page,setPage]=useState(initialRoute.page), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
   const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
-  const [inputCode,setInputCode]=useState('');
+  const [inputCode,setInputCode]=useState(initialRoute.code||'');
   const [today,setToday]=useState(iso);
   const entries=visibleHistory(rows,a.adFree,today);
   const oldAccess=useRef(a.adFree);
@@ -172,10 +175,16 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   const canCare=!!home;
   const prefsChanged=['goal','scene','name','showScore','translation','personalise'].some(key=>prefs[key]!==profile[key])||
     Object.keys(defaultDisplay).some(k=>display[k]!==accessDraft[k]);
-  function guestAuth(mode, destination='you'){
+  function guestAuth(mode, destination='you', liveCode=''){
     const run=async()=>{
       if(mode==='signup'){setAccepted(false);go('signup');return;}
       const intent={page:destination,at:Date.now()};
+      if(destination==='live'){
+        // Keep the public route only. The guest seat, pass and draft belong to
+        // the prior session and must not follow the authenticated account.
+        intent.code=/^[A-Z0-9]{6}$/.test(liveCode)?liveCode:inputCode;
+        intent.from=liveFrom.current;
+      }
       returnPage.current=intent;
       const ok=mode==='register'?await a.signUp():await a.signIn();
       if(!ok&&returnPage.current===intent)returnPage.current=null;
@@ -201,7 +210,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
     if(page==='you'&&prefsChanged){
       Alert.alert('Leave settings?', 'Your changes haven’t been saved.',[
         {text:'Keep editing',style:'cancel'},
-        {text:'Discard',style:'destructive',onPress:()=>go(next)}
+        {text:'Discard',style:'destructive',onPress:()=>{
+          setPrefs(profile);setAccessDraft(display);go(next);
+        }}
       ]);
     }else go(next);
   }
@@ -280,7 +291,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
       setLive(null);setInputCode(invite);go('live');
     };
     const edits=editing||(page==='you'&&prefsChanged)||draft||choices.length||ownFeeling||media?.edited||editionEdited||
-      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty;
+      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty||page==='ministry';
     if(['today','journey','listen'].includes(page)&&!live)accept();
     else Alert.alert('Open this session?', 'You have an invite for '+invite+'.'+(edits?' Opening it discards unsaved changes.':''), [
       {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
@@ -292,7 +303,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
     generation.current++;setToday(iso());
     cancel();setStatus('');setSaveError('');
     if(next==='live'&&tabs[page])liveFrom.current=page;
-    if(next==='check'&&(tabs[page]||page==='live'))checkFrom.current=page;
+    if(next==='check'&&(tabs[page]||page==='live'||page==='host'))checkFrom.current=page;
     if(next==='type'){
       if(['check','today'].includes(page))typeFrom.current=page;
       // When voice was entered from the existing editor, keep that editor's source.
@@ -314,7 +325,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
     if(busy)return;
     if(editing)return closeEditor();
     if(page==='you')return chooseTab('today');
-    if(page==='live'&&liveBack.current)return liveBack.current();
+    if((page==='live'||page==='host')&&liveBack.current)return liveBack.current();
+    if(page==='ministry'&&ministryBack.current)return ministryBack.current();
     if(page==='studio'&&studioBack.current)return studioBack.current();
     if(careGuard.current?.busy)return;
     if(careGuard.current?.backToEditor)return careGuard.current.backToEditor();
@@ -346,7 +358,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
       return;
     }
     go(({reading:previous.current,loading:previous.current,studio:'reading',check:checkFrom.current,reflection:'reading',report:'reading',
-      care:careSource,signup:'you',partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
+      care:careSource,signup:'you',host:'you',ministry:'you',partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -474,8 +486,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
       const next=await saveEntry(entries,data,journeyApi,a.entryRevisions);
       if(!current())return;
       ++syncGeneration.current;
-      filters.current={search:'',year:'',period:'week'};
-      setEntries(next);go('journey');
+      setEntries(next);
+      if(checkFrom.current==='live'&&live?.room&&!live.room.ended&&!media.reopened){
+        clearCheckIn();go('live');
+      }else{
+        filters.current={search:'',year:'',period:'week'};
+        go('journey');
+      }
       setStatus(a.sync?'Saved to Journey.':'Saved on this device until you close the app.');
     });
   }
@@ -495,15 +512,21 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
         if(current()){++syncGeneration.current;setEntries(next);setBefore(null);setLocked(0);filters.current={search:'',year:'',period:'week'};}
       })}]);
   }
-  const liveAccount=React.useMemo(()=>a.userId?a:{...a,signIn:()=>guestAuth('signin','live')},[a,draft,entries,prefsChanged]);
+  const liveAccount=a.userId?a:{...a,signIn:code=>guestAuth('signin','live',code)};
   function content(){
     switch(page){
       case 'today':return <Today {...profile} entries={entries} go={go} live={!!live} open={show}/>;
-      case 'live':return <Live backRef={liveBack} account={liveAccount} session={live} setSession={setLive} identifiers={identifiers}
-        key={inputCode} initialCode={inputCode} onBusy={setBusy}
-        exitLabel={'Back to '+tabLabels[liveFrom.current]}
-        onExit={()=>{setInputCode('');go(liveFrom.current);}}
-        onCheck={()=>{clearCheckIn();go('check');}} onCare={canCare?()=>care('live'):null}/>;
+      case 'live':case 'host':return <>
+        {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
+        <Live backRef={liveBack} account={liveAccount} session={live} setSession={setLive} identifiers={identifiers}
+          key={page==='host'?'host':inputCode} initialCode={page==='live'?inputCode:''}
+          initialConsole={page==='host'} onBusy={setBusy}
+          exitLabel={page==='host'?'Back to You':'Back to '+tabLabels[liveFrom.current]}
+          onExit={()=>{if(page==='live')setInputCode('');go(page==='host'?'you':liveFrom.current);}}
+          onCheck={()=>{clearCheckIn();go('check');}} onCare={canCare?()=>care(page):null}/>
+      </>;
+      case 'ministry':return <MinisterConsole key={a.userId} account={a} backRef={ministryBack} onBusy={setBusy}
+        onBack={()=>go('you')}/>;
       case 'partners':return <Partners account={a} media={media} onSkip={()=>go('reading')}/>;
       case 'notices':case 'requests':case 'care':case 'report':
         return canCare?<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
@@ -688,6 +711,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
         {!!a.userId&&<>
           <Text style={s.bold}>{plans[a.access]}</Text>
           <Billing account={a} refresh={refresh} refreshing={refreshing} busy={busy}/>
+          <Text accessibilityRole="header" style={s.section}>Console</Text>
+          <Btn text="Host studio" light icon="mic" disabled={busy} press={()=>chooseTab('host')}/>
+          {a.operations&&<Btn text="Minister inbox" light icon="inbox" disabled={busy} press={()=>chooseTab('ministry')}/>}
         </>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         <Text accessibilityRole="header" style={s.section}>Personal settings</Text>
@@ -790,9 +816,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
 }
 const firstOpen='promises.welcome.v1';
 function Start({account,returnPage}) {
-  const [initialPage,setInitialPage]=useState(()=>{
+  const [initialRoute,setInitialRoute]=useState(()=>{
     const pending=returnPage.current;
-    return account.userId&&pending&&Date.now()-pending.at<600000?pending.page:'today';
+    return account.userId&&pending&&Date.now()-pending.at<600000?pending:{page:'today'};
   });
   const [display,setDisplay]=useState(defaultDisplay);
   useEffect(()=>{if(account.userId)returnPage.current=null;},[account.userId]);
@@ -804,15 +830,18 @@ function Start({account,returnPage}) {
   const [invite,setInvite]=useState('');
   const [busy,setBusy]=useState(true);
   const done=useCallback(destination=>{
-    if(destination==='you')setInitialPage('you');
+    if(destination==='you')setInitialRoute({page:'you'});
     setWelcome(false);
     SecureStore.setItemAsync(firstOpen,'done').catch(()=>{});
   },[]);
   useEffect(()=>{
     let active=true;
-    function receive({url}){
+    function receive({url},initial=false){
       const code=inviteCode(url,account.production);
-      if(code&&active){setInvite(code);setWelcome(false);}
+      if(code&&active){
+        if(!initial||code!==initialRoute.code)setInvite(code);
+        setWelcome(false);
+      }
       return !!code;
     }
     const sub=Linking.addEventListener('url',receive);
@@ -823,15 +852,15 @@ function Start({account,returnPage}) {
           setDisplay({large:value?.large===true,contrast:value?.contrast===true,still:value?.still===true});
         }catch{}
         if(!active)return;
-        if(!receive({url}))setWelcome(previous=>previous===false?false:seen!=='done');
+        if(!receive({url},true))setWelcome(previous=>previous===false?false:!initialRoute.at&&seen!=='done');
         setBusy(false);
       });
     return ()=>{active=false;sub.remove();};
-  },[account.production]);
+  },[account.production,initialRoute.code,initialRoute.at]);
   if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
   if(welcome)return <Welcome done={done} options={!account.userId&&account.configured} still={display.still}/>;
   return <MemberGate account={account}>{(home,setHome)=><Screen account={account} home={home} setHome={setHome}
-    initialPage={initialPage} returnPage={returnPage} display={display} changeDisplay={changeDisplay} invite={invite} clearInvite={()=>setInvite('')}/>}</MemberGate>;
+    initialRoute={initialRoute} returnPage={returnPage} display={display} changeDisplay={changeDisplay} invite={invite} clearInvite={()=>setInvite('')}/>}</MemberGate>;
 }
 export default function App(){
   const returnPage=useRef(null);
@@ -849,7 +878,7 @@ const s=StyleSheet.create({
   sheetContent:{padding:22,gap:14},
   topbar:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:6,gap:12,flexDirection:'row',alignItems:'center'},
   navTitle:{fontFamily:'DMBold',fontSize:15,lineHeight:21,color:ink},
-  section:{fontFamily:'Newsreader',fontSize:25,lineHeight:32,color:ink,marginTop:20},
+  section:{fontFamily:'Newsreader',fontSize:22,lineHeight:29,color:ink,marginTop:20},
   pressed:{opacity:.68},
   wideMood:{width:'100%'},
   wrap:{flexDirection:'row',gap:6,flexWrap:'wrap'},chip:{minHeight:46,minWidth:46,justifyContent:'center',alignItems:'center',
@@ -860,7 +889,7 @@ const s=StyleSheet.create({
   main:{flexGrow:1,gap:14,paddingHorizontal:20,paddingTop:14,paddingBottom:24,maxWidth:600,width:'100%',alignSelf:'center'},
   bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
   note:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
-  h:{fontFamily:'Newsreader',fontSize:30,lineHeight:37,letterSpacing:-.35,marginVertical:4,color:ink},
+  h:{fontFamily:'Newsreader',fontSize:25,lineHeight:32,letterSpacing:-.35,marginVertical:4,color:ink},
   btn:{flexDirection:'row',gap:10,minHeight:56,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     paddingVertical:12,paddingHorizontal:20,borderRadius:16,overflow:'hidden'},
   soft:{backgroundColor:mist},flat:{backgroundColor:'transparent',minHeight:44},

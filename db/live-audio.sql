@@ -115,7 +115,7 @@ BEGIN
   ELSIF op='removeListener' THEN
     DELETE FROM public.promises_live_seats WHERE code=room AND listener=target;
   ELSIF op='haltAudio' THEN
-    UPDATE public.promises_live_sessions SET relay_stream=NULL WHERE code=room;
+    UPDATE public.promises_live_sessions SET relay_stream=NULL,relay_phone_until=NULL WHERE code=room;
     DELETE FROM public.promises_live_audio WHERE code=room;
   ELSIF op='delegateEnd' THEN
     IF uid IS DISTINCT FROM linked.member OR linked.may_end IS NOT TRUE THEN RETURN '{"error":"forbidden"}'; END IF;
@@ -146,7 +146,8 @@ BEGIN
   RETURN jsonb_build_object('code',room,'listeners',audience,'guests',participants,
     'pending',coalesce(pending,'[]'::jsonb),'quality',health,'mayCue',coalesce(linked.may_cue,false),
     'waiting',waiting_count,'locked',secured,'mayEnd',coalesce(linked.may_end,false),
-    'accepted',linked.member IS NOT NULL,'onAir',EXISTS (SELECT 1 FROM public.promises_live_sessions WHERE code=room AND relay_stream IS NOT NULL)
+    'accepted',linked.member IS NOT NULL,'onAir',EXISTS (SELECT 1 FROM public.promises_live_sessions
+      WHERE code=room AND relay_stream IS NOT NULL AND (relay_phone_until IS NULL OR relay_phone_until>clock_timestamp()))
     OR EXISTS (SELECT 1 FROM public.promises_live_audio
       WHERE code=room AND seen_at>clock_timestamp()-interval '25 seconds'));
 END
@@ -227,6 +228,8 @@ BEGIN
     AND seen_at < clock_timestamp() - interval '25 seconds';
   IF p_action = 'broadcast' THEN
     IF p_limit IS NULL OR p_limit NOT IN (5,12) OR p_stream IS NULL THEN RETURN '{"error":"forbidden"}'; END IF;
+    IF EXISTS(SELECT 1 FROM public.promises_live_sessions WHERE code=room AND relay_stream IS NOT NULL
+       AND relay_phone_until>clock_timestamp()) THEN RETURN '{"error":"busy"}'; END IF;
     INSERT INTO public.promises_live_audio(code, stream, listener_limit)
       VALUES (room, p_stream, p_limit) ON CONFLICT DO NOTHING;
     IF FOUND THEN

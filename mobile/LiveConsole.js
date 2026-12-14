@@ -1,0 +1,293 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
+import { moods } from '../modules/recommendations/index.mjs';
+import { Action, grey, styles } from './LiveControls';
+import { PhoneBroadcast } from './PhoneBroadcast';
+
+const roomCode=/^[A-Z0-9]{6}$/;
+const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+export const newPass=()=>randomUUID().replaceAll('-','').slice(0,12);
+
+export function scheduledStart(day,time) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^\d{2}:\d{2}$/.test(time))return null;
+  const [year,month,date]=day.split('-').map(Number),[hour,minute]=time.split(':').map(Number);
+  const start=new Date(year,month-1,date,hour,minute);
+  if(start.getFullYear()!==year||start.getMonth()!==month-1||start.getDate()!==date||
+      start.getHours()!==hour||start.getMinutes()!==minute||start.getTime()<=Date.now()||
+      start.getTime()>Date.now()+90*86400000)return null;
+  return start.toISOString();
+}
+
+export function Gatherings({account,resume,create,back,exitLabel,busy}) {
+  const [rooms,setRooms]=useState(null),[message,notify]=useState(''),[loading,setLoading]=useState(false);
+  const request=useRef(null);
+  const {api,userId}=account;
+  async function load(){
+    if(!userId||request.current)return;
+    const task=request.current=new AbortController();
+    setLoading(true);notify('');
+    try {
+      const response=await api('/api/live','POST',{action:'rooms'},task.signal);
+      if(task.signal.aborted)return;
+      if(!Array.isArray(response?.rooms))throw Error('Invalid gatherings');
+      setRooms(response.rooms.filter(room=>typeof room?.code==='string'&&roomCode.test(room.code)&&typeof room.title==='string'));
+    }catch(error){
+      if(task.signal.aborted)return;
+      if([401,403].includes(error.status))setRooms(null);
+      notify('Couldn’t load your gatherings. Try again.');
+    }finally{
+      if(request.current===task){request.current=null;setLoading(false);}
+    }
+  }
+  useEffect(()=>{
+    setRooms(null);
+    void load();
+    return ()=>{request.current?.abort();request.current=null;};
+  },[api,userId]);
+  return <>
+    <Text accessibilityRole="header" style={styles.title}>Your gatherings</Text>
+    {userId ? <>
+      <Action label="Host a session" onPress={create} disabled={busy}/>
+      {rooms?.length===0&&<Text style={styles.note}>No recent gatherings.</Text>}
+      {rooms?.map(room=><View style={styles.section} key={room.code}>
+        <Text style={styles.bold}>{room.title}</Text>
+        <Text style={styles.note}>{room.endedAt?'Ended':room.startsAt?'Starts '+new Date(room.startsAt).toLocaleString():room.restricted?'Private gathering':'Open gathering'}</Text>
+        {!room.endedAt&&<Action subtle label={'Open '+room.title+' · '+room.code} disabled={busy} onPress={()=>resume(room.code)}/>}
+      </View>)}
+      <Action subtle label={loading?'Loading gatherings…':'Refresh gatherings'} onPress={load} disabled={loading||busy}/>
+    </>: <Action label="Sign in to host" disabled={busy||!account.configured} onPress={account.signIn}/>}
+    {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
+    <Action subtle label={exitLabel} disabled={busy} onPress={back}/>
+  </>;
+}
+
+function Choice({label,value,onPress,disabled}) {
+  return <Pressable accessibilityRole="checkbox" accessibilityState={{checked:value,disabled}} disabled={disabled}
+    style={[styles.action,styles.subtle]} onPress={onPress}>
+    <Text style={styles.bold}>{value?'✓ ':''}{label}</Text>
+  </Pressable>;
+}
+
+function Cue({room,submit,busy}) {
+  const [verse,choose]=useState(room.moodId??null),[line,caption]=useState(room.caption||'');
+  return <>
+    <Text accessibilityRole="header" style={styles.bold}>Guide the room</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
+      {moods.map(m=><Pressable key={m.id} accessibilityRole="button" accessibilityState={{selected:m.id===verse}}
+        style={[styles.card,m.id===verse&&styles.chosen]} onPress={()=>choose(verse===m.id?null:m.id)}>
+        <Text style={styles.bold}>{m.ref}</Text><Text style={styles.note}>{m.verse}</Text>
+      </Pressable>)}
+    </ScrollView>
+    <TextInput value={line} onChangeText={caption} accessibilityLabel="Public caption or prayer" maxLength={240}
+      style={styles.input} placeholder="Public caption or prayer" placeholderTextColor={grey}/>
+    <Action label="Share with everyone" disabled={busy} onPress={()=>submit('cue',{moodId:verse,caption:line.trim()||null})}/>
+  </>;
+}
+
+function confirm(title,details,label,action){
+  Alert.alert(title,details,[{text:'Cancel',style:'cancel'},{text:label,style:'destructive',onPress:action}]);
+}
+const roster = items => Array.isArray(items)?items.filter(id=>typeof id==='string'&&uuid.test(id)):[];
+
+export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwnerAccess,close}) {
+  const [role,setRole]=useState(null),[message,notify]=useState(''),[busy,pending]=useState(false);
+  const [input,setInput]=useState(''),[recipient,selectRecipient]=useState(null);
+  const [mayCue,setMayCue]=useState(false),[mayEnd,setMayEnd]=useState(false);
+  const [cohost,setCohost]=useState(null),[encoder,setEncoder]=useState(null),[licensed,setLicensed]=useState(false);
+  const [passVisible,setPassVisible]=useState(false),[showSecrets,setShowSecrets]=useState(false);
+  const taskRef=useRef(null), commandRef=useRef(null), confirmedRole=useRef(false);
+  const [phone,setPhone]=useState('idle'),[phoneStop,setPhoneStop]=useState(0);
+  const phoneMode=useRef('idle');
+  const code=room.code;
+  const {api}=account;
+
+  function updateRoom(changes) {
+    setSession(before=>before?.room.code===code?{...before,room:{...before.room,...changes}}:before);
+  }
+  function phoneStatus(value){phoneMode.current=value;setPhone(value);}
+  async function phoneReleased(result){
+    if(result?.cleared===true){updateRoom({relayActive:false});return;}
+    try{
+      const current=await api('/api/live','POST',{action:'resume',code});
+      if(current?.code===code)updateRoom({relayActive:current.relayActive===true});
+    }catch{/* Live refresh will check the room again. */}
+  }
+  function stopCommand(task){
+    if(task&&commandRef.current===task){commandRef.current=null;onBusy(false);}
+  }
+  function cancelActive(){
+    const task=taskRef.current;
+    task?.abort();taskRef.current=null;stopCommand(task);
+  }
+  function loseAccess(quiet=false){
+    confirmedRole.current=false;setRole(null);setCohost(null);setEncoder(null);
+    setInput('');setPassVisible(false);setShowSecrets(false);selectRecipient(null);
+    setMayCue(false);setMayEnd(false);setLicensed(false);
+    if(host){
+      if(keys.current.access?.code===code)keys.current.access=null;
+      onOwnerAccess(false);
+    }
+    notify(!host&&quiet?'Co-host access has ended. You can still listen.':'Access changed. Check your account, invitation or gathering.');
+  }
+  async function act(action, values={}, quiet=false) {
+    if(taskRef.current||host&&action!=='roleInfo'&&!confirmedRole.current)return;
+    const task=taskRef.current=new AbortController();
+    if(action!=='roleInfo'){commandRef.current=task;onBusy(true);}
+    if(!quiet){pending(true);notify('');}
+    try {
+      const response=await api('/api/live','POST',{action,code,...(!host&&{seat}),...values},task.signal);
+      if(task.signal.aborted)return;
+      if(response?.ended){updateRoom({ended:true});return;}
+      if(action==='rotatePass'){
+        keys.current.access={code,pass:values.pass};
+        updateRoom({passUntil:response.until});
+        setRole(before=>before&&({...before,pending:[],waiting:0}));
+        setPassVisible(true);notify('Pass replaced. Share it privately.');
+      }else if(action==='cue'){
+        updateRoom(values);notify('Shared with the room.');
+      }else if(action==='delegate'){
+        setCohost(values.token);setShowSecrets(false);
+        setRole(before=>before&&({...before,accepted:false}));
+        notify('Co-host invitation ready.');
+      }else if(action==='revokeRole'){
+        setCohost(null);setRole(before=>before&&({...before,accepted:false}));notify('Co-host access removed.');
+      }else if(action==='openRelay'){
+        if(!response?.url?.startsWith('https://media.mypromises.xyz/v1/')||typeof response.password!=='string')throw Error('Invalid encoder');
+        setEncoder(response);setShowSecrets(false);updateRoom({relayActive:true});notify('Encoder ready. Connect within 10 minutes.');
+      }else if(action==='closeRelay'){
+        setEncoder(null);updateRoom({relayActive:false});notify('Device relay stopped.');
+      }else{
+        if(action==='acceptRole')setInput('');
+        if(action==='haltAudio'){setEncoder(null);setShowSecrets(false);setPhoneStop(n=>n+1);updateRoom({relayActive:false});}
+        if(response.accepted)setCohost(null);
+        if(host&&action==='roleInfo'){confirmedRole.current=true;onOwnerAccess(true);}
+        if(!host)confirmedRole.current=response.accepted===true;
+        setRole(response);
+      }
+    }catch(error){
+      if(task.signal.aborted)return;
+      if([404,410].includes(error.status))updateRoom({ended:true});
+      else if([401,403].includes(error.status))loseAccess(quiet);
+      else notify(action==='openRelay'?'Couldn’t prepare the encoder. Check your plan and broadcast permissions.':'Couldn’t update the gathering. Try again.');
+    }finally{
+      if(taskRef.current===task){taskRef.current=null;pending(false);stopCommand(task);}
+    }
+  }
+  useEffect(()=>{
+    if(host)void act('roleInfo');
+    return cancelActive;
+  },[api,code,host,seat]);
+  useEffect(()=>{
+    const sub=AppState.addEventListener('change',state=>{
+      if(state==='inactive'&&phoneMode.current==='permission')return;
+      if(state!=='active'){
+        if(['permission','starting','live'].includes(phoneMode.current))notify('Microphone stopped while the app was away.');
+        cancelActive();pending(false);
+        setRole(null);selectRecipient(null);setMayCue(false);setMayEnd(false);setLicensed(false);
+        if(host)confirmedRole.current=false;
+        setCohost(null);setEncoder(null);setInput('');setPassVisible(false);setShowSecrets(false);
+      }else if(host||confirmedRole.current)void act('roleInfo',{},true);
+    });
+    if(!host&&!role?.accepted)return ()=>sub.remove();
+    const timer=setInterval(()=>{
+      if(AppState.currentState==='active')void act('roleInfo',{},true);
+    },12000);
+    return ()=>{clearInterval(timer);sub.remove();};
+  },[api,code,host,seat,role?.accepted]);
+  useEffect(()=>{
+    if(!cohost)return;
+    const timer=setTimeout(()=>setCohost(null),600000);
+    return ()=>clearTimeout(timer);
+  },[cohost]);
+  useEffect(()=>{
+    if(!encoder)return;
+    const timer=setTimeout(()=>{setEncoder(null);setShowSecrets(false);},600000);
+    return ()=>clearTimeout(timer);
+  },[encoder]);
+
+  const guests=roster(role?.guests),listenerIds=roster(role?.listeners),requests=roster(role?.pending);
+  const ownControls=host&&role!==null;
+  const canManage=ownControls||!host&&role?.accepted===true;
+  const phoneActive=['permission','starting','live'].includes(phone);
+  const phoneAvailable=room.phoneRelayAvailable===true&&['android','ios'].includes(Platform.OS);
+  const knownPass=keys.current.access?.code===code&&Date.parse(room.passUntil)>Date.now();
+  return <View style={styles.section}>
+    <Text accessibilityRole="header" style={styles.title}>{host?'Manage gathering':'Co-host access'}</Text>
+    <Action label={host?'Close host controls':'Close co-host controls'} subtle disabled={busy} onPress={close}/>
+    {!host&&!canManage&&<>
+      <Text style={styles.note}>Join with the one-time invitation sent by the host. This role is for the signed-in account and seat in this gathering.</Text>
+      <TextInput value={input} onChangeText={setInput} accessibilityLabel="Co-host invitation code" maxLength={36}
+        autoCapitalize="none" autoCorrect={false} secureTextEntry style={styles.input} placeholder="One-time invitation" placeholderTextColor={grey}/>
+      <Action label="Accept and enter" disabled={busy||!uuid.test(input.trim())} onPress={()=>act('acceptRole',{token:input.trim()})}/>
+    </>}
+    <Action label={host?'Refresh guest list':'Refresh co-host controls'} onPress={()=>act('roleInfo')} disabled={busy} subtle/>
+    {!!message&&<Text style={styles.note} accessibilityLiveRegion="polite">{message}</Text>}
+    {ownControls&&room.restricted&&<>
+      <Text style={styles.bold}>Private gathering</Text>
+      {knownPass&&<Action label={passVisible?'Hide pass':'Show private pass'} onPress={()=>setPassVisible(!passVisible)} subtle/>}
+      {knownPass&&passVisible&&<Text selectable style={styles.bold}>{keys.current.access.pass}</Text>}
+      <Text style={styles.note}>Send the pass separately. It expires at {new Date(room.passUntil).toLocaleString()}.</Text>
+      <Action disabled={busy} label="Replace access pass" subtle onPress={()=>confirm('Replace the pass?','This cancels current requests. Admitted guests can stay.','Replace',()=>act('rotatePass',{pass:newPass()}))}/>
+    </>}
+    {canManage&&role&&<>
+      <Text accessibilityLiveRegion="polite" style={styles.note}>{role.quality?.present??guests.length} present · {role.waiting||0} waiting</Text>
+      {role.quality&&<Text style={styles.note}>Audio · {role.quality.started||0} playback starts · {role.quality.stalls||0} pauses reported</Text>}
+      {host&&<Action disabled={busy} label={role.locked?'Reopen to guests':'Lock new admissions'} onPress={()=>act(role.locked?'unlock':'lock')} subtle/>}
+      {host&&requests.length>0&&<Text style={styles.note}>Confirm the guest number with the person before admitting them.</Text>}
+      {host&&requests.map(visitor=><View key={visitor} style={styles.section}>
+        <Action disabled={busy||role.locked} label={'Admit guest '+visitor.slice(0,6)} onPress={()=>act('approveGuest',{listener:visitor})}/>
+        <Action disabled={busy} label={'Decline guest '+visitor.slice(0,6)} subtle onPress={()=>confirm('Decline this request?','The guest won’t be admitted.','Decline',()=>act('removeGuest',{listener:visitor}))}/>
+      </View>)}
+      {guests.map(visitor=><Action key={visitor} disabled={busy} label={'Remove guest '+visitor.slice(0,6)} subtle
+        onPress={()=>confirm('Remove this guest?','Their session access and response will be removed.','Remove',()=>act('removeGuest',{listener:visitor}))}/>)}
+      {listenerIds.map(listener=><Action key={listener} disabled={busy} label={'Disconnect listener '+listener.slice(0,6)} subtle
+        onPress={()=>confirm('Disconnect this listener?','Their audio connection will end.','Disconnect',()=>act('removeListener',{listener}))}/>)}
+      {role.onAir&&<Action disabled={busy} label="Stop audio for everyone" subtle
+        onPress={()=>confirm('Stop audio for everyone?','People can stay in the gathering.','Stop audio',()=>act('haltAudio'))}/>}
+      {!host&&role.mayEnd&&<Action disabled={busy} label="End session for everyone" subtle
+        onPress={()=>confirm('End session?','Everyone will leave this session.','End session',()=>act('delegateEnd'))}/>}
+    </>}
+    {(ownControls||role?.mayCue&&canManage)&&<Cue room={room} submit={act} busy={busy}/>}
+    {ownControls&&<>
+      <Text accessibilityRole="header" style={styles.bold}>Invite a co-host</Text>
+      <Text style={styles.note}>{role?.accepted?'A co-host is active. A new invitation replaces their access.':'Choose an admitted, signed-in guest. The invitation expires in 10 minutes.'}</Text>
+      {guests.map(visitor=><Choice key={visitor} label={'Guest '+visitor.slice(0,6)} value={recipient===visitor} disabled={busy}
+        onPress={()=>selectRecipient(recipient===visitor?null:visitor)}/>)}
+      <Choice label="Allow updates to the reading and caption" value={mayCue} disabled={busy} onPress={()=>setMayCue(!mayCue)}/>
+      <Choice label="Allow this co-host to end the session" value={mayEnd} disabled={busy} onPress={()=>setMayEnd(!mayEnd)}/>
+      <Action label="Create co-host code" disabled={busy||!guests.includes(recipient)} onPress={()=>{
+        const create=()=>act('delegate',{listener:recipient,token:randomUUID(),mayCue,mayEnd});
+        return role.accepted||cohost?confirm('Replace co-host access?','The previous invitation or role will stop working.','Replace',create):create();
+      }}/>
+      {!!cohost&&<Action label="Share co-host code" subtle onPress={async()=>{
+        try{await Share.share({message:`Promises co-host invitation for ${code}\n${cohost}`});}
+        catch{notify('Couldn’t share the code. Try again.');}
+      }}/>}
+      {role&&<Action disabled={busy} label="Revoke co-host access" subtle
+        onPress={()=>confirm('Revoke co-host access?','This invalidates the invitation and withdraws the role.','Revoke',()=>act('revokeRole'))}/>}
+    </>}
+    {ownControls&&(room.relayAvailable||room.relayActive||phoneAvailable)&&<>
+      <Text accessibilityRole="header" style={styles.bold}>Audio outputs</Text>
+      <Text style={styles.note}>{phoneAvailable?'Broadcast from the phone microphone or connect an external Icecast 2 encoder.':
+        'Broadcast online with a compatible external Icecast 2 encoder using HTTPS PUT and MP3.'}</Text>
+      {(room.relayAvailable||phoneAvailable)&&<Choice label="I have permission to broadcast this audio" value={licensed}
+        disabled={busy||phoneActive} onPress={()=>setLicensed(!licensed)}/>}
+      {phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} disabled={busy||room.relayActive&&!phoneActive}
+        stopVersion={phoneStop} onStatus={phoneStatus} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
+      {room.relayAvailable&&<>
+        <Action label={room.relayActive?'Replace encoder key':phoneAvailable?'Prepare external encoder':'Prepare device'} disabled={busy||!licensed||phoneActive} onPress={()=>{
+          const open=()=>act('openRelay',{licensed:true});
+          return room.relayActive?confirm('Replace encoder key?','This disconnects the current encoder.','Replace',open):open();
+        }}/>
+      </>}
+      {room.relayActive&&!phoneActive&&<Action disabled={busy} label="Stop device relay" subtle onPress={()=>confirm('Stop the device relay?','People can stay in the gathering.','Stop relay',()=>act('closeRelay'))}/>}
+      {!!encoder&&<>
+        <Text selectable style={styles.note}>{encoder.url}</Text>
+        <Text style={styles.note}>Username · source</Text>
+        <Action label={showSecrets?'Hide encoder password':'Show encoder password'} subtle onPress={()=>setShowSecrets(!showSecrets)}/>
+        {showSecrets&&<Text selectable style={styles.bold}>{encoder.password}</Text>}
+      </>}
+    </>}
+  </View>;
+}

@@ -111,7 +111,7 @@ const s=StyleSheet.create({
   search:{fontFamily:'DMSans',fontSize:16,color:colours.ink,paddingHorizontal:16,minHeight:52,borderRadius:16,
     backgroundColor:colours.mist,borderWidth:1,borderColor:colours.muted},
   prompt:{color:colours.ink,fontFamily:'DMSans',fontSize:16,lineHeight:24},
-  title:{fontFamily:'Newsreader',fontSize:32,lineHeight:39,color:colours.ink,marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:23,lineHeight:30,color:colours.ink,marginVertical:12},
   summary:{backgroundColor:colours.mist,padding:16,borderRadius:22,gap:12},
   segments:{flexDirection:'row',flexWrap:'wrap',gap:8},period:{padding:10,minHeight:48,justifyContent:'center',borderRadius:24},
   total:{fontFamily:'Newsreader',fontSize:28,lineHeight:34,color:colours.ink},

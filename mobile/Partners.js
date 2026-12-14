@@ -209,7 +209,7 @@ export function Partners({account,media,onSkip}) {
   </>;
 }
 const s=StyleSheet.create({
-  title:{fontFamily:'Newsreader',fontSize:36,lineHeight:42,color:'#121A34',marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:23,lineHeight:30,color:'#121A34',marginVertical:12},
   label:{fontFamily:'DMBold',fontSize:16,color:'#121A34'},body:{fontFamily:'DMSans',fontSize:17,color:'#121A34',lineHeight:24},
   note:{fontFamily:'DMSans',fontSize:15,color:'#52617B',lineHeight:22},white:{color:'white'},blue:{color:'#3445CB'},
   box:{gap:12,padding:16,borderRadius:22,backgroundColor:'#F3F6FC'},

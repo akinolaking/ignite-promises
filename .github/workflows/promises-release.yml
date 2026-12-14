@@ -24,6 +24,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci && npm ci --prefix validation/native
+      - name: Check the relay audio encoder
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -hide_banner -encoders | grep -w libmp3lame
       - name: Build static allowlist
         run: npm run build
       - name: Journey, device, role isolation, checkout and security tests
@@ -40,7 +47,9 @@ jobs:
           python -B fit_topics.py
           git diff --exit-code -- ../../modules/recommendations/topic-head.mjs
       - name: Exercise 300 local relay listeners and admission overflow
-        run: node services/live-relay/check-capacity.mjs
+        run: |
+          node services/live-relay/check-capacity.mjs
+          node services/live-relay/check-capacity.mjs --phone
       - name: Mobile packages
         working-directory: mobile
         run: npm ci && npm run check

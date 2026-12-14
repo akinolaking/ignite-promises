@@ -349,7 +349,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await tech({action:'acceptInvite',induction:true,id:technical.id});
  const request={requestId:randomUUID(),route:'live',method:'POST',status:503,elapsedMs:123.6};
  await ops.recordRequest(request);await ops.recordRequest(request);
- await ops.recordRequest({...request,requestId:'sensitive',method:'bad',route:'/user_alice?request=secret',status:429});
+ await ops.recordRequest({...request,requestId:'sensitive',method:'PRIVATE_METHOD_VALUE',route:'/user_alice?request=secret',status:429});
  assert.equal(await ops.recordRequest({...request,status:0}),false);
  const support=await tech();
  assert.deepEqual(Object.keys(support).sort(),['events','health','incidents','role']);
@@ -357,7 +357,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  assert.equal(support.events.find(e=>e.route==='live').ms,124);
  assert.equal(support.health.find(e=>e.route==='live').failures,1);
  assert.equal(support.health.find(e=>e.route==='unknown').throttled,1);
- assert.doesNotMatch(JSON.stringify(support),/sensitive|alice|secret|bad/);
+ assert.doesNotMatch(JSON.stringify(support),/sensitive|alice|secret|PRIVATE_METHOD_VALUE/i);
  const trace=support.events.find(e=>e.route==='live').id;
  await call(technician,'cockpit',{action:'incident',category:'audio',priority:'urgent',trace:randomUUID()},409);
  const issue=await tech({action:'incident',category:'audio',priority:'urgent',trace});

@@ -143,7 +143,7 @@ const s=StyleSheet.create({
   art:{gap:20,paddingTop:5,paddingBottom:14},
   illustration:{width:'100%',overflow:'hidden',borderRadius:26,backgroundColor:'#1A2A53'},
   copy:{gap:10,paddingHorizontal:2},
-  title:{fontFamily:'Newsreader',fontSize:33,lineHeight:40,letterSpacing:-.45,color:'#FFF'},
+  title:{fontFamily:'Newsreader',fontSize:27,lineHeight:34,letterSpacing:-.45,color:'#FFF'},
   body:{fontFamily:'DMSans',fontSize:17,lineHeight:26,color:'#D5E2FF'},
   kicker:{fontFamily:'DMBold',fontSize:13,lineHeight:19,fontVariant:['tabular-nums'],color:'#AFC2FA'},
   actions:{flexDirection:'row',alignItems:'center',gap:12,paddingTop:10,paddingBottom:6},

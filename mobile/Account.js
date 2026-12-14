@@ -55,11 +55,12 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const live = path === '/api/live' && method === 'POST';
   const anonymous = media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
-  const operations = ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
+  const ministry = path === '/api/ministry' && (method === 'GET' || method === 'POST');
+  const operations = ministry || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
   if (!anonymous && !chapter && !status && !operations && !journey && !billing &&
-      !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms'].includes(data?.action))) throw new Error('Unknown account endpoint.');
+      !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
   if (journey) {
@@ -84,9 +85,9 @@ async function request(path, method = 'GET', data, session, signal, operation) {
       cache: 'no-store', body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const detail = status || response.status === 403 || response.status === 409 ? await response.json().catch(() => null) : null;
+      const detail = status || ministry || response.status === 403 || response.status === 409 ? await response.json().catch(() => null) : null;
       throw Object.assign(new Error('Request failed.'), {
-        ...(status || (response.status===409 && journey) ? {code: detail?.code} : {}),
+        ...(status || ministry || (response.status===409 && journey) ? {code: detail?.code} : {}),
         status: response.status, paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
         selfPaused: !anonymous && detail?.code === 'self_paused',
       });

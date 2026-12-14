@@ -341,7 +341,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
 }
 const s=StyleSheet.create({
   flex:{flex:1},page:{flex:1,backgroundColor:'#FFF'},wrap:{alignSelf:'center',width:'100%',maxWidth:580,padding:24,gap:16,flexGrow:1,justifyContent:'center'},
-  title:{fontFamily:'Newsreader',fontSize:32,lineHeight:39,color:'#121A34',marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:23,lineHeight:30,color:'#121A34',marginVertical:12},
   row:{flexDirection:'row',gap:12,alignItems:'center',paddingVertical:10,minHeight:48},
   body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34'},
   input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34',padding:14,minHeight:120,borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
