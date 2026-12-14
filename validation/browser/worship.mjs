@@ -86,16 +86,18 @@ try{
   await click(host,'liveMic');
   await host.locator('[data-act=liveAudioToggle]').waitFor({timeout:12000});
   await click(guest,'liveListen');
-  await guest.waitForFunction(async()=>{
-    if(!window.connection)return false;
-    const stats=await window.connection.getStats();
-    const inbound=[...stats.values()].find(row=>row.type==='inbound-rtp'&&row.kind==='audio');
-    return inbound?.packetsReceived>=10&&inbound?.totalSamplesReceived>0&&document.querySelector('audio')?.paused===false;
-  },null,{timeout:32000});
-  Object.assign(result,await guest.evaluate(async()=>{
-    const r=[...(await window.connection.getStats()).values()].find(row=>row.type==='inbound-rtp'&&row.kind==='audio');
-    return {packets:r.packetsReceived,bytes:r.bytesReceived,decodedSamples:r.totalSamplesReceived};
-  }));
+  await guest.waitForFunction(()=>window.connection?.connectionState==='connected',null,{timeout:32000});
+  await guest.waitForFunction(()=>document.querySelector('audio')?.paused===false,null,{timeout:9000});
+  for(let i=0;i<40;i++){
+    const measured=await guest.evaluate(async()=>{
+      const r=[...(await window.connection.getStats()).values()].find(row=>row.type==='inbound-rtp'&&row.kind==='audio');
+      return r&&{packets:r.packetsReceived,bytes:r.bytesReceived,decodedSamples:r.totalSamplesReceived};
+    });
+    if(measured)Object.assign(result,measured);
+    if(result.packets>=10 && result.decodedSamples>0)break;
+    await new Promise(resolve=>setTimeout(resolve,150));
+  }
+  assert.ok(result.packets>=10 && result.bytes>0 && result.decodedSamples>0);
   await click(host,'liveAudioToggle');
   assert.match(await host.locator('[data-audio-status]').textContent(),/Muted/);
   await click(guest,'liveAudioStop');
