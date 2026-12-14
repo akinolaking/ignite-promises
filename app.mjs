@@ -51,12 +51,105 @@ let profile=defaults(), entries=[], page, draft='', proposed=[], choices=[], own
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
 let cleanupPlans, cleanupPrayer, stopWelcome, stopListening;
-const workspace=location.pathname.endsWith('/Console.html')||location.hostname==='console.mypromises.xyz';
+const workspace=location.pathname.endsWith('/Console.html')||(location.hostname==='console.mypromises.xyz'&&location.pathname==='/');
 const returning=['return','cancel'].includes(new URLSearchParams(location.search).get('checkout'));
 if(returning)window.history.replaceState(null,'',location.pathname);
-const firstVisit=()=>{try{return !window.localStorage.getItem('promises.intro')&&!returning&&['/','/Promises.html'].includes(location.pathname);}catch{return false;}};
+const firstVisit=()=>{
+  if(returning||!['/','/Promises.html'].includes(location.pathname))return false;
+  try{return !window.localStorage.getItem('promises.intro');}catch{return true;}
+};
 const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
   location.pathname.endsWith('/Landing.html') ? 'welcome' : 'today';
+
+// Keep navigation metadata in memory. Browser history gets opaque integers only,
+// never typed words, prayers, entry IDs, invitation links, or account details.
+const routes=new Map();
+let pointer=0,serial=0,restoring=false,backIntent=false,resetNavigation=true;
+let introSignIn=false;
+const checkLink=location.hash==='#check-in';
+if(checkLink)history.replaceState(null,'',location.pathname+location.search);
+const screenKey=id=>id?.startsWith('live')?'live':id==='gate'?'voice':id;
+const navigable=new Set(['today','journey','listen','you','check','type','options','all','reading','reflect','studio','voice','partners','subscription','live','journal-review']);
+function resetRoutes(){
+  routes.clear();pointer=0;resetNavigation=true;
+}
+function recordRoute(id){
+  const key=screenKey(id);
+  if(workspace||restoring||!navigable.has(key))return;
+  const current=routes.get(pointer);
+  if(current?.key===key)return;
+  const before=routes.get(current?.parent);
+  // Avoid racing a pending browser traversal against the next in-app tap.
+  // Collapse the current entry into its parent on explicit back navigation.
+  if(backIntent&&before?.key===key&&history.state?.promises===pointer){
+    pointer=current.parent;
+    history.replaceState({promises:pointer},'');return;
+  }
+  const parent=pointer;
+  pointer=++serial;
+  routes.set(pointer,{key,parent,source:previous,day:readingDay,allFrom,
+    back:key==='subscription'?app.querySelector('.bar button')?.dataset.act:null});
+  if(routes.size>80)routes.delete(routes.keys().next().value);
+  try{
+    if(resetNavigation)history.replaceState({promises:pointer},'');
+    else history.pushState({promises:pointer},'');
+    resetNavigation=false;
+  }catch{resetRoutes();}
+}
+function unsaved(){
+  if(page?.startsWith('live'))return live.exitWarning?.()||'';
+  const note=app.querySelector('#reflection');
+  const editor=app.querySelector('#prayer textarea');
+  if(note&&note.value!==(currentEntry()?.reflection||''))return 'Discard your unsaved reflection?';
+  if(editor&&editor.value!==media?.prayer)return 'Discard the changes to your prayer?';
+  if(page==='reading'&&media?.reopened&&media.edited)return 'Discard changes to this Promise?';
+  return '';
+}
+function restoreRoute(route){
+  cancelJob();
+  const {key,source,day,back}=route;
+  if(key==='reading' ||key==='reflect'||key==='studio'){
+    if(media&&readingDay===day){
+      if(key==='studio')return studio();
+      if(key==='reflect')return reflect();
+      return reading();
+    }
+    const saved=entries.find(row=>row.day===day);
+    if(saved)return openReading(saved.moodId,day,source==='today'?'today':'journey',saved.ref);
+    return journey();
+  }
+  if(key==='subscription')return subscription(back||'you');
+  if(key==='partners')return partners.home();
+  if(key==='live')return live.home();
+  if(key==='journal-review')return journal.returnToReview();
+  if(key==='options')return proposed.length?candidates(false):type();
+  if(key==='all'){allFrom=route.allFrom;return candidates(true);}
+  if(key==='voice')return voice();
+  return actions[key]();
+}
+window.addEventListener('beforeunload',event=>{
+  if(!page||workspace||page.startsWith('live'))return;
+  if(unsaved()||(draft&&['type','all','options','check'].includes(page))){
+    event.preventDefault();event.returnValue=true;
+  }
+});
+window.addEventListener('popstate',event=>{
+  if(workspace||!page)return;
+  const target=event.state?.promises;
+  if(!target||target===pointer)return;
+  const route=routes.get(target);
+  if(!route)return;
+  const abandoning=['today','journey','listen','you'].includes(route.key)&&
+    ['check','type','options','all','voice','gate'].includes(page)&&(draft||ownFeeling||choices.length);
+  const warning=unsaved()||(abandoning?'Discard this check-in?':'');
+  if(busy||document.querySelector('dialog[open]')||(warning&&!window.confirm(warning))){
+    history.go(target<pointer?1:-1);
+    return;
+  }
+  pointer=target;restoring=true;
+  try{restoreRoute(route);}
+  finally{restoring=false;}
+});
 
 function notice(text) {
   clearTimeout(noticeTimer);
@@ -77,6 +170,8 @@ function render(id, html, dark=false) {
   app.className=(dark?'dark ':'')+(id==='today'?'home':'');
   app.dataset.screen=id;
   app.innerHTML=html;
+  recordRoute(id);
+  if(!workspace)document.title=(({today:'Today',you:'You',journey:'Journey',listen:'Listen',studio:'Card studio',welcome:'Welcome',reading:'Your Promise',reflect:'Reflection',partners:'Prayer partner',subscription:'Subscription',live:'Ignite Live',support:'Support'})[screenKey(id)]||'Check in')+' · Promises';
   if(!workspace && (id==='reading'||id==='listen')) stopListening=mountListening(app);
   if(changed){
     const heading=app.querySelector('h1');
@@ -127,7 +222,11 @@ function today(){
 }
 function welcome(){
   render('welcome','',true);
-  stopWelcome=welcomeJourney({app,art,brand,button,today,you});
+  stopWelcome=welcomeJourney({app,art,brand,button,today:checkLink?check:today,you:()=>{
+    you();
+    if(!ready)introSignIn=true;
+    else if(!account.userId&&account.configured)signIn();
+  }});
 }
 const faceData={
   grateful:['#FFCF60','M12 24 Q22 35 32 24','50%'],
@@ -142,17 +241,20 @@ function face(id) {
   const eyes=id==='peaceful'?'M10 16q3 4 7 0m10 0q4 4 7 0':id==='tired'?'M10 17h7m10 0h7':'M15 14v4m14-4v4';
   return `<svg width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="${r}" fill="${color}"/><path d="${eyes} ${mouth}" stroke="#121A34" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
 }
+let checkOrigin='today',voiceOrigin='check',typeOrigin='check';
 function check(){
+  if(['today','journey','live-room','live-end','welcome'].includes(page))checkOrigin=page==='journey'?'journey':'today';
   cancelJob();
-  render('check',`${bar('Check in',draft||choices.length||ownFeeling?'exitCheck':'today')}<h1>How is your heart today?</h1>${choiceHint()}
+  render('check',`${bar('Check in',draft||choices.length||ownFeeling?'exitCheck':checkOrigin)}<h1>How is your heart today?</h1>${choiceHint()}
   <div class="feelings">${Object.keys(faceData).map(id=>button('manual',face(id)+match(id).label,'feeling',id,`aria-pressed="${choices.includes(id)}"`)).join('')}</div>
   <div class="inputrow">${button('type',icon('edit')+'Describe how I feel','plain')}${button('voice',icon('mic'),'round','','aria-label="Use voice"')}</div>
   ${button('all','More feelings','link')}
   <footer>${button('show',confirmLabel(true),'primary','',choices.length?'':'disabled')}</footer>`);
 }
 function type(){
+  if(['today','check'].includes(page))typeOrigin=page;
   cancelJob();
-  render('type',`${bar(transcript?'Your words':'Check in','check')}<h1>${transcript?'Does this sound right?':'What’s on your mind?'}</h1>
+  render('type',`${bar(transcript?'Your words':'Check in',typeOrigin==='today'&&draft?'exitCheck':typeOrigin)}<h1>${transcript?'Does this sound right?':'What’s on your mind?'}</h1>
   <div class="writing"><textarea id="words" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="How you feel" rows="7" maxlength="500" placeholder="I’ve been thinking about…">${esc(draft)}</textarea><span id="count">${draft.length} / 500</span></div>
   <footer>${button('suggest','Find my feeling','primary','',!draft.trim()||draft.length>500?'disabled':'')}
   ${button('voice',icon('mic')+(transcript?'Record again':'Use my voice'),'secondary')}${button('manualCheck','Choose a feeling myself','link')}
@@ -189,8 +291,8 @@ function progress(n){
 function results(result){
   cancelJob();
   if(result.source==='support'){
-    clearDraft();
-    render('support',`${bar('Check in')}<h1>You deserve support right now.</h1><p>If you may be in immediate danger, contact local emergency services now.</p><p>Can you reach someone you trust and ask them to stay with you?</p><footer>${button('today','Back to Today')}</footer>`);
+    clearDraft();resetRoutes();
+    render('support',`${bar('Check in')}<h1>You deserve support right now.</h1><p>If you may be in immediate danger, contact local emergency services now.</p><p>If it is safe, reach out to someone you trust who can stay with you. If someone is hurting you, choose someone outside that situation.</p><p>This app has not notified anyone. Please do not wait for a reply here.</p><footer>${button('today','Back to Today')}</footer>`);
     return;
   }
   preferences=result.preferences || {};
@@ -212,19 +314,20 @@ async function find(){
 }
 
 function voice(){
+  if(['today','check','type'].includes(page))voiceOrigin=page;
   cancelJob();
   if(!ready || !account.adFree){
-    render('gate',`${bar('Voice check-in','check')}<div class="centre"><div class="round big">${icon('mic')}</div>
+    render('gate',`${bar('Voice check-in',voiceOrigin)}<div class="centre"><div class="round big">${icon('mic')}</div>
     <h1>${!ready?'Checking your account…':account.userId?'Voice isn’t available on this account.':account.configured?'Sign in to use voice.':'Voice isn’t available here yet.'}</h1></div>
     <footer>${account.configured&&!account.userId?button('in','Sign in'):''}
     ${account.userId&&account.billingEnabled?button('subscription',account.access==='unavailable'?'Check subscription':'View plans') : ''}
     ${button('type','Type instead','secondary')}</footer>`);
     return;
   }
-  render('voice',`${art('night')}${bar('Voice check-in','check')}<div class="centre"><h1>Take a breath.<br>I’m here.</h1>
+  render('voice',`${art('night')}${bar('Voice check-in',voiceOrigin)}<div class="centre"><h1>Take a breath.<br>I’m here.</h1>
     <p>Speak for up to a minute.</p>
     ${button('record',icon('mic'),'microphone','','aria-label="Tap to speak"')}<b>Tap to speak</b></div>
-    <footer>${button('type','Type instead','link')}</footer>`,true);
+    <footer>${button('type','Type instead','link')}${voiceOrigin!=='check'?button('check','Choose a feeling','link'):''}</footer>`,true);
 }
 function voiceProblem(err,work){
   if(work!==job) return;
@@ -278,6 +381,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',()=>{
   live.reset();
+  resetRoutes();
   clearSupport();partners.reset();
   journal.reset();
   stopListening?.(); stopListening=undefined;
@@ -312,7 +416,7 @@ async function openReading(id,day=iso(),from='today',savedRef){
   const context=saved?.context, moodIds=context?.moodIds || (saved?[id]:choices);
   const words=saved||!useWords?'':draft;
   const selection=chooseReading(id,entries,preferences[id],savedRef,{draft:words,moodIds});
-  if(!selection)return;
+  if(!selection){notice('This reading is unavailable. Choose another feeling.');return;}
   const prayer=preparePrayer(selection,words,{moodIds});
   cancelJob();
   const work=job=new AbortController();
@@ -379,7 +483,7 @@ function reading(){
     ${account.userId?button('reportPrayer','Report this prayer','link'):''}
     <span class="credit">${esc(media.attribution)}</span></footer></section>`);
   cleanupPrayer=mountPrayer(app.querySelector('#prayer'),media,undefined,{
-    onChange:enableSave,pro:account.adFree,edition:()=>media.edition,request:(path,signal)=>api(path,'GET',undefined,signal)
+    onChange:enableSave,onSupport:()=>results({source:"support"}),pro:account.adFree,edition:()=>media.edition,request:(path,signal)=>api(path,'GET',undefined,signal)
   });
 }
 function reflect(){
@@ -395,6 +499,7 @@ async function save(){
     data.reflection=note.value.trim();
     if(!data.reflection){notice('Write a reflection before saving.');return;}
   }
+  if(!media.reopened&&currentEntry()&&!window.confirm('Replace today’s saved Promise? Your existing reflection stays unless you save a new one.'))return;
   const owner=account;
   let updated;
   if(note)note.readOnly=true;
@@ -402,6 +507,7 @@ async function save(){
   finally{if(note)note.readOnly=false;}
   if(owner!==account)return;
   entries=updated;
+  journal.saved();
   journey();
   notice(account.sync?'Saved to Journey':'Kept until you reload or close the app');
 }
@@ -456,7 +562,7 @@ function you(){
   ${account.userId&&(!account.suspended||account.selfPaused)?button('deleteAccount','Delete account','link danger'):''}
   ${account.userId?button('out','Sign out','link'):''}</section>${nav('you')}`);
 }
-function subscription(back=page==='gate'?'voice':'you'){
+function subscription(back=page==='gate'?'voice':['journey','partners'].includes(page)?page:'you'){
   if(!account.userId||account.suspended)return you();
   const {access}=account;
   render('subscription',`${bar('Subscription',back)}<small>Promises Pro</small>
@@ -493,7 +599,7 @@ async function prefs(){
   const owner=account;
   const updated=await savePreferences(data,owner.sync?api:undefined);
   if(owner!==account)return;
-  profile=updated; today();
+  profile=updated; you();notice(owner.sync?'Settings saved':'Settings applied for this session');
 }
 async function removeEntries(){
   if(!window.confirm('Delete all saved Promises and reflections? This cannot be undone.'))return;
@@ -514,7 +620,7 @@ function select(act,id){
     confirm.disabled=!choices.length;
     confirm.textContent=confirmLabel(act==='manual');
     app.querySelector('[data-chosen]').textContent=selectedNames();
-    if(act==='manual')app.querySelector('.bar button').dataset.act=choices.length||draft||ownFeeling?'exitCheck':'today';
+    if(act==='manual')app.querySelector('.bar button').dataset.act=choices.length||draft||ownFeeling?'exitCheck':checkOrigin;
   }
   for(const el of app.querySelectorAll('[data-act="'+act+'"]')){
     const selected=act==='preferred'?el.dataset.value===id:choices.includes(el.dataset.value);
@@ -545,7 +651,7 @@ const actions={
   manualCheck:()=>{resetSuggestions();check();},
   discardWords:()=>{clearDraft();check();},
   backToCheck,
-  exitCheck:()=>{if((!draft&&!choices.length&&!ownFeeling)||window.confirm('Discard this check-in?'))today();},
+  exitCheck:()=>{if((!draft&&!choices.length&&!ownFeeling)||window.confirm('Discard this check-in?'))actions[page==='type'?typeOrigin:checkOrigin]();},
   returnToHistory:()=>{if(!media.edited||window.confirm('Discard changes to this Promise?'))actions[previous]();},
   manual:id=>select('manual',id), pick:id=>select('pick',id),
   show:()=>openReading(choices[0],iso(),page), reading, reflect, save, studio,
@@ -569,6 +675,7 @@ app.addEventListener('input',e=>{
   }
   if(e.target.id==='words'){
     draft=e.target.value;resetSuggestions();
+    if(typeOrigin==='today')app.querySelector('.bar button').dataset.act=draft?'exitCheck':'today';
     app.querySelector('[data-act=discardWords]').hidden=!draft;
     app.querySelector('#count').textContent=draft.length+' / 500';
     app.querySelector('[data-act=suggest]').disabled=!draft.trim()||draft.length>500;
@@ -578,6 +685,11 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-act]');
   if(!target||target.disabled||busy)return;
   const {act,value}=target.dataset;
+  if(page==='studio'&&['scene','format','signature'].includes(act)){
+    actions[act](value);
+    app.querySelector('[data-act="'+act+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
+    return;
+  }
   const editor=app.querySelector('#prayer textarea');
   if(editor){
     editor.focus();
@@ -585,26 +697,55 @@ app.addEventListener('click',async e=>{
     return;
   }
   const lock=['deleteAccount','partnerBlock','partnerUnblock','partnerAck','partnerClear','partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
-  if(lock){busy=true;target.disabled=true;}
+  if(lock){busy=true;target.disabled=true;target.setAttribute('aria-busy','true');}
+  const original=target.textContent;
+  if(act==='save'||act==='prefs')target.textContent='Saving…';
   try{
-    await actions[act](value);
+    backIntent=!!target.closest('.bar');
+    const result=actions[act](value);
+    backIntent=false;
+    await result;
   }catch(err){
-    if(err.name!=='AbortError')notice('Couldn’t finish that. Please try again.');
+    if(err.name!=='AbortError'&&target.isConnected){
+      if(act==='save'||act==='prefs'){
+        let error=app.querySelector('[data-save-error]');
+        if(!error){
+          error=document.createElement('p');
+          error.dataset.saveError='';error.setAttribute('role','alert');target.before(error);
+        }
+        error.textContent='We couldn’t confirm the save. Your changes are still here. Check your connection and try again.';
+      }else notice('Couldn’t finish that. Please try again.');
+    }
   }finally{
-    if(lock){busy=false;target.disabled=false;}
+    backIntent=false;
+    if(lock){busy=false;target.disabled=false;target.removeAttribute('aria-busy');}
+    if(act==='save'||act==='prefs')target.textContent=original;
   }
 });
 
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||busy||workspace||page?.startsWith('live')||
+    document.querySelector('dialog[open],.cl-modalBackdrop')||event.target.closest?.('select'))return;
+  const editor=app.querySelector('#prayer textarea');
+  if(editor){
+    if(editor.value===media?.prayer||window.confirm('Discard the changes to your prayer?'))
+      [...app.querySelectorAll('#prayer button')].find(el=>el.textContent==='Cancel')?.click();
+    return;
+  }
+  const back=app.querySelector('.bar button');
+  if(back){event.preventDefault();back.click();}
+});
 if(live.invite)live.home(live.invite);
 else if(workspace)live.home();
 else if(partners.invited||location.hash==='#partners')partners.home();
 else if(location.hash==='#welcome'||firstVisit())welcome();
+else if(checkLink)check();
 else actions[initial]();
 initAccount(next=>{
   if(!page)return;
   const first=!ready;
   const changed=account.userId!==next.userId;
-  if(changed||next.suspended){clearSupport();if(account.userId)partners.reset();}
+  if(changed||next.suspended){resetRoutes();clearSupport();if(account.userId)partners.reset();}
   account=next; ready=true;
   if(workspace)mountMinistry({api,account});
   if(next.userId&&next.sync&&!next.suspended&&next.journalLimit)openSupport({api,section:'consent',required:true,onDecline:signOut,onDelete:()=>deleteAccount({notice})}).catch(()=>notice('Please check your data settings.'));
@@ -616,6 +757,8 @@ initAccount(next=>{
     profile={...defaults(),name:next.name,...next.profile};
     toast.textContent='';
     if(next.suspended)you();
+    else if(first&&page==='welcome')return;
+    else if(first&&checkLink&&page==='check')check();
     else if(partners.invited||page==='partners'&&account.userId)partners.home();
     else if(first&&returning)subscription('you');
     else if(first&&page?.startsWith('live'))live.updateHostOptions();
@@ -626,5 +769,7 @@ initAccount(next=>{
   }else if(page==='gate')voice();
   else if(page==='live')live.updateHostOptions();
   else if(page==='you')you();
+  if(introSignIn&&page==='you'&&!account.userId&&account.configured)signIn();
+  introSignIn=false;
 });
 if(apiCredentials()==='omit' && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js',{type:'module'}).catch(()=>{});

@@ -11,12 +11,25 @@
     <meta name="robots" content="noindex,nofollow">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Newsreader:ital,wght@0,400;0,500;1,400;1,500&amp;display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&amp;family=Newsreader:ital,wght@0,400;0,500;1,400;1,500&amp;display=swap">
     <link rel="stylesheet" href="./promises.css">
     <link rel="stylesheet" href="./journal.css">
     <script type="module" src="./app.mjs"></script>
     <style>
-      body { background:#f3f6fc; }
+      body { background:#f3f6fc; min-height:100svh; }
+      #app :is(.live-key strong,#live-code,small,.bar b),.console-care h3{font-weight:500}
+      .console-top a,.console-care :is(summary,button){color:#303db5}
+      .console-care article,.console-care details{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+      .console-care h3{font-size:1.05rem;margin:0 0 6px}
+      .console-care :is(p,h3,label){overflow-wrap:anywhere}
+      .console-care :is(input,textarea){padding:12px;border-radius:14px;border:1px solid #8995b3;color:var(--ink);background:white;margin:6px 0 14px}
+      .console-care label{display:block}
+      .console-care article button+button,#app [data-host-options] .secondary{margin-bottom:12px;margin-top:12px}
+      .console-care button,.console-care :is(textarea,input){min-height:46px}
+      #app[data-screen^=live] footer a{display:flex;min-height:44px;justify-content:center;align-items:center}
+      .console-care :focus-visible{outline:3px solid #374ac2;outline-offset:3px}
+      .console-care [role=status]{margin-top:12px}
+      .console-care :is(details,article):last-child{margin-bottom:8px}
       .console-top {display:flex;justify-content:space-between;align-items:center;max-width:1000px;margin:0 auto;padding:22px 20px;}
       .console-top div {display:flex;gap:10px;align-items:center;font-weight:500;font-size:18px;}
       .console-top img {border-radius:10px;}

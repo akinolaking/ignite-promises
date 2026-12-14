@@ -11,7 +11,7 @@
 <style>
 :root{font:16px/1.55 "DM Sans",Arial,sans-serif;color:#172449;background:#f4f7fe;--accent:#3543c4;--border:#dce3f3;--muted:#526384}
 *{box-sizing:border-box}h1,h2,h3,p{margin:0}body{margin:0}h1,h2{font-family:Newsreader,Georgia,serif;font-weight:400;line-height:1.14;text-wrap:balance}
-h1{font-size:clamp(2rem,5vw,2.8rem)}h2{font-size:1.7rem}h3{font-size:1rem;font-weight:500}
+h1{font-size:clamp(1.95rem,5vw,2.5rem)}h2{font-size:1.55rem}h3{font-size:1rem;font-weight:500}
 a{color:var(--accent);text-decoration:none}img{border-radius:9px}button,input,select{color:inherit;font:inherit;min-height:44px;border-radius:12px;border:1px solid var(--border);padding:9px 16px;background:white;max-width:100%}
 button{cursor:pointer;font-weight:500}button:hover{background:#ebefff}button:disabled{opacity:.55;cursor:wait}
 button.accent{color:white;background:var(--accent);border-color:transparent}button.accent:hover{background:#2330a8}a:hover{text-decoration:underline}
@@ -26,7 +26,7 @@ main{padding:42px 0 80px}.lede{margin-bottom:24px}small,p,time{color:var(--muted
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px}
 .tile span{font-size:2.1rem;font-weight:500;color:var(--accent)}.tile p{font-size:.94rem}
 .tile:first-child{background:#16235c;color:#fff;border-color:#16235c}.tile:first-child span,.tile:first-child p{color:#fff}
-summary{cursor:pointer;font-weight:500;padding:8px 0}details p,section p,article p{margin:8px 0}
+summary{cursor:pointer;font-weight:500;padding:9px 0;min-height:44px}details p,section p,article p{margin:8px 0}
 fieldset{border:none;padding:0;margin:0}label{display:grid;gap:5px;font-weight:500}form{margin:18px 0;align-items:end}
 ul{padding:0;margin:16px 0 0;list-style:none}li{padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
 #history li{display:grid;grid-template-columns:1fr 2fr 2fr;gap:12px}li small{display:block}
@@ -39,17 +39,23 @@ h3:not(:first-child){margin-top:20px}li>div,label{min-width:0;max-width:100%}
 li button{overflow-wrap:anywhere}li button:not(:only-child){flex-shrink:1}
 #events,#history,#network{max-height:24rem;overflow:auto}
 @media(max-width:650px){form label,form button{width:100%}#streams .row{width:100%}}
+#feedback:not(:empty){position:fixed;z-index:2;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;padding:14px 20px;border-radius:16px;color:white;background:#1e305e;box-shadow:0 8px 30px #121a3420}
+#feedback[data-error]{background:#852043}
+#invite .check{min-height:44px}article button+button{margin-left:10px}
+@media(max-width:540px){article button{width:100%}article button+button{margin:10px 0 0}}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .16s ease}details[open]>ul{animation:appear .18s ease-out}@keyframes appear{from{opacity:.15}to{opacity:1}}}
 </style>
 <script type="module" src="./web/operations-cockpit.mjs"></script>
 </head>
 <body>
 <header><div class="row"><a class="brand" href="./Promises.html"><img alt="" width="34" height="34" src="./brand.svg">Promises<span>Cockpit</span></a>
-<nav aria-label="Account"><a href="./Console.html">Console</a><a href="./Promises.html">Personal app</a><button id="auth" hidden>Sign in</button></nav></div></header>
+<nav aria-label="Account"><a id="console-link" href="./Console.html">Console</a><a href="./Promises.html">Personal app</a><button id="auth" hidden>Sign in</button></nav></div></header>
 <main>
 <div class="lede"><div class="row"><h1 id="title">Staff access</h1><div id="tools" hidden class="row"><button id="pause">Pause updates</button><button id="refresh">Refresh</button></div></div>
 <p id="status" role="status">Checking your account…</p></div>
 <noscript>Enable JavaScript to open Cockpit.</noscript>
 <div id="workspace"></div>
+<p id="feedback" role="status" aria-atomic="true"></p>
 </main>
 </body>
 </html>

@@ -141,3 +141,19 @@ test('mobile sends only versioned paths, preserving allowed query values',()=>{
   for(const bad of ['/api/live/../account','/api/me#token','/api/anything','https://example.com/api/me'])
     assert.throws(()=>versionedRequest(bad));
 });
+
+test('Android direct release is signed, production-only, and separate from the Play build',()=>{
+  const profile=build['release-apk'];
+  assert.equal(profile.extends,'production');
+  assert.equal(profile.environment,'production');
+  assert.equal(profile.distribution,'internal');
+  assert.equal(profile.android.buildType,'apk');
+  assert.notEqual(profile.android.withoutCredentials,true);
+  assert.equal(profile.developmentClient,undefined);
+  assert.deepEqual(profile.env,build.production.env);
+  for (const [key,expected] of [[undefined,1],['pk_test_wrong_key',1],[production.publishableKey,0]]) {
+    const result=spawnSync(process.execPath,['check-release.mjs'],{cwd:new URL('.',import.meta.url),encoding:'utf8',
+      env:{...profile.env,EAS_BUILD_PROFILE:'release-apk',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:key}});
+    assert.equal(result.status,expected);
+  }
+});

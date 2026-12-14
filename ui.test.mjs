@@ -63,11 +63,11 @@ function mockSpeech(t, window) {
   return mic;
 }
 
-async function openApp(t, { adFree = false, modern = false, failSave = false } = {}) {
+async function openApp(t, { adFree = false, modern = false, failSave = false, url = origin + '/Promises.html', firstVisit = false, enter = true } = {}) {
   // jsdom does not load external resources or execute embedded scripts by default.
-  const { window } = new JSDOM(html, { url: origin + '/Promises.html', pretendToBeVisual: true });
+  const { window } = new JSDOM(html, { url, pretendToBeVisual: true });
   const { document } = window;
-  window.localStorage.setItem('promises.intro','1');
+  if(!firstVisit)window.localStorage.setItem('promises.intro','1');
   window.scrollTo = () => {};
   t.after(() => {
     window.dispatchEvent(new window.Event('pagehide'));
@@ -134,7 +134,7 @@ async function openApp(t, { adFree = false, modern = false, failSave = false } =
   }
   await import('./app.mjs?test=' + encodeURIComponent(t.name));
   await wait(0);
-  await click('check');
+  if(enter)await click('check');
   return { app, mic, find, click, type, urls, requests, privateDataCheck };
 }
 
@@ -314,6 +314,7 @@ test('signed-in web saves the chosen prayer, never a transcript, and retains a f
   note.dispatchEvent(new window.Event('input',{bubbles:true}));
   await click('save');
   assert.equal(note.readOnly,false);
+  assert.match(app.querySelector('[data-save-error][role=alert]').textContent,/still here/);
   assert.equal((await find('#reflection')).value,'My separate note');
   await click('save');
   const writes=requests.filter(row=>row.url.endsWith('/entries'));
@@ -331,4 +332,69 @@ test('discarding a draft clears it before returning to manual choices',async t=>
   const {click,type,find,privateDataCheck}=await openApp(t);
   await click('type');await type('I am grateful, private123');await click('discardWords');await click('type');
   assert.equal((await find('#words')).value,'');privateDataCheck();
+});
+
+test('member browser Back and Forward retain the reading and guard a dirty reflection without storing private fields',async t=>{
+  const {app,click,find}=await openApp(t);
+  const traverse=async direction=>{
+    const done=new Promise(resolve=>window.addEventListener('popstate',resolve,{once:true}));
+    history.go(direction);await done;await wait(12);
+  };
+  await click('manual','worried');await click('show');await find('[data-act=reflect]');
+  await traverse(-1);
+  assert.equal(app.dataset.screen,'check');
+  assert.equal(app.querySelector('[data-value=worried]').getAttribute('aria-pressed'),'true');
+  await traverse(1);
+  assert.match(app.textContent,/Psalm 46:1/);
+  await click('reflect');
+  const note=await find('#reflection');note.value='Test reflection to protect';
+  note.dispatchEvent(new window.Event('input',{bubbles:true}));
+  window.confirm=()=>false;
+  await traverse(-1);
+  assert.equal(app.dataset.screen,'reflect');assert.equal(note.value,'Test reflection to protect');
+  assert.deepEqual(Object.keys(history.state),['promises']);
+  assert.equal(typeof history.state.promises,'number');
+  window.confirm=()=>true;await traverse(-1);
+  assert.equal(app.dataset.screen,'reading');
+});
+
+test('a new member following a check-in link sees the intro then lands directly on the promised action',async t=>{
+  const {app}=await openApp(t,{url:'https://app.mypromises.xyz/#check-in',firstVisit:true,enter:false});
+  assert.equal(app.dataset.screen,'welcome');
+  assert.equal(location.hash,'');
+  app.querySelector('[data-intro=skip]').click();
+  assert.equal(app.dataset.screen,'check');
+  assert.equal(document.activeElement.tagName,'H1');
+  app.querySelector('.bar button').click();
+  assert.equal(app.dataset.screen,'today');
+});
+
+test('returning members bypass onboarding on a direct link and settings retain their screen after saving',async t=>{
+  const {app,click}=await openApp(t,{url:'https://app.mypromises.xyz/#check-in',enter:false});
+  assert.equal(app.dataset.screen,'check');
+  await click('today');await click('you');
+  app.querySelector('#name').value='Guest';await click('prefs');
+  assert.equal(app.dataset.screen,'you');assert.equal(app.querySelector('#name').value,'Guest');
+});
+
+test('Console root opens hosting, with independent routing for a personal app link',async t=>{
+  const {app}=await openApp(t,{url:'https://console.mypromises.xyz/',enter:false});
+  assert.equal(app.dataset.screen,'live');
+  assert.ok(app.querySelector('#live-join'));
+});
+
+test('a personal app path on a Console origin remains a member view',async t=>{
+  const {app}=await openApp(t,{url:'https://console.mypromises.xyz/Promises.html',enter:false});
+  assert.equal(app.dataset.screen,'today');
+  assert.ok(app.querySelector('nav [aria-current=page]'));
+});
+
+test('the three host roots use their intended shell and client entry',()=>{
+  const routes=JSON.parse(readFileSync(new URL('./vercel.json',import.meta.url),'utf8')).rewrites;
+  for(const [host,shell] of [['app','Promises'],['console','Console'],['cockpit','Cockpit']]){
+    const root=routes.find(rule=>rule.source==='/'&&rule.has?.some(c=>c.type==='host'&&c.value===host+'.mypromises.xyz'));
+    assert.equal(root?.destination,'/'+shell+'.html');
+    const file=readFileSync(new URL('./'+shell+'.html',import.meta.url),'utf8');
+    assert.ok(file.includes(host==='cockpit'?'web/operations-cockpit.mjs':'app.mjs'));
+  }
 });

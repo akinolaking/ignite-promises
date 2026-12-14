@@ -30,7 +30,12 @@ async function participant(code, signal, command) {
 export function liveSession({app,render,bar,button,icon,esc,art,api,notice,account,signIn,check}) {
   // Session tokens are scoped to this tab and cleared on sign-out or pagehide.
   const audio = worshipAudio({app,api,button});
-  const consolePage=window.location.pathname.endsWith('/Console.html')||window.location.hostname==='console.mypromises.xyz';
+  const consolePage=window.location.pathname.endsWith('/Console.html')||(window.location.hostname==='console.mypromises.xyz'&&window.location.pathname==='/');
+  const personal=['console.mypromises.xyz','cockpit.mypromises.xyz','app.mypromises.xyz'].includes(window.location.hostname)
+    ?'https://app.mypromises.xyz/':'./Promises.html';
+  const personalLink='<a class="link" href="'+personal+'">Personal app</a>';
+  const personalNav=document.querySelector('.console-top a');
+  if(consolePage&&personalNav)personalNav.href=personal;
   const inviteUrl=code=>{
     const {hostname,origin}=window.location;
     if (['mypromises.xyz','app.mypromises.xyz','console.mypromises.xyz','live.mypromises.xyz'].includes(hostname)) {
@@ -101,8 +106,9 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       return;
     }
     footer.innerHTML=`${hostCode?button('liveResume','Return to '+hostCode,'secondary',hostCode):''}
-      ${button('liveHost','Host a session',consolePage?'primary':'link')}`;
-    app.querySelector('[data-resume]').innerHTML=button('liveResume','Resume as host','link');
+      ${button('liveHost','Host a session',consolePage?'primary':'link')}
+      ${consolePage?button('out','Sign out','link'):''}`;
+    app.querySelector('[data-resume]').innerHTML=button('liveResume','Resume with this code','link');
   }
   function home(code=''){
     leave();
@@ -125,10 +131,50 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       join(app.querySelector('#live-code').value);
     });
   }
+  function hostDraft(){
+    return app.dataset.screen==='live-host' && Boolean(app.querySelector('#live-title')?.value.trim()||
+      app.querySelector('#live-start')?.value||app.querySelector('#live-passage')?.value);
+  }
+  function exitWarning(){
+    return hostDraft()?'Discard this session draft?':audio.broadcasting()?
+      'Stop broadcasting audio from this device and leave the room? The session will stay open.':'';
+  }
+  app.addEventListener('click',event=>{
+    if(!app.dataset.screen?.startsWith('live')||!event.target.closest?.('[data-act=today],[data-act=livePersonal]'))return;
+    const prompt=exitWarning();
+    if(prompt&&!window.confirm(prompt)){event.preventDefault();event.stopImmediatePropagation();}
+  },true);
+  function cancelCreate(){
+    if(task?.mutation)return;
+    if(hostDraft()&&!window.confirm('Discard this session draft?'))return;
+    pendingCreate=null;home();
+  }
+  function backToLobby(){
+    if(task?.mutation)return;
+    if(audio.broadcasting()&&!window.confirm('Stop broadcasting audio from this device and leave the room? The session will stay open.'))return;
+    home();
+  }
+  function restoreRoom(){
+    const selector=app.dataset.screen==='live-display'?'[data-act=livePresent]':'[data-act=liveEnd]';
+    show();
+    app.querySelector(selector)?.focus();
+  }
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||event.repeat||document.querySelector('dialog[open]')||
+       !app.dataset.screen?.startsWith('live')||task?.mutation)return;
+    // Never turn Escape on a file picker or an open menu into an exit.
+    if(event.target?.matches?.('select,input[type=file],input[type=datetime-local]'))return;
+    if(['live-display','live-confirm'].includes(app.dataset.screen)){event.preventDefault();restoreRoom();}
+    else if(app.dataset.screen==='live-host'){event.preventDefault();cancelCreate();}
+  });
+  window.addEventListener('beforeunload',event=>{
+    if(!exitWarning())return;
+    event.preventDefault();event.returnValue=true;
+  });
   function create(){
     if(!canHost())return home();
     leave();
-    render('live-host',`${bar('Host a session','live')}
+    render('live-host',`${bar('Host a session','liveCancelCreate')}
       <h1>Gather together.</h1>
       <form class="fields live-form">
         <label>Session name<input id="live-title" autocomplete="off" required maxlength="80" placeholder="Sunday service"></label>
@@ -140,6 +186,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
         <label>Start later · optional<input type="datetime-local" id="live-start"></label>
         <em>Sessions run for up to three hours. Times are shown in your local time.</em>
         <button class="primary" type="submit">Start session</button>
+        ${button('liveCancelCreate','Cancel','link')}
       </form>${status}`);
     const form=app.querySelector('form');
     const start=form.querySelector('#live-start');
@@ -156,7 +203,9 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       const title=app.querySelector('#live-title').value.trim(), moodId=passage.value||null;
       if(!title)return message('Give your session a name.');
       if(/[\p{Cc}\p{Cf}<>]/u.test(title))return message('Use a plain session name without special symbols.');
-      const startsAt=start.value?new Date(start.value).toISOString():undefined;
+      const date=new Date(start.value);
+      if(start.value&&!Number.isFinite(+date))return message('Choose a valid start time.');
+      const startsAt=start.value?date.toISOString():undefined;
       if (startsAt && (Date.parse(startsAt)<Date.now() || Date.parse(startsAt)>Date.now()+90*86400000)) {
         return message('Choose a future time within the next 90 days.');
       }
@@ -197,7 +246,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     pause();
     const work=task=new AbortController();
     work.mutation=true;
-    const controls=[...app.querySelectorAll('form input,form select,form button,.live-controls button,[data-act=liveRoom]')].filter(n=>!n.disabled);
+    const controls=[...app.querySelectorAll('form input,form select,form button,.live-controls button,[data-act=liveRoom],[data-act=liveCancelCreate],[data-act=liveBack]')].filter(n=>!n.disabled);
     for(const node of controls)node.disabled=true;
     message('One moment…');
     try{
@@ -210,6 +259,8 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }catch(error){
       if(task!==work)return;
       if(error.status===410 && room)ended();
+      else if(error.status===429)message('Please wait a moment before trying again.');
+      else if(error.status===403)message('Access changed. Check your sign-in or ask the host.');
       else message(error.status===404?'Session not found. Check the code.':problem);
     }finally{
       if(task===work){
@@ -296,8 +347,10 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
         button('liveSelect',title,'secondary',key,`aria-pressed="${selection===key}"`)).join('')}</div>
       ${button('liveShare',enteredVote()?'Update theme':'Share theme','primary','','disabled')}
       ${enteredVote()?button('liveWithdraw','Remove my response','link'):''}
-    </section>
-    ${room.admitted?`<details style="margin-top:16px">
+    </section>`;
+  }
+  function reportControls(){
+    return `${room.admitted?`<details style="margin-top:16px">
       <summary style="min-height:44px;cursor:pointer">Report this session</summary>
       <label>What happened?<select data-reason style="display:block;width:100%;min-height:44px;margin:8px 0">
         <option value="content">Inappropriate content</option><option value="safety">Safety concern</option>
@@ -349,6 +402,8 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     if(action==='acceptRole') body.token=panel.querySelector('[data-role-code]').value.trim();
     if(!host())body.seat=visitor(room.code).token;
     if(action==='removeListener'||action==='removeGuest') body.listener=listener;
+    if(action==='revokeRole'&&!window.confirm('Remove the co-host and invalidate the invitation?'))return;
+    if(action==='removeListener'&&!window.confirm('Disconnect this listener from the audio?'))return;
     if(action==='removeGuest'&&!window.confirm('Remove this guest and their response?'))return;
     if(action==='delegateEnd'&&!window.confirm('End this session for everyone?'))return;
     panel.dataset.pending='true';
@@ -466,11 +521,11 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       const heading=room.scheduled?'Starting '+esc(startTime(room)):room.locked?'Admissions paused':'You’re in the queue';
       const note=room.scheduled?'This room will open automatically.':room.locked?'Stay here to rejoin when the host opens the room.':
         'You’re number '+Number(room.position)+'. Stay here and we’ll let you in as soon as a place opens.';
-      render('live-room',`${bar('Ignite Live','live')}<small>Waiting room</small><h1>${esc(room.title)}</h1>
+      render('live-room',`${bar('Ignite Live','liveBack')}<small>Waiting room</small><h1>${esc(room.title)}</h1>
         <h2>${heading}</h2><p role="status">${note}</p><span role="status" data-live-connection></span>
         ${host()?`<div class="between live-key"><strong>${room.code}</strong>${button('liveCopy','Copy invite','inline')}</div>
           ${inviteQR(inviteUrl(room.code))}${button('liveEnd','Cancel session','link danger')}` : ''}
-        <footer>${button('live','Leave waiting room','secondary')}</footer>${status}`);
+        <footer>${button('liveBack','Leave waiting room','secondary')}</footer>${status}`);
       schedule();
       return;
     }
@@ -485,16 +540,17 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
           <div class="live-invite">Scan to join or enter this code<strong>${room.code}</strong>${inviteQR(inviteUrl(room.code),244)}</div>
         </div>${tally}</div>`,true);
     }else{
-      render('live-room',`${bar('Ignite Live','live')}
+      render('live-room',`${bar('Ignite Live','liveBack')}
         <small>${host()&&room.admissionRequired?(room.guestLimit===5?'Free · 5 guests':'Pro · Open room'):'In session'}</small><h1>${esc(room.title)}</h1>
         <div class="between live-key"><strong>${room.code}</strong>${button('liveCopy','Copy invite','inline')}</div>
         ${host()?`<details style="margin:12px 0;text-align:center"><summary style="min-height:44px;cursor:pointer;padding-top:8px">Show invite QR code</summary>${inviteQR(inviteUrl(room.code))}</details>`:''}
         ${room.visitor?`<p>Guest ${esc(room.visitor.slice(0,6))}</p>`:''}
         ${devicePanel()}${sound}${inspiration(reading)}${passage}${tally}
-        ${host()?`<section class="live-controls">${button('livePresent','Show on screen')}${button('liveEnd','End session','link danger')}</section>`:guestControls()}
+        ${host()?`<section class="live-controls">${button('livePresent','Show on screen')}${button('liveEnd','End session','link danger')}</section>`:'<div data-guest-controls>'+guestControls()+'</div>'+reportControls()}
         ${roles()}${status}
         <footer>${host()?'':button('liveSupport','I’d like to follow Jesus','link')}
-          ${button('livePersonal','My check-in','secondary')}${button(consolePage?'live':'today','Leave session','link')}</footer>`);
+          ${consolePage?personalLink:button('livePersonal','My check-in','secondary')}
+          ${button(consolePage?'liveBack':'today',host()?'Leave room open':'Leave session','link')}</footer>`);
       audio.mount();
     }
     schedule();
@@ -512,28 +568,36 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     const vote=votes.get(code);
     return run(signal=>participant(code,signal,{action:'share',token:vote.token,theme}),data=>{
       vote.theme=theme;
-      enter(data);
+      const controls=app.querySelector('[data-guest-controls]');
+      // Keep the player, report form and co-host controls mounted while voting.
+      if(data.ended||!controls||(data.admissionRequired&&!data.admitted))return enter(data);
+      room={...room,...data};selection=theme;
+      controls.innerHTML=guestControls();
+      app.querySelector('[data-live-counts]').innerHTML=summary();
+      controls.querySelector('[aria-pressed=true],button')?.focus({preventScroll:true});
       if(!data.ended)notice(theme?'Theme shared':'Response removed');
     },'Couldn’t update your response. Try again.');
   }
   function confirmEnd(){
     if(!host())return home();
     pause();
-    render('live-confirm',`${bar('Ignite Live','liveRoom')}<h1>End this session?</h1>
-      <p>Everyone in ${esc(room.title)} will stop receiving updates.</p>
-      <div class="live-controls">${button('liveClose','End for everyone')}${button('liveRoom','Keep open','link')}</div>${status}`);
+    const scheduled=room.scheduled;
+    render('live-confirm',`${bar('Ignite Live','liveRoom')}<h1>${scheduled?'Cancel this session?':'End this session?'}</h1>
+      <p>${scheduled?'The invite for '+esc(room.title)+' will stop working.':'Everyone in '+esc(room.title)+' will stop receiving updates.'}</p>
+      ${audio.broadcasting()?'<p role="status">Your audio is still broadcasting until the session ends.</p>':''}
+      <div class="live-controls">${button('liveClose',scheduled?'Cancel for everyone':'End for everyone')}${button('liveRoom',scheduled?'Keep scheduled':'Keep open','link')}</div>${status}`);
   }
   function close(){
     if(!host())return home();
-    audio.stop();
     return run(()=>api('/api/live','POST',{action:'end',code:room.code}),ended,'Couldn’t end the session. Try again.');
   }
   function ended(){
     if(host())hostCode=null;
     if(room)votes.delete(room.code);
     leave();
-    render('live-ended',`${bar('Ignite Live')}<h1>This session has ended.</h1>
-      <footer>${button('livePersonal','My check-in')}${button('today','Back to Today','link')}</footer>`);
+    render('live-ended',`${bar('Ignite Live',consolePage?'live':'today')}<h1>This session has ended.</h1>
+      <footer>${consolePage?button('live','Back to Console')+personalLink:
+        button('livePersonal','My check-in')+button('today','Back to Today','link')}</footer>`);
   }
   async function copy(){
     const code=room?.code;
@@ -544,7 +608,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }catch{if(room?.code===code)message('Share this code instead · '+code);}
   }
   return {
-    invite, leave, reset, home, create, updateHostOptions,
+    invite, leave, reset, home, create, updateHostOptions,exitWarning,
     actions:{
       liveDelegate:()=>moderate('delegate'),liveRevoke:()=>moderate('revokeRole'),
       liveRole:()=>moderate('roleInfo'),liveAccept:()=>moderate('acceptRole'),
@@ -554,9 +618,9 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       liveReport:report,liveLock:()=>moderate('lock'),liveUnlock:()=>moderate('unlock'),
       liveRemoveGuest:id=>moderate('removeGuest',id),
       ...audio.actions(()=>room?.code,host,()=>visitor(room.code).token),
-      live:()=>home(), liveHost:create, liveSignIn:signIn, liveResume:resume, liveEnd:confirmEnd, liveClose:close,
+      live:()=>home(), liveBack:backToLobby, liveCancelCreate:cancelCreate, liveHost:create, liveSignIn:signIn, liveResume:resume, liveEnd:confirmEnd, liveClose:close,
       liveCopy:copy, liveSelect:choose, liveShare:()=>share(selection),liveWithdraw:()=>share(null),
-      livePersonal:check, liveRoom:()=>show(),livePresent:()=>show(true)
+      livePersonal:check, liveRoom:restoreRoom,livePresent:()=>show(true)
     }
   };
 }

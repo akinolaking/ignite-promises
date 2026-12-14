@@ -23,7 +23,11 @@ export function welcomeJourney({app,art,brand,button,today,you}) {
     app.innerHTML=art(scene)+'<div class="between">'+brand+'<button data-intro="skip">Skip</button></div>'+
       '<div class="intro-indicators" role="group" aria-label="Step '+(i+1)+' of 3">'+panels.map((_,j)=>'<i class="'+(j<=i?'lit':'')+'"></i>').join('')+'</div>'+
       '<div class="centre"><h1>'+title+'</h1><p>'+body+'</p></div><footer><button data-intro="next" class="white">'+(i===2?'Get started':'Next')+'</button><button class="link" data-intro="back">'+(i?'Back':'Sign in')+'</button></footer>';
-    if(stop) {const heading=app.querySelector('h1');heading.tabIndex=-1;heading.focus();}
+    const heading=app.querySelector('h1');
+    heading.tabIndex=-1;
+    heading.setAttribute('aria-label','Step '+(i+1)+' of 3. '+title);
+    if(stop||!i)heading.focus({preventScroll:true});
+    document.documentElement.scrollTop=0;
     arm();
   }
   listen(app,'click',e=>{
@@ -45,7 +49,9 @@ export function welcomeJourney({app,art,brand,button,today,you}) {
   listen(document,'visibilitychange',()=>{down=undefined;document.hidden?hold():release();});
   listen(window,'blur',()=>{down=undefined;hold();});
   listen(window,'focus',()=>{if(down===undefined)release();});
-  listen(document,'keydown',e=>{stop=true;clearTimeout(timer);
+  listen(document,'keydown',e=>{
+    if(document.querySelector('dialog[open]'))return;
+    stop=true;clearTimeout(timer);
     if(e.key==='ArrowLeft'&&index)show(index-1);
     if(e.key==='ArrowRight'&&index<2)show(index+1);
   });

@@ -537,3 +537,62 @@ test('reviewed resources and handover require a fresh message and new consent fo
   app.has('Simon');
   assert.equal(app.calls.filter(c=>c.body?.action==='reroute').length,1);
 });
+
+
+test('Back follows a nested check-in once, including the manual list and the original Journey tab',async t=>{
+  const app=await mount(t,{respond:backend().respond,platform:'android'});
+  await app.tap('journey');await app.tap('Check in');await app.tap('More feelings');
+  await app.tap('Worried');await app.tap('See my Promise');
+  await app.back();app.has('What feels closest?');
+  await app.back();app.has('How is your heart today?');
+  await app.back();app.has('Your days.');
+  assert.equal(app.alerts.at(-1).title,'Discard this check-in?');
+});
+
+test('prayer sheet, settings and reflection keep drafts when dismissal is declined',async t=>{
+  const app=await mount(t,{respond:backend().respond,confirm:false,platform:'android'});
+  await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');
+  await app.tap('Edit prayer');await app.input('Lord, guide me. Amen.');
+  await app.back();assert.equal(app.field(),'Lord, guide me. Amen.');
+  assert.equal(app.alerts.at(-1).title,'Discard prayer edits?');
+  await app.tap('Cancel');assert.equal(app.field(),'Lord, guide me. Amen.');
+  await app.tap('Use my words');await app.tap('Another prayer');
+  app.has('Lord, guide me. Amen.');
+  await app.tap('Write a reflection');await app.input('Today I noticed');
+  await app.back();assert.equal(app.field(),'Today I noticed');
+  await app.tap('Keep for this session');app.has('Saved on this device');
+  await app.tap('you');await app.input('Saved draft');
+  await app.tap('On-device models');await app.back();assert.equal(app.field(),'Saved draft');
+  await app.tap('today');assert.equal(app.field(),'Saved draft');
+  assert.equal(app.alerts.at(-1).title,'Leave settings?');
+});
+
+test('large text uses manual onboarding, with no automatic advance or last-step Skip',async t=>{
+  const {act}=require('react-test-renderer');
+  t.mock.timers.enable({apis:['setInterval','Date'],now:Date.now()});
+  const app=await mount(t,{respond:backend().respond,firstUse:true,reduced:false,width:320,height:640,fontScale:2});
+  await act(async()=>t.mock.timers.tick(7000));app.has('Come as you are.');
+  await app.tap('Next');await app.tap('Next');app.has('Begin');
+  assert.ok(!app.screen().includes('Skip'));
+  await app.back();app.has('A quiet moment.');await app.tap('Next');await app.tap('Begin');
+  await app.tap('journey');app.has('Your days.');
+});
+
+test('Back minimises hosting setup without losing its name and releases a guest waiting-room seat',async t=>{
+  const service=backend();
+  const room={code:'AB1234',admissionRequired:true,admitted:false,position:2,total:0,counts:{},title:'Gathering'};
+  const app=await mount(t,{signedIn:true,respond:req=>req.url.startsWith('/v1/live')?Response.json(room):service.respond(req)});
+  await app.tap('Join a live session');await app.tap('Host a session');await app.input('Evening prayer');
+  await app.back();app.has('Join session');await app.tap('Host a session');assert.equal(app.field(),'Evening prayer');
+  await app.back();await app.input('AB1234');await app.tap('Join session');
+  app.has('in the queue');await app.back();app.has('How is your heart');
+  assert.equal(app.calls.at(-1).body.action,'depart');
+});
+
+test('a minister message stays editable on Back until the writer agrees to discard it',async t=>{
+  const app=await mount(t,{signedIn:true,respond:memberBackend(),confirm:false});
+  await app.tap('you');await app.tap('Give my life to Christ');await app.tap('Mary');
+  await app.input('Please call me');await app.back();
+  assert.equal(app.alerts.at(-1).title,'Discard this message?');assert.equal(app.field(),'Please call me');
+  assert.equal(app.calls.filter(call=>call.body?.action==='care').length,0);
+});

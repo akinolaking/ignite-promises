@@ -79,6 +79,10 @@ test('a QR code never sends a credential or admits someone without a choice',()=
   assert.deepEqual(links(env),[]);
   const sandbox=links({...env,VERCEL_PROJECT_ID:'prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',VERCEL_PROJECT_PRODUCTION_URL:'ignite-promises-testing.vercel.app'});
   assert.equal(sandbox.length,1);
+  const direct={...env,VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qfQudtTk',PROMISES_INTERNAL_APK_LINKS:'true'};
+  assert.deepEqual(links(direct),sandbox);
+  assert.deepEqual(links({...direct,VERCEL_ENV:'preview'}),[]);
+  assert.deepEqual(links({...direct,VERCEL_PROJECT_ID:'other'}),[]);
   assert.throws(()=>links({...env,ANDROID_APP_LINK_SHA256:sandbox[0].target.sha256_cert_fingerprints[0]}));
 });
 

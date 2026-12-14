@@ -325,7 +325,7 @@ export function worshipAudio({app,api,button}) {
   }
   window.addEventListener('pagehide',()=>stop());
   return {
-    stop, mount, panel,
+    stop, mount, panel, broadcasting:()=>Boolean(state?.host),
     actions(code,host,guestToken=()=>crypto.randomUUID()) {
       return {
         liveMic:()=>{if (host()) return startHost(code());},

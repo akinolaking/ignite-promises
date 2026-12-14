@@ -1,10 +1,13 @@
 // Attach to the current screen without replacing a draft or stopping a Live session.
-let active,revision=0;
+let active,revision=0,opener;
 const style=`
 .promises-dialog {width:min(calc(100vw - 28px),470px);max-height:90svh;overflow:auto;color:#142043;border:none;border-radius:22px;padding:clamp(18px,5vw,28px);background:white;box-shadow:0 20px 100px #09183933}
+.promises-dialog [role=alert]:focus{outline:none}
+.promises-dialog summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:500}
+.promises-dialog :focus-visible{outline:3px solid #3543c4;outline-offset:3px}
 .promises-dialog::backdrop{background:#08173999}
 .promises-dialog h2{font:400 1.85rem/1.14 Newsreader,Georgia,serif;margin:6px 0 14px}
-.promises-dialog h3{font-size:1.02rem;margin:14px 0 6px;font-weight:600}
+.promises-dialog h3{font-size:1.02rem;margin:14px 0 6px;font-weight:500}
 .promises-dialog p{margin:10px 0 16px;color:#415276;white-space:pre-line;overflow-wrap:anywhere}
 .promises-dialog label,.promises-dialog button{font-size:1rem;margin:12px 0 0;line-height:1.44}
 .promises-dialog label{display:block}
@@ -43,14 +46,15 @@ function dropdown(parent,title,options){
 }
 export function clearSupport(){
   revision++;
-  if(active){const el=active;active=null;if(el.open)el.close?.();el.remove()}
+  if(active){const el=active;active=null;if(el.open)el.close?.();el.remove();if(opener?.isConnected)opener.focus({preventScroll:true});opener=null}
 }
 export async function openSupport({api,section='care',ref,prayer,model,required=false,onDecline,onDelete}={}){
   clearSupport();
   const ticket=revision,live=()=>ticket===revision;
   const dialog=node('dialog'),title=node('h2'),view=node('div'),error=node('p');
   const complete=()=>{if(live())clearSupport()};
-  const leave=()=>{if(live()){complete();if(required)Promise.resolve(onDecline?.()).catch(()=>{})}};
+  const canLeave=()=>!sending&&(!view.querySelector('textarea')?.value.trim()||window.confirm('Discard this unsent message?'));
+  const leave=()=>{if(live()&&canLeave()){complete();if(required)Promise.resolve(onDecline?.()).catch(()=>{})}};
   const close=button(required?'Sign out':'Close',leave);
   title.id='support-title';title.tabIndex=-1;
   error.setAttribute('role','alert');
@@ -61,19 +65,19 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
   function screen(heading,...items){
     if(!live())return;
     title.textContent=heading;error.textContent='';view.replaceChildren(...items);
-    if(!dialog.isConnected){document.body.append(dialog);active=dialog;if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","")}
+    if(!dialog.isConnected){opener=document.activeElement;document.body.append(dialog);active=dialog;if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","")}
     title.focus({preventScroll:true});dialog.scrollTop=0;
   }
   let sending=false;
   async function save(payload,after){
     if(sending||!live())return;
-    sending=true;error.textContent='';view.inert=true;
+    sending=true;error.textContent='';view.inert=true;close.disabled=true;dialog.setAttribute('aria-busy','true');
     try {
       const response=await api('/api/operations','POST',payload);
       if(live())after(response);
     }catch{
       if(live())error.textContent='Could not confirm your changes. Check your connection and try again.';
-    }finally{view.inert=false;sending=false;}
+    }finally{view.inert=false;sending=false;close.disabled=false;dialog.removeAttribute('aria-busy');}
   }
   function consentPage(data){
     const existing=data.consent?.version===data.version;
@@ -138,7 +142,7 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
       }
       save({...(prior?{action:'reroute',id:prior.id}:{action:'care'}),requestId:id,minister:choice.value,message:field.value.trim(),consent:true},
         row=>screen('Request received',node('p','Reference '+row.id+'. Check Prayer and follow-up for a reply.')));
-    },true),button('Back',()=>carePage(data)));
+    },true),button('Back',()=>{if(canLeave())carePage(data)}));
   }
   function carePage(data){
     screen('I want to follow Jesus',node('p','Jesus, I come to you as I am. Please forgive me, help me trust you, and teach me to follow you in the choices I make today. Amen.'),

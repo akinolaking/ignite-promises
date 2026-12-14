@@ -52,7 +52,7 @@ function Display({ room }) {
       <Landscape scene="night"/>
       <View style={styles.shade}/>
       <Text style={styles.kicker}>SESSION CODE</Text>
-      <Text selectable style={styles.code} adjustsFontSizeToFit numberOfLines={1}>{room.code}</Text>
+      <Text selectable accessibilityLabel={room.code.split('').join(' ')} style={styles.code} adjustsFontSizeToFit numberOfLines={1}>{room.code}</Text>
       {verse && <>
         <Text style={styles.quote}>{verse.verse}</Text>
         <Text style={[styles.bold,styles.white]}>{verse.ref} · WEB</Text>
@@ -71,7 +71,7 @@ function Display({ room }) {
 
 // Room state lives in Screen so the person can check in and then return.
 // No journal history, actual check-in or recording is available here.
-export function Live({ account, session, setSession, identifiers, onBusy, onCheck, onExit, initialCode, onCare }) {
+export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, initialCode, onCare }) {
   const [creating,setCreating] = useState(false);
   const [code,setCode] = useState(initialCode || '');
   const [title,setTitle] = useState('');
@@ -231,6 +231,20 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
   }
 
   const leave=()=>{void depart();setSession(null);onExit();};
+  useEffect(()=>{
+    if(!backRef)return;
+    backRef.current=()=>{
+      if(busy)return;
+      if(creating&&!room){setCreating(false);setMessage('');return;}
+      if(!room||host&&!room.ended){onExit();return;}
+      if(room.ended){leave();return;}
+      Alert.alert(room.admitted?'Leave this session?':room.admissionRequired?'Leave the queue?':'Leave this session?',
+        room.admissionRequired?'Your place will be released. You can rejoin using the same code.':'You can rejoin using the same code.',[
+          {text:'Stay',style:'cancel'},{text:'Leave',style:'destructive',onPress:leave}
+        ]);
+    };
+    return ()=>{backRef.current=null;};
+  });
   const error=message?<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>:null;
   if (!account.connected) return <>
     <Text style={styles.title}>Ignite Live</Text>
@@ -238,7 +252,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
     <Action label="Check in" onPress={onCheck}/>
   </>;
   if (room?.ended) return <>
-    <Text style={styles.title}>This session has ended.</Text>
+    <Text accessibilityRole="header" style={styles.title}>This session has ended.</Text>
     <Action label="Check in" onPress={()=>{setSession(null);onCheck();}}/>
     <Action label="Done" subtle onPress={leave}/>
   </>;
@@ -295,7 +309,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
 
   const valid=code.length===6;
   return <>
-    <Text style={styles.title}>{creating?'Host a session':'Ignite Live'}</Text>
+    <Text accessibilityRole="header" style={styles.title}>{creating?'Host a session':'Ignite Live'}</Text>
     {creating ? <>
       <Text style={styles.bold}>Session name</Text>
       <TextInput value={title} accessibilityLabel="Session name" maxLength={80} editable={!busy} style={styles.input}
@@ -329,17 +343,17 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
 }
 
 const styles=StyleSheet.create({
-  title:{fontFamily:'Newsreader',fontSize:31,lineHeight:37,letterSpacing:-.7,color:ink,marginVertical:12},
-  bold:{fontFamily:'DMBold',fontSize:16,color:ink},note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey},
-  input:{borderWidth:1,borderColor:'#BCC7E8',fontSize:18,padding:16,color:ink,fontFamily:'DMSans',borderRadius:16},
+  title:{fontFamily:'Newsreader',fontSize:31,lineHeight:38,letterSpacing:-.3,color:ink,marginVertical:12},
+  bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey},
+  input:{borderWidth:1,borderColor:'#7787AA',fontSize:18,padding:16,color:ink,fontFamily:'DMSans',borderRadius:16},
   action:{backgroundColor:blue,borderRadius:32,minHeight:55,padding:12,justifyContent:'center',alignItems:'center'},
   subtle:{backgroundColor:mist},hero:{borderRadius:26,overflow:'hidden',backgroundColor:'#0C1433',alignItems:'center',padding:24,gap:12},
   shade:{...StyleSheet.absoluteFillObject,backgroundColor:'#09143799'},white:{color:'white'},
-  kicker:{fontFamily:'DMBold',fontSize:12,color:'white',letterSpacing:2},
-  code:{fontFamily:'DMBold',fontSize:42,letterSpacing:4,color:'white'},
-  quote:{fontFamily:'Newsreader',fontSize:25,lineHeight:31,textAlign:'center',color:'white'},
+  kicker:{fontFamily:'DMBold',fontSize:13,color:'white',letterSpacing:1},
+  code:{fontFamily:'DMBold',fontSize:37,letterSpacing:3,fontVariant:['tabular-nums'],color:'white'},
+  quote:{fontFamily:'Newsreader',fontSize:25,lineHeight:35,textAlign:'center',color:'white'},
   section:{gap:12,paddingVertical:4},row:{flexDirection:'row',alignItems:'center',gap:14},
-  themeLabel:{fontFamily:'DMSans',fontSize:15,width:83,color:ink},
+  themeLabel:{fontFamily:'DMSans',fontSize:15,lineHeight:22,flexShrink:1,minWidth:78,color:ink},
   track:{flex:1,height:7,backgroundColor:'#DFE6FA',borderRadius:6},fill:{height:7,backgroundColor:blue,borderRadius:6},
   grid:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',rowGap:10},
   cell:{width:'48%',alignItems:'center',justifyContent:'center',backgroundColor:mist,borderRadius:16,

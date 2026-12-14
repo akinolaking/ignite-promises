@@ -35,10 +35,10 @@ function loadScreen(name, mocks, fetch) {
   return mod.exports;
 }
 
-async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true }) {
+async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, width=390, height=844, fontScale=1 }) {
   const stateListeners = new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
-  const alerts = [];
+  const alerts = [],backHandlers=new Set();
   const liveAudio=[];
   const calls = [];
   const failures = [];
@@ -52,7 +52,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     },
   };
   const rn = {
-    View: 'View', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput',
+    View: 'View', Modal:'Modal', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput',
     Switch: 'Switch', KeyboardAvoidingView: 'KeyboardAvoidingView',
     Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
     Platform: { OS: platform },
@@ -60,10 +60,13 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
       alert(title, message, buttons) {
         alerts.push({ title, message });
         // Confirm the host's destructive end-session dialog.
-        return buttons?.find(b => b.style === 'destructive')?.onPress();
+        if(confirm)return buttons?.find(b => b.style === 'destructive')?.onPress();
       },
     },
-    BackHandler: { addEventListener: () => ({ remove() {} }) },
+    BackHandler: { addEventListener: (type,callback) => {
+      backHandlers.add(callback);
+      return {remove:()=>backHandlers.delete(callback)};
+    } },
     AppState: appState,
     Animated: {
       View:'View',Value:class {setValue(){}},timing:()=>({start(){},stop(){}})
@@ -78,7 +81,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
       openURL:async url=>links.push(url)
     },
     StyleSheet: { create: obj => obj },
-    useWindowDimensions: () => ({ width: 390, fontScale: 1 }),
+    useWindowDimensions: () => ({ width,height,fontScale }),
   };
   const session = { id: 'test-session', getToken: async () => 'test-token' };
   const user = { id: 'test-user', firstName: 'Ella' };
@@ -140,6 +143,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
   await act(async () => { tree = create(React.createElement(App)); });
   t.after(async () => {
     await act(async () => tree.unmount());
+    assert.equal(backHandlers.size,0,'Back handlers leaked after unmount');
     assert.equal(stateListeners.size, 0, 'AppState observers leaked after unmount');
     assert.equal(urlListeners.size, 0, 'Link listeners leaked after unmount');
     if (failures.length) throw failures[0];
@@ -173,7 +177,15 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     await act(async()=>scroll.props[pressed?'onTouchStart':'onTouchEnd'](event));
   }
   async function link(url){await act(async()=>{for(const fn of urlListeners)fn({url});});}
-  return { tap, input, has, screen, setAppState, calls, alerts, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  async function back(){
+    await act(async()=>{
+      const sheet=tree.root.findAllByType('Modal').at(-1);
+      if(sheet)return sheet.props.onRequestClose();
+      for(const handler of [...backHandlers].reverse())if(handler())break;
+    });
+  }
+  const field=()=>tree.root.findByType('TextInput').props.value;
+  return { back,field,tap, input, has, screen, setAppState, calls, alerts, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount };

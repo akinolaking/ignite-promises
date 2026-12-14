@@ -1,3 +1,4 @@
+import { needsSupport } from '../modules/checkin/index.mjs';
 import { getMedia, apiCredentials, apiPath } from './shared/request.mjs';
 import { moods, readings, preparePrayer, prayerContext, songSuggestions, resolveMedia, loadChapter } from '../modules/recommendations/index.mjs';
 export { preparePrayer, songSuggestions } from '../modules/recommendations/index.mjs';
@@ -85,6 +86,8 @@ async function localDraft(model, task, content, signal, progress) {
 }
 
 export async function generatePrayer(selection, { model=globalThis.LanguageModel, signal, progress }={}) {
+  // Re-screen personal edits before loading any generation runtime.
+  if([selection.ownFeeling,selection.draft,selection.situation,selection.prayer].some(t=>t&&needsSupport(t)))return null;
   const context = prayerContext(selection);
   if (model === globalThis.LanguageModel && !await permitted(model,signal)) return null;
   const result = await localDraft(model, instructions, context, signal, progress);
@@ -160,7 +163,7 @@ export function mountSongs(list, media, request=getMedia) {
   };
 }
 
-export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChange, pro, request}={}) {
+export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChange, pro, request, onSupport}={}) {
   if (!root) return;
   const doc = root.ownerDocument;
   const details = root.closest('.readingDetails');
@@ -249,6 +252,10 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
     const done = action('Use my words', () => {
       if (!area.value.trim() || area.value.length > 700) {
         status.textContent = 'Write between 1 and 700 characters.'; return;
+      }
+      if (needsSupport(area.value)) {
+        if(onSupport)return onSupport();
+        status.textContent='Please reach out to a person who can help you now.';return;
       }
       update({prayer:area.value.trim(), prayerSource:'Your own words'});
       edit.focus();

@@ -1,6 +1,17 @@
 import { initAccount, api, signIn, signOut } from './identity/index.mjs';
 
 const $=id=>document.getElementById(id);
+if(window.location.hostname==='cockpit.mypromises.xyz'){
+  $('console-link').href='https://console.mypromises.xyz/';
+  document.querySelectorAll('a[href="./Promises.html"]').forEach(link=>{link.href='https://app.mypromises.xyz/'});
+}
+let feedbackTimer,formDraft;
+function feedback(label,error=false){
+  window.clearTimeout(feedbackTimer);
+  $('feedback').textContent=label;
+  $('feedback').toggleAttribute('data-error',error);
+  if(label)feedbackTimer=window.setTimeout(()=>{$('feedback').textContent=''},4500);
+}
 const time=value=>new Date(value).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})+' UTC';
 const actions={
   'room.stopped':'Stopped a Live session','reports.read':'Viewed report queue','reports.resolved':'Resolved a report','reports.flagged':'Flagged a report',
@@ -93,7 +104,7 @@ function adminFrame(){
       <label id="organisation" hidden>Ministry name<input name="ministry" maxlength="100"></label>
       <label class="check"><input type="checkbox" name="verified" required>I verified this member’s identity and role.</label>
       <label class="check" id="vetting" hidden><input type="checkbox" name="checked">I verified their affiliation and completed safeguarding checks.</label>
-      <button class="accent">Create invitation</button>
+      <button class="accent">Create invitation</button><button type="reset">Clear form</button>
     </form>
     <h3>Invitations and assignments</h3><ul id="assignments"></ul>
     <div id="legacy"><h3>Previous reviewer grants</h3><ul id="staff"></ul></div>
@@ -109,6 +120,17 @@ function adminFrame(){
     $('organisation').hidden=!minister;fields.ministry.required=minister;
     $('vetting').hidden=!vetting;fields.checked.required=vetting;
   };
+  form.onreset=()=>{
+    formDraft=null;
+    $('organisation').hidden=$('vetting').hidden=true;
+    form.elements.ministry.required=form.elements.checked.required=false;
+  };
+  if(formDraft&&formDraft.userId===account?.userId){
+    for(const [name,value] of Object.entries(formDraft.values))form.elements[name].value=value;
+    form.oninput({target:{}});
+    const panel=form.closest('details');
+    panel.open=true;formDraft=null;
+  }
   form.onsubmit=e=>{
     e.preventDefault();
     const {user,scope,displayName,ministry,checked,verified}=form.elements;
@@ -256,11 +278,13 @@ async function refresh(command){
   if(busy||!account?.userId||account.suspended)return;
   clearTimeout(timer);
   const current=epoch;
+  let committed=false;
   busy=true;
   $('refresh').disabled=true;
   try{
     if(command){
       await api('/api/cockpit','POST',command);
+      committed=true;
       if(current!==epoch)return;
       document.activeElement?.blur?.();
       if(command.action==='invite'){$('invite').reset();$('invite').oninput({target:{}})}
@@ -276,20 +300,26 @@ async function refresh(command){
     if(current!==epoch)return;
     network=[new Date().toLocaleTimeString('en-GB')+' · Cockpit API · '+Math.round(performance.now()-start)+' ms',...network].slice(0,20);
     paint(data);
+    if(command)feedback(command.action==='invite'?'Invitation created.':command.action==='stop'?'Session ended.':'Change saved.');
     if(!$('pause').hidden&&!paused&&!document.hidden)timer=setTimeout(()=>refresh(),15000);
   }catch(error){
     if(current!==epoch)return;
     if(command&&[400,409,429].includes(error?.status)){
-      showStatus('Could not save this change. Check the fields or refresh to see any updates.',true);
+      const copy=error.status===409?'This item changed. Refresh and try again.':
+        error.status===429?'Wait a moment before trying again.':'Check your entries and try again.';
+      feedback(copy,true);showStatus(copy,true);
+      if(!$('pause').hidden&&!paused&&!document.hidden)timer=setTimeout(()=>refresh(),15000);
       return;
     }
+    formDraft=null;
     $('workspace').replaceChildren();$('tools').hidden=false;$('pause').hidden=true;
+    if(committed)return showStatus('Change saved. Refresh to reload your workspace.',true);
     showStatus(error?.code==='staff_required'?'This account has no current staff assignment.':
       'Could not verify staff access. Sign in again using two-step verification or contact your administrator.',true);
   }finally{if(current===epoch){busy=false;$('refresh').disabled=false;}}
 }
 function clear(){
-  epoch++;clearTimeout(timer);network=[];busy=false;paused=false;
+  epoch++;clearTimeout(timer);network=[];formDraft=null;feedback('');busy=false;paused=false;
   $('pause').textContent='Pause updates';
   $('workspace').replaceChildren();$('tools').hidden=true;$('title').textContent='Staff access';
 }
@@ -301,7 +331,12 @@ $('pause').onclick=()=>{
 $('refresh').onclick=()=>refresh();
 $('auth').onclick=()=>account?.userId?signOut():signIn();
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){clear();showStatus('Access paused.');}
+  if(document.hidden){
+    const form=$('invite');
+    const draft=!busy&&form&&form.closest('details').open?{userId:account?.userId,
+      values:Object.fromEntries(['user','displayName','ministry','scope'].map(key=>[key,form.elements[key].value]))}:null;
+    clear();formDraft=draft;showStatus('Access paused.');
+  }
   else if(account?.userId&&!account.suspended)refresh();
   else showStatus('Sign in with your staff account.');
 });

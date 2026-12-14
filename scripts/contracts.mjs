@@ -64,13 +64,16 @@ export function contract(){
       paystackWebhook:{type:'apiKey',in:'header',name:'x-paystack-signature'}
     }}};
 }
-const testCert='0A:FD:52:02:92:85:62:AA:A9:D5:CE:50:ED:E6:A1:D1:F9:C0:53:3E:02:A5:DC:C5:57:25:98:E6:58:89:FA:23';
+// Expo signs direct APKs with the managed upload certificate. Play re-signs store packages.
+const directCert='0A:FD:52:02:92:85:62:AA:A9:D5:CE:50:ED:E6:A1:D1:F9:C0:53:3E:02:A5:DC:C5:57:25:98:E6:58:89:FA:23';
 export function links(env) {
   const test=env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b' &&
     env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app';
-  const fingerprint=test?testCert:env.VERCEL_ENV==='production'?env.ANDROID_APP_LINK_SHA256:'';
+  const direct=env.VERCEL_ENV==='production' && env.VERCEL_PROJECT_ID==='prj_6qKsWAFTiH3G1nUNEvK6qfQudtTk'
+    && env.PROMISES_INTERNAL_APK_LINKS==='true';
+  const fingerprint=test||direct?directCert:env.VERCEL_ENV==='production'?env.ANDROID_APP_LINK_SHA256:'';
   if(!fingerprint)return [];
-  if(!/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(fingerprint)||(!test&&fingerprint===testCert))throw Error('Verify Android signing certificate');
+  if(!/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(fingerprint)||(!test&&!direct&&fingerprint===directCert))throw Error('Verify Android signing certificate');
   return [{relation:['delegate_permission/common.handle_all_urls'],target:{namespace:'android_app',package_name:'com.onenetservers.ignitepromises',sha256_cert_fingerprints:[fingerprint]}}];
 }
 export async function publishContracts(root,out,env=process.env){

@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
 import Feather from '@expo/vector-icons/Feather';
@@ -141,16 +141,18 @@ export function MemberGate({account,children}) {
   },[account.operations,account.api,account.paused,retry]);
   if(!account.operations||account.paused)return children(null,setHome);
   if(home?.version && home.consent?.version===home.version) return children(home,setHome);
-  return <SafeAreaView style={s.page}><ScrollView contentContainerStyle={s.wrap}>
+  return <SafeAreaView style={s.page}>
+    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     {failed?<><Text style={s.body}>Your notices couldn’t load.</Text>
       <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/></>:
       home?<Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>:<ActivityIndicator color={iris}/>}
     <Action label="Sign out" plain onPress={account.signOut}/>
     {!!account.userId&&<DeleteAccount account={account}/>}
-  </ScrollView></SafeAreaView>;
+  </ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }
 
-export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
+export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMode}) {
   const [minister,setMinister]=useState('');
   const [reason,setReason]=useState('');
   const [message,setMessage]=useState('');
@@ -158,6 +160,11 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
   const [busy,setBusy]=useState(false);
   const pending=useRef(null);
   const [reroute,setReroute]=useState(null);
+  useEffect(()=>{
+    if(!guard)return;
+    guard.current={busy,dirty:!!message.trim()};
+    return ()=>{guard.current=null;};
+  },[guard,busy,message]);
   const ministers=(home.ministers||[]).filter(m=>m.key!==reroute?.recipientKey);
   const selected=ministers.find(m=>m.key===minister);
   function changeRecipient(row=null){
@@ -178,7 +185,8 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
         if(action.action!=='withdraw') {
           pending.current=null;setConsent(false);setMessage('');setReason('');
           Alert.alert(report?'Report received':'Request received','You can follow its progress under You.');
-          if(action.action==='reroute')changeRecipient();else onBack();
+          if(action.action==='reroute')changeRecipient();
+          else {if(guard)guard.current=null;onBack();}
         }
       }
       const updated=await account.api(path);
@@ -249,12 +257,12 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
 }
 const s=StyleSheet.create({
   flex:{flex:1},page:{flex:1,backgroundColor:'#FFF'},wrap:{alignSelf:'center',width:'100%',maxWidth:580,padding:24,gap:16,flexGrow:1,justifyContent:'center'},
-  title:{fontFamily:'Newsreader',fontSize:36,lineHeight:42,color:'#121A34',marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:32,lineHeight:39,color:'#121A34',marginVertical:12},
   row:{flexDirection:'row',gap:12,alignItems:'center',paddingVertical:10,minHeight:48},
   body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34'},
-  input:{fontFamily:'DMSans',fontSize:16,color:'#121A34',padding:14,minHeight:120,borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
+  input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34',padding:14,minHeight:120,borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
   note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#51607C'},panel:{padding:14,gap:12,borderRadius:18,backgroundColor:'#F3F6FC'},
-  label:{fontFamily:'DMBold',fontSize:16,color:'#121A34'},white:{color:'#FFF'},colour:{color:iris},
+  label:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:'#121A34'},white:{color:'#FFF'},colour:{color:iris},
   button:{alignItems:'center',justifyContent:'center',backgroundColor:iris,padding:14,minHeight:52,borderRadius:26},
   plain:{backgroundColor:'#F3F6FC'},disabled:{opacity:.55}
 });

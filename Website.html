@@ -35,7 +35,7 @@
       <a href="/Promises.html" class="open">Open app <svg aria-hidden="true"><use href="#arrow"/></svg></a>
     </nav>
   </header>
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="hero" aria-labelledby="hero-heading">
       <div class="landscape" aria-hidden="true">
         <svg viewBox="0 0 1600 880" preserveAspectRatio="xMidYMid slice" focusable="false" xmlns="http://www.w3.org/2000/svg">
@@ -114,7 +114,7 @@
       <div class="wrap intro">
         <h1 id="hero-heading">A quiet moment<br><i>with God.</i></h1>
         <p>Start with how you feel. Find a Bible verse, a prayer and worship music for the day you’re having.</p>
-        <a class="button" href="/Promises.html">Start a check-in <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a class="button" href="/Promises.html#check-in">Start a check-in <svg aria-hidden="true"><use href="#arrow"/></svg></a>
         <p class="pilot">Invited testers only · Please use sample entries.</p>
       </div>
     </section>
@@ -157,9 +157,10 @@
           <form id="join" hidden>
             <label for="code">Your invitation code</label>
             <div>
-              <input id="code" required maxlength="6" pattern="[a-zA-Z0-9]{6}" title="Enter six letters or numbers" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="6 characters">
-              <button class="button" type="submit">Join <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+              <input id="code" required maxlength="64" aria-describedby="code-help" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="6 characters">
+              <button class="button" type="submit">Next <svg aria-hidden="true"><use href="#arrow"/></svg></button>
             </div>
+            <p id="code-help" role="status">Enter six letters or numbers from the host.</p>
           </form>
           <noscript><a class="button" href="/Promises.html">Open Promises</a></noscript>
           <p>Live audio is in testing. Availability depends on the host, your browser and the connection.</p>
@@ -210,7 +211,7 @@
           <p>Check the inbox for the email address you entered. Look in spam or junk if it hasn’t arrived. Check the address before requesting a new code. Enter the latest code only on the Promises sign-in screen.</p>
         </details>
         <details><summary>Can I join from my phone?</summary>
-          <p>Scan the host’s QR code or enter the six characters in <a href="#live">Ignite Live</a>. Choose the browser or the installed app, confirm the room and tap Join. Use headphones when the host starts audio.</p>
+          <p>Scan the host’s QR code or enter the six characters in <a href="#live">Ignite Live</a>. Choose your browser or the installed app, then tap Join. Use headphones when the host starts audio.</p>
         </details>
         <details><summary>What happens to my journal?</summary>
           <p>Guest reflections stay in this browser. Sign in to save new entries to your account. Free shows the last 30 days. You can export or clear your saved reflections from your account at any time.</p>

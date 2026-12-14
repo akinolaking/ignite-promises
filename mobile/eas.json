@@ -50,6 +50,18 @@
         "EXPO_PUBLIC_BUILD_CHANNEL": "testing",
         "EXPO_PUBLIC_API_URL": "https://ignite-promises-testing.vercel.app"
       }
+    },
+    "release-apk": {
+      "extends": "production",
+      "environment": "production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_BUILD_CHANNEL": "production",
+        "EXPO_PUBLIC_API_URL": "https://api.mypromises.xyz"
+      }
     }
   }
 }

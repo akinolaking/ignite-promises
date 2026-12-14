@@ -1,6 +1,6 @@
 import React, {useState,useRef,useEffect,useCallback} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,Linking,ActivityIndicator,
-  AppState,Alert,KeyboardAvoidingView,Platform,Switch,BackHandler} from 'react-native';
+  AppState,Alert,KeyboardAvoidingView,Modal,Platform,Switch,BackHandler,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {useFonts} from 'expo-font';
@@ -21,11 +21,15 @@ import {journeyPages,visibleHistory} from './journeyPages.mjs';
 import {inviteCode} from './release.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {moods,chooseReading,localMedia,resolveMedia,readerUrl,translations,readingReason,loadChapter,preparePrayer,songSuggestions} from '../modules/recommendations/index.mjs';
-import {fallback} from '../modules/checkin/index.mjs';
+import {fallback, needsSupport} from '../modules/checkin/index.mjs';
 import {feelingNames,toggleFeeling,snapshot,saveEntry,savePreferences,clearEntries,journalLimit,characterCount} from '../modules/journey/index.mjs';
 
 const blue='#414FE7',ink='#121A34',mist='#F3F6FC',grey='#576580';
 const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
+const sectionNames={check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+  options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
+  report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
+  models:'Model settings',support:'Support'};
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
@@ -103,6 +107,10 @@ function Chapter({media,api}){
 }
 
 function Screen({account:a,home,setHome,invite,clearInvite}){
+  const {width,fontScale}=useWindowDimensions();
+  const narrow=width/fontScale<315;
+  const [editing,setEditing]=useState(false);
+  const liveBack=useRef(null),careGuard=useRef(null),checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
   const [page,setPage]=useState('today'), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
   const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
@@ -132,8 +140,25 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   const versionLink=readerUrl(media,reader);
   const hasNewAPI=a.operations;
   const canCare=!!home;
+  const prefsChanged=['goal','scene','name','showScore','translation'].some(key=>prefs[key]!==profile[key]);
+  function chooseTab(next){
+    if(next===page||busy)return;
+    if(page==='you'&&prefsChanged){
+      Alert.alert('Leave settings?', 'Your changes haven’t been saved.',[
+        {text:'Keep editing',style:'cancel'},
+        {text:'Discard',style:'destructive',onPress:()=>go(next)}
+      ]);
+    }else go(next);
+  }
+  function closeEditor(){
+    if(edit===media.prayer)return setEditing(false);
+    Alert.alert('Discard prayer edits?', 'Your previous prayer will stay in place.',[
+      {text:'Keep editing',style:'cancel'},
+      {text:'Discard',style:'destructive',onPress:()=>setEditing(false)}
+    ]);
+  }
   function resetSelection(){
-    setChoices([]);setOwnFeeling('');setOptions([]);setMedia(null);setEdit('');preferences.current={};matchedWords.current=false;
+    setChoices([]);setOwnFeeling('');setOptions([]);setMedia(null);setEdit('');setEditing(false);preferences.current={};matchedWords.current=false;
   }
   function choose(id){
     const next=toggleFeeling(choices,id);
@@ -149,6 +174,13 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   }
   function changePrayer(next){
     setMedia({...media,...next,edited:true});
+  }
+  function renewPrayer(clearTopic=false){
+    const replace=()=>changePrayer(preparePrayer(media,'',{previous:media.prayer,moodIds:media.moodIds,clearTopic}));
+    if(media.prayerSource!=='Your own words')return replace();
+    Alert.alert('Replace your words?', 'The new prayer will replace your edits in this check-in.',[
+      {text:'Keep my words',style:'cancel'},{text:'Replace',style:'destructive',onPress:replace}
+    ]);
   }
   function care(source){setCareSource(source);go('care');}
   async function older(from){
@@ -184,7 +216,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   },[a.adFree]);
   useEffect(()=>{
     if(!invite||busy||a.paused)return;
-    const accept=()=>{setLive(null);setInputCode(invite);go('live');};
+    const accept=()=>{setEditing(false);setLive(null);setInputCode(invite);go('live');};
     if(['today','journey','listen'].includes(page)&&!live)accept();
     else Alert.alert('Open this session?', 'You have an invite for '+invite+'.', [
       {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
@@ -195,11 +227,15 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   function go(next){
     generation.current++;setToday(iso());
     cancel();setStatus('');
+    if(next==='check'&&tabs[page])checkFrom.current=page;
+    if(next==='type'&&['check','today'].includes(page))typeFrom.current=page;
+    if(next==='voice'&&['check','type','today'].includes(page))voiceFrom.current=page;
     if(tabs[next]){
+      checkFrom.current='today';typeFrom.current='check';voiceFrom.current='check';
       setDraft('');setVoice(false);resetSelection();setNote('');
-      setPrefs(profile);
+      if(next!=='you'||tabs[page])setPrefs(profile);
     }
-    if(next==='all')allFrom.current=page;
+    if(next==='all'&&['check','options','type'].includes(page))allFrom.current=page;
     if(next==='loading')setWhy(false);
     if(next!=='reading')setListening(false);
     if(next==='voice'&&!a.adFree)next='gate';
@@ -207,15 +243,25 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   }
   function back(){
     if(busy)return;
-    if(page==='check'&&(choices.length||ownFeeling||draft)){
-      Alert.alert('Discard this check-in?', 'Your words and choices are still here.',[
-        {text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>go('today')}
+    if(editing)return closeEditor();
+    if(page==='you')return chooseTab('today');
+    if(page==='live'&&liveBack.current)return liveBack.current();
+    if(careGuard.current?.busy)return;
+    if(careGuard.current?.dirty){
+      Alert.alert('Discard this message?', 'Your message hasn’t been sent.',[
+        {text:'Keep writing',style:'cancel'},
+        {text:'Discard',style:'destructive',onPress:()=>{careGuard.current=null;back();}}
       ]);return;
     }
-    if((page==='editPrayer'&&edit!==media.prayer)||(page==='reading'&&media.reopened&&(media.edited||editionEdited))){
+    if((page==='check'||(page==='type'&&typeFrom.current==='today'))&&(choices.length||ownFeeling||draft)){
+      Alert.alert('Discard this check-in?', 'Your words and choices are still here.',[
+        {text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>go(checkFrom.current)}
+      ]);return;
+    }
+    if(page==='reading'&&media.reopened&&(media.edited||editionEdited)){
       Alert.alert('Discard changes?', 'You haven’t saved these changes yet.',[
         {text:'Keep editing',style:'cancel'},
-        {text:'Discard',style:'destructive',onPress:()=>go(page==='editPrayer'?'reading':previous.current)}
+        {text:'Discard',style:'destructive',onPress:()=>go(previous.current)}
       ]);return;
     }
     if(page==='reflection'&&note!==(saved?.reflection||'')){
@@ -225,8 +271,8 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
       ]);
       return;
     }
-    go(({reading:previous.current,loading:previous.current,studio:'reading',editPrayer:'reading',reflection:'reading',report:'reading',
-      care:careSource,partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:'check',gate:'check',type:'check'})[page]||'today');
+    go(({reading:previous.current,loading:previous.current,studio:'reading',check:checkFrom.current,reflection:'reading',report:'reading',
+      care:careSource,partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -328,6 +374,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
       ++syncGeneration.current;
       filters.current={search:'',year:'',period:'week'};
       setEntries(next);go('journey');
+      setStatus(a.sync?'Saved to Journey.':'Saved on this device until you close the app.');
     });
   }
   async function changePause(pause){
@@ -346,21 +393,21 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   function content(){
     switch(page){
       case 'today':return <Today {...profile} entries={entries} go={go} live={!!live} open={show}/>;
-      case 'live':return <Live account={a} session={live} setSession={setLive} identifiers={identifiers}
+      case 'live':return <Live backRef={liveBack} account={a} session={live} setSession={setLive} identifiers={identifiers}
         key={inputCode} initialCode={inputCode} onBusy={setBusy}
         onExit={()=>{setInputCode('');go('today');}} onCheck={()=>go('check')} onCare={canCare?()=>care('live'):null}/>;
       case 'partners':return <Partners account={a} media={media}/>;
       case 'notices':case 'requests':case 'care':case 'report':
-        return canCare?<MemberCentre key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
+        return canCare?<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
           onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>:null;
       case 'check':return <>
         <Heading>How is your heart today?</Heading>{choiceHint()}
         <View style={s.grid}>{moods.slice(0,6).map((m,i)=>
           <Pressable key={m.id} accessibilityRole="checkbox" accessibilityState={{checked:choices.includes(m.id)}}
-            onPress={()=>choose(m.id)} style={[s.mood,choices.includes(m.id)&&s.selected]}>
+            onPress={()=>choose(m.id)} style={[s.mood,narrow&&s.wideMood,choices.includes(m.id)&&s.selected]}>
             <View style={[s.fg,{backgroundColor:['#B9C8FF','#FFCF60','#86E6CD','#FFAD9F','#D6B1F9','#87CAFF'][i]}]}>
               <Feather name={['frown','smile','smile','meh','meh','frown'][i]} color={ink} size={31}/>
-            </View><Text style={[s.bold,{fontSize:14}]}>{m.label}</Text>
+            </View><Text style={[s.bold,{fontSize:15,textAlign:'center'}]}>{m.label}</Text>
           </Pressable>)}</View>
         <Btn text="Describe how I feel" light icon="edit-3" press={()=>go('type')}/>
         <Btn text="Use voice" icon="mic" light press={()=>go('voice')}/>
@@ -395,7 +442,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         <Text style={[s.bold,s.white]}>{stop.current?'Finish':status?'':'Tap to speak'}</Text>
         {status?<Btn text="Cancel" light press={()=>go('voice')}/>:<Btn text="Type instead" light press={()=>go('type')}/>}
       </View>;
-      case 'support':return <><Heading>You deserve support right now.</Heading><Text style={s.text}>If you may be in immediate danger, contact local emergency services now.</Text><Text style={s.text}>Can you reach someone you trust and ask them to stay with you?</Text><Btn text="Back to Today" press={()=>go('today')}/></>;
+      case 'support':return <><Heading>You deserve support right now.</Heading><Text style={s.text}>If you may be in immediate danger, contact local emergency services now.</Text><Text style={s.text}>If it is safe, reach out to someone you trust who can stay with you. If someone is hurting you, choose someone outside that situation.</Text><Text style={s.text}>This app has not notified anyone. Please do not wait for a reply here.</Text><Btn text="Back to Today" press={()=>go('today')}/></>;
       case 'options':
       case 'all':return <>
         <Heading>What feels closest?</Heading>
@@ -418,21 +465,12 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         <Btn text="Edit my words" flat press={()=>go('type')}/>
         <Btn text="Check in manually" flat press={()=>{resetSelection();go('check');}}/>
       </>;
-      case 'loading':return <ActivityIndicator color={blue} size="large"/>;
-      case 'editPrayer':return <>
-        <Heading>Make this prayer yours.</Heading>
-        <TextInput style={s.input} value={edit} multiline textAlignVertical="top" onChangeText={setEdit}
-          accessibilityLabel="Edit this prayer" maxLength={700} autoCorrect={false} spellCheck={false}/>
-        <Text style={s.note}>{edit.length} / 700</Text>
-        <Btn text="Use my words" disabled={!edit.trim()||edit.length>700}
-          press={()=>{changePrayer({prayer:edit.trim(),prayerSource:'Your own words'});go('reading');}}/>
-        <Btn text="Cancel" flat press={()=>go('reading')}/>
-      </>;
+      case 'loading':return <ActivityIndicator accessibilityLabel="Opening your Promise" color={blue} size="large"/>;
       case 'reading':return <>
         <View style={s.reading}>
           <Landscape scene={profile.scene}/><View style={s.shade}/>
           <Text style={[s.bold,s.white]}>{feelingNames({context:media},moodName)}</Text>
-          <Text style={s.verse}>{media.verse}</Text>
+          <Text style={s.verse} selectable>{media.verse}</Text>
           <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" onPress={()=>open(media.bibleUrl)}><Text style={[s.bold,s.white]}>{media.ref} · {media.version} ↗</Text></Pressable>
           <Btn text="Make a card" light press={()=>go('studio')}/>
         </View>
@@ -450,18 +488,41 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         {versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
         <Text style={s.note}>{media.attribution}</Text>
-        <Text style={s.bold}>{media.prayerSource}{media.prayerSource!=='Your own words'&&media.prayerPattern?' · '+media.prayerPattern:''}</Text>
-        <Text accessibilityLiveRegion="polite" style={s.text}>{media.prayer}</Text>
-        <Btn text="Edit prayer" flat icon="edit-3" press={()=>{setEdit(media.prayer);go('editPrayer');}}/>
-        <Btn text="Another prayer" light icon="refresh-cw" press={()=>changePrayer(preparePrayer(media,'',{previous:media.prayer,moodIds:media.moodIds}))}/>
+        <Text accessibilityRole="header" style={s.section}>A prayer for today</Text>
+        <Text style={s.note}>{media.prayerSource}{media.prayerSource!=='Your own words'&&media.prayerPattern?' · '+media.prayerPattern:''}</Text>
+        <Text accessibilityLiveRegion="polite" style={s.text} selectable>{media.prayer}</Text>
+        <Btn text="Edit prayer" light icon="edit-3" disabled={busy} press={()=>{setEdit(media.prayer);setEditing(true);}}/>
+        {editing&&<Modal visible transparent animationType="none" onRequestClose={closeEditor}>
+          <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS==='ios'?'padding':undefined}>
+            <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={closeEditor}/>
+            <SafeAreaView edges={['bottom','left','right']} style={s.sheet} accessibilityViewIsModal onAccessibilityEscape={closeEditor}>
+              <View style={s.sheetHead}>
+                <Text style={[s.bold,s.grow]} accessibilityRole="header">Edit your prayer</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close editor" style={s.fg} onPress={closeEditor}>
+                  <Feather name="x" size={21} color={ink}/>
+                </Pressable>
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.sheetContent}>
+                <TextInput style={[s.input,{minHeight:144}]} autoFocus value={edit} multiline textAlignVertical="top" onChangeText={setEdit}
+                  accessibilityLabel="Edit this prayer" maxLength={700} autoCorrect={false} spellCheck={false}/>
+                <Text style={s.note}>{edit.length} / 700 · Save the Promise to keep your edits.</Text>
+                <Btn text="Use my words" disabled={!edit.trim()||edit.length>700}
+                  press={()=>{if(needsSupport(edit))return support();changePrayer({prayer:edit.trim(),prayerSource:'Your own words'});setEditing(false);}}/>
+                <Btn text="Cancel" flat press={closeEditor}/>
+              </ScrollView>
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+        </Modal>}
+        <Btn text="Another prayer" light icon="refresh-cw" disabled={busy} press={()=>renewPrayer()}/>
         {!!media.prayerTopic&&<Btn text="Remove the suggested context" flat
-          press={()=>changePrayer(preparePrayer(media,'',{previous:media.prayer,clearTopic:true,moodIds:media.moodIds}))}/>}
+          disabled={busy} press={()=>renewPrayer(true)}/>}
+        <Text accessibilityRole="header" style={s.section}>Music for this moment</Text>
         <Song m={media}/>
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
         {listening&&<MoreSongs media={media} api={a.api}/>}
         {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
           <Btn text={media.reopened?'Save changes':saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'} press={save} disabled={busy}/>}
-        <Btn text={saved?.reflection?'Read reflection':'Write a reflection'} flat press={()=>go('reflection')}/>
+        <Btn text={saved?.reflection?'Read reflection':'Write a reflection'} disabled={busy} flat press={()=>go('reflection')}/>
         {a.adFree&&canCare&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
         {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
@@ -478,7 +539,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           <Btn text={a.sync?'Save to Journey':'Keep for this session'} press={save}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>
         </>}</>;
-      case 'journey':return <Journey filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
+      case 'journey':return <Journey confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
         busy={busy} load={older} open={show} check={()=>go('check')}/>;
       case 'listen':return <><Heading>Songs for today.</Heading>
         {[...new Set([...entries.map(e=>e.moodId),...moods.map(m=>m.id)])].map(id=>{
@@ -495,21 +556,22 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           <Btn text={refreshing?'Checking…':'Refresh access'} icon="refresh-cw" light disabled={busy||refreshing} press={refresh}/>
         </>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
+        <Text accessibilityRole="header" style={s.section}>Personal settings</Text>
         <Text style={s.bold}>Your first name</Text>
-        <TextInput style={[s.input,{minHeight:54}]} accessibilityLabel="First name" maxLength={80} value={prefs.name}
+        <TextInput style={[s.input,{minHeight:54}]} editable={!busy} accessibilityLabel="First name" maxLength={80} value={prefs.name}
           onChangeText={name=>setPrefs({...prefs,name})}/>
         {(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
           <Versions value={prefs.translation||'KJV'} disabled={busy} onSelect={translation=>setPrefs({...prefs,translation})}/></>}
         <Text style={s.bold}>Weekly goal</Text>
-        <View style={s.spread}>{[1,2,3,4,5,6,7].map(goal=><Pressable accessibilityRole="button"
-          accessibilityState={{selected:goal===prefs.goal}} key={goal} onPress={()=>setPrefs({...prefs,goal})} accessibilityLabel={goal+' days'}
-          style={[s.day,goal===prefs.goal&&s.selected]}><Text style={s.bold}>{goal}</Text></Pressable>)}</View>
-        <View style={s.spread}><Text style={s.bold}>Show weekly score</Text><Switch accessibilityLabel="Show weekly score" value={prefs.showScore}
+        <View style={s.days} accessibilityRole="radiogroup" accessibilityLabel="Weekly goal">{[1,2,3,4,5,6,7].map(goal=><Pressable accessibilityRole="radio"
+          disabled={busy} accessibilityState={{checked:goal===prefs.goal,disabled:busy}} key={goal} onPress={()=>setPrefs({...prefs,goal})} accessibilityLabel={goal+(goal===1?' day':' days')}
+          style={[s.day,(width<380||narrow)&&{flexBasis:'21%'},goal===prefs.goal&&s.selected]}><Text style={s.bold}>{goal}</Text></Pressable>)}</View>
+        <View style={s.spread}><Text style={[s.bold,s.grow]}>Show weekly score</Text><Switch disabled={busy} accessibilityLabel="Show weekly score" value={prefs.showScore}
           onValueChange={showScore=>setPrefs({...prefs,showScore})} trackColor={{true:blue}}/></View>
         <Text style={s.bold}>Card background</Text>
         <View style={s.spread}>{['blue','green','purple','night'].map(scene=>
           <Pressable key={scene} accessibilityRole="button" accessibilityLabel={scene}
-            accessibilityState={{selected:scene===prefs.scene}} onPress={()=>setPrefs({...prefs,scene})}
+            disabled={busy} accessibilityState={{selected:scene===prefs.scene,disabled:busy}} onPress={()=>setPrefs({...prefs,scene})}
             style={[s.tile,{width:'22%'},scene===prefs.scene&&s.selected]}><Landscape scene={scene}/>
             {scene===prefs.scene&&<Feather name="check-circle" color="white" size={22} style={{margin:7}}/>}</Pressable>)}</View>
         <Btn text={a.sync?'Save settings':'Apply for this session'} disabled={busy} press={()=>write(async current=>{
@@ -517,10 +579,12 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           if(!current())return;
           setProfile(next);go('today');
         })}/>
+        <Text accessibilityRole="header" style={s.section}>Support and privacy</Text>
         {canCare?<><Btn text={a.adFree?'Prayer partner and Ghost Mode':'Prayer partners'} light press={()=>go('partners')}/>
           <Btn text="Your data choices" light press={()=>go('notices')}/>
           <Btn text="Your requests" light press={()=>go('requests')}/>
           <Btn text="Give my life to Christ" flat press={()=>care('you')}/></>:<Notices account={a}/>}
+        <Text accessibilityRole="header" style={s.section}>Storage and account</Text>
         <Btn text="On-device models" light icon="hard-drive" press={()=>go('models')}/>
         {journeyApi&&hasNewAPI&&<Btn text="Export Journey" icon="download" light disabled={busy}
           press={()=>Alert.alert('Export all saved days?', 'Your profile and every reflection, including older days, will be in a JSON file. Choose a safe destination.',[
@@ -536,29 +600,36 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
       </>;
     }
   }
-  if(a.paused)return <SafeAreaView style={s.loading}>
-    <View style={s.main}>
+  if(a.paused)return <SafeAreaView style={s.grow}>
+    <KeyboardAvoidingView style={s.grow} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <ScrollView contentContainerStyle={s.main} keyboardShouldPersistTaps="handled">
       <Heading>Account access is paused.</Heading>
       {a.selfPaused&&<Btn text="Resume account" disabled={busy} press={()=>changePause(false)}/>}
       <Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>
       {a.selfPaused&&<DeleteAccount account={a}/>}
       <Btn text="Sign out" flat press={()=>a.signOut()}/>
-    </View>
+    </ScrollView></KeyboardAvoidingView>
   </SafeAreaView>;
   return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':'white'}]}>
     <StatusBar style={dark?'light':'dark'}/>
     {page==='studio'?<CardStudio media={media} scene={profile.scene} name={profile.name} onBack={back}/>:
       <KeyboardAvoidingView style={s.grow} behavior={Platform.OS==='ios'?'padding':undefined}>
         {dark&&<><Landscape scene="night"/><View style={s.shade}/></>}
-        <ScrollView key={page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.main}>
-          {!tabs[page]&&<Pressable accessibilityRole="button" accessibilityLabel="Back" style={[s.fg,dark&&{backgroundColor:'#FFFFFF22'}]}
-            onPress={back}><Feather name="arrow-left" size={22} color={dark?'white':ink}/></Pressable>}
+        {!tabs[page]&&<View style={s.topbar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{disabled:busy}} disabled={busy}
+            style={({pressed})=>[s.fg,dark&&{backgroundColor:'#FFFFFF22'},pressed&&s.pressed]} onPress={back}>
+            <Feather name="arrow-left" size={22} color={dark?'white':ink}/>
+          </Pressable>
+          <Text style={[s.bold,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
+          {busy&&<ActivityIndicator accessibilityLabel="Working" color={blue}/>}
+        </View>}
+        <ScrollView key={page} style={s.grow} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={s.main}>
           {content()}
         </ScrollView>
         {!!tabs[page]&&<View style={s.tabs}>{Object.entries(tabs).map(([id,icon])=>
-          <Pressable accessibilityRole="tab" accessibilityState={{selected:page===id}} onPress={()=>go(id)} key={id} style={s.tab}>
-            <View style={[s.pill,id===page&&{backgroundColor:'#E9EEFF'}]}><Feather name={icon} size={22} color={id===page?blue:grey}/></View>
-            <Text style={[s.bold,{fontSize:12,textTransform:'capitalize',color:id===page?blue:grey}]}>{id}</Text>
+          <Pressable accessibilityRole="tab" accessibilityState={{selected:page===id}} onPress={()=>chooseTab(id)} key={id} style={({pressed})=>[s.tab,narrow&&s.wideTab,pressed&&s.pressed]}>
+            <View style={[s.pill,narrow&&{paddingHorizontal:5},id===page&&{backgroundColor:'#E9EEFF'}]}><Feather name={icon} size={22} color={id===page?blue:grey}/></View>
+            <Text style={[s.bold,{fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:id===page?blue:grey}]}>{id}</Text>
           </Pressable>)}</View>}
       </KeyboardAvoidingView>}
   </SafeAreaView>;
@@ -599,14 +670,22 @@ export default function App(){
     <View style={s.loading}><ActivityIndicator color={blue} size="large"/></View>}</Accounts></SafeAreaProvider>;
 }
 const s=StyleSheet.create({
+  sheet:{width:'100%',maxWidth:600,maxHeight:'92%',alignSelf:'center',backgroundColor:'white',borderTopLeftRadius:26,borderTopRightRadius:26},
+  overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#07133399'},
+  sheetHead:{flexDirection:'row',paddingHorizontal:22,paddingTop:14,alignItems:'center',gap:12},
+  sheetContent:{padding:22,gap:14},
+  topbar:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:6,gap:14,flexDirection:'row',alignItems:'center'},
+  section:{fontFamily:'Newsreader',fontSize:25,lineHeight:32,color:ink,marginTop:20},
+  pressed:{opacity:.68},
+  wideMood:{width:'48%',padding:10},
   wrap:{flexDirection:'row',gap:6,flexWrap:'wrap'},chip:{minHeight:46,minWidth:46,justifyContent:'center',alignItems:'center',
     padding:10,borderWidth:2,borderColor:'transparent',borderRadius:24,backgroundColor:mist},
   warning:{fontFamily:'DMBold',fontSize:15,color:'#A02237'},
   grow:{flex:1},loading:{flex:1,backgroundColor:'white',alignItems:'center',justifyContent:'center'},
   main:{flexGrow:1,gap:16,paddingHorizontal:24,paddingTop:16,paddingBottom:28,maxWidth:600,width:'100%',alignSelf:'center'},
-  bold:{fontFamily:'DMBold',fontSize:16,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
-  note:{fontFamily:'DMSans',fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
-  h:{fontFamily:'Newsreader',fontSize:36,lineHeight:41,letterSpacing:-.7,marginVertical:16,color:ink},
+  bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
+  note:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
+  h:{fontFamily:'Newsreader',fontSize:32,lineHeight:39,letterSpacing:-.35,marginVertical:10,color:ink},
   btn:{flexDirection:'row',gap:10,minHeight:56,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     paddingVertical:12,paddingHorizontal:20,borderRadius:32},
   soft:{backgroundColor:mist},flat:{backgroundColor:'transparent',minHeight:44},
@@ -618,17 +697,19 @@ const s=StyleSheet.create({
   option:{backgroundColor:mist,borderWidth:2,borderColor:'transparent',borderRadius:20,padding:12,
     alignItems:'center',flexDirection:'row',gap:12},
   tile:{width:58,height:76,borderRadius:14,overflow:'hidden'},
-  input:{fontFamily:'DMSans',borderRadius:18,padding:16,minHeight:200,fontSize:17,borderWidth:1,borderColor:'#B9C8FF',color:ink},
+  input:{fontFamily:'DMSans',borderRadius:18,padding:16,minHeight:200,fontSize:17,borderWidth:1,borderColor:'#7888A6',lineHeight:25,color:ink},
   voice:{flex:1,justifyContent:'center',alignItems:'center',gap:32},
   mic:{width:100,height:100,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     borderColor:'#CCD6FF',borderWidth:2,borderRadius:50,marginTop:26},
   reading:{overflow:'hidden',gap:28,borderRadius:24,padding:24,paddingVertical:44,backgroundColor:ink,
     alignItems:'center',justifyContent:'center',minHeight:434},
-  verse:{fontFamily:'Newsreader',fontSize:32,lineHeight:38,letterSpacing:-.8,textAlign:'center',color:'white'},
+  verse:{fontFamily:'Newsreader',fontSize:28,lineHeight:39,letterSpacing:-.3,textAlign:'center',color:'white'},
   shade:{...StyleSheet.absoluteFillObject,backgroundColor:'#07133392'},
   spread:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  day:{alignItems:'center',justifyContent:'center',width:'13%',height:44,borderRadius:20,backgroundColor:mist},
+  days:{flexDirection:'row',gap:4,flexWrap:'wrap'},
+  day:{alignItems:'center',justifyContent:'center',minWidth:44,minHeight:48,padding:6,flexGrow:1,borderRadius:20,backgroundColor:mist},
   selected:{borderColor:blue,borderWidth:2,backgroundColor:'#E9EEFF'},
-  tabs:{flexDirection:'row',padding:8,borderTopWidth:1,borderColor:'#E2E7F2'},
-  tab:{flex:1,alignItems:'center',gap:4},pill:{borderRadius:20,paddingVertical:6,paddingHorizontal:16},
+  tabs:{flexDirection:'row',flexWrap:'wrap',padding:8,borderTopWidth:1,borderColor:'#E2E7F2'},
+  wideTab:{flexBasis:'50%',flexDirection:'row',justifyContent:'center'},
+  tab:{width:'25%',minHeight:52,alignItems:'center',gap:3},pill:{borderRadius:20,paddingVertical:6,paddingHorizontal:16},
 });

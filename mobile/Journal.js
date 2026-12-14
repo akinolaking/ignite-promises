@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {Alert, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import {moods} from '../modules/recommendations/index.mjs';
 import {downloadJourney, recap, feelingNames, filterJourney} from '../modules/journey/index.mjs';
@@ -8,7 +8,9 @@ const colours = {ink:'#121A34', blue:'#3343CA', mist:'#F3F6FC', muted:'#51607C'}
 const periods = {week:'7 days',month:'30 days',year:'This year'};
 const name = moodId => moods.find(m => m.id === moodId)?.label || 'Check-in';
 
-export function Journey({filters,entries,day,pro,lockedCount,before,busy,load,open,check}) {
+export function Journey({confirmation,filters,entries,day,pro,lockedCount,before,busy,load,open,check}) {
+  const {width,fontScale}=useWindowDimensions();
+  const stacked=width/fontScale<320;
   const [view,setView] = useState(filters.current);
   const [limit,setLimit] = useState(30);
   const {period,search,year} = view;
@@ -27,6 +29,7 @@ export function Journey({filters,entries,day,pro,lockedCount,before,busy,load,op
   }
   return <>
     <Text style={s.title} accessibilityRole="header">Your days.</Text>
+    {!!confirmation&&<Text style={s.note} accessibilityLiveRegion="polite">{confirmation}</Text>}
     {!pro && <Text style={s.note}>Last 30 days · {recap([], 'month', day).from} – {day}{' '}{lockedCount > 0 ?
       ' · '+lockedCount+' older '+(lockedCount===1?'entry is':'entries are')+' retained. You can export your history in You.' : ''}</Text>}
     {pro && !!entries.length && <View style={s.summary}>
@@ -79,7 +82,9 @@ export function Journey({filters,entries,day,pro,lockedCount,before,busy,load,op
     </>}
     {results.slice(0,limit).map(e=><Pressable key={e.day} style={[s.line,s.row]} onPress={()=>open(e.moodId,e)} accessibilityRole="button">
       <View style={s.grow}><Text style={s.label}>{feelingNames(e,name)}</Text>
-        <Text style={s.note}>{e.ref}</Text></View><Text style={s.note}>{e.day}</Text>
+        <Text style={s.note}>{e.ref}{e.reflection?' · Reflection':''}</Text>
+        {stacked&&<Text style={s.note}>{e.day}</Text>}</View>
+      {!stacked&&<Text style={s.note}>{e.day}</Text>}
       <Feather name="chevron-right" color={colours.blue} size={20}/>
     </Pressable>)}
     {pro && (results.length>limit || !!before) && <Pressable accessibilityRole="button"
@@ -113,12 +118,12 @@ const s=StyleSheet.create({
   search:{fontFamily:'DMSans',fontSize:16,color:colours.ink,paddingHorizontal:16,minHeight:52,borderRadius:16,
     backgroundColor:colours.mist,borderWidth:1,borderColor:colours.muted},
   prompt:{color:colours.ink,fontFamily:'DMSans',fontSize:16,lineHeight:24},
-  title:{fontFamily:'Newsreader',fontSize:37,lineHeight:43,color:colours.ink,marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:32,lineHeight:39,color:colours.ink,marginVertical:12},
   summary:{backgroundColor:colours.mist,padding:16,borderRadius:22,gap:12},
-  segments:{flexDirection:'row',flexWrap:'wrap',gap:8},period:{padding:10,minHeight:44,justifyContent:'center',borderRadius:24},
+  segments:{flexDirection:'row',flexWrap:'wrap',gap:8},period:{padding:10,minHeight:48,justifyContent:'center',borderRadius:24},
   total:{fontFamily:'Newsreader',fontSize:28,lineHeight:34,color:colours.ink},
-  selected:{backgroundColor:colours.blue},label:{color:colours.ink,fontFamily:'DMBold',fontSize:16},
-  light:{color:'#FFF'},note:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:colours.muted},
+  selected:{backgroundColor:colours.blue},label:{color:colours.ink,fontFamily:'DMBold',fontSize:16,lineHeight:23},
+  light:{color:'#FFF'},note:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:colours.muted,fontVariant:['tabular-nums']},
   line:{flexDirection:'row',alignItems:'center',gap:12},row:{borderTopWidth:1,borderColor:'#E2E7F2',paddingVertical:14},
   grow:{flex:1},button:{backgroundColor:colours.blue,padding:14,minHeight:52,alignItems:'center',justifyContent:'center',borderRadius:28}
 });

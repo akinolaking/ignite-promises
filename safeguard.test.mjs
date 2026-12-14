@@ -137,3 +137,13 @@ test('malformed input, uncertainty and classifier errors fail closed',async t=>{
   assert.equal(triage('sample'),'uncertain');
   await check('sample',true,'transform failure');
 });
+
+test('high-risk personal edits and saved context stop before a model session is created',async()=>{
+  const {generatePrayer}=await import('./web/prayer.mjs');
+  let calls=0;
+  const model={async create(){calls++;throw Error('Should not load');}};
+  for(const field of ['situation','draft','ownFeeling','prayer']){
+    assert.equal(await generatePrayer({[field]:releaseCases[2].message},{model}),null);
+  }
+  assert.equal(calls,0);
+});

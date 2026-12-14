@@ -1,4 +1,4 @@
-import { installForTesting } from './shared/request.mjs';
+import { bindCodeForm, installForTesting, publishedSite } from './shared/request.mjs';
 import { landscape } from '../modules/cards/index.mjs';
 import { moods } from '../modules/recommendations/index.mjs';
 
@@ -23,19 +23,17 @@ sample.addEventListener('click', event => {
 });
 sample.hidden = false;
 
-const published=['mypromises.xyz','www.mypromises.xyz'].includes(window.location.hostname);
-if (published) {
-  for(const link of document.querySelectorAll('a[href="/Promises.html"],a[href="/Auth.html"]'))
-    link.href='https://app.mypromises.xyz'+link.getAttribute('href');
-  for(const link of document.querySelectorAll('a[href="/Console.html"]'))
-    link.href='https://console.mypromises.xyz/';
+if (publishedSite(window.location)) {
+  for (const link of document.querySelectorAll('a[href="/Promises.html"],a[href="/Promises.html#check-in"]'))
+    link.href = 'https://app.mypromises.xyz/' + link.hash;
+  for (const link of document.querySelectorAll('a[href="/Auth.html"]'))
+    link.href = 'https://app.mypromises.xyz/Auth.html';
+  for (const link of document.querySelectorAll('a[href="/Console.html"]'))
+    link.href = 'https://console.mypromises.xyz/';
 }
-const form = document.getElementById('join');
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  const code = form.querySelector('input').value.toUpperCase();
-  if (/^[A-Z0-9]{6}$/.test(code)) window.location.assign((published?'https://live.mypromises.xyz':'') + '/j/' + code);
-});
-form.hidden = false;
 
+bindCodeForm({
+  form: document.getElementById('join'), location: window.location,
+  message: document.getElementById('code-help'), target: 'invite'
+});
 installForTesting(document.getElementById('download-test'));

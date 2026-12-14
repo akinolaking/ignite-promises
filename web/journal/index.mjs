@@ -88,6 +88,7 @@ export function journalUI({
     note.value = existing;
     const original = note.value;
     back.addEventListener('click', event => {
+      if(note.readOnly)return;
       if (note.value !== original && !window.confirm('Leave without saving your changes?')) {
         event.stopPropagation();
       }
@@ -113,7 +114,7 @@ export function journalUI({
   function filterHistory() {
     const rows = filterJourney(entries(), search, year, label);
     const list = app.querySelector('[data-journal-list]');
-    list.innerHTML = entryRows(rows) || '<p>No matching entries here.</p>';
+    list.innerHTML = entryRows(rows) || '<p>No matching entries here.</p>'+button('journalClearFilter','Clear filters','secondary');
     app.querySelector('[data-journal-count]').textContent = rows.length + (rows.length === 1 ? ' entry' : ' entries');
   }
 
@@ -268,7 +269,18 @@ export function journalUI({
 
   return {
     home, reflect, validate, settings, reset, cleared,
+    saved(){search=year='';},
+    returnToReview(){
+      home();
+      if(pro())return review(period);
+    },
     actions: {
+      journalClearFilter:()=>{
+        search=year='';
+        const field=app.querySelector('#journal-search');
+        field.value=app.querySelector('#journal-year').value='';
+        filterHistory();field.focus();
+      },
       journalMore: () => loadOlder(false), journalAll: () => loadOlder(true),
       journalRecap: review, journalExport: exportJourney, journalSummary: summarise
     }

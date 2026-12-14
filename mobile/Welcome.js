@@ -1,5 +1,5 @@
 import React, {useCallback,useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo, Animated, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Animated, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import Feather from '@expo/vector-icons/Feather';
@@ -13,6 +13,9 @@ const scenes=[
 const duration=5400;
 
 export function Welcome({done}) {
+  const {width,height,fontScale}=useWindowDimensions();
+  // Short screens and larger fonts need time to read and scroll each scene.
+  const compact=height<520||width/fontScale<300;
   const [step,setStep] = useState(0);
   const [held,setHeld] = useState(false);
   const [active,setActive] = useState(AppState.currentState!=='background');
@@ -22,10 +25,10 @@ export function Welcome({done}) {
   const elapsed=useRef(0), pointer=useRef(null);
   const opacity=useRef(new Animated.Value(1)).current;
   const page=scenes[step];
-  const automatic=!reader&&!reduced;
+  const automatic=!reader&&!reduced&&!compact;
   const advance=useCallback(delta=>{
     if(step+delta>=scenes.length) return done();
-    elapsed.current=0;setProgress(0);
+    pointer.current=null;setHeld(false);elapsed.current=0;setProgress(0);
     setStep(Math.max(0,step+delta));
   },[step,done]);
   useEffect(()=>{
@@ -35,7 +38,10 @@ export function Welcome({done}) {
     const subscriptions=[
       AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced),
       AccessibilityInfo.addEventListener('screenReaderChanged',setReader),
-      AppState.addEventListener('change',state=>setActive(state==='active')),
+      AppState.addEventListener('change',state=>{
+        if(state!=='active'){pointer.current=null;setHeld(false);}
+        setActive(state==='active');
+      }),
     ];
     return ()=>{live=false;subscriptions.forEach(s=>s.remove());};
   },[]);
@@ -75,20 +81,21 @@ export function Welcome({done}) {
     else if(dx>0 && step>0)advance(-1);
   }
   return <View style={s.page}>
-    <Animated.View style={[StyleSheet.absoluteFill,{opacity}]}><Landscape scene={page.scene}/></Animated.View>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{opacity}]}><Landscape scene={page.scene}/></Animated.View>
     <View style={s.tint}/>
     <SafeAreaView style={s.flex}>
       <StatusBar style="light"/>
-      <View style={s.wrap}>
-        <View style={s.steps} accessible={false}>
+      <View style={[s.wrap,compact&&s.compact]}>
+        <View style={s.steps} accessible accessibilityRole="progressbar" accessibilityLabel="Welcome" accessibilityValue={{min:1,max:scenes.length,now:step+1}}>
           {scenes.map((item,i)=><View key={item.scene} style={s.track}>
             <View style={[s.fill,{width:(i<step?100:i>step?0:automatic&&step!==2?100*progress:100)+'%'}]}/>
           </View>)}
         </View>
         <View style={s.bar}><Text style={s.name}>Promises</Text>
-          <Pressable accessibilityRole="button" onPress={done} style={s.touch}><Text style={s.label}>Skip</Text></Pressable>
+          {step<scenes.length-1&&<Pressable accessibilityRole="button" onPress={done}
+            style={({pressed})=>[s.touch,pressed&&s.pressed]}><Text style={s.label}>Skip</Text></Pressable>}
         </View>
-        <ScrollView style={s.flex} contentContainerStyle={s.art}
+        <ScrollView key={step} style={s.flex} contentContainerStyle={[s.art,compact&&{paddingVertical:12}]}
           onTouchStart={e=>{setHeld(true);pointer.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};}}
           onTouchEnd={release} onTouchCancel={()=>{pointer.current=null;setHeld(false);}}>
           <View style={s.copy}>
@@ -97,11 +104,11 @@ export function Welcome({done}) {
             <Text style={s.body}>{page.description}</Text>
           </View>
         </ScrollView>
-        <View style={s.actions}>
-          {step>0&&<Pressable accessibilityLabel="Previous scene" accessibilityRole="button" onPress={()=>advance(-1)} style={s.circle}>
+        <View style={[s.actions,compact&&{paddingBottom:0}]}>
+          {step>0&&<Pressable accessibilityLabel="Previous scene" accessibilityRole="button" onPress={()=>advance(-1)} style={({pressed})=>[s.circle,pressed&&s.pressed]}>
             <Feather name="arrow-left" size={21} color="white"/>
           </Pressable>}
-          <Pressable accessibilityRole="button" style={s.button} onPress={()=>advance(1)}>
+          <Pressable accessibilityRole="button" style={({pressed})=>[s.button,pressed&&s.pressed]} onPress={()=>advance(1)}>
             <Text style={[s.label,{color:'#152251'}]}>{step===2?'Begin':'Next'}</Text>
           </Pressable>
         </View>
@@ -114,15 +121,16 @@ const s=StyleSheet.create({
   page:{flex:1,backgroundColor:'#0B1538'},flex:{flex:1},
   tint:{...StyleSheet.absoluteFillObject,backgroundColor:'#09123350'},
   wrap:{flex:1,width:'100%',maxWidth:600,alignSelf:'center',padding:22},
+  compact:{paddingHorizontal:16,paddingVertical:8},pressed:{opacity:.72},
   steps:{flexDirection:'row',gap:7,marginBottom:14},
   track:{flex:1,height:3,borderRadius:3,overflow:'hidden',backgroundColor:'#FFFFFF59'},
-  fill:{backgroundColor:'#FFF',height:3},bar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  fill:{backgroundColor:'#FFF',height:3},bar:{minHeight:48,gap:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   touch:{minWidth:54,minHeight:48,alignItems:'center',justifyContent:'center'},
-  name:{color:'white',fontFamily:'DMBold',fontSize:22},label:{color:'white',fontFamily:'DMBold',fontSize:17},
-  art:{flexGrow:1,justifyContent:'flex-end',paddingVertical:30},copy:{gap:16,padding:20,borderRadius:26,backgroundColor:'#071333B8'},
-  title:{fontFamily:'Newsreader',fontSize:39,lineHeight:44,color:'#FFF'},
-  body:{fontFamily:'DMSans',fontSize:18,lineHeight:26,color:'#FFF'},
-  kicker:{fontFamily:'DMBold',fontSize:14,color:'#D5E2FF'},
+  name:{color:'white',flexShrink:1,fontFamily:'DMBold',fontSize:20,lineHeight:26},label:{color:'white',fontFamily:'DMBold',fontSize:17},
+  art:{flexGrow:1,justifyContent:'flex-end',paddingVertical:30},copy:{gap:16,padding:18,borderRadius:24,backgroundColor:'#071333C9'},
+  title:{fontFamily:'Newsreader',fontSize:34,lineHeight:41,color:'#FFF'},
+  body:{fontFamily:'DMSans',fontSize:17,lineHeight:26,color:'#FFF'},
+  kicker:{fontFamily:'DMBold',fontSize:14,lineHeight:20,fontVariant:['tabular-nums'],color:'#D5E2FF'},
   actions:{flexDirection:'row',gap:16,paddingBottom:10},
   button:{backgroundColor:'#FFF',padding:14,borderRadius:28,minHeight:56,justifyContent:'center',alignItems:'center',flex:1},
   circle:{width:56,height:56,borderRadius:28,alignItems:'center',justifyContent:'center',backgroundColor:'#162246'}

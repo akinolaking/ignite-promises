@@ -45,7 +45,7 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
   const days = weekDays(now, entries);
   const count = days.filter(day => day.done).length;
   const circle = Math.min(39, Math.floor((width - 58) / 7));
-  const stacked = width / fontScale < 310;
+  const stacked = width / fontScale < 350;
   const score = showScore ? `${count} of ${goal} ${goal === 1 ? 'day' : 'days'}` : 'Journey';
   return <>
     <View style={s.row}>
@@ -55,7 +55,7 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Your account"
         onPress={() => go('you')} style={({ pressed }) => [s.avatar, pressed && s.pressed]}>
-        {firstName ? <Text style={s.label}>{Array.from(firstName)[0].toUpperCase()}</Text>
+        {firstName ? <Text numberOfLines={1} adjustsFontSizeToFit style={s.label}>{Array.from(firstName)[0].toUpperCase()}</Text>
           : <Feather name="user" size={21} color={ink} />}
       </Pressable>
     </View>
@@ -67,6 +67,7 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
 
     <View style={[s.hero, { minHeight: Math.min(356, Math.max(286, width * .75)) }]}>
       <Landscape scene={scene} />
+      <View pointerEvents="none" style={s.shade}/>
       <Text style={s.question}>{'How is your heart\ntoday?'}</Text>
       <View style={[s.actions, stacked && s.stack]}>
         <Pressable accessibilityRole="button" onPress={() => go('check')}
@@ -129,28 +130,29 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { backgroundColor: iris, borderRadius: 9, overflow: 'hidden' },
-  wordmark: { fontFamily: 'DMBold', fontSize: 24, letterSpacing: -1, color: ink },
+  wordmark: { fontFamily: 'DMBold', fontSize: 22, letterSpacing: -.4, color: ink },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: mist, alignItems: 'center', justifyContent: 'center' },
-  date: { fontFamily: 'DMBold', color: iris, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1.5, marginTop: 26 },
-  greeting: { fontFamily: 'Newsreader', fontSize: 38, lineHeight: 42, letterSpacing: -.9, color: ink, marginTop: 12, marginBottom: 18 },
+  date: { fontFamily: 'DMBold', color: iris, fontSize: 13, lineHeight: 19, textTransform: 'uppercase', letterSpacing: .9, marginTop: 16 },
+  greeting: { fontFamily: 'Newsreader', fontSize: 34, lineHeight: 41, letterSpacing: -.35, color: ink, marginTop: 0, marginBottom: 4 },
   hero: { overflow: 'hidden', backgroundColor: '#0C1433', borderRadius: 28, marginHorizontal: -4,
     justifyContent: 'flex-end', padding: 20, gap: 16 },
-  question: { fontFamily: 'Newsreader', fontSize: 32, lineHeight: 34, letterSpacing: -1, color: '#FFF',
+  shade: { ...StyleSheet.absoluteFillObject, backgroundColor:'#07133380' },
+  question: { fontFamily: 'Newsreader', fontSize: 29, lineHeight: 36, letterSpacing: -.4, color: '#FFF',
     textShadowColor: '#040E3180', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   actions: { flexDirection: 'row', gap: 10 },
   stack: { flexDirection: 'column' },
   flex: { flex: 1 },
   button: { minHeight: 52, borderRadius: 99, backgroundColor: '#FFF', flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 6 },
-  label: { fontFamily: 'DMBold', color: ink, fontSize: 16, letterSpacing: -.25 },
+  label: { fontFamily: 'DMBold', color: ink, fontSize: 16, lineHeight: 23, flexShrink:1 },
   voice: { backgroundColor: '#162246' },
   light: { color: '#FFF' },
   pressed: { opacity: .7 },
-  week: { marginTop: 12, minHeight: 44, marginBottom: 8 },
+  week: { marginTop: 6, minHeight: 44 },
   heading: { fontFamily: 'DMBold', fontSize: 19, color: ink, letterSpacing: -.55 },
   score: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  scoreText: { fontFamily: 'DMBold', fontSize: 15, color: iris },
-  days: { flexDirection: 'row', marginHorizontal: -5, marginBottom: 22 },
+  scoreText: { fontFamily: 'DMBold', fontSize: 15, color: iris, fontVariant:['tabular-nums'] },
+  days: { flexDirection: 'row', marginHorizontal: -5, marginBottom: 8 },
   day: { flex: 1, alignItems: 'center', gap: 5 },
   circle: { backgroundColor: mist, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
   current: { borderWidth: 1.5, borderColor: iris },
@@ -158,5 +160,5 @@ const s = StyleSheet.create({
   weekday: { fontFamily: 'DMSans', fontSize: 13, color: muted },
   today: { fontFamily: 'DMBold', color: iris },
   line: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#E2E7F2',
-    minHeight: 58, gap: 14, paddingVertical: 13, marginBottom: 12 }
+    minHeight: 58, gap: 14, paddingVertical: 13 }
 });

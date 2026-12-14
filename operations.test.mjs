@@ -278,8 +278,8 @@ import { JSDOM } from 'jsdom';
 import { openSupport,clearSupport } from './web/operations.mjs';
 import { mountMinistry } from './web/operations-ministry.mjs';
 
-function page(t,html){
-  const browser=new JSDOM(html,{url:'https://promises.test',pretendToBeVisual:true});
+function page(t,html,url='https://promises.test'){
+  const browser=new JSDOM(html,{url,pretendToBeVisual:true});
   for(const [key,value] of Object.entries({window:browser.window,document:browser.window.document,confirm:()=>true})){
     const previous=Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{configurable:true,value});
@@ -322,9 +322,13 @@ test('report and minister views treat submitted messages as text and remove them
   document.querySelector('input').click();click('Send report');await tick();
   assert.equal(sent[0][2].prayer,injection);assert.equal(sent[0][2].consent,true);
   clearSupport();
-  const api=async()=>({cases:[{id:randomUUID(),status:'accepted',createdAt:new Date(),message:injection}]});
+  const assignedId=randomUUID();
+  const api=async()=>({cases:[{id:assignedId,status:'accepted',createdAt:new Date(),message:injection}]});
   mountMinistry({api,account:{userId:minister}});click('Check for requests');await tick();
   assert.ok(document.querySelector('#ministry').textContent.includes(injection));
+  document.querySelector('#ministry article textarea').value='Unsent sample';
+  click('Refresh');await tick();
+  assert.equal(document.querySelector('#ministry article textarea').value,'Unsent sample');
   assert.equal(document.querySelector('img'),null);
   mountMinistry({api,account:{}});
   assert.ok(!document.body.textContent.includes(injection));
@@ -377,7 +381,7 @@ test('minister acknowledges invitation and can send plain teaching for approval'
 });
 
 test('Cockpit renders verified counts, requires a reason to end a stream and clears staff data on sign-out',async t=>{
-  const click=page(t,await readFile(new URL('./Cockpit.html',import.meta.url),'utf8'));
+  const click=page(t,await readFile(new URL('./Cockpit.html',import.meta.url),'utf8'),'https://cockpit.mypromises.xyz/');
   const {window,document}=globalThis;
   let change,stop;
   const handle='a'.repeat(64),now=new Date().toISOString();
@@ -387,7 +391,10 @@ test('Cockpit renders verified counts, requires a reason to end a stream and cle
   };
   t.mock.method(document.head,'appendChild',script=>{queueMicrotask(()=>script.onload());return script});
   t.mock.method(globalThis,'fetch',async(input,options)=>{
-    const {pathname}=new URL(input,window.location.origin);
+    const request=new URL(input,window.location.origin);
+    assert.equal(request.origin,'https://api.mypromises.xyz');
+    assert.match(request.pathname,/^\/v1\//);
+    const pathname=request.pathname.replace(/^\/v1\//,'/api/');
     if(pathname==='/api/config')return Response.json({clerkPublishableKey:'pk_test_'+btoa('testing.clerk.accounts.dev$')});
     assert.equal(options.headers.Authorization,'Bearer signed-in-token');
     assert.equal(options.cache,'no-store');
@@ -403,6 +410,8 @@ test('Cockpit renders verified counts, requires a reason to end a stream and cle
   await tick();
   t.after(()=>window.dispatchEvent(new window.Event('pagehide')));
   assert.equal(document.getElementById('members').textContent,'7');
+  assert.equal(document.querySelector('#console-link').href,'https://console.mypromises.xyz/');
+  assert.equal(document.querySelector('.brand').href,'https://app.mypromises.xyz/');
   assert.equal(document.querySelector('#streams script'),null);
   assert.ok(!document.body.textContent.includes('Keep this out of staff screens'));
   click('End session');assert.equal(stop,undefined);
@@ -423,6 +432,32 @@ test('Cockpit renders verified counts, requires a reason to end a stream and cle
   assert.equal(stop.action,'control');
   fields.checked.click();click('Create invitation');await tick();
   assert.deepEqual(stop,{action:'invite',scope:'minister',user:'user_assigned',name:'Ana',ministry:'Church',verified:true,checked:true});
+  assert.equal(document.querySelector('#feedback').textContent,'Invitation created.');
+  fields.user.value='user_next';fields.scope.value='minister';fields.scope.dispatchEvent(new window.Event('input',{bubbles:true}));
+  click('Clear form');
+  assert.equal(fields.user.value,'');
+  assert.equal(fields.checked.required,false);
+  assert.equal(document.getElementById('organisation').hidden,true);
   await change({user:null,session:null});
   assert.equal(document.getElementById('workspace').textContent,'');
+});
+
+test('the care modal protects an unsent message, waits for save and restores focus to its opener',async t=>{
+  const click=page(t,'<button id="start">Ask for support</button>');
+  const start=document.getElementById('start');start.focus();
+  const pending=Promise.withResolvers();
+  const api=async(_,method)=>method==='POST'?pending.promise:{ministers:[{name:'Ana',ministry:'Chapel',key:'a'}],requests:[]};
+  await openSupport({section:'care',api});
+  click('Talk with a minister');
+  window.confirm=()=>false;
+  document.querySelector('textarea').value='Sample message';
+  click('Back');
+  assert.equal(document.querySelector('textarea').value,'Sample message');
+  document.querySelector('input').click();click('Send request');await tick();
+  click('Close');
+  assert.equal(document.querySelector('dialog').getAttribute('aria-busy'),'true');
+  pending.resolve({id:randomUUID()});await tick();
+  click('Close');
+  assert.equal(document.querySelector('dialog'),null);
+  assert.equal(document.activeElement,start);
 });

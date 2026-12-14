@@ -16,8 +16,9 @@ const clerk={
   unmountPricingTable(node){this.removed=node;},
   openUserProfile(){this.managed=true;}
 };
-async function openApp(t,{signed=false,hash=''}={}){
-  const {window}=new JSDOM(html,{url:origin+'/Promises.html'+hash,pretendToBeVisual:true});
+async function openApp(t,{signed=false,hash='',consoleRoot=false}={}){
+  const fixture=consoleRoot?readFileSync(new URL('./Console.html',import.meta.url),'utf8'):html;
+  const {window}=new JSDOM(fixture,{url:(consoleRoot?'https://console.mypromises.xyz/':origin+'/Promises.html')+hash,pretendToBeVisual:true});
   const { document } = window;
   if(!hash)window.localStorage.setItem('promises.intro','1');
   const app=document.querySelector('#app');
@@ -35,6 +36,10 @@ async function openApp(t,{signed=false,hash=''}={}){
   }
   window.fetch=async(input,options={})=>{
     const url=new URL(input,origin);
+    if(consoleRoot){
+      assert.equal(url.origin,'https://api.mypromises.xyz');
+      url.pathname=url.pathname.replace(/^\/v1\//,'/api/');
+    }
     if(url.pathname==='/api/config')return Response.json({
       clerkPublishableKey:signed?'pk_test_'+btoa('example.clerk.accounts.dev$'):null
     });
@@ -48,7 +53,7 @@ async function openApp(t,{signed=false,hash=''}={}){
     window.dispatchEvent(new window.Event('pagehide'));
     window.close();
   });
-  for(const key of ['window','document','navigator','location','fetch']){
+  for(const key of ['window','document','navigator','location','fetch','history']){
     const saved=Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{configurable:true,value:window[key]});
     t.after(()=>saved?Object.defineProperty(globalThis,key,saved):delete globalThis[key]);
@@ -304,4 +309,53 @@ test('a scheduled host can copy an invite and cancel before opening the micropho
   await click('liveEnd');
   await click('liveClose');
   assert.equal(app.dataset.screen,'live-ended');
+});
+
+test('the Console root protects drafts and restores the host after display or cancellation',async t=>{
+  const {app,window,mock,click,find,calls,submit}=await openApp(t,{signed:true,consoleRoot:true});
+  const escape=()=>window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(app.dataset.screen,'live');
+  assert.equal(window.document.querySelector('.console-top a').href,'https://app.mypromises.xyz/');
+  await click('liveHost');
+  find('#live-title').value='Sunday evening';
+  window.confirm=()=>false;
+  escape();
+  assert.equal(find('#live-title').value,'Sunday evening');
+  window.confirm=()=>true;
+  await click('liveCancelCreate');
+  assert.equal(app.dataset.screen,'live');
+  assert.equal(calls.length,0);
+  await click('liveHost');
+  find('#live-title').value='Sunday evening';
+  mock.live=data=>Response.json({...room,ended:data.action==='end'});
+  await submit();
+  await click('livePresent');
+  escape();
+  assert.equal(app.dataset.screen,'live-room');
+  assert.equal(window.document.activeElement.dataset.act,'livePresent');
+  await click('liveEnd');escape();
+  assert.equal(app.dataset.screen,'live-room');
+  assert.equal(window.document.activeElement.dataset.act,'liveEnd');
+  assert.equal(calls.length,1);
+  await click('liveEnd');await click('liveClose');
+  assert.equal(app.dataset.screen,'live-ended');
+  assert.equal(find('[data-act=today]'),null);
+  await click('live');
+  assert.equal(app.dataset.screen,'live');
+  assert.ok(find('[data-act=out]'));
+});
+
+test('a theme change keeps audio mounted and preserves a pending listener report',async t=>{
+  const {mock,find,click,submit}=await openApp(t,{hash:'#live='+room.code});
+  const active={...room,admissionRequired:true,admitted:true};
+  mock.live=()=>Response.json(active);
+  await submit();
+  const audio=find('[data-live-audio]');
+  const reason=find('[data-reason]');
+  reason.closest('details').open=true;reason.value='safety';
+  await click('liveSelect','comfort');await click('liveShare');
+  assert.equal(find('[data-live-audio]'),audio);
+  assert.equal(find('[data-reason]'),reason);
+  assert.equal(reason.value,'safety');
+  assert.equal(reason.closest('details').open,true);
 });

@@ -67,7 +67,8 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
 }
 
 export function CardStudio({media, name='', scene='blue', onBack}) {
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const narrow=width/fontScale<320;
   const [art, setArt] = useState(()=>sceneKey(scene));
   const [story,setStory] = useState(true);
   const [signed,setSigned] = useState(false);
@@ -117,11 +118,11 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
         source={source} byline={signed ? byline : ''}/>
       <View style={s.options}>
         <Text style={s.heading}>Make it yours.</Text>
-        <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="Card format">
+        <View style={[s.seg,narrow&&{flexDirection:'column'}]} accessibilityRole="radiogroup" accessibilityLabel="Card format">
           {[true,false].map(isStory=>{
             const active = isStory===story;
             return <Pressable key={String(isStory)} accessibilityRole="radio" accessibilityState={{checked:active}}
-              disabled={busy} style={[s.segment,active && s.active]} onPress={()=>setStory(isStory)}>
+              disabled={busy} style={[s.segment,narrow&&{flex:0},active && s.active]} onPress={()=>setStory(isStory)}>
               <View style={[s.ratio,{width:isStory?11:15,height:isStory?18:15,borderColor:active?accent:'#56637E'}]}/>
               <Text style={[s.segmentText,active && s.selected]}>{isStory?'Story':'Square'}</Text>
             </Pressable>;
@@ -130,7 +131,7 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
         <View style={s.palette} accessibilityRole="radiogroup" accessibilityLabel="Background">
           {Object.entries(scenes).map(([id,option])=>
             <Pressable key={id} accessibilityRole="radio" accessibilityState={{checked:art===id}}
-              disabled={busy} onPress={()=>setArt(id)} style={s.swatch}>
+              disabled={busy} onPress={()=>setArt(id)} style={[s.swatch,narrow&&{flex:0,width:'47%'}]}>
               <View style={[s.ring,art===id&&{borderColor:accent}]}>
                 <View style={s.thumb}><Landscape scene={id}/></View>
               </View>
@@ -158,7 +159,7 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:'#FFF'},
   bar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:20,paddingVertical:8},
-  title:{fontFamily:'DMBold',fontSize:16,color:ink},
+  title:{fontFamily:'DMBold',fontSize:16,flexShrink:1,textAlign:'center',color:ink},
   back:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:mist},
   body:{alignItems:'center',paddingHorizontal:20,paddingTop:10,paddingBottom:16},
   preview:{overflow:'hidden',borderRadius:18},
@@ -171,18 +172,18 @@ const s=StyleSheet.create({
   seg:{backgroundColor:mist,borderRadius:30,padding:4,flexDirection:'row'},
   segment:{minHeight:44,borderRadius:24,flexDirection:'row',flex:1,alignItems:'center',justifyContent:'center',gap:9},
   ratio:{borderWidth:1.5,borderRadius:3},
-  segmentText:{fontFamily:'DMBold',fontSize:15,color:'#56637E'},
+  segmentText:{fontFamily:'DMBold',fontSize:15,flexShrink:1,color:'#56637E'},
   active:{backgroundColor:'#FFF',elevation:1,shadowOpacity:.07,shadowColor:ink,shadowRadius:4,shadowOffset:{height:1,width:0}},
-  palette:{flexDirection:'row',gap:6,marginTop:16},
+  palette:{flexDirection:'row',gap:6,flexWrap:'wrap',marginTop:16},
   swatch:{flex:1,alignItems:'center',gap:5},
   ring:{padding:3,borderColor:'transparent',borderWidth:2,borderRadius:18,width:'100%'},
   thumb:{overflow:'hidden',borderRadius:12,aspectRatio:1.24,backgroundColor:ink,width:'100%'},
-  caption:{fontSize:12,color:'#56637E',textAlign:'center',fontFamily:'DMSans'},
+  caption:{fontSize:13,lineHeight:19,color:'#56637E',textAlign:'center',fontFamily:'DMSans'},
   selected:{color:accent,fontFamily:'DMBold'},
   row:{marginTop:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:50,gap:12},
   nameLabel:{fontFamily:'DMBold',fontSize:16,flexShrink:1,color:ink},
   footer:{paddingVertical:12,paddingHorizontal:20,width:'100%',maxWidth:490,alignSelf:'center'},
   primary:{backgroundColor:accent,minHeight:56,padding:12,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9,borderRadius:32},
-  buttonText:{fontFamily:'DMBold',fontSize:16,color:'#FFF'},
+  buttonText:{fontFamily:'DMBold',fontSize:16,flexShrink:1,textAlign:'center',color:'#FFF'},
   pressed:{opacity:.65},
 });
