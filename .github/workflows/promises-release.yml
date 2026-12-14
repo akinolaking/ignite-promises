@@ -14,13 +14,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: npm ci && npm ci --prefix validation/native
@@ -28,6 +28,10 @@ jobs:
         run: npm run build
       - name: Journey, device, role isolation, checkout and security tests
         run: node --test --test-concurrency=2 *.test.mjs validation/db-protection/*.test.mjs mobile/release.test.mjs validation/native/*.test.cjs
+      - name: Test the actual browser prayer screen and Android test driver
+        run: |
+          node --test training/prayer/check_web_v2.test.mjs
+          python -B -m unittest discover -s validation/android
       - name: Synthetic corpus and held-out cases
         working-directory: training/prayer
         run: |
@@ -41,10 +45,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - name: Build anonymous web application
@@ -59,7 +63,7 @@ jobs:
         run: node validation/browser/worship.mjs
       - name: Retain anonymous screenshots and manual review items
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: anonymous-ui-audit
           path: validation/browser/results

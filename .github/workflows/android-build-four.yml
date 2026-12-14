@@ -35,7 +35,7 @@ jobs:
           unzip -Z -1 "$apk" > "$RUNNER_TEMP/apkfiles"
           grep -qm1 '^lib/x86_64/.*so$' "$RUNNER_TEMP/apkfiles"
           sha256sum "$apk"
-      - name: Start clean Android 15 emulator
+      - name: Install signed release on Android 15 and test guest navigation
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
@@ -68,8 +68,9 @@ jobs:
           adb shell input keyevent 82
           adb shell wm dismiss-keyguard
           adb install "$RUNNER_TEMP/promises.apk"
-      - name: Exercise guest journey, reading and system Back
-        run: python3 -B validation/android/smoke.py --serial emulator-5554 --output artifacts/android-smoke
+          adb devices
+          adb -s emulator-5554 shell getprop ro.build.version.sdk
+          python3 -B validation/android/smoke.py --serial emulator-5554 --output artifacts/android-smoke
       - name: Save synthetic app screens only
         if: always()
         uses: actions/upload-artifact@v5

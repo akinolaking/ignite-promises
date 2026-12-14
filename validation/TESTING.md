@@ -1,6 +1,15 @@
-# Ignite Promises testing • 14 December 2026
+# Promises release verification • 14 December 2026
 
-## Try this build
+## Production test release
+
+- The [public website](https://mypromises.xyz), [member app](https://app.mypromises.xyz), [Live](https://live.mypromises.xyz), [Console](https://console.mypromises.xyz) and [Cockpit](https://cockpit.mypromises.xyz) share the [versioned API](https://api.mypromises.xyz/openapi.json). The member app uses production Clerk.
+- Expo project OneNet Servers / Promises, subdirectory `mobile`, Android profile `release-apk`, production environment. The signed internal test is version 1.0.0, Android version code 4, Android source revision `993b9ae`. The store profile remains separate. The binary contains no private prayer adapter.
+- APK SHA-256 `044088c9f4441b5d0abbf6440b6a9c36009b9cf39bd5858a809338bfc16c781a`. The signer matched the public fingerprint registered with Clerk and Live. Treat an Expo link as temporary. Use the signed build on a clean install first. Sign out before moving between environments on a shared device.
+- [Web release checks](https://github.com/akinolaking/ignite-promises/actions/runs/49288592622) cover the anonymous app at three widths and a two-browser audio simulation. Review the manual items in `audit.json` separately.
+- [Android smoke test](android/README.md) covers synthetic guest use. Use the physical-device checklist below for final acceptance. Do not treat the earlier test database, demo accounts or simulator as evidence of a production user session.
+- Compare generated prayers against the [browser filter](../training/prayer/README.md) offline. Never commit private evaluation outputs or include them in public CI.
+
+## Archived development build
 
 - [Web preview](https://ignite-promises-ktl4g1kmw-akinolakings-projects.vercel.app/Promises.html) requires access to the Vercel project.
 - [Android build](https://expo.dev/accounts/onenet-servers/projects/promises/builds/a526f2be-38cb-40bd-8893-a556b7942077) and [iOS simulator build](https://expo.dev/accounts/onenet-servers/projects/promises/builds/9f421e4b-0bc4-451f-96d9-3d03a4b8bb11) use [daba504](https://github.com/akinolaking/ignite-promises/commit/daba504984ae00893e661018f154dc931cc9f1b8). The Expo project directory is `mobile`. Use the `testing` profile and Preview environment with store submission turned off.
