@@ -134,7 +134,8 @@ export function journalUI({
     const rows = entries();
     const years = [...new Set(rows.map(e => e.day.slice(0, 4)))];
     const older = !pro() && member.sync && locked > 0;
-    render('journey', `<small>Journey</small><h1>Your days.</h1>${week()}
+    render('journey', `${nav('journey')}<div class="browser-content"><header class="browser-heading"><h1>Your days.</h1></header>
+      <div class="browser-journey"><section class="browser-panel" aria-label="Saved Promises">
       ${pro() && rows.length ? button('journalRecap', icon('journey') + 'Your reflection recap' + icon('next'), 'line journal-recap-link', period) : ''}
       ${rows.length
         ? `<h2>Saved Promises</h2>
@@ -153,7 +154,7 @@ export function journalUI({
       ${older ? `<section class="journal-panel"><h2>${locked} older ${locked === 1 ? 'entry' : 'entries'} saved</h2>
         <p>Pro opens your full history. You can always export or delete it in You.</p>
         ${button('subscription', 'Explore Pro', 'secondary')}</section>` : ''}
-      ${nav('journey')}`);
+      </section><aside class="browser-panel" aria-label="Weekly rhythm">${week()}</aside></div></div>`);
     if (pro() && rows.length) {
       app.querySelector('#journal-search').addEventListener('input', event => {
         search = event.target.value;

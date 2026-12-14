@@ -1,0 +1,132 @@
+"""Bounded Firebase Test Lab smoke test for an Expo testing APK, dry run by default."""
+import argparse
+import base64
+import datetime
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = "ignite-promises-testing.vercel.app"
+PACKAGE = "com.onenetservers.ignitepromises"
+A = "{http://schemas.android.com/apk/res/android}"
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def verify_profile():
+    builds = json.loads((ROOT / "mobile/eas.json").read_text())["build"]
+    profile = builds["testing"]
+    merged = {**builds["preview"], **profile}
+    require(profile.get("extends") == "preview" and merged.get("environment") == "preview"
+            and merged.get("distribution") == "internal" and merged["android"]["buildType"] == "apk"
+            and merged["env"].get("EXPO_PUBLIC_BUILD_CHANNEL") == "testing"
+            and merged["env"].get("EXPO_PUBLIC_API_URL") == "https://" + HOST,
+            "Review the testing profile before running Test Lab.")
+
+
+def verify_manifest(xml):
+    manifest = ET.fromstring(xml)
+    require(manifest.get("package") == PACKAGE, "Unexpected Android package.")
+    links = []
+    for intent in manifest.iter("intent-filter"):
+        for datum in intent.findall("data"):
+            if datum.get(A + "scheme") in ("http", "https"):
+                links.append((datum.get(A + "scheme"), datum.get(A + "host"),
+                              datum.get(A + "pathPrefix"), intent.get(A + "autoVerify")))
+    require(links == [("https", HOST, "/j/", "true")], "Missing or conflicting testing App Link.")
+
+
+def verify_bundle(apk):
+    # Both URL constants and bare pk_* prefixes occur in both builds. Require a
+    # complete encoded test key and reject a full production key in the bundle.
+    with zipfile.ZipFile(apk) as archive:
+        matches = [i for i in archive.infolist() if i.filename == "assets/index.android.bundle"]
+        require(len(matches) == 1 and matches[0].file_size <= 64 * 1024**2,
+                "Missing or unsupported Expo Android bundle.")
+        bundle = archive.read(matches[0])
+    require(("https://" + HOST).encode() in bundle, "Testing API origin missing.")
+    found = set()
+    for kind, encoded in re.findall(rb"(?=pk_(test|live)_([A-Za-z0-9+/]{8,344}={0,2}))", bundle):
+        # Hermes may concatenate adjacent strings. Stop at Clerk's domain terminator.
+        raw = base64.b64decode(encoded[:len(encoded) // 4 * 4])
+        domain, terminator, _ = raw.partition(b"$")
+        if terminator and re.fullmatch(rb"[A-Za-z0-9.-]+\.[A-Za-z]+", domain):
+            found.add(kind)
+    require(found == {b"test"}, "Expected a Clerk test deployment only.")
+
+
+def command(project, model, version, path):
+    require(re.fullmatch(r"promises-(?:test|qa)(?:-[a-z0-9-]*[a-z0-9])?", project)
+            and len(project) <= 30, "Use a dedicated Promises QA project.")
+    require(re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", model) and re.fullmatch(r"[0-9]{2}", version),
+            "Select exactly one device model and API level.")
+    return ["gcloud", "firebase", "test", "android", "run", "--project=" + project,
+            "--type=robo", "--app=" + str(path),
+            f"--device=model={model},version={version},locale=en,orientation=portrait",
+            "--timeout=2m", "--num-flaky-test-attempts=0", "--no-auto-google-login",
+            "--no-record-video"]
+
+
+def reserve(folder, project, digest):
+    day = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        with (folder / f"{project}-{day}").open("x") as stamp:
+            stamp.write(digest + "\n")
+    except FileExistsError:
+        raise ValueError("Local daily Test Lab slot already used for this project.") from None
+
+
+def run(args):
+    verify_profile()
+    require(args.apk.is_file() and args.apk.suffix.lower() == ".apk", "Provide a local APK.")
+    require(re.fullmatch("[0-9a-f]{64}", args.sha256), "Invalid SHA-256.")
+    # Only the private, verified copy reaches gcloud, even if the source changes.
+    with tempfile.TemporaryDirectory() as folder:
+        frozen = Path(folder) / "testing.apk"
+        cmd = command(args.project, args.model, args.api, frozen)
+        shutil.copyfile(args.apk, frozen)
+        sha = hashlib.sha256()
+        with frozen.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024**2), b""):
+                sha.update(chunk)
+        require(sha.hexdigest() == args.sha256, "APK did not match the approved testing digest.")
+        manifest = subprocess.run(["apkanalyzer", "manifest", "print", str(frozen)],
+                                  capture_output=True, check=True).stdout
+        verify_manifest(manifest)
+        verify_bundle(frozen)
+        print(json.dumps({"project": args.project, "model": args.model, "api": args.api,
+                          "sha256": args.sha256, "mode": "submit" if args.submit else "dry-run",
+                          "seconds": 120, "devices": 1, "autoGoogleLogin": False}), flush=True)
+        if args.submit:
+            require(shutil.which("gcloud"), "Install the Google Cloud CLI.")
+            reserve(Path.home() / ".cache" / "promises-test-lab", args.project, args.sha256)
+            return subprocess.run(cmd).returncode
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--apk", type=Path, required=True)
+    for name in ("project", "model", "api", "sha256"):
+        parser.add_argument("--" + name, required=True)
+    parser.add_argument("--submit", action="store_true", help="Upload the verified testing APK and run Robo")
+    try:
+        return run(parser.parse_args())
+    except (OSError, ValueError, ET.ParseError, KeyError, zipfile.BadZipFile, subprocess.CalledProcessError) as cause:
+        parser.error(str(cause) if isinstance(cause, ValueError) else
+                     "Unable to verify the testing APK or launch a required local tool.")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

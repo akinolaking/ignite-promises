@@ -15,7 +15,6 @@ import { mountCheckout, checkoutReturn, watchPlanEnd } from './web/billing/index
 import { partnerUI } from './web/partners/index.mjs';
 import { openSupport, clearSupport } from './web/operations.mjs';
 import { mountMinistry } from './web/operations-ministry.mjs';
-import { welcomeJourney } from './web/welcome/index.mjs';
 const app = document.querySelector('#app');
 const toast = document.querySelector('#toast');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch =>
@@ -39,8 +38,10 @@ const outside = (url, html, cls='link') =>
   `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${html} ${icon('open')}</a>`;
 const bar = (label, back='today') => `<header class="bar">${button(back,icon('back'),'round','','aria-label="Back"')}<b>${label}</b></header>`;
 const brand = '<div class="brand"><img src="/brand.svg" width="30" height="30" alt="">Promises</div>';
-const nav = current => `<nav aria-label="Main">${['today','journey','listen','you'].map(id =>
-  button(id,icon(id)+id[0].toUpperCase()+id.slice(1),'tab','',id===current?'aria-current="page"':'')).join('')}</nav>`;
+const destinations = { today:'Today', journey:'Journey', listen:'Listen', you:'You' };
+const nav = current => `<nav class="browser-nav" aria-label="Main"><div class="browser-brand">${brand}</div>
+  <div class="browser-links">${Object.entries(destinations).map(([id,label]) =>
+  button(id,icon(id)+`<span>${label}</span>`,'tab','',id===current?'aria-current="page"':'')).join('')}</div></nav>`;
 const art = scene => `<div class="art" aria-hidden="true">${landscape(scene)}</div>`;
 const match = id => moods.find(m => m.id===id);
 const defaults = () => ({personalise:false,name:'',scene:'blue',goal:5,showScore:true,translation:'KJV'});
@@ -51,14 +52,10 @@ let account = {userId:null, configured:false, adFree:false, sync:false};
 let profile=defaults(), entries=[], page, draft='', proposed=[], choices=[], ownFeeling='', transcript=false, useWords=false, allFrom='check';
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
-let cleanupPlans, cleanupPrayer, stopWelcome, stopListening;
+let cleanupPlans, cleanupPrayer, stopListening;
 const workspace=location.pathname.endsWith('/Console.html')||(location.hostname==='console.mypromises.xyz'&&location.pathname==='/');
 const returning=['return','cancel'].includes(new URLSearchParams(location.search).get('checkout'));
 if(returning)window.history.replaceState(null,'',location.pathname);
-const firstVisit=()=>{
-  if(returning||!['/','/Promises.html'].includes(location.pathname))return false;
-  try{return !window.localStorage.getItem('promises.intro');}catch{return true;}
-};
 const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
   location.pathname.endsWith('/Landing.html') ? 'welcome' : 'today';
 
@@ -66,7 +63,7 @@ const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
 // never typed words, prayers, entry IDs, invitation links, or account details.
 const routes=new Map(),deferredRoutes=[];
 let pointer=0,serial=0,restoring=false,backIntent=false,resetNavigation=true;
-let introSignIn=false, signupIntent=false, awaitingBack=false;
+let signupIntent=false, awaitingBack=false;
 let display={large:false,contrast:false,still:false};
 try {
   const saved=JSON.parse(localStorage.getItem('promises.display')||'{}');
@@ -192,7 +189,6 @@ function render(id, html, dark=false) {
   stopListening?.(); stopListening=undefined;
   cleanupPrayer?.();
   cleanupPrayer=undefined;
-  stopWelcome?.();stopWelcome=undefined;
   cleanupPlans?.();
   cleanupPlans=undefined;
   const changed=page!==id;
@@ -240,26 +236,27 @@ function today(){
   const greeting=hour<12?'morning':hour<18?'afternoon':'evening';
   const name=profile.name.trim().split(/\s+/)[0];
   const saved=entries.find(e=>e.day===iso());
-  render('today',`<header class="between">${brand}${button('you',name?esc(name.slice(0,1).toUpperCase()):icon('you'),'round','','aria-label="Account"')}</header>
-    <div class="dash"><div class="hello"><small>${dateLabel(now,{weekday:'long',day:'numeric',month:'long'})}</small>
-    <h1>Good ${greeting}${name?',<br>'+esc(name):''}.</h1></div>
-    <section class="hero">${art(profile.scene)}<h2>How is your heart<br> today?</h2>
-    <div class="pair">${button('check','Check in','white')}${button('voice','Use voice','navy')}</div></section>
-    <div class="summary">${week()}
-    ${saved?button('read',icon('journey')+'Today’s Promise'+icon('next'),'line',saved.day):button('type',icon('edit')+'Describe how I feel'+icon('next'),'line')}
-    ${button('live',icon('live')+'Ignite Live'+icon('next'),'line')}</div></div>
-    ${nav('today')}`);
+  render('today',`${nav('today')}<div class="browser-content">
+    <header class="hello"><small>${dateLabel(now,{weekday:'long',day:'numeric',month:'long'})}</small>
+    <h1>Good ${greeting}${name?', '+esc(name):''}.</h1></header>
+    <div class="today-grid">
+      <section class="today-check">
+        <small>Daily check-in</small><h2>How is your heart today?</h2>
+        <p>Take a moment with God. Start with a feeling, a few words or your voice.</p>
+        <div class="today-actions">${button('check','Check in')}${button('voice',icon('mic')+'Use voice','secondary')}</div>
+        ${saved?button('read',icon('journey')+'Today’s Promise'+icon('next'),'line',saved.day):button('type',icon('edit')+'Describe how I feel'+icon('next'),'line')}
+      </section>
+      <div class="today-side">${week()}
+        <section class="today-live"><h2>Worship together</h2><p>Join an Ignite Live gathering or host one.</p>
+        ${button('live',icon('live')+'Ignite Live'+icon('next'),'line')}</section>
+      </div>
+    </div></div>`);
 }
 function welcome(){
-  render('welcome','',true);
-  stopWelcome=welcomeJourney({app,art,brand,button,still:display.still,guest:()=>!account.userId,configured:()=>!ready||account.configured,today:checkLink?check:today,options:()=>{
-    you();
-    app.querySelector('[data-act=up]')?.focus();
-  },you:()=>{
-    you();
-    if(!ready)introSignIn=true;
-    else if(!account.userId&&account.configured)signIn();
-  }});
+  render('welcome',`${brand}<section class="browser-start"><h1>A moment with God.</h1>
+    <p>Check in with how you feel and find Scripture, prayer and music for your day.</p>
+    <div class="today-actions">${button('check','Start a check-in')}${button('today','Open Today','secondary')}
+    ${button('you','Account options','link')}</div></section>`);
 }
 const faceData={
   grateful:['#FFCF60','M12 24 Q22 35 32 24','50%'],
@@ -420,7 +417,6 @@ window.addEventListener('pagehide',()=>{
   stopListening?.(); stopListening=undefined;
   cleanupPrayer?.();
   cleanupPrayer=undefined;
-  stopWelcome?.();stopWelcome=undefined;
   cleanupPlans?.();
   cleanupPlans=undefined;
   page=undefined;
@@ -567,8 +563,9 @@ function listen(){
   clearDraft();
   const order=[...new Set([...entries.map(e=>e.moodId),...moods.map(m=>m.id)])]
     .map(id=>chooseReading(id,[],undefined,entries.find(e=>e.moodId===id)?.ref)).filter(Boolean);
-  render('listen',`<small>Listen</small><h1>Songs for today.</h1>
-    ${order.map(m=>songLink(localMedia(m))).join('')}${nav('listen')}`);
+  render('listen',`${nav('listen')}<div class="browser-content">
+    <header class="browser-heading"><h1>Songs for today.</h1><p>Find a song for the way you’re feeling or return to one from a saved Promise.</p></header>
+    <div class="browser-songs">${order.map(m=>songLink(localMedia(m))).join('')}</div></div>`);
 }
 const guestHint=()=>account.sync?'':'<p class="guest-hint">Only for this session. Reloading, closing the app or signing in clears guest entries.</p>';
 function copySession(){
@@ -616,7 +613,7 @@ function signup(){
 }
 function you(){
   clearDraft();
-  render('you',`<small>You</small><h1>${esc(profile.name||'Your space')}</h1>
+  render('you',`${nav('you')}<div class="browser-content"><header class="browser-heading"><h1>${esc(profile.name||'Your space')}</h1></header><div class="browser-settings"><section class="browser-panel">
   ${account.error?'<p>'+esc(account.error)+'</p>':''}
   ${!account.userId&&ready?button('today','Continue as guest','link'):''}
   ${!account.sync&&entries.length?guestHint()+button('guestExport','Save a copy of this session','secondary'):''}
@@ -629,7 +626,7 @@ function you(){
     ${button('liveSupport','Prayer &amp; follow-up'+icon('next'),'line')}
     ${button('consent','Data &amp; AI settings'+icon('next'),'line')}</div>`:''}
   ${account.selfPaused?button('resumeAccount','Resume account'):''}
-  <section class="fields"><label>Your first name<input id="name" maxlength="80" value="${esc(profile.name)}" autocomplete="given-name"></label>
+  </section><section class="fields browser-panel"><h2>Settings</h2><label>Your first name<input id="name" maxlength="80" value="${esc(profile.name)}" autocomplete="given-name"></label>
   <label>Weekly goal<select id="goal">${[1,2,3,4,5,6,7].map(i=>`<option value="${i}" ${profile.goal===i?'selected':''}>${i} day${i>1?'s':''}</option>`).join('')}</select></label>
   <label class="between">Show weekly score<input type="checkbox" id="score" ${profile.showScore?'checked':''}></label>
   ${account.sync?`<label class="between">Personalise feeling suggestions<input id="personalise" type="checkbox" ${profile.personalise?'checked':''}></label>
@@ -643,7 +640,7 @@ function you(){
   <a href="/web/operations-notices.html" class="inline" target="_blank" rel="noopener noreferrer">Terms, privacy and AI</a>
   ${account.userId&&!account.suspended?button('pauseAccount','Pause account','link'):''}
   ${account.userId&&(!account.suspended||account.selfPaused)?button('deleteAccount','Delete account','link danger'):''}
-  ${account.userId?button('out','Sign out','link'):''}</section>${nav('you')}`);
+  ${account.userId?button('out','Sign out','link'):''}</section></div></div>`);
 }
 let cancelPlanTimer=()=>{};
 function observePlan(){
@@ -864,8 +861,8 @@ document.addEventListener('keydown',event=>{
 if(live.invite)live.home(live.invite);
 else if(workspace)live.home();
 else if(partners.invited||location.hash==='#partners')partners.home();
-else if(location.hash==='#welcome'||firstVisit())welcome();
 else if(checkLink)check();
+else if(location.hash==='#welcome')welcome();
 else actions[initial]();
 initAccount(next=>{
   if(!page)return;
@@ -884,7 +881,7 @@ initAccount(next=>{
     profile={...defaults(),name:next.name,...next.profile};
     toast.textContent='';
     if(next.suspended)you();
-    else if(first&&page==='welcome')today();
+    else if(first&&page==='welcome')welcome();
     else if(first&&checkLink&&page==='check')check();
     else if(partners.invited||page==='partners'&&account.userId)partners.home();
     else if(first&&returning)subscription(checkoutReturn(window));
@@ -898,7 +895,5 @@ initAccount(next=>{
   }else if(page==='gate')voice();
   else if(page==='live')live.updateHostOptions();
   else if(page==='you'&&(first||!preferencesChanged()))you();
-  if(introSignIn&&page==='you'&&!account.userId&&account.configured)signIn();
-  introSignIn=false;
 });
 if(apiCredentials()==='omit' && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js',{type:'module'}).catch(()=>{});

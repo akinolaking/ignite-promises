@@ -1,0 +1,79 @@
+/* Browser workspace styles. Console and Cockpit have their own shells. */
+:root:has(.member-app) {
+  --surface:#f9faff;
+  --panel:#fff;
+  --canvas:#edf0fb;
+  --sidebar:#101a3c;
+  --sidebar-text:#f0f3ff;
+  --sidebar-accent:#bac7ff;
+}
+.member-app {padding:0;background:var(--canvas)}
+.member-app #app {max-width:740px;min-height:100svh;border-radius:0;box-shadow:none;background:var(--surface)}
+.member-app #app.dark {background:var(--navy)}
+.member-app #app:has(.browser-nav) {max-width:100%;padding:0}
+#app .browser-nav {position:static;display:block;margin:0;padding:0;border:0;border-radius:0;background:var(--sidebar);color:var(--sidebar-text)}
+.browser-brand {padding:14px 20px 6px}
+.browser-brand .brand {font-weight:500;letter-spacing:-.035em;font-size:20px}
+.browser-brand .brand img {width:26px;height:26px}
+.browser-links {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px 10px 0}
+.browser-nav .tab {color:var(--sidebar-text);display:flex;flex-direction:row;gap:6px;min-height:48px;border-bottom:2px solid transparent;font-size:.875rem;padding-inline:3px}
+.browser-nav .tab .icon {width:19px;height:19px;padding:0;background:none}
+.browser-nav .tab[aria-current] {background:#263560;color:#fff;border-color:var(--sidebar-accent);border-radius:8px 8px 0 0}
+#app .browser-nav .tab:focus-visible {outline-color:#b9c5ff;outline-offset:-3px}
+.browser-content {padding:22px clamp(16px,5vw,32px) 48px;min-width:0}
+.browser-content .hello {margin-bottom:22px}
+.browser-content h1 {font-size:clamp(2rem,7vw,3rem);margin:8px 0 12px}
+.browser-heading {margin-bottom:20px}
+.browser-heading p {max-width:58ch}
+.browser-panel,.today-check,.today-side .week,.today-live {
+  min-width:0;padding:clamp(16px,4vw,26px);background:var(--panel);border:1px solid var(--line);border-radius:18px
+}
+.today-grid,.today-side,.browser-journey,.browser-settings {display:grid;gap:14px;align-items:start}
+.today-check {background:#e8edff;border-color:#d4dcf8}
+.today-check h2 {font:400 clamp(1.65rem,5vw,2.5rem)/1.1 var(--display);margin:10px 0}
+.today-check p,.today-live p {margin:6px 0 14px}
+.today-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.today-actions>* {flex:1 1 106px;min-height:48px;border-radius:12px}
+.today-check .line,.today-live .line {border:0;padding-block:8px;min-height:44px;margin-top:4px}
+.today-side .week,.browser-journey .week,.browser-settings .fields {margin:0}
+.today-side .days,.browser-journey .days {margin-inline:0}
+.browser-content .line,.browser-content .song {overflow-wrap:anywhere}
+.browser-content .line span,.browser-content .song span {min-width:0}
+.browser-songs {display:grid;gap:12px}
+.browser-songs>details,.browser-songs>.song {padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.browser-settings .fields h2,.browser-settings .fields label {margin-bottom:14px}
+.browser-start {margin:auto 0;padding:20px 0}
+.member-app #app[data-screen=reading] {max-width:790px}
+.member-app .reading {margin:0;min-height:clamp(320px,58svh,480px)}
+.member-app .readingDetails {padding-block:24px}
+.member-app #app:is([data-screen=check],[data-screen=type],[data-screen=options],[data-screen=all],[data-screen=reflect]) .bar {margin-bottom:16px}
+.member-app #app:is([data-screen=check],[data-screen=type],[data-screen=options],[data-screen=all],[data-screen=reflect]) h1 {margin:10px 0 16px}
+.member-app #app[data-screen=live-display] {max-width:none}
+@media(max-width:440px) {
+  .browser-nav .tab {font-size:.78rem}
+  .browser-nav .tab .icon {width:16px;height:16px}
+  .browser-content .hello {margin-bottom:14px}
+  .today-actions>* {flex:1 1 min(100%,106px)}
+  .browser-songs>details,.browser-songs>.song {padding-inline:10px}
+}
+@media(min-width:900px) {
+  .member-app #app:has(.browser-nav) {
+    max-width:none;display:grid;grid-template-columns:clamp(172px,18vw,234px) minmax(0,1fr);background:var(--canvas)
+  }
+  #app .browser-nav {position:sticky;top:0;align-self:start;min-height:100svh;padding:24px 16px;max-height:100svh;overflow:auto}
+  .browser-brand {padding:7px 10px 30px}
+  .browser-links {grid-template-columns:minmax(0,1fr);gap:6px;padding:0}
+  .browser-nav .tab {justify-content:flex-start;gap:12px;padding-inline:12px;border:0;border-inline-start:2px solid transparent;border-radius:10px}
+  .browser-nav .tab[aria-current] {border-color:var(--sidebar-accent);border-radius:10px}
+  .browser-content {width:min(100%,1300px);padding:38px clamp(24px,4vw,64px) 60px;margin-inline:auto}
+  .browser-content h1 {font-size:clamp(2.3rem,3.4vw,3.5rem)}
+  .browser-content .hello,.browser-heading {margin-bottom:27px}
+  .today-grid {grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:20px}
+  .browser-journey {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px}
+  .browser-settings {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px}
+  .browser-songs {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .member-app #app[data-screen=reading] {max-width:1200px;align-items:start;min-height:100svh}
+  .member-app .reading {position:sticky;top:28px;min-height:560px}
+  .member-app .readingDetails {padding-block:4px}
+}
+@media(min-width:900px) and (max-height:665px){.member-app .reading{position:relative;top:auto;min-height:430px}}

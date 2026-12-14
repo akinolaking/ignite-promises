@@ -25,8 +25,12 @@ import {moods,chooseReading,localMedia,resolveMedia,readerUrl,translations,readi
 import {fallback, needsSupport, personaliseOptions} from '../modules/checkin/index.mjs';
 import {feelingNames,toggleFeeling,snapshot,saveEntry,savePreferences,clearEntries,journalLimit,characterCount} from '../modules/journey/index.mjs';
 
-const blue='#414FE7',ink='#121A34',mist='#F3F6FC',grey='#576580';
+const blue='#3445CC',ink='#121A34',mist='#EFF3FC',grey='#52607A',surface='#F8FAFF';
 const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
+const moodArt=[
+  {icon:'cloud',tone:'#E2E9FF'},{icon:'sun',tone:'#FCE8B6'},{icon:'wind',tone:'#D8F2EA'},
+  {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
+];
 const sectionNames={check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
@@ -39,7 +43,8 @@ const artistLink=m=>m.spotifyUrl||(m.trackId?'https://open.spotify.com/track/'+m
 function Btn({text,press,icon,light=false,flat=false,disabled=false}){
   const color=flat?blue:light?ink:'white';
   return <Pressable onPress={press} disabled={disabled} accessibilityRole="button"
-    accessibilityState={{disabled}} style={({pressed})=>[s.btn,light&&s.soft,flat&&s.flat,{opacity:disabled?.45:pressed?.73:1}]}>
+    accessibilityState={{disabled}} android_ripple={{color:light||flat?'#DDE5FD':'#6879EC'}}
+    style={({pressed})=>[s.btn,light&&s.soft,flat&&s.flat,{opacity:disabled?.45:pressed?.78:1}]}>
     {icon&&<Feather name={icon} size={20} color={color}/>}<Text style={[s.bold,{color,textAlign:'center',flexShrink:1}]}>{text}</Text>
   </Pressable>;
 }
@@ -131,6 +136,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   const [accessDraft,setAccessDraft]=useState(display);
   const {width,fontScale}=useWindowDimensions();
   const narrow=width/fontScale<315;
+  const largeTabs=width/fontScale<310;
   const [editing,setEditing]=useState(false);
   const liveBack=useRef(null),careGuard=useRef(null),checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
   const [page,setPage]=useState(initialPage), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
@@ -482,17 +488,23 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
           onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>:null;
       case 'check':return <>
         <Heading>How is your heart today?</Heading>{choiceHint()}
-        <View style={s.grid}>{moods.slice(0,6).map((m,i)=>
-          <Pressable key={m.id} accessibilityRole="checkbox" accessibilityState={{checked:choices.includes(m.id)}}
-            onPress={()=>choose(m.id)} style={[s.mood,narrow&&s.wideMood,choices.includes(m.id)&&s.selected]}>
-            <View style={[s.fg,{backgroundColor:['#B9C8FF','#FFCF60','#86E6CD','#FFAD9F','#D6B1F9','#87CAFF'][i]}]}>
-              <Feather name={['frown','smile','smile','meh','meh','frown'][i]} color={ink} size={31}/>
-            </View><Text style={[s.bold,{fontSize:15,textAlign:'center'}]}>{m.label}</Text>
-          </Pressable>)}</View>
+        <View style={s.grid}>{moods.slice(0,6).map((m,i)=>{
+          const checked=choices.includes(m.id), art=moodArt[i];
+          return <Pressable key={m.id} accessibilityRole="checkbox" accessibilityLabel={m.label}
+            accessibilityState={{checked}} onPress={()=>choose(m.id)} android_ripple={{color:'#DDE5FD'}}
+            style={({pressed})=>[s.mood,narrow&&s.wideMood,checked&&s.selected,pressed&&s.pressed]}>
+            <View style={s.moodIcons} accessible={false} importantForAccessibility="no-hide-descendants">
+              <View style={[s.moodIcon,{backgroundColor:art.tone}]}>
+                <Feather name={art.icon} color={ink} size={20}/>
+              </View>
+              <Feather name={checked?'check-circle':'circle'} color={checked?blue:grey} size={19}/>
+            </View>
+            <Text style={s.bold}>{m.label}</Text>
+          </Pressable>;
+        })}</View>
         <Btn text="Describe how I feel" light icon="edit-3" press={()=>go('type')}/>
         <Btn text="Use voice" icon="mic" light press={()=>go('voice')}/>
         <Btn text="More feelings" flat press={()=>go('all')}/>
-        <Btn text="Continue" disabled={!choices.length} press={()=>show(choices[0])}/>
       </>;
       case 'type':return <>
         <Heading>{voice?'Does this sound right?':'What’s on your mind?'}</Heading>
@@ -535,13 +547,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
         </>}
         {choiceHint()}
         {(page==='all'?moods:options).map((m,i)=><Pressable key={m.id} onPress={()=>choose(m.id)}
-          accessibilityRole="checkbox" accessibilityState={{checked:choices.includes(m.id)}} style={[s.option,choices.includes(m.id)&&s.selected]}>
+          accessibilityRole="checkbox" accessibilityLabel={m.label+'. '+m.hint}
+          accessibilityState={{checked:choices.includes(m.id)}} android_ripple={{color:'#DDE5FD'}}
+          style={({pressed})=>[s.option,choices.includes(m.id)&&s.selected,pressed&&s.pressed]}>
           <View style={s.tile}><Landscape scene={['blue','purple','green','night'][i%4]}/></View>
           <View style={s.grow}><Text style={s.bold}>{m.label}</Text><Text style={s.note}>{m.hint}</Text></View>
           <Feather name={choices.includes(m.id)?'check-circle':'circle'} size={20} color={choices.includes(m.id)?blue:grey}/>
         </Pressable>)}
         {page==='options'&&<Btn text="None of these fit" flat press={()=>go('all')}/>}
-        <Btn text="See my Promise" disabled={!choices.length} press={()=>show(choices[0])}/>
         <Btn text="Edit my words" flat press={()=>go('type')}/>
         <Btn text="Check in manually" flat press={()=>{resetSelection();go('check');}}/>
       </>;
@@ -716,7 +729,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
       <Btn text="Sign out" flat press={()=>a.signOut()}/>
     </ScrollView></KeyboardAvoidingView>
   </SafeAreaView>;
-  return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':'white'}]}>
+  const choosing=['check','options','all'].includes(page);
+  return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':surface}]}>
     <StatusBar style={dark?'light':'dark'}/>
     {page==='studio'?<CardStudio media={media} scene={profile.scene} name={profile.name} onBack={back}/>:
       <KeyboardAvoidingView style={s.grow} behavior={Platform.OS==='ios'?'padding':undefined}>
@@ -726,7 +740,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
             style={({pressed})=>[s.fg,dark&&{backgroundColor:'#FFFFFF22'},pressed&&s.pressed]} onPress={back}>
             <Feather name="arrow-left" size={22} color={dark?'white':ink}/>
           </Pressable>
-          <Text style={[s.bold,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
+          <Text style={[s.navTitle,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
           {busy&&<ActivityIndicator accessibilityLabel="Working" color={blue}/>}
         </View>}
         <ScrollView key={page} style={s.grow} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'&&s.today]}>
@@ -734,11 +748,19 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
           {!!saveError&&<><Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>
             <Btn text="Refresh saved Journey" light press={reloadJourney} disabled={busy}/></>}
         </ScrollView>
-        {!!tabs[page]&&<View style={s.tabs}>{Object.entries(tabs).map(([id,icon])=>
-          <Pressable accessibilityRole="tab" accessibilityState={{selected:page===id}} onPress={()=>chooseTab(id)} key={id} style={({pressed})=>[s.tab,narrow&&s.wideTab,pressed&&s.pressed]}>
-            <View style={[s.pill,narrow&&{paddingHorizontal:5},id===page&&{backgroundColor:'#E9EEFF'}]}><Feather name={icon} size={22} color={id===page?blue:grey}/></View>
-            <Text style={[s.bold,{fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:id===page?blue:grey}]}>{id}</Text>
-          </Pressable>)}</View>}
+        {choosing&&<View style={s.bottomAction}>
+          <Btn text={page==='check'?'Continue':'See my Promise'} disabled={!choices.length||busy}
+            press={()=>show(choices[0])}/>
+        </View>}
+        {!!tabs[page]&&<View style={s.tabBar}><View style={s.tabs} accessibilityRole="tablist" accessibilityLabel="Main sections">
+          {Object.entries(tabs).map(([id,icon])=>
+            <Pressable accessibilityRole="tab" accessibilityState={{selected:page===id}} onPress={()=>chooseTab(id)}
+              android_ripple={{color:'#DDE5FD'}} key={id}
+              style={({pressed})=>[s.tab,largeTabs&&s.wideTab,page===id&&s.activeTab,pressed&&s.pressed]}>
+              <Feather name={icon} size={22} color={id===page?blue:grey}/>
+              <Text style={[s.tabLabel,page===id&&s.activeTabLabel]}>{id}</Text>
+            </Pressable>)}
+        </View></View>}
       </KeyboardAvoidingView>}
   </SafeAreaView>;
 }
@@ -797,47 +819,55 @@ const s=StyleSheet.create({
   sample:{padding:20,borderRadius:18,backgroundColor:mist,gap:12},
   contrastShade:{...StyleSheet.absoluteFill,backgroundColor:'#030A22DB'},
   black:{color:'#050816'},largeText:{fontSize:22,lineHeight:34},largeVerse:{fontSize:35,lineHeight:48},
-  sheet:{width:'100%',maxWidth:600,maxHeight:'92%',alignSelf:'center',backgroundColor:'white',borderTopLeftRadius:26,borderTopRightRadius:26},
+  sheet:{width:'100%',maxWidth:600,maxHeight:'92%',alignSelf:'center',backgroundColor:surface,borderTopLeftRadius:26,borderTopRightRadius:26},
   overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#07133399'},
   sheetHead:{flexDirection:'row',paddingHorizontal:22,paddingTop:14,alignItems:'center',gap:12},
   sheetContent:{padding:22,gap:14},
-  topbar:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:6,gap:14,flexDirection:'row',alignItems:'center'},
+  topbar:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:6,gap:12,flexDirection:'row',alignItems:'center'},
+  navTitle:{fontFamily:'DMBold',fontSize:15,lineHeight:21,color:ink},
   section:{fontFamily:'Newsreader',fontSize:25,lineHeight:32,color:ink,marginTop:20},
   pressed:{opacity:.68},
-  wideMood:{width:'48%',padding:10},
+  wideMood:{width:'100%'},
   wrap:{flexDirection:'row',gap:6,flexWrap:'wrap'},chip:{minHeight:46,minWidth:46,justifyContent:'center',alignItems:'center',
     padding:10,borderWidth:2,borderColor:'transparent',borderRadius:24,backgroundColor:mist},
   warning:{fontFamily:'DMBold',fontSize:15,color:'#A02237'},
   grow:{flex:1},loading:{flex:1,backgroundColor:'white',alignItems:'center',justifyContent:'center'},
   today:{gap:12,paddingTop:12,paddingBottom:24},
-  main:{flexGrow:1,gap:16,paddingHorizontal:24,paddingTop:16,paddingBottom:28,maxWidth:600,width:'100%',alignSelf:'center'},
+  main:{flexGrow:1,gap:14,paddingHorizontal:20,paddingTop:14,paddingBottom:24,maxWidth:600,width:'100%',alignSelf:'center'},
   bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
   note:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
-  h:{fontFamily:'Newsreader',fontSize:32,lineHeight:39,letterSpacing:-.35,marginVertical:10,color:ink},
+  h:{fontFamily:'Newsreader',fontSize:30,lineHeight:37,letterSpacing:-.35,marginVertical:4,color:ink},
   btn:{flexDirection:'row',gap:10,minHeight:56,alignItems:'center',justifyContent:'center',backgroundColor:blue,
-    paddingVertical:12,paddingHorizontal:20,borderRadius:32},
+    paddingVertical:12,paddingHorizontal:20,borderRadius:16,overflow:'hidden'},
   soft:{backgroundColor:mist},flat:{backgroundColor:'transparent',minHeight:44},
   row:{flexDirection:'row',gap:16,paddingVertical:16,alignItems:'center',borderTopWidth:1,borderColor:'#E2E7F2'},
-  grid:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',rowGap:12,marginBottom:10},
-  mood:{width:'31%',minHeight:110,alignItems:'center',justifyContent:'center',backgroundColor:mist,
-    borderRadius:20,gap:10,borderWidth:2,borderColor:'transparent'},
-  fg:{width:44,height:44,backgroundColor:mist,borderRadius:22,alignItems:'center',justifyContent:'center'},
-  option:{backgroundColor:mist,borderWidth:2,borderColor:'transparent',borderRadius:20,padding:12,
-    alignItems:'center',flexDirection:'row',gap:12},
+  grid:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',rowGap:8,marginBottom:2},
+  mood:{width:'49%',minHeight:85,justifyContent:'center',backgroundColor:'#FFFFFF',padding:10,
+    borderRadius:16,gap:6,borderWidth:2,borderColor:'#E1E8F5',overflow:'hidden'},
+  moodIcons:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+  moodIcon:{width:32,height:32,borderRadius:11,justifyContent:'center',alignItems:'center'},
+  fg:{width:48,height:48,backgroundColor:mist,borderRadius:17,alignItems:'center',justifyContent:'center'},
+  option:{backgroundColor:'#FFFFFF',borderWidth:2,borderColor:'#E1E8F5',borderRadius:16,padding:10,
+    alignItems:'center',flexDirection:'row',gap:12,overflow:'hidden'},
   tile:{width:58,height:76,borderRadius:14,overflow:'hidden'},
-  input:{fontFamily:'DMSans',borderRadius:18,padding:16,minHeight:200,fontSize:17,borderWidth:1,borderColor:'#7888A6',lineHeight:25,color:ink},
+  input:{fontFamily:'DMSans',borderRadius:16,padding:16,minHeight:200,fontSize:17,borderWidth:1,borderColor:'#7888A6',lineHeight:25,color:ink,backgroundColor:'#FFFFFF'},
   voice:{flex:1,justifyContent:'center',alignItems:'center',gap:32},
   mic:{width:100,height:100,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     borderColor:'#CCD6FF',borderWidth:2,borderRadius:50,marginTop:26},
-  reading:{overflow:'hidden',gap:28,borderRadius:24,padding:24,paddingVertical:44,backgroundColor:ink,
-    alignItems:'center',justifyContent:'center',minHeight:434},
+  reading:{overflow:'hidden',gap:22,borderRadius:24,padding:22,paddingVertical:36,backgroundColor:ink,
+    alignItems:'center',justifyContent:'center',minHeight:360},
   verse:{fontFamily:'Newsreader',fontSize:28,lineHeight:39,letterSpacing:-.3,textAlign:'center',color:'white'},
   shade:{...StyleSheet.absoluteFill,backgroundColor:'#071333AB'},
   spread:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   days:{flexDirection:'row',gap:4,flexWrap:'wrap'},
   day:{alignItems:'center',justifyContent:'center',minWidth:44,minHeight:48,padding:6,flexGrow:1,borderRadius:20,backgroundColor:mist},
   selected:{borderColor:blue,borderWidth:2,backgroundColor:'#E9EEFF'},
-  tabs:{flexDirection:'row',flexWrap:'wrap',padding:8,borderTopWidth:1,borderColor:'#E2E7F2'},
-  wideTab:{flexBasis:'50%',flexDirection:'row',justifyContent:'center'},
-  tab:{width:'25%',minHeight:52,alignItems:'center',gap:3},pill:{borderRadius:20,paddingVertical:6,paddingHorizontal:16},
+  bottomAction:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:8,
+    borderTopWidth:1,borderColor:'#E2E7F2'},
+  tabBar:{backgroundColor:'#FFFFFF',borderTopWidth:1,borderColor:'#E2E7F2'},
+  tabs:{flexDirection:'row',flexWrap:'wrap',width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:12,paddingVertical:7},
+  wideTab:{width:'50%',flexDirection:'row'},
+  tab:{width:'25%',minHeight:56,alignItems:'center',justifyContent:'center',padding:5,gap:4,borderRadius:15,overflow:'hidden'},
+  tabLabel:{fontFamily:'DMSans',fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:grey},
+  activeTab:{backgroundColor:'#E9EEFF'},activeTabLabel:{fontFamily:'DMBold',color:blue},
 });

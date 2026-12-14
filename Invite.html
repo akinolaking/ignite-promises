@@ -12,22 +12,26 @@
   <script type="module" src="/web/invite.mjs"></script>
 </head>
 <body id="invitation">
-  <header><a href="/Website.html" id="home"><img src="/brand.svg" width="34" height="34" alt="">Promises</a></header>
-  <main>
-    <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
-    <p class="overline">Ignite Live</p>
-    <h1>Come and worship.</h1>
-    <p>Use headphones to listen. You can join as a guest or sign in.</p>
-    <form action="/" hidden>
-      <label for="code">Session code</label>
-      <div><input id="code" required maxlength="64" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" aria-describedby="message" placeholder="ABC123">
-      <small id="message" role="status">Enter the six letters or numbers from the host.</small>
-      <button type="submit">Continue in browser</button></div>
-    </form>
-    <a class="outline" id="app" hidden>Open in the installed app</a>
-    <a id="install" hidden>Get the Android test app</a>
-    <a id="exit" href="/Website.html#live">Back to Ignite Live</a>
-    <noscript>Enable JavaScript to enter a session.</noscript>
+  <header class="invite-wrap"><a href="/Website.html" id="home"><img src="/brand.svg" width="34" height="34" alt="">Promises</a></header>
+  <main class="invite-wrap">
+    <div class="invite-intro">
+      <p class="overline">Ignite Live</p>
+      <h1>Join worship.</h1>
+      <p>Use headphones to listen. You can join a session as a guest or sign in.</p>
+      <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div class="invite-entry">
+      <form action="/" hidden>
+        <label for="code">Session code</label>
+        <input id="code" required maxlength="64" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" aria-describedby="message" placeholder="ABC123">
+        <small id="message" role="status">Enter the six letters or numbers from the host.</small>
+        <button type="submit">Continue in browser</button>
+      </form>
+      <a class="outline" id="app" hidden>Open in the installed app</a>
+      <a id="install" hidden>Get the Android test app</a>
+      <a id="exit" href="/Website.html#live">Back to Ignite Live</a>
+      <noscript>Enable JavaScript to enter a session.</noscript>
+    </div>
   </main>
 </body>
 </html>

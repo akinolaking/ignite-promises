@@ -81,34 +81,35 @@ export function Welcome({done,options=false,still=false}) {
     if(dx<0 && step<scenes.length-1)advance(1);
     else if(dx>0 && step>0)advance(-1);
   }
-  return <View style={s.page}>
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{opacity}]}><Landscape scene={page.scene}/></Animated.View>
-    <View pointerEvents="none" style={s.tint}/>
-    <View pointerEvents="none" style={s.headerShade}>
-      <Svg width="100%" height="100%">
-        <Defs><LinearGradient id="headerFade" x1="0" x2="0" y1="0" y2="1">
-          <Stop offset="0" stopColor="#061335" stopOpacity={.82}/>
-          <Stop offset=".67" stopColor="#061335" stopOpacity={.65}/>
-          <Stop offset="1" stopColor="#061335" stopOpacity={0}/>
-        </LinearGradient></Defs>
-        <Rect width="100%" height="100%" fill="url(#headerFade)"/>
-      </Svg>
-    </View>
-    <SafeAreaView style={s.flex}>
+  return <SafeAreaView style={s.page}>
       <StatusBar style="light"/>
       <View style={[s.wrap,compact&&s.compact]}>
+        <View style={s.bar}><Text style={s.name}>Promises</Text>
+          {step<scenes.length-1&&<Pressable accessibilityRole="button" onPress={done}
+            style={({pressed})=>[s.touch,pressed&&s.pressed]}><Text style={s.label}>Skip</Text></Pressable>}
+        </View>
         <View style={s.steps} accessible accessibilityRole="progressbar" accessibilityLabel="Welcome" accessibilityValue={{min:1,max:scenes.length,now:step+1}}>
           {scenes.map((item,i)=><View key={item.scene} style={s.track}>
             <View style={[s.fill,{width:(i<step?100:i>step?0:automatic&&step!==2?100*progress:100)+'%'}]}/>
           </View>)}
         </View>
-        <View style={s.bar}><Text style={s.name}>Promises</Text>
-          {step<scenes.length-1&&<Pressable accessibilityRole="button" onPress={done}
-            style={({pressed})=>[s.touch,pressed&&s.pressed]}><Text style={s.label}>Skip</Text></Pressable>}
-        </View>
         <ScrollView key={step} style={s.flex} contentContainerStyle={[s.art,compact&&{paddingVertical:12}]}
           onTouchStart={e=>{setHeld(true);pointer.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};}}
           onTouchEnd={release} onTouchCancel={()=>{pointer.current=null;setHeld(false);}}>
+          <View style={[s.illustration,{height:compact?125:Math.min(310,Math.max(164,height*.37))}]}
+            accessible={false} importantForAccessibility="no-hide-descendants">
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{opacity}]}>
+              <Landscape scene={page.scene}/>
+              <Svg width="100%" height="100%">
+                <Defs><LinearGradient id="headerFade" x1="0" x2="0" y1="0" y2="1">
+                  <Stop offset="0" stopColor="#061335" stopOpacity={0}/>
+                  <Stop offset=".68" stopColor="#061335" stopOpacity={0}/>
+                  <Stop offset="1" stopColor="#061335" stopOpacity={.34}/>
+                </LinearGradient></Defs>
+                <Rect width="100%" height="100%" fill="url(#headerFade)"/>
+              </Svg>
+            </Animated.View>
+          </View>
           <View style={s.copy}>
             <Text style={s.kicker}>{step+1} of {scenes.length}</Text>
             <Text accessibilityLiveRegion="polite" accessibilityRole="header" style={s.title}>{page.title}</Text>
@@ -127,26 +128,25 @@ export function Welcome({done,options=false,still=false}) {
           </Pressable>
         </View>
       </View>
-    </SafeAreaView>
-  </View>;
+  </SafeAreaView>;
 }
 
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:'#0B1538'},flex:{flex:1},
-  headerShade:{position:'absolute',top:0,left:0,right:0,height:220},
-  tint:{...StyleSheet.absoluteFill,backgroundColor:'#09123326'},
-  wrap:{flex:1,width:'100%',maxWidth:600,alignSelf:'center',padding:22},
+  wrap:{flex:1,width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:22,paddingTop:6,paddingBottom:12},
   compact:{paddingHorizontal:16,paddingVertical:8},pressed:{opacity:.72},
-  steps:{flexDirection:'row',gap:7,marginBottom:14},
+  steps:{flexDirection:'row',gap:7,marginVertical:12},
   track:{flex:1,height:3,borderRadius:3,overflow:'hidden',backgroundColor:'#FFFFFF59'},
-  fill:{backgroundColor:'#FFF',height:3},bar:{minHeight:48,gap:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  touch:{minWidth:72,minHeight:48,paddingHorizontal:12,borderRadius:26,backgroundColor:'#162246',alignItems:'center',justifyContent:'center'},
+  fill:{backgroundColor:'#BFCFFF',height:3},bar:{minHeight:48,gap:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  touch:{minWidth:72,minHeight:48,paddingHorizontal:12,paddingVertical:10,borderRadius:15,backgroundColor:'#1A2A53',alignItems:'center',justifyContent:'center'},
   name:{color:'white',flexShrink:1,fontFamily:'DMBold',fontSize:20,lineHeight:26},label:{color:'white',fontFamily:'DMBold',fontSize:17},
-  art:{flexGrow:1,justifyContent:'flex-end',paddingVertical:30},copy:{gap:16,padding:18,borderRadius:24,backgroundColor:'#071333C9'},
-  title:{fontFamily:'Newsreader',fontSize:34,lineHeight:41,color:'#FFF'},
-  body:{fontFamily:'DMSans',fontSize:17,lineHeight:26,color:'#FFF'},
-  kicker:{fontFamily:'DMBold',fontSize:14,lineHeight:20,fontVariant:['tabular-nums'],color:'#D5E2FF'},
-  actions:{flexDirection:'row',gap:16,paddingBottom:10},
-  button:{backgroundColor:'#FFF',padding:14,borderRadius:28,minHeight:56,justifyContent:'center',alignItems:'center',flex:1},
-  circle:{width:56,height:56,borderRadius:28,alignItems:'center',justifyContent:'center',backgroundColor:'#162246'}
+  art:{gap:20,paddingTop:5,paddingBottom:14},
+  illustration:{width:'100%',overflow:'hidden',borderRadius:26,backgroundColor:'#1A2A53'},
+  copy:{gap:10,paddingHorizontal:2},
+  title:{fontFamily:'Newsreader',fontSize:33,lineHeight:40,letterSpacing:-.45,color:'#FFF'},
+  body:{fontFamily:'DMSans',fontSize:17,lineHeight:26,color:'#D5E2FF'},
+  kicker:{fontFamily:'DMBold',fontSize:13,lineHeight:19,fontVariant:['tabular-nums'],color:'#AFC2FA'},
+  actions:{flexDirection:'row',alignItems:'center',gap:12,paddingTop:10,paddingBottom:6},
+  button:{backgroundColor:'#E8EDFF',padding:14,borderRadius:16,minHeight:56,justifyContent:'center',alignItems:'center',flex:1},
+  circle:{width:56,height:56,borderRadius:16,alignItems:'center',justifyContent:'center',backgroundColor:'#1A2A53'}
 });

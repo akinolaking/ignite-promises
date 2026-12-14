@@ -2,7 +2,7 @@
 // Database code, server modules and training data never enter this list.
 export const assets = Object.freeze([
   'Invite.html','web/invite.mjs','invite.css','Website.html','web/website.mjs','website.css',
-  'Promises.html', 'Auth.html', 'Landing.html', 'promises.css', 'manifest.json',
+  'Promises.html', 'Auth.html', 'Landing.html', 'promises.css', 'member.css', 'manifest.json',
   'brand.svg', 'sw.js', 'app.mjs', 'engine.mjs', 'web/assets.mjs',
   'web/journal/index.mjs', 'journal.css', 'web/listen/index.mjs', 'web/partners/index.mjs', 'web/billing/index.mjs',
   'web/welcome/index.mjs', 'web/operations.mjs', 'web/operations-cockpit.mjs',

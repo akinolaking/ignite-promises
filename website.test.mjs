@@ -19,11 +19,24 @@ test('the website separates Open app, Start a check-in, account and host links',
   assert.match(window.document.body.textContent, /Guest reflections last for this session.*before reloading, closing the app or signing in/);
   assert.equal(find('.open').href, app+'/');
   assert.equal(find('.intro .button').href, app+'/#check-in');
+  assert.equal(find('.join-shortcut').hash, '#live');
   assert.equal(find('.pro .button').href, app+'/Auth.html');
   assert.equal(find('#live .text-link').href, 'https://console.mypromises.xyz/');
   for (const link of window.document.querySelectorAll('.sections a')) {
     assert.ok(find(link.hash));
   }
+  const phoneMenu = find('.phone-menu');
+  const mobileLinks = [...phoneMenu.querySelectorAll('a')];
+  assert.deepEqual(mobileLinks.map(link => link.hash), [...window.document.querySelectorAll('.sections a')].map(link => link.hash));
+  phoneMenu.open = true;
+  mobileLinks[0].focus();
+  mobileLinks[0].dispatchEvent(new window.KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
+  assert.equal(phoneMenu.open, false);
+  assert.equal(window.document.activeElement, phoneMenu.querySelector('summary'));
+  phoneMenu.open = true;
+  mobileLinks[1].click();
+  assert.equal(phoneMenu.open, false);
+  assert.equal(window.document.activeElement, find('#live'));
   const initial = find('blockquote').textContent;
   find('[data-feeling=grateful]').click();
   assert.notEqual(find('blockquote').textContent, initial);
@@ -36,6 +49,9 @@ test('a broken or edited invitation cannot retain a stale native link or leak it
   let url;
   mountInvite(page, {origin:live, pathname:'/j/AbC123', search:'?token=no', assign:value=>url=value});
   const input=page.querySelector('#code'), launch=page.querySelector('#app'), form=page.querySelector('form');
+  assert.equal(input.value, 'ABC123');
+  assert.equal(url,undefined);
+  assert.equal(launch.href,'ignitepromises://live/ABC123');
   const edit=value=>{
     input.value=value;
     input.dispatchEvent(new page.defaultView.Event('input'));

@@ -22,7 +22,8 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch();
+const executablePath=process.env.PROMISES_BROWSER_EXECUTABLE;
+const browser=await chromium.launch(executablePath?{executablePath}:{});
 const issues=[],report=[];
 try{
   for(const width of [320,390,1280]){
@@ -56,14 +57,34 @@ try{
     assert.equal(await page.locator('#code').inputValue(),'ABC123');
     await page.getByRole('button',{name:'Continue in browser'}).click();
     await page.locator('#live-code').waitFor();assert.equal(await page.locator('#live-code').inputValue(),'ABC123');
-    await page.goto(origin+'/Promises.html#welcome');
-    await page.reload();
-    const next=page.locator('[data-intro=next]');
-    for(let i=0;i<3;i++){
-      await next.waitFor();await inspect('welcome-'+i);await next.click();
-    }
     const action=value=>page.locator('[data-act="'+value+'"]');
+    await page.goto(origin+'/Promises.html?visit=entry#check-in');
+    await page.locator('#app[data-screen=check]').waitFor();
+    assert.equal(await page.locator('[data-intro]').count(),0);
+    await page.goto(origin+'/Promises.html?visit=help#welcome');
+    await page.locator('#app[data-screen=welcome]').waitFor();
+    assert.equal(await page.locator('[data-intro]').count(),0);
+    await inspect('about');
+    await page.goto(origin+'/Promises.html');
+    await page.locator('#app[data-screen=today]').waitFor();
+    const nav=page.getByRole('navigation',{name:'Main'});
+    const layout=async()=>page.evaluate(()=>{
+      const navigation=document.querySelector('.browser-nav').getBoundingClientRect();
+      const content=document.querySelector('.browser-content').getBoundingClientRect();
+      return {navRight:navigation.right,navBottom:navigation.bottom,contentLeft:content.left,contentTop:content.top};
+    });
+    async function verifyNavigation(){
+      const boxes=await layout();
+      assert.ok(width>=900?boxes.navRight<=boxes.contentLeft+1:boxes.navBottom<=boxes.contentTop+1,JSON.stringify(boxes));
+    }
+    await verifyNavigation();
     await action('check').waitFor();await inspect('today');
+    for(const [label,view] of [['Journey','journey'],['Listen','listen'],['You','you']]){
+      await nav.getByRole('button',{name:label,exact:true}).click();
+      await page.locator('#app[data-screen="'+view+'"]').waitFor();
+      await verifyNavigation();await inspect(view);
+    }
+    await nav.getByRole('button',{name:'Today',exact:true}).click();
     await action('check').click();await action('type').click();
     await page.locator('textarea#words').fill('I am worried and grateful for tomorrow');
     await action('suggest').click();await action('pick').first().waitFor();

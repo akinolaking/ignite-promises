@@ -28,10 +28,11 @@ jobs:
         run: npm run build
       - name: Journey, device, role isolation, checkout and security tests
         run: node --test --test-concurrency=2 *.test.mjs validation/db-protection/*.test.mjs mobile/release.test.mjs validation/native/*.test.cjs
-      - name: Test the actual browser prayer screen and Android test driver
+      - name: Test browser prayer, Android smoke and Firebase Test Lab runners
         run: |
           node --test training/prayer/check_web_v2.test.mjs
           python -B -m unittest discover -s validation/android
+          python -B -m unittest discover -s validation/firebase
       - name: Synthetic corpus and held-out cases
         working-directory: training/prayer
         run: |

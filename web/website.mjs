@@ -23,6 +23,21 @@ sample.addEventListener('click', event => {
 });
 sample.hidden = false;
 
+const phoneMenu = document.querySelector('.phone-menu');
+const menuTrigger = phoneMenu?.querySelector('summary');
+phoneMenu?.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !phoneMenu.open) return;
+  event.preventDefault();
+  phoneMenu.open = false;
+  menuTrigger.focus();
+});
+phoneMenu?.addEventListener('click', event => {
+  const link = event.target.closest('.menu-links a');
+  if (!link) return;
+  phoneMenu.open = false;
+  document.getElementById(link.hash.slice(1))?.focus({ preventScroll:true });
+});
+
 if (publishedSite(window.location)) {
   for (const link of document.querySelectorAll('a[href="/Promises.html"],a[href="/Promises.html#check-in"]'))
     link.href = 'https://app.mypromises.xyz/' + link.hash;

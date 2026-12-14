@@ -358,12 +358,11 @@ test('member browser Back and Forward retain the reading and guard a dirty refle
   assert.equal(app.dataset.screen,'reading');
 });
 
-test('a new member following a check-in link sees the intro then lands directly on the promised action',async t=>{
+test('a fresh browser opens the requested check-in directly',async t=>{
   const {app}=await openApp(t,{url:'https://app.mypromises.xyz/#check-in',firstVisit:true,enter:false});
-  assert.equal(app.dataset.screen,'welcome');
-  assert.equal(location.hash,'');
-  app.querySelector('[data-intro=skip]').click();
   assert.equal(app.dataset.screen,'check');
+  assert.equal(location.hash,'');
+  assert.equal(app.querySelector('[data-intro]'),null);
   assert.equal(document.activeElement.tagName,'H1');
   app.querySelector('.bar button').click();
   assert.equal(app.dataset.screen,'today');
@@ -459,14 +458,23 @@ test('a quick navigation after explicit Back never creates a duplicate browser s
   await back();assert.equal(app.dataset.screen,'today');
 });
 
-test('guest on a blocked-storage browser can finish the intro, save locally and reopen an entry',async t=>{
+test('a fresh browser opens Today and can save and reopen a guest entry without storage',async t=>{
   const {app,click,find}=await openApp(t,{firstVisit:true,enter:false});
   t.mock.method(window.Storage.prototype,'setItem',()=>{throw new Error('Not available');});
-  app.querySelector('[data-intro=next]').click();app.querySelector('[data-intro=next]').click();
-  assert.match(app.textContent,/Continue as guest/);
-  app.querySelector('[data-intro=next]').click();
+  assert.equal(app.dataset.screen,'today');
+  assert.equal(app.querySelector('[data-intro]'),null);
   await click('check');await click('manual','grateful');await click('show');await find('[data-act=save]');
   await click('save');await click('read');assert.match(app.textContent,/Psalm 107:1/);
+});
+
+test('explicit welcome links show a static page with direct check-in, Today and account choices',async t=>{
+  const {app,click}=await openApp(t,{url:origin+'/Promises.html#welcome',firstVisit:true,enter:false});
+  assert.equal(app.dataset.screen,'welcome');
+  assert.equal(app.querySelector('[data-intro]'),null);
+  assert.ok(app.querySelector('[data-act=check]'));
+  assert.ok(app.querySelector('[data-act=you]'));
+  await click('today');
+  assert.equal(app.querySelector('nav [aria-current=page]').textContent,'Today');
 });
 
 test('white reading, Today and Live text retain contrast even over the brightest artwork',()=>{

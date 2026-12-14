@@ -7,7 +7,7 @@ import { Landscape } from './Art';
 const iris = '#414FE7';
 const ink = '#121A34';
 const muted = '#56637E';
-const mist = '#F3F6FC';
+const mist = '#EFF3FC';
 const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
   .map(n => String(n).padStart(2, '0')).join('-');
 
@@ -37,15 +37,15 @@ function weekDays(now, entries) {
 }
 
 export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go, open, live = false }) {
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const now = new Date();
   const greeting = now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening';
   const saved = entries.find(e => e.day === dayKey(now));
   const firstName = name.trim().split(/\s+/)[0];
   const days = weekDays(now, entries);
   const count = days.filter(day => day.done).length;
-  const circle = Math.min(39, Math.floor((width - 58) / 7));
-  const stacked = width / fontScale < 350;
+  const circle = Math.min(31, Math.floor((width - 96) / 7));
+  const stacked = width / fontScale < 390;
   const score = showScore ? `${count} of ${goal} ${goal === 1 ? 'day' : 'days'}` : 'Journey';
   return <>
     <View style={s.row}>
@@ -60,105 +60,120 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
       </Pressable>
     </View>
 
-    <Text style={s.date}>{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
-    <Text accessibilityRole="header" style={s.greeting}>
-      {'Good ' + greeting + (firstName ? ',\n' + firstName : '') + '.'}
-    </Text>
+    <View style={s.intro}>
+      <Text style={s.date}>{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+      <Text accessibilityRole="header" style={s.greeting}>
+        {'Good ' + greeting + (firstName ? ', ' + firstName : '') + '.'}
+      </Text>
+    </View>
 
-    <View style={[s.hero, { minHeight: Math.min(300, Math.max(210, height * .265)) }]}>
-      <Landscape scene={scene} />
-      <View pointerEvents="none" style={s.shade}/>
-      <Text style={s.question}>{'How is your heart\ntoday?'}</Text>
-      <View style={[s.actions, stacked && s.stack]}>
-        <Pressable accessibilityRole="button" onPress={() => go('check')}
-          style={({ pressed }) => [s.button, !stacked && s.flex, pressed && s.pressed]}>
-          <Text style={s.label}>Check in</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => go('voice')}
-          style={({ pressed }) => [s.button, s.voice, !stacked && s.flex, pressed && s.pressed]}>
-          <Feather name="mic" size={17} color="#FFF" />
-          <Text style={[s.label, s.light]}>Use voice</Text>
-        </Pressable>
+    <View style={s.checkIn}>
+      <View style={s.checkInHeading}>
+        <Text accessibilityRole="header" style={[s.question, s.flex]}>How is your heart today?</Text>
+        {width / fontScale >= 270 && <View style={s.scene} accessible={false} importantForAccessibility="no-hide-descendants">
+          <Landscape scene={scene} />
+          <View pointerEvents="none" style={s.shade}/>
+        </View>}
+      </View>
+      <Pressable accessibilityRole="button" onPress={() => go('check')}
+        android_ripple={{color:'#DEE4FF'}} style={({ pressed }) => [s.button, pressed && s.pressed]}>
+        <Text style={[s.label,s.flex]}>Check in</Text>
+        <Feather name="arrow-right" size={20} color={ink}/>
+      </Pressable>
+      <View style={[s.shortcuts,stacked&&s.stack]}>
+        <Shortcut label="Describe how I feel" icon="edit-3" full={stacked} onPress={() => go('type')}/>
+        <Shortcut label="Use voice" icon="mic" full={stacked} onPress={() => go('voice')}/>
       </View>
     </View>
 
-    <Pressable accessibilityRole="button" accessibilityLabel={`This week, ${score}. Open Journey`}
-      onPress={() => go('journey')} style={({ pressed }) => [s.row, s.week, pressed && s.pressed]}>
-      <Text style={s.heading}>This week</Text>
-      <View style={s.score}>
-        <Text style={s.scoreText}>{score}</Text>
-        <Feather name="chevron-right" size={18} color={iris} />
-      </View>
-    </Pressable>
-    <View style={s.days}>
-      {days.map(({ date, key, done, current }) => (
-        <View key={key} style={s.day} accessible
-          accessibilityLabel={[
-            date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
-            current && 'today', done && 'checked in'
-          ].filter(Boolean).join(', ')}>
-          <View style={[s.circle, { width: circle, height: circle }, current && s.current, done && s.done]}>
-            {done && <Feather name="check" size={19} color="#FFF" />}
-          </View>
-          <Text style={[s.weekday, current && s.today]}>{date.toLocaleDateString('en-GB', { weekday: 'narrow' })}</Text>
+    <View style={s.week}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`This week, ${score}. Open Journey`}
+        onPress={() => go('journey')} style={({ pressed }) => [s.row, s.weekHeader, pressed && s.pressed]}>
+        <Text style={s.heading}>This week</Text>
+        <View style={s.score}>
+          <Text style={s.scoreText}>{score}</Text>
+          <Feather name="chevron-right" size={18} color={iris} />
         </View>
-      ))}
+      </Pressable>
+      <View style={[s.days,width/fontScale<280&&s.wrappedDays]}>
+        {days.map(({ date, key, done, current }) => (
+          <View key={key} style={[s.day,width/fontScale<280&&s.wrappedDay]} accessible
+            accessibilityLabel={[
+              date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
+              current && 'today', done && 'checked in'
+            ].filter(Boolean).join(', ')}>
+            <View style={[s.circle, { width: circle, height: circle }, current && s.current, done && s.done]}>
+              {done && <Feather name="check" size={16} color="#FFF" />}
+            </View>
+            <Text style={[s.weekday, current && s.today]}>{date.toLocaleDateString('en-GB', { weekday: 'narrow' })}</Text>
+          </View>
+        ))}
+      </View>
     </View>
 
     {saved && open && <Pressable accessibilityRole="button" onPress={() => open(saved.moodId,saved)}
       style={({ pressed }) => [s.line, pressed && s.pressed]}>
-      <Feather name="book-open" size={20} color={iris} />
+      <View style={s.shortcutIcon}><Feather name="book-open" size={19} color={iris} /></View>
       <Text style={[s.label, s.flex]}>Today’s Promise · {saved.ref}</Text>
       <Feather name="chevron-right" size={20} color={muted} />
     </Pressable>}
-    <Pressable accessibilityRole="button" onPress={() => go('type')}
-      style={({ pressed }) => [s.line, pressed && s.pressed]}>
-      <Feather name="edit-3" size={20} color={iris} />
-      <Text style={[s.label, s.flex]}>Describe how I feel</Text>
-      <Feather name="chevron-right" size={20} color={muted} />
-    </Pressable>
     <Pressable accessibilityRole="button" onPress={() => go('live')}
       style={({ pressed }) => [s.line, pressed && s.pressed]}>
-      <Feather name="radio" size={20} color={iris} />
+      <View style={s.shortcutIcon}><Feather name="radio" size={19} color={iris} /></View>
       <Text style={[s.label, s.flex]}>{live ? 'Return to Ignite Live' : 'Join a live session'}</Text>
       <Feather name="chevron-right" size={20} color={muted} />
     </Pressable>
   </>;
 }
 
+function Shortcut({label,icon,full,onPress}) {
+  return <Pressable accessibilityRole="button" onPress={onPress}
+    android_ripple={{color:'#385098'}} style={({pressed})=>[s.shortcut,full&&s.fullShortcut,pressed&&s.pressed]}>
+    <Feather name={icon} size={17} color="#D9E3FF" />
+    <Text style={s.shortcutLabel}>{label}</Text>
+  </Pressable>;
+}
+
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { backgroundColor: iris, borderRadius: 9, overflow: 'hidden' },
-  wordmark: { fontFamily: 'DMBold', fontSize: 22, letterSpacing: -.4, color: ink },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: mist, alignItems: 'center', justifyContent: 'center' },
-  date: { fontFamily: 'DMBold', color: iris, fontSize: 13, lineHeight: 19, textTransform: 'uppercase', letterSpacing: .9, marginTop: 8 },
-  greeting: { fontFamily: 'Newsreader', fontSize: 34, lineHeight: 41, letterSpacing: -.35, color: ink, marginTop: 0, marginBottom: 4 },
-  hero: { overflow: 'hidden', backgroundColor: '#0C1433', borderRadius: 28, marginHorizontal: -4,
-    justifyContent: 'flex-end', padding: 20, gap: 16 },
+  wordmark: { fontFamily: 'DMBold', fontSize: 19, letterSpacing: -.3, color: ink },
+  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: mist, alignItems: 'center', justifyContent: 'center' },
+  intro: { gap:4, marginTop:10, marginBottom:6 },
+  date: { fontFamily:'DMSans', color: muted, fontSize:14, lineHeight:20 },
+  greeting: { fontFamily:'Newsreader', fontSize:32, lineHeight:39, letterSpacing:-.45, color:ink },
+  checkIn: { backgroundColor:'#17234C', borderRadius:26, padding:16, gap:10 },
+  checkInHeading: { flexDirection:'row', gap:14, alignItems:'center', marginBottom:4 },
+  scene: { width:65, height:65, borderRadius:15, overflow:'hidden', backgroundColor:ink },
   shade: { ...StyleSheet.absoluteFill, backgroundColor:'#0713339E' },
-  question: { fontFamily: 'Newsreader', fontSize: 29, lineHeight: 36, letterSpacing: -.4, color: '#FFF',
-    textShadowColor: '#040E3180', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
-  actions: { flexDirection: 'row', gap: 10 },
-  stack: { flexDirection: 'column' },
+  question: { fontFamily:'Newsreader', fontSize:26, lineHeight:32, letterSpacing:-.3, color:'#FFF' },
+  shortcuts: { flexDirection:'row', gap:8 },
+  stack: { flexDirection:'column' },
+  shortcut: { flex:1, minHeight:48, flexDirection:'row', alignItems:'center', gap:8, paddingVertical:10,
+    paddingHorizontal:12, overflow:'hidden', borderRadius:13, backgroundColor:'#253765' },
+  fullShortcut: { flex:0, width:'100%' },
+  shortcutLabel: { flex:1, color:'#EDF2FF', fontFamily:'DMBold', fontSize:14, lineHeight:20 },
   flex: { flex: 1 },
-  button: { minHeight: 52, borderRadius: 99, backgroundColor: '#FFF', flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 6 },
+  button: { minHeight:54, borderRadius:15, overflow:'hidden', backgroundColor:'#E8EDFF', flexDirection:'row',
+    alignItems:'center', gap:12, paddingVertical:10, paddingHorizontal:15 },
   label: { fontFamily: 'DMBold', color: ink, fontSize: 16, lineHeight: 23, flexShrink:1 },
-  voice: { backgroundColor: '#162246' },
-  light: { color: '#FFF' },
-  pressed: { opacity: .7 },
-  week: { marginTop: 6, minHeight: 44 },
-  heading: { fontFamily: 'DMBold', fontSize: 19, color: ink, letterSpacing: -.55 },
+  pressed: { opacity: .78 },
+  week: { borderWidth:1, borderColor:'#DDE5F7', borderRadius:21, paddingHorizontal:12, paddingBottom:12, backgroundColor:'#F7F9FF' },
+  weekHeader: { minHeight:48, paddingVertical:6 },
+  heading: { fontFamily:'DMBold', fontSize:17, lineHeight:23, color:ink },
   score: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   scoreText: { fontFamily: 'DMBold', fontSize: 15, color: iris, fontVariant:['tabular-nums'] },
-  days: { flexDirection: 'row', marginHorizontal: -5, marginBottom: 8 },
-  day: { flex: 1, alignItems: 'center', gap: 5 },
-  circle: { backgroundColor: mist, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+  days: { flexDirection:'row', rowGap:8 },
+  wrappedDays: { flexWrap:'wrap' },
+  day: { flex:1, alignItems:'center', gap:3 },
+  wrappedDay: { minWidth:'24%', flexGrow:0 },
+  circle: { backgroundColor:'#E7EDFA', borderRadius:99, alignItems:'center', justifyContent:'center' },
   current: { borderWidth: 1.5, borderColor: iris },
   done: { backgroundColor: iris },
   weekday: { fontFamily: 'DMSans', fontSize: 13, color: muted },
   today: { fontFamily: 'DMBold', color: iris },
-  line: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#E2E7F2',
-    minHeight: 58, gap: 14, paddingVertical: 13 }
+  line: { flexDirection:'row', alignItems:'center', borderWidth:1, borderColor:'#DDE5F7', borderRadius:19,
+    minHeight:60, gap:12, paddingVertical:10, paddingHorizontal:12, backgroundColor:'#FFFFFF' },
+  shortcutIcon: { width:37, height:37, borderRadius:12, alignItems:'center', justifyContent:'center', backgroundColor:mist }
 });

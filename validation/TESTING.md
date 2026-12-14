@@ -2,6 +2,13 @@
 
 ## Production test release
 
+### Platform-specific UI verification
+
+- Open a fresh browser at the app root, the website check-in link and a Live invitation. Verify the first usable screen, keyboard focus, Back and recovery after a reload. The explicit web welcome URL is a static help page.
+- Check desktop side navigation and separate main and supporting panels. At narrow widths, check the browser top navigation, forms, touch targets and browser handoff from a Live invitation. Compare Today, Journey, Listen, You, the reading and the account consent.
+- The installed app has its own three-scene first-use guide, system Back, a native tab bar and separate voice and typing controls. Test text scaling, TalkBack, VoiceOver, app links, keyboard, audio routes and unsaved changes on signed builds.
+- Run [Firebase Test Lab](firebase/README.md) with a separate testing APK and Spark test project for a physical Android smoke test. Continue to use the emulator driver for deterministic journeys and build-to-build upgrade checks. Record OS, device, source revision, APK digest and test matrix result.
+
 - The [public website](https://mypromises.xyz), [member app](https://app.mypromises.xyz), [Live](https://live.mypromises.xyz), [Console](https://console.mypromises.xyz) and [Cockpit](https://cockpit.mypromises.xyz) share the [versioned API](https://api.mypromises.xyz/openapi.json). The member app uses production Clerk.
 - Expo project OneNet Servers / Promises, subdirectory `mobile`, Android profile `release-apk`, production environment. The signed internal test is version 1.0.0, Android version code 5, Android source revision `bc4c8ef`. The store profile remains separate. The binary contains no private prayer adapter.
 - APK SHA-256 `7d9782698613767619f6b4e2088e9668b52ad181184ee5678d44ec15a12c996b`. The signer matched the public fingerprint registered with Clerk and Live. Treat an Expo link as temporary. Use the signed build on a clean install first. Sign out before moving between environments on a shared device.

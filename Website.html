@@ -33,6 +33,10 @@
       <a href="#top" class="brand"><svg aria-hidden="true"><use href="#sunburst"/></svg>Promises</a>
       <div class="sections"><a href="#check-in">How it works</a><a href="#live">Ignite Live</a><a href="#plans">Plans</a><a href="#help">Help</a></div>
       <a href="/Promises.html" class="open">Open app <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <details class="phone-menu">
+        <summary>Menu</summary>
+        <div class="menu-links"><a href="#check-in">How it works</a><a href="#live">Ignite Live</a><a href="#plans">Plans</a><a href="#help">Help</a></div>
+      </details>
     </nav>
   </header>
   <main id="main" tabindex="-1">
@@ -114,11 +118,14 @@
       <div class="wrap intro">
         <h1 id="hero-heading">A quiet moment<br><i>with God.</i></h1>
         <p>Start with how you feel. Find a Bible verse, a prayer and worship music for the day you’re having.</p>
-        <a class="button" href="/Promises.html#check-in">Start a check-in <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <div class="intro-actions">
+          <a class="button" href="/Promises.html#check-in">Start a check-in <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="join-shortcut" href="#live">Join worship</a>
+        </div>
         <p class="pilot">Invited testers only · Please use sample entries.</p>
       </div>
     </section>
-    <section class="wrap demo" id="check-in" aria-labelledby="demo-heading">
+    <section class="wrap demo" id="check-in" aria-labelledby="demo-heading" tabindex="-1">
       <div>
         <p class="eyebrow">A daily check-in</p>
         <h2 id="demo-heading">How is your heart <i>today?</i></h2>
@@ -141,7 +148,7 @@
         </figcaption>
       </figure>
     </section>
-    <section id="live" aria-labelledby="live-heading">
+    <section id="live" aria-labelledby="live-heading" tabindex="-1">
       <div class="wrap together">
         <div>
           <p class="eyebrow">Ignite Live</p>
@@ -167,7 +174,7 @@
         </div>
       </div>
     </section>
-    <section id="plans" class="wrap plans" aria-labelledby="plans-heading">
+    <section id="plans" class="wrap plans" aria-labelledby="plans-heading" tabindex="-1">
       <p class="eyebrow">Plans</p>
       <h2 id="plans-heading">A little room to <i>grow.</i></h2>
       <p>Explore the plans. Paid checkout is closed during this pilot.</p>
@@ -199,7 +206,7 @@
       </div>
       <p class="fine">Older journal entries stay saved after 30 days. You can export or clear them on either plan. Voice and on-device AI features depend on device support. Some pilot features require an invitation.</p>
     </section>
-    <section class="wrap help" id="help" aria-labelledby="help-heading">
+    <section class="wrap help" id="help" aria-labelledby="help-heading" tabindex="-1">
       <div>
         <p class="eyebrow">Getting started</p>
         <h2 id="help-heading">A little help.</h2>
