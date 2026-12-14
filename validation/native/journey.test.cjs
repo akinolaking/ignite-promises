@@ -583,6 +583,48 @@ test('leaving a Live link restores the prior tab and Back after a check-in does 
   assert.equal(selected.props.accessibilityLabel,'Journey');
 });
 
+test('saving a signed-in Live check-in returns to the same admitted room',async t=>{
+  const member=memberBackend();
+  const room={code:'AB1234',title:'Sunday gathering',admissionRequired:true,admitted:true,visitor:'sample-listener',total:0,counts:{}};
+  const app=await mount(t,{signedIn:true,platform:'android',respond:req=>{
+    if(req.url.startsWith('/v1/live'))return Response.json(room);
+    return member(req);
+  }});
+  await app.tap('journey');await app.link('ignitepromises://live/AB1234');await app.tap('Join session');
+  app.has('Sunday gathering');
+  const join=app.calls.find(call=>call.body?.action==='join');
+  assert.ok(join?.body.token);
+  await app.tap('Check in on my own');await app.tap('Worried');await app.tap('Continue');
+  await app.tap('Write a reflection');await app.input('A private reflection');
+  await app.tap('Save to Journey');
+  app.has('Sunday gathering');app.has('Saved to Journey.');
+  assert.equal(app.calls.filter(call=>call.body?.action==='join').length,1);
+  assert.doesNotMatch(JSON.stringify(app.calls.filter(call=>call.url.startsWith('/v1/live'))),/A private reflection/);
+  await app.tap('Leave session');
+  app.has('Your days.');app.has('Worried');
+  assert.equal(app.calls.find(call=>call.body?.action==='depart')?.body.token,join.body.token);
+});
+
+test('hosted sign-in restores the Live code and originating tab after required consent',async t=>{
+  const app=await mount(t,{configured:true,authSucceeds:true,confirm:false,respond:memberBackend({accepted:false})});
+  await app.tap('journey');await app.link('ignitepromises://live/AB1234');
+  assert.equal(app.field(),'AB1234');
+  await app.tap('Sign in to host');
+  await app.changeIdentity('Ada');app.has('Before you begin');
+  await app.tap('I accept the terms');await app.tap('I’ve read');await app.tap('Continue');
+  app.has('Ignite Live');assert.equal(app.field(),'AB1234');
+  assert.ok(!app.calls.some(call=>call.url.startsWith('/v1/live')),'Returning to a code should not join a room');
+  await app.back();app.has('Your days.');
+});
+
+test('hosted sign-in also restores a manually entered Live code',async t=>{
+  const app=await mount(t,{configured:true,authSucceeds:true,respond:memberBackend()});
+  await app.tap('Join a live session');await app.input('AB1234');
+  await app.tap('Sign in to host');await app.changeIdentity('Ada');
+  app.has('Resume as host');assert.equal(app.field(),'AB1234');
+  await app.back();app.has('How is your heart today?');
+});
+
 test('Live invitations preserve declined drafts and clear only unsaved work when accepted',async t=>{
   const app=await mount(t,{respond:backend().respond,confirm:false,platform:'android'});
   await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');

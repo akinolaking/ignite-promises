@@ -1,23 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
+import { Alert, AppState, Linking, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { toQR } from '../modules/live/index.mjs';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Landscape } from './Art';
-import { sessionCode, sessionInvite, webRoom, publicPage } from './release.mjs';
+import { sessionCode, sessionInvite, webRoom } from './release.mjs';
+import { Action, blue, grey, styles } from './LiveControls';
+import { ConsoleDesk, Gatherings, newPass, scheduledStart } from './LiveConsole';
 
 const themes = { peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance' };
-const blue='#414FE7', ink='#121A34', grey='#576580', mist='#F3F6FC';
-
-function Action({ label, onPress, subtle=false, disabled=false }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed })=>[styles.action, subtle && styles.subtle, {opacity:disabled ? .45 : pressed ? .72 : 1}]}>
-    <Text style={[styles.bold, {color:subtle ? blue : 'white'}]}>{label}</Text>
-  </Pressable>;
-}
-
 // Mount only after an explicit tap. The Expo hook owns teardown and releases
 // the native player on leave, role changes, revocation and room closure.
 function Playing({url,stop,report}) {
@@ -86,71 +78,6 @@ function RoomQR({invite}){
   </View>;
 }
 
-const newPass=()=>randomUUID().replaceAll('-','').slice(0,12);
-function HostDesk({account,room,keys,setSession}){
-  const [visible,open]=useState(false),[requests,status]=useState(null),[message,notify]=useState('');
-  const [verse,choose]=useState(room.moodId),[line,caption]=useState(room.caption||'');
-  const [busy,pending]=useState(false),[display,reveal]=useState(false);
-  const active=useRef(null);
-  useEffect(()=>()=>active.current?.abort(),[]);
-  const code=room.code;
-  async function change(action,values={}){
-    if(active.current)return;
-    const current=active.current=new AbortController();
-    pending(true);notify('');
-    try{
-      const response=await account.api('/api/live','POST',{action,code,...values},current.signal);
-      if(current.signal.aborted)return;
-      if(action==='rotatePass'){
-        keys.current.access={code,pass:values.pass};
-        status(null);reveal(true);
-        setSession(old=>old?.room.code===code?{...old,room:{...old.room,passUntil:response.until}}:old);
-        notify('Pass replaced. Share it privately.');
-      }else if(action==='cue'){
-        notify('Shared with the room.');
-        setSession(old=>old?.room.code===code?{...old,room:{...old.room,...values}}:old);
-      }else status(response);
-    }catch{
-      if(!current.signal.aborted)notify('Couldn’t update the room. Refresh and try again.');
-    }finally{if(!current.signal.aborted){active.current=null;pending(false);}}
-  }
-  const known=keys.current.access?.code===code&&Date.parse(room.passUntil)>Date.now();
-  if(!visible)return <Action label="Manage gathering" subtle onPress={()=>{open(true);return change('roleInfo');}}/>;
-  return <View style={styles.section}>
-    <Action label="Close host controls" subtle onPress={()=>{open(false);reveal(false);}}/>
-    {room.restricted&&<>
-      <Text style={styles.bold}>Private gathering</Text>
-      {known&&<Action label={display?'Hide pass':'Show private pass'} onPress={()=>reveal(!display)} subtle/>}
-      {known&&display&&<Text selectable style={styles.bold}>{keys.current.access.pass}</Text>}
-      <Text style={styles.note}>Send the pass separately. It expires at {new Date(room.passUntil).toLocaleString()}.</Text>
-      <Action disabled={busy} label="Replace access pass" subtle onPress={()=>Alert.alert('Replace the pass?','Current requests will be cancelled. People already admitted can stay.',[
-        {text:'Cancel',style:'cancel'},{text:'Replace',onPress:()=>change('rotatePass',{pass:newPass()})}
-      ])}/>
-    </>}
-    <Action label="Refresh guest list" onPress={()=>change('roleInfo')} disabled={busy}/>
-    {requests&&<>
-      <Text accessibilityLiveRegion="polite" style={styles.note}>{requests.quality?.present||0} present · {requests.waiting||0} waiting</Text>
-      <Action disabled={busy} label={requests.locked?'Reopen to guests':'Lock new admissions'} onPress={()=>change(requests.locked?'unlock':'lock')} subtle/>
-      {!!requests.pending?.length&&<Text style={styles.note}>Confirm the guest number with the person before admitting them.</Text>}
-      {requests.pending?.map(visitor=><View key={visitor} style={styles.section}>
-        <Action disabled={busy||requests.locked} label={'Admit guest '+visitor.slice(0,6)} onPress={()=>change('approveGuest',{listener:visitor})}/>
-        <Action disabled={busy} label={'Decline guest '+visitor.slice(0,6)} subtle onPress={()=>change('removeGuest',{listener:visitor})}/>
-      </View>)}
-    </>}
-    <Text style={styles.bold}>Guide the room</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
-      {moods.map(m=><Pressable key={m.id} accessibilityRole="button" accessibilityState={{selected:m.id===verse}}
-        style={[styles.card,m.id===verse&&styles.chosen]} onPress={()=>choose(verse===m.id?null:m.id)}>
-        <Text style={styles.bold}>{m.ref}</Text><Text style={styles.note}>{m.verse}</Text>
-      </Pressable>)}
-    </ScrollView>
-    <TextInput value={line} onChangeText={caption} accessibilityLabel="Public caption or prayer" maxLength={240}
-      style={styles.input} placeholder="Public caption or prayer" placeholderTextColor={grey}/>
-    <Action label="Share with everyone" disabled={busy} onPress={()=>change('cue',{moodId:verse??null,caption:line.trim()||null})}/>
-    {!!message&&<Text style={styles.note} accessibilityLiveRegion="polite">{message}</Text>}
-  </View>;
-}
-
 function Display({ room }) {
   const verse = moods.find(m => m.id === room.moodId);
   const rows = Object.keys(themes).filter(k => room.counts[k] >= 3).sort((a,b)=>room.counts[b]-room.counts[a]);
@@ -181,8 +108,13 @@ function Display({ room }) {
 
 // Room state lives in Screen so the person can check in and then return.
 // No journal history, actual check-in or recording is available here.
-export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, exitLabel='Back to Today', initialCode, onCare }) {
+export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, exitLabel='Back to Today', initialCode, initialConsole=false, onCare }) {
   const [creating,setCreating] = useState(false);
+  const [studio,setStudio]=useState(initialConsole?'gatherings':null);
+  const [cohost,setCohost]=useState(false);
+  const [scheduled,setScheduled]=useState(false);
+  const [day,setDay]=useState(''),[time,setTime]=useState('');
+  const studioBack=useRef(null);
   const [code,setCode] = useState(initialCode || '');
   const [title,setTitle] = useState('');
   const [restricted,setRestricted]=useState(false);
@@ -197,10 +129,10 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   const {room,host,shared} = session || {};
   const browser = !room?.ended && webRoom(account.base, room?.code);
   const invite = host && !room?.ended && sessionInvite(account.base, room?.code);
-  const consoleURL = publicPage(account.base, '/Console.html');
   const launch = url => Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open your browser. Please try again.'));
   const post = useRef(null), poll = useRef(null), alive = useRef(true);
   const {api} = account;
+  const deskBusy=React.useCallback(value=>{setBusy(value);onBusy(value);},[onBusy]);
   function visitor(key) {
     const guests=identifiers.current.guests;
     if (!guests.has(key)) guests.set(key,{token:randomUUID(),theme:null});
@@ -299,20 +231,22 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     };
   }, [room?.code,room?.ended,room?.needsPass,room?.admissionRequired,api,setSession,host]);
 
-  async function send(action) {
+  async function send(action,selectedCode) {
     if (!alive.current || post.current) return;
     const controller=post.current=new AbortController();
     poll.current?.abort();
     setBusy(true);onBusy(true);setMessage('');
+    const nextCode=selectedCode || (creating?null:room?.code) || code;
     try {
-      const nextCode=room?.code || code;
       let body,token;
       const ids=identifiers.current;
       if (action==='create') {
-        const signature=JSON.stringify([title.trim(),moodId,restricted,hostLabel.trim()]);
+        const startsAt=scheduled?scheduledStart(day,time):null;
+        if(scheduled&&!startsAt){setMessage('Choose a valid local date and time within the next 90 days.');return;}
+        const signature=JSON.stringify([title.trim(),moodId,restricted,hostLabel.trim(),startsAt]);
         if (ids.pending?.signature!==signature) ids.pending = { signature, requestId:randomUUID(),pass:restricted?newPass():null };
         body={action,title:title.trim(),moodId,requestId:ids.pending.requestId,...(restricted?{pass:ids.pending.pass}:{}),
-          ...(hostLabel.trim()?{hostLabel:hostLabel.trim()}:{})};
+          ...(hostLabel.trim()?{hostLabel:hostLabel.trim()}:{}),...(startsAt&&{startsAt})};
       }else if(action==='requestAccess'){
         body={action:'join',code:nextCode,token:visitor(nextCode).token,pass:pass.trim()};
       } else if (action==='share' || action==='withdraw') {
@@ -330,17 +264,24 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       if(action==='create'){
         if(ids.pending?.pass)ids.access={code:next.code,pass:ids.pending.pass};
         ids.pending=null;
+        resetCreate();
       }
       if(action==='requestAccess'&&next.needsPass)setMessage('Check the pass or ask the host for a new one.');
       if(!next.needsPass)setPass('');
       if (token) token.theme=body.theme;
       const newShared=ids.guests.get(next.code)?.theme || null;
       setSelection(newShared);
-      setSession({room:next,host:!!host || action==='create' || action==='resume',shared:newShared});
+      if((action==='create'||action==='resume')&&room?.code&&room.code!==next.code)void depart();
+      setSession({room:next,host:action==='create'||action==='resume'||!!host&&room?.code===next.code,shared:newShared});
+      if(studio==='gatherings'&&(action==='create'||action==='resume')){
+        studioBack.current='gatherings';setStudio('room');
+      }
       if (next.ended) ids.guests.delete(next.code);
     } catch (err) {
       if (!controller.signal.aborted) {
-        if (room && [404,410].includes(err.status)) setSession({...session,room:{...room,ended:true}});
+        if(action!=='create'&&room?.code===nextCode&&[404,410].includes(err.status)){
+          setSession(current=>current?.room.code===nextCode?{...current,room:{...current.room,ended:true}}:current);
+        }
         else setMessage(({
           400:'Check your details and try again.',
           401:'Sign in again to continue.',
@@ -358,12 +299,25 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     }
   }
 
-  const leave=()=>{setPass('');showQR(false);void depart();setSession(null);onExit();};
+  function closeStudio(){showQR(false);setMessage('');setStudio(studioBack.current);}
+  function resetCreate(){
+    setCreating(false);setTitle('');setMoodId(null);setRestricted(false);
+    showName(false);setHostLabel('');setScheduled(false);setDay('');setTime('');
+  }
+  function minimiseCreate(){setCreating(false);setMessage('');}
+  const leave=()=>{
+    setPass('');showQR(false);setCohost(false);void depart();setSession(null);
+    if(studio==='room'&&studioBack.current==='gatherings')closeStudio();
+    else onExit();
+  };
   useEffect(()=>{
     if(!backRef)return;
     backRef.current=()=>{
       if(busy)return;
-      if(creating&&!room){setCreating(false);setMessage('');return;}
+      if(creating){minimiseCreate();return;}
+      if(studio==='room'&&!room?.ended){closeStudio();return;}
+      if(studio==='gatherings'){onExit();return;}
+      if(cohost){setCohost(false);return;}
       if(!room||host&&!room.ended){onExit();return;}
       if(room.ended){leave();return;}
       Alert.alert(room.admitted?'Leave this session?':room.admissionRequired?'Leave the queue?':'Leave this session?',
@@ -379,12 +333,17 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <Text style={styles.note}>Live sessions aren’t available in this build yet.</Text>
     <Action label="Check in" onPress={onCheck}/>
   </>;
-  if (room?.ended) return <>
+  if(studio==='gatherings'&&!creating)return <>
+    {error}
+    <Gatherings account={account} busy={busy} exitLabel={exitLabel} back={onExit}
+      create={()=>{setCreating(true);setMessage('');}} resume={roomCode=>send('resume',roomCode)}/>
+  </>;
+  if (room?.ended&&!creating) return <>
     <Text accessibilityRole="header" style={styles.title}>This session has ended.</Text>
     <Action label="Check in" onPress={()=>{setSession(null);onCheck();}}/>
     <Action label="Done" subtle onPress={leave}/>
   </>;
-  if(room&&!host&&room.needsPass)return <>
+  if(!creating&&room&&!host&&room.needsPass)return <>
     <Text style={styles.title}>Private gathering</Text>
     <Text style={styles.note}>Ask the host for the 12-character pass.</Text>
     <TextInput style={styles.input} value={pass} secureTextEntry autoCorrect={false} autoCapitalize="none" maxLength={12}
@@ -393,7 +352,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <Action label="Request entry" disabled={busy||!/^[a-f0-9]{12}$/i.test(pass)} onPress={()=>send('requestAccess')}/>
     <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
   </>;
-  if (room && !host && room.admissionRequired && !room.admitted) return <>
+  if (!creating && room && !host && room.admissionRequired && !room.admitted) return <>
     <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
     <Text accessibilityLiveRegion="polite" style={styles.bold}>
       {room.pendingApproval?'Waiting for the host · guest '+room.visitor.slice(0,6):room.scheduled?'Starting '+new Date(room.startsAt).toLocaleString():room.locked?'Admissions paused':'You’re number '+room.position+' in the queue'}
@@ -402,19 +361,18 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     {error}
     <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
   </>;
-  if (room) return <>
+  if (room&&!creating) return <>
     <Display room={room}/>
     {room.scheduled && <Text style={styles.note}>Scheduled for {new Date(room.startsAt).toLocaleString()}</Text>}
     {room.visitor && <Text style={styles.note}>Guest {room.visitor.slice(0,6)}</Text>}
     {error}
-    {host && consoleURL && <Action label="Open host Console" disabled={busy} onPress={()=>launch(consoleURL+'#live='+room.code)}/>}
     {!host && room.admitted && room.playback?.startsWith('https://media.mypromises.xyz/v1/') &&
       <DeviceAudio key={room.playback.split('?')[0]} playback={room.playback} report={metrics=>
         api('/api/live','POST',{action:'quality',code:room.code,token:visitor(room.code).token,metrics}).catch(()=>{})}/>}
     {!host && browser && !room.playback && <Action label="Listen in browser" disabled={busy} onPress={openAudio}/>}
-    {onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
+    {!host && onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
     {host ? <>
-      <HostDesk key={room.code} account={account} room={room} keys={identifiers} setSession={setSession}/>
+      {studio==='room'?<ConsoleDesk key={room.code} host account={account} room={room} keys={identifiers} setSession={setSession} onBusy={deskBusy} close={closeStudio}/>:<Action label="Manage gathering" subtle disabled={busy} onPress={()=>{studioBack.current=null;setStudio('room');}}/>}
       {invite&&<Action label={qr?'Hide QR code':'Show QR code'} subtle onPress={()=>showQR(!qr)}/>}
       {invite&&qr&&<RoomQR invite={invite}/>}
       {invite && <Action label="Share invite"  disabled={busy} onPress={async ()=>{
@@ -426,6 +384,9 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       ])}/>
       <Action subtle label={exitLabel} disabled={busy} onPress={onExit}/>
     </> : <>
+      {room.admitted&&!account.userId&&account.configured&&<Action label="Sign in as a co-host" subtle disabled={busy} onPress={()=>account.signIn(room.code)}/>}
+      {room.admitted&&account.userId&&(cohost?<ConsoleDesk key={room.code} account={account} room={room}
+        seat={visitor(room.code).token} keys={identifiers} setSession={setSession} onBusy={deskBusy} close={()=>setCohost(false)}/>:<Action label="Co-host access" subtle disabled={busy} onPress={()=>setCohost(true)}/>)}
       <Text style={styles.bold}>Choose a theme to share</Text>
       <View style={styles.grid}>{Object.entries(themes).map(([key,label])=>
         <Pressable accessibilityRole="radio" accessibilityState={{checked:selection===key}}
@@ -460,6 +421,14 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
         style={styles.input} placeholder="Host display name · optional" placeholderTextColor={grey} onChangeText={setHostLabel}/>}
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:restricted}} style={[styles.action,styles.subtle]}
         onPress={()=>setRestricted(!restricted)}><Text style={styles.bold}>{restricted?'✓ ':''}Require pass and approval</Text></Pressable>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:scheduled}} disabled={busy}
+        style={[styles.action,styles.subtle]} onPress={()=>setScheduled(!scheduled)}><Text style={styles.bold}>{scheduled?'✓ ':''}Schedule for later</Text></Pressable>
+      {scheduled&&<>
+        <TextInput value={day} onChangeText={setDay} accessibilityLabel="Start date, year month day" placeholder="YYYY-MM-DD"
+          placeholderTextColor={grey} style={styles.input} editable={!busy} maxLength={10}/>
+        <TextInput value={time} onChangeText={setTime} accessibilityLabel="Local start time, hours and minutes" placeholder="HH:MM"
+          placeholderTextColor={grey} style={styles.input} editable={!busy} maxLength={5}/>
+      </>}
       <Text style={styles.bold}>Shared verse · optional</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
         {moods.map(m=><Pressable accessibilityRole="button" key={m.id} disabled={busy}
@@ -469,8 +438,8 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
         </Pressable>)}
       </ScrollView>
       {error}
-      <Action label="Start session" disabled={busy || !title.trim()} onPress={()=>send('create')}/>
-      <Action label="Join instead" subtle disabled={busy} onPress={()=>{setCreating(false);setMessage('');}}/>
+      <Action label={scheduled?'Schedule session':'Start session'} disabled={busy || !title.trim()} onPress={()=>send('create')}/>
+      <Action label={studio==='gatherings'?'Back to gatherings':'Join instead'} subtle disabled={busy} onPress={minimiseCreate}/>
     </> : <>
       <Text style={styles.bold}>Session code</Text>
       <TextInput accessibilityLabel="Session code" autoCapitalize="characters" keyboardType="default"
@@ -482,28 +451,8 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       {account.userId ? <>
         {valid&&<Action label="Resume as host" subtle disabled={busy} onPress={()=>send('resume')}/>}
         <Action label="Host a session" subtle disabled={busy} onPress={()=>{setCreating(true);setMessage('');}}/>
-      </> : account.configured ? <Action label="Sign in to host" subtle disabled={busy} onPress={()=>account.signIn()}/> : null}
+      </> : account.configured ? <Action label="Sign in to host" subtle disabled={busy} onPress={()=>account.signIn(code)}/> : null}
       {!!account.error && <Text style={styles.note}>{account.error}</Text>}
     </>}
   </>;
 }
-
-const styles=StyleSheet.create({
-  title:{fontFamily:'Newsreader',fontSize:31,lineHeight:38,letterSpacing:-.3,color:ink,marginVertical:12},
-  bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey},
-  input:{borderWidth:1,borderColor:'#7787AA',fontSize:18,padding:16,color:ink,fontFamily:'DMSans',borderRadius:16},
-  action:{backgroundColor:blue,borderRadius:32,minHeight:55,padding:12,justifyContent:'center',alignItems:'center'},
-  subtle:{backgroundColor:mist},hero:{borderRadius:26,overflow:'hidden',backgroundColor:'#0C1433',alignItems:'center',padding:24,gap:12},
-  shade:{...StyleSheet.absoluteFill,backgroundColor:'#09143799'},white:{color:'white'},
-  kicker:{fontFamily:'DMBold',fontSize:13,color:'white',letterSpacing:1},
-  code:{fontFamily:'DMBold',fontSize:37,letterSpacing:3,fontVariant:['tabular-nums'],color:'white'},
-  quote:{fontFamily:'Newsreader',fontSize:25,lineHeight:35,textAlign:'center',color:'white'},
-  section:{gap:12,paddingVertical:4},row:{flexDirection:'row',alignItems:'center',gap:14},
-  themeLabel:{fontFamily:'DMSans',fontSize:15,lineHeight:22,flexShrink:1,minWidth:78,color:ink},
-  track:{flex:1,height:7,backgroundColor:'#DFE6FA',borderRadius:6},fill:{height:7,backgroundColor:blue,borderRadius:6},
-  grid:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',rowGap:10},
-  cell:{width:'48%',alignItems:'center',justifyContent:'center',backgroundColor:mist,borderRadius:16,
-    minHeight:54,padding:10,borderWidth:2,borderColor:'transparent'},
-  carousel:{gap:12},card:{backgroundColor:mist,width:216,padding:14,gap:8,borderRadius:18,borderWidth:2,borderColor:'transparent'},
-  chosen:{borderColor:blue,backgroundColor:'#E9EEFF'}
-});

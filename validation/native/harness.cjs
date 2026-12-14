@@ -29,7 +29,7 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
-    if (['./Billing','./Account', './Today','./ModelPack', './Live','./Welcome','./Journal','./MemberCare','./Partners'].includes(id)) return loadScreen(id, mocks, fetch,config);
+    if (['./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./Welcome','./Journal','./MemberCare','./MinisterConsole','./Partners'].includes(id)) return loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
