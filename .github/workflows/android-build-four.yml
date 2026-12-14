@@ -42,7 +42,16 @@ jobs:
           test -e /dev/kvm
           sudo chown "$USER" /dev/kvm
           sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" > "$RUNNER_TEMP/sdk.log"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n promises -k "system-images;android-35;google_apis;x86_64" --device pixel_6
+          if [ ! -f "$ANDROID_AVD_HOME/promises.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -type f -name 'promises.ini' -print -quit)
+            test -n "$ini" && export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -qx promises
           adb start-server
           emulator -avd promises -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
