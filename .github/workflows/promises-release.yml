@@ -48,13 +48,15 @@ jobs:
         with:
           node-version: 24
       - name: Build anonymous web application
-        run: npm ci && npm run build
+        run: npm ci && npm ci --prefix validation/native && npm run build
       - name: Install pinned browser and accessibility checker
         run: |
           npm install --prefix validation/browser --no-save --ignore-scripts playwright@1.56.1 axe-core@4.11.0
           validation/browser/node_modules/.bin/playwright install chromium --with-deps
       - name: Check layouts, fonts, guest journey and accessibility
         run: node validation/browser/acceptance.mjs
+      - name: Verify one-way audio with two Chromium clients and PostgreSQL
+        run: node validation/browser/worship.mjs
       - name: Retain anonymous screenshots and manual review items
         if: always()
         uses: actions/upload-artifact@v4
