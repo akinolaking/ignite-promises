@@ -68,7 +68,8 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   async function rotatePass(){
     if(!host()||!room.restricted||!window.confirm('Cancel waiting requests and issue a new pass?'))return;
     const code=room.code,pass=freshPass(),node=app.querySelector('[data-act=liveRotate]');
-    if(!node||node.disabled)return;
+    if(!node||node.disabled||app.querySelector('[data-moderation]')?.dataset.pending)return;
+    cancelAdmissions();
     node.disabled=true;
     try {
       const data=await api('/api/live','POST',{action:'rotatePass',code,pass});
@@ -77,8 +78,12 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       const previous=node.closest('details');
       previous.outerHTML=passPanel();
       app.querySelector('[data-act=liveRotate]').closest('details').open=true;
-      const requests=app.querySelector('[data-role-state]');
-      if(requests)requests.textContent='';
+      const requests=app.querySelector('[data-requests]');
+      if(requests){
+        requests.replaceChildren();
+        delete requests.dataset.seats;
+        app.querySelector('[data-admission-count]').textContent='No guests waiting for approval.';
+      }
       notice('New pass ready');
     }catch{message('Couldn’t replace the pass. Check your connection.');}
     finally{node.disabled=false;}
@@ -209,6 +214,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     if(node)node.textContent=text;
   };
   function pause(){
+    cancelAdmissions();
     clearTimeout(timer);
     task?.abort();
     task=null;
@@ -449,6 +455,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       const cueChanged=room.caption!==data.caption||room.moodId!==data.moodId;
       const previousTheme=currentTheme();
       room=data;
+      refreshAdmissions();
       if(cueChanged)updateCues();
       const suggestion=app.querySelector('[data-live-suggestion]');
       if(suggestion&&previousTheme!==currentTheme())suggestion.innerHTML=groupSuggestion();
@@ -547,9 +554,96 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       <div data-role-state role="status"></div>
     </details>`;
   }
+  // The protected host gets one read on entry and one per existing visible
+  // room poll. A stale read must never undo an admission or pass rotation.
+  let admissionsRead;
+  function cancelAdmissions(){
+    admissionsRead?.abort();
+    admissionsRead=null;
+  }
+  async function refreshAdmissions(){
+    if(!host()||!room.restricted||document.hidden||admissionsRead)return;
+    const panel=app.querySelector('[data-moderation]');
+    if(!panel||panel.dataset.pending||!app.querySelector('[data-requests]')||app.querySelector('[data-act=liveRotate]')?.disabled)return;
+    const read=admissionsRead=new AbortController(), code=room.code;
+    const current=()=>admissionsRead===read&&panel.isConnected&&host()&&room.code===code&&!document.hidden;
+    try{
+      const data=await api('/api/live','POST',{action:'roleInfo',code},read.signal);
+      if(current()&&(!data.code||data.code===code))showModeration(panel,data,true);
+    }catch{
+      if(current())app.querySelector('[data-admission-count]').textContent='Couldn’t update waiting guests. Retrying…';
+    }finally{if(admissionsRead===read)admissionsRead=null;}
+  }
+  function showModeration(panel,data,background=false){
+    const target=panel.querySelector('[data-role-state]');
+    const listeners=(data.listeners||[]).filter(id=>/^[\da-f-]{36}$/i.test(id));
+    const guests=(data.guests||[]).filter(id=>/^[\da-f-]{36}$/i.test(id));
+    const requests=(data.pending||[]).filter(id=>/^[\da-f-]{36}$/i.test(id)).slice(0,50);
+    const select=panel.querySelector('[data-delegate-seat]');
+    if(select&&select.dataset.guests!==guests.join()){
+      const chosen=select.value;
+      select.innerHTML='<option value="">Choose a guest</option>'+guests.map(id=>'<option value="'+id+'">Guest '+id.slice(0,6)+'</option>').join('');
+      if(guests.includes(chosen))select.value=chosen;
+      select.dataset.guests=guests.join();
+    }
+    const q=data.quality;
+    const box=app.querySelector('[data-requests]');
+    const present=Number(q?.present??guests.length),waiting=Number(data.waiting)||0;
+    if(box&&host()){
+      const count=app.querySelector('[data-admission-count]');
+      // Approval authorises the next guest heartbeat. Count the guest as
+      // present only after the server confirms that they have a seat.
+      const approved=Math.max(0,waiting-requests.length);
+      const capped=requests.length===50&&approved>0;
+      const label=present+' present · '+(capped?'Showing the first 50 of '+waiting+' waiting':requests.length+' awaiting approval')+
+        (approved&&!capped?' · '+approved+' approved, waiting to enter':'')+(data.locked?' · Admissions paused':'');
+      if(count.textContent!==label)count.textContent=label;
+      const seats=[!!data.locked,...requests].join();
+      if(box.dataset.seats!==seats){
+        const focused=box.contains(document.activeElement)?document.activeElement:null;
+        box.dataset.seats=seats;
+        box.innerHTML=requests.length?
+          '<p>Check each guest number before admitting them.</p>'+
+          (data.locked?button('liveUnlock','Reopen to guests','secondary'):'')+
+          requests.map(id=>{
+            const guest='Guest '+id.slice(0,6);
+            return '<p>'+guest+'</p><div class="pair">'+
+              button('liveAdmit','Admit','primary',id,'aria-label="Admit '+guest+'"'+(data.locked?' disabled':''))+
+              button('liveRemoveGuest','Decline','secondary',id,'aria-label="Decline '+guest+'"')+'</div>';
+          }).join(''):'';
+        // Never move keyboard focus from one guest's action to another.
+        if(focused){
+          const same=[...box.querySelectorAll('button')].find(b=>!b.disabled&&b.dataset.act===focused.dataset.act&&b.dataset.value===focused.dataset.value);
+          (same||count).focus({preventScroll:true});
+        }
+      }
+    }
+    // No background replacement of an active moderator control.
+    if(background&&target.contains(document.activeElement))return;
+    const html=`<p>${data.accepted?'Co-host active. ':'No active co-host. '}${present} present · ${waiting} waiting to enter</p>
+      ${q?`<details><summary style="cursor:pointer;min-height:44px">Audio quality</summary>
+        <p>${listeners.length} direct seats · ${Number(q.waitingAudio)} in audio queue</p>
+        <p>${Number(q.started)} playback starts reported · ${Number(q.withinFive)} within five seconds</p>
+        <p>${Number(q.stalls)} stalls · ${(Number(q.stalled)/1000).toFixed(1)} s stalled · ${Number(q.loss)} lost packets · ${Number(q.reconnects)} reconnects</p>
+        <em>Current guest reports only. Playback does not confirm someone heard the audio.</em></details>`:''}
+      ${!host()&&data.mayCue?cuePanel():''}
+      ${host()?button(data.locked?'liveUnlock':'liveLock',data.locked?'Reopen to guests':'Lock new admissions','secondary'):''}
+      ${guests.length?`<details><summary style="min-height:44px;cursor:pointer">Recent guests</summary>
+      ${guests.map(id=>button('liveRemoveGuest','Remove guest '+id.slice(0,6),'secondary',id)).join('')}</details>`:''}
+      ${listeners.map(id=>button('liveRemove','Disconnect listener '+id.slice(0,6),'secondary',id)).join('')}
+      ${data.onAir?button('liveHalt','Stop audio for everyone','link danger'):''}
+      ${!host()&&data.mayEnd?button('liveDelegateEnd','End session for everyone','link danger'):''}`;
+    if(background&&target.lastRoster===html)return;
+    const open=[...target.querySelectorAll('details[open]')].map(node=>node.querySelector('summary').textContent);
+    target.innerHTML=html;
+    target.lastRoster=html;
+    for(const node of target.querySelectorAll('details')){
+      if(open.includes(node.querySelector('summary').textContent))node.open=true;
+    }
+  }
   async function moderate(action,listener){
     const panel=app.querySelector('[data-moderation]');
-    if (!panel || !room || !canHost() || panel.dataset.pending) return;
+    if (!panel || !room || !canHost() || panel.dataset.pending || app.querySelector('[data-act=liveRotate]')?.disabled) return;
     const target=panel.querySelector('[data-role-state]');
     const invite=panel.querySelector('[data-invitation]');
     const body={action,code:room.code};
@@ -565,10 +659,17 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     if(action==='removeListener'||action==='removeGuest'||action==='approveGuest') body.listener=listener;
     if(action==='revokeRole'&&!window.confirm('Remove the co-host and invalidate the invitation?'))return;
     if(action==='removeListener'&&!window.confirm('Disconnect this listener from the audio?'))return;
-    if(action==='removeGuest'&&!window.confirm('Remove this guest and their response?'))return;
+    const decision=action==='approveGuest'||(action==='removeGuest'&&[...app.querySelectorAll('[data-requests] button')].some(b=>b.dataset.value===listener));
+    if(action==='removeGuest'&&!window.confirm(decision?'Decline this request to join?':'Remove this guest and their response?'))return;
     if(action==='delegateEnd'&&!window.confirm('End this session for everyone?'))return;
+    cancelAdmissions();
     panel.dataset.pending='true';
-    target.textContent='Checking access…';
+    const status=decision&&app.querySelector('[data-admission-count]');
+    if(status)status.textContent=action==='approveGuest'?'Approving this guest…':'Declining this request…';
+    else {
+      delete target.lastRoster;
+      target.textContent='Checking access…';
+    }
     try{
       const data=await api('/api/live','POST',body);
       if(!panel.isConnected)return;
@@ -587,29 +688,10 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       }
       if(action==='acceptRole')panel.querySelector('[data-role-code]').value='';
       if(data.accepted&&invite)invite.textContent='';
-      const listeners=data.listeners.filter(id=>/^[\da-f-]{36}$/i.test(id));
-      const guests=(data.guests||[]).filter(id=>/^[\da-f-]{36}$/i.test(id));
-      const requests=(data.pending||[]).filter(id=>/^[\da-f-]{36}$/i.test(id));
-      const select=panel.querySelector('[data-delegate-seat]');
-      if(select)select.innerHTML='<option value="">Choose a guest</option>'+guests.map(id=>'<option value="'+id+'">Guest '+id.slice(0,6)+'</option>').join('');
-      const q=data.quality;
-      target.innerHTML=`<p>${data.accepted?'Co-host active. ':'No active co-host. '}${Number(q?.present??guests.length)} present · ${Number(data.waiting)||0} waiting</p>
-        ${q?`<details><summary style="cursor:pointer;min-height:44px">Audio quality</summary>
-          <p>${listeners.length} direct seats · ${Number(q.waitingAudio)} in audio queue</p>
-          <p>${Number(q.started)} playback starts reported · ${Number(q.withinFive)} within five seconds</p>
-          <p>${Number(q.stalls)} stalls · ${(Number(q.stalled)/1000).toFixed(1)} s stalled · ${Number(q.loss)} lost packets · ${Number(q.reconnects)} reconnects</p>
-          <em>Current guest reports only. Playback does not confirm someone heard the audio.</em></details>`:''}
-        ${!host()&&data.mayCue?cuePanel():''}
-        ${host()&&requests.length?`<h2>Waiting for your approval</h2><p>Check the guest number with the person first.</p>
-          ${requests.map(id=>'<p>Guest '+id.slice(0,6)+'</p><div class="pair">'+button('liveAdmit','Admit','primary',id)+button('liveRemoveGuest','Decline','secondary',id)+'</div>').join('')}`:''}
-        ${host()?button(data.locked?'liveUnlock':'liveLock',data.locked?'Reopen to guests':'Lock new admissions','secondary'):''}
-        ${guests.length?`<details><summary style="min-height:44px;cursor:pointer">Recent guests</summary>
-        ${guests.map(id=>button('liveRemoveGuest','Remove guest '+id.slice(0,6),'secondary',id)).join('')}</details>`:''}
-        ${listeners.map(id=>button('liveRemove','Disconnect listener '+id.slice(0,6),'secondary',id)).join('')}
-        ${data.onAir?button('liveHalt','Stop audio for everyone','link danger'):''}
-        ${!host()&&data.mayEnd?button('liveDelegateEnd','End session for everyone','link danger'):''}`;
+      showModeration(panel,data);
     }catch{
-      target.textContent='No access. Check the invitation, account and session.';
+      if(status)status.textContent='Couldn’t update this request. Check your connection and the guest number.';
+      else target.textContent='No access. Check the invitation, account and session.';
     }finally{delete panel.dataset.pending;}
   }
 
@@ -729,6 +811,10 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }else{
       render('live-room',`${bar('Ignite Live','liveBack')}
         <small>${host()&&room.admissionRequired?(room.guestLimit===5?'Free · 5 guests':'Pro · Host'):'In session'}</small><h1>${esc(room.title)}</h1>
+        ${host()&&room.restricted?`<section aria-label="Guest admission">
+          <p data-admission-count role="status" aria-atomic="true" tabindex="-1">Checking for guests…</p>
+          <div data-requests></div>
+        </section>`:''}
         <div class="between live-key"><strong>${room.code}</strong>${button('liveCopy','Copy invite','inline')}</div>
         ${host()?`<details style="margin:12px 0;text-align:center"><summary style="min-height:44px;cursor:pointer;padding-top:8px">Show invite QR code</summary>${inviteQR(inviteUrl(room.code))}</details>`:''}
         ${room.admissionRequired?`<p>${room.hostLabel?'Hosted by '+esc(room.hostLabel)+' · ':''}${room.restricted?'Host approval required':'Open by code'}</p>`:''}
@@ -742,6 +828,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
           ${consolePage?personalLink:button('livePersonal','My check-in','secondary')}
           ${button(consolePage?'liveBack':'today',host()?'Leave room open':'Leave session','link')}</footer>`);
       audio.mount();
+      refreshAdmissions();
     }
     schedule();
   }

@@ -451,3 +451,86 @@ test('a separate pass and pending approval keep listeners out until a host allow
   assert.ok(calls.filter(x=>x.data).every(x=>x.data.token===calls[1].data.token&&!x.options.headers.Authorization));
   assert.equal(calls.at(-1).data.pass,undefined);
 });
+
+test('protected Console surfaces requests automatically, then distinguishes approval from a confirmed seat',async t=>{
+  const {window,mock,click,find,calls,submit}=await openApp(t,{signed:true,consoleRoot:true});
+  const active={...room,admissionRequired:true,restricted:true,passUntil:new Date(Date.now()+1800000).toISOString()};
+  const guest=crypto.randomUUID(), helper=crypto.randomUUID();
+  const poll=async()=>{
+    window.document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait(0);
+  };
+  let snapshot={code:room.code,listeners:[],guests:[helper],waiting:0,pending:[]};
+  mock.live=body=>{
+    if(body.action==='roleInfo')return Response.json(snapshot);
+    if(body.action==='approveGuest'){
+      snapshot={...snapshot,pending:[]};
+      return Response.json(snapshot);
+    }
+    return Response.json(active);
+  };
+  await click('liveHost');
+  find('#live-title').value='Sunday worship';
+  find('#live-restricted').checked=true;
+  await submit();
+  const count=find('[data-admission-count]'),sound=find('[data-live-audio]');
+  const draft=find('[data-live-caption]'),selection=find('[data-delegate-seat]');
+  selection.value=helper;
+  draft.closest('details').open=true;
+  draft.value='Welcome to worship';
+  draft.focus();
+  assert.match(count.textContent,/1 present · 0 awaiting approval/);
+  snapshot={...snapshot,pending:[guest],waiting:1};
+  await poll();
+  assert.equal(find('[data-moderation]').open,false);
+  assert.match(count.textContent,/1 present · 1 awaiting approval/);
+  assert.equal(find('[data-act=liveAdmit]').closest('details'),null);
+  assert.equal(window.document.activeElement,draft);
+  assert.equal(find('[data-live-audio]'),sound);
+  await click('liveAdmit',guest);
+  assert.equal(find('[data-act=liveAdmit]'),null);
+  assert.match(count.textContent,/1 present · 0 awaiting approval · 1 approved, waiting to enter/);
+  snapshot={...snapshot,guests:[guest,helper],waiting:0};
+  await poll();
+  assert.equal(count.textContent,'2 present · 0 awaiting approval');
+  assert.equal(selection.value,helper);
+  assert.equal(selection.options.length,3);
+  assert.equal(find('[data-live-caption]').value,'Welcome to worship');
+  assert.equal(find('[data-live-audio]'),sound);
+  assert.deepEqual(calls.map(c=>c.data.action),['create','roleInfo','resume','roleInfo','approveGuest','resume','roleInfo']);
+  assert.ok(calls.filter(c=>c.data.action==='roleInfo').every(c=>c.options.headers.Authorization==='Bearer host-token'));
+  await click('livePresent');
+  assert.equal(find('[data-admission-count]'),null);
+  await poll();
+  assert.equal(calls.at(-1).data.action,'resume');
+});
+
+test('a slow host roster read cannot overwrite an admission or trigger overlapping reads',async t=>{
+  const {window,mock,click,find,calls,submit}=await openApp(t,{signed:true,consoleRoot:true});
+  const active={...room,admissionRequired:true,restricted:true,passUntil:new Date(Date.now()+1800000).toISOString()};
+  const guest=crypto.randomUUID();
+  const old={code:room.code,listeners:[],guests:[],waiting:1,pending:[guest]};
+  const stale=Promise.withResolvers();
+  let reads=0;
+  mock.live=body=>{
+    if(body.action==='roleInfo')return ++reads===1?Response.json(old):stale.promise;
+    if(body.action==='approveGuest')return Response.json({...old,pending:[],waiting:0,guests:[guest]});
+    return Response.json(active);
+  };
+  await click('liveHost');
+  find('#live-title').value='Prayer';
+  find('#live-restricted').checked=true;
+  await submit();
+  for(let i=0;i<2;i++){
+    window.document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait(0);
+  }
+  assert.equal(reads,2);
+  const request=calls.filter(c=>c.data.action==='roleInfo').at(-1);
+  await click('liveAdmit',guest);
+  assert.equal(request.options.signal.aborted,true);
+  stale.resolve(Response.json(old));
+  await wait(0);
+  assert.equal(find('[data-act=liveAdmit]'),null);
+  assert.equal(find('[data-admission-count]').textContent,'1 present · 0 awaiting approval');
+});

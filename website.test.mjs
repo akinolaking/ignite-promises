@@ -16,6 +16,7 @@ test('the website separates Open app, Start a check-in, account and host links',
   t.after(()=>{ window.close(); delete globalThis.window; delete globalThis.document; });
   await import('./web/website.mjs');
   const find = selector => window.document.querySelector(selector);
+  assert.match(window.document.body.textContent, /Guest reflections last for this session.*before reloading, closing the app or signing in/);
   assert.equal(find('.open').href, app+'/');
   assert.equal(find('.intro .button').href, app+'/#check-in');
   assert.equal(find('.pro .button').href, app+'/Auth.html');
