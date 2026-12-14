@@ -223,3 +223,16 @@ body:has(#app[data-screen=live-display]){padding:0;background:var(--navy)}
   #app>h1,.centre,.verse,.hero,.choices{animation:reveal .24s ease-out}
   @keyframes reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 }
+.intro-indicators{display:flex;gap:6px;margin:27px 0 8vh}
+.intro-indicators i{height:3px;flex:1;border-radius:9px;background:#ffffff42}
+.intro-indicators .lit{background:white}
+[data-screen=welcome] .centre{text-align:left;align-items:start;max-width:25rem}
+[data-screen=welcome] h1{font-weight:400;line-height:1.02}
+[data-screen=welcome] .centre p{font-size:18px}
+[data-screen=welcome] .art{touch-action:pan-y}
+[data-screen=welcome] .white{color:var(--ink)}
+.member-options{margin-bottom:24px}
+#plan-picker{margin-top:12px}
+#plan-picker p{margin:12px 0 20px}
+#partners input{display:block;width:100%;background:var(--mist);border-radius:12px;border:1px solid var(--line);padding:12px}
+@media(prefers-reduced-motion:no-preference){[data-screen=welcome] .art svg{animation:soft-pan 7s ease-out both}@keyframes soft-pan{from{transform:scale(1.06)}to{transform:scale(1)}}}

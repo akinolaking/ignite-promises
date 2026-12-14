@@ -6,7 +6,7 @@ const productionKey = 'pk_live_' + Buffer.from('clerk.mypromises.xyz$').toString
 function origins() {
   const { APP_ORIGIN, VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL } = process.env;
   const list = APP_ORIGIN ? APP_ORIGIN.split(',') :
-    [VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL].filter(Boolean).map(host => 'https://' + host);
+    [VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_BRANCH_URL].filter(Boolean).map(host => 'https://' + host);
   const parsed = list.map(v => URL.parse(v.trim()));
   if (parsed.some(url => !url || !['https:', 'http:'].includes(url.protocol))) return [];
   return parsed.map(url => url.origin);
@@ -16,6 +16,10 @@ export function publicKey() {
   const { APP_ORIGIN, VERCEL_ENV, NODE_ENV, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY } = process.env;
   const allowed = origins();
   if (!CLERK_SECRET_KEY || !/^pk_(test|live)_/.test(CLERK_PUBLISHABLE_KEY || '') || !allowed.length) return null;
+  if (process.env.VERCEL_PROJECT_ID === 'prj_tmpdz7K6wMb7018FhHJ84eKOAO4b' &&
+      process.env.VERCEL_PROJECT_PRODUCTION_URL === 'ignite-promises-testing.vercel.app' &&
+      allowed.includes('https://ignite-promises-testing.vercel.app') &&
+      CLERK_PUBLISHABLE_KEY.startsWith('pk_test_') && CLERK_SECRET_KEY.startsWith('sk_test_')) return CLERK_PUBLISHABLE_KEY;
   // Never trust a generated deployment hostname or a development Clerk instance on the public app.
   if ((VERCEL_ENV ?? NODE_ENV) === 'production' || allowed.includes(productionOrigin)) {
     if (APP_ORIGIN !== productionOrigin || CLERK_PUBLISHABLE_KEY !== productionKey ||
@@ -47,7 +51,8 @@ export async function verify({ authorization, origin: source }) {
   // Keep the SDK client and its credentials within the adapter. Every request
   // rechecks the current user even if the session token has not expired yet.
   return {
-    userId,
+    userId, factorAge: sessionClaims?.fva?.[1],
+    setPaused: paused => clerk.users.updateUserMetadata(userId, { privateMetadata: { selfPaused: paused } }),
     user: await clerk.users.getUser(userId),
     subscription: () => clerk.billing.getUserBillingSubscription(userId),
     plans: offset => clerk.billing.getPlanList({ payerType: 'user', limit: 100, offset })

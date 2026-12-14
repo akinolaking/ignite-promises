@@ -1,6 +1,5 @@
 *.test.mjs
 training/
-db/*.sql
 db/*.md
 .env*
 README.md

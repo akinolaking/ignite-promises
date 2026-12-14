@@ -29,14 +29,15 @@ function loadScreen(name, mocks, fetch) {
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
-    if (['./Account', './Today', './Live'].includes(id)) return loadScreen(id, mocks, fetch);
+    if (['./Account', './Today', './Live','./Welcome','./Journal','./MemberCare','./Partners'].includes(id)) return loadScreen(id, mocks, fetch);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env });
   return mod.exports;
 }
 
-async function mount(t, { signedIn = false, platform = 'ios', respond }) {
-  const stateListeners = new Set();
+async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true }) {
+  const stateListeners = new Set(), urlListeners=new Set(), links=[], stored=new Map();
+  if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [];
   const calls = [];
   const failures = [];
@@ -63,6 +64,18 @@ async function mount(t, { signedIn = false, platform = 'ios', respond }) {
     },
     BackHandler: { addEventListener: () => ({ remove() {} }) },
     AppState: appState,
+    Animated: {
+      View:'View',Value:class {setValue(){}},timing:()=>({start(){},stop(){}})
+    },
+    AccessibilityInfo:{
+      isReduceMotionEnabled:async()=>reduced,isScreenReaderEnabled:async()=>false,
+      addEventListener:()=>({remove(){}})
+    },
+    Linking:{
+      getInitialURL:async()=>initialURL,
+      addEventListener(event,fn){assert.equal(event,'url');urlListeners.add(fn);return {remove:()=>urlListeners.delete(fn)};},
+      openURL:async url=>links.push(url)
+    },
     StyleSheet: { create: obj => obj },
     useWindowDimensions: () => ({ width: 390, fontScale: 1 }),
   };
@@ -81,6 +94,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond }) {
     '@clerk/expo/hosted-auth': { useHostedAuth: () => ({}) },
     '@clerk/expo/token-cache': { tokenCache: {} },
     'expo-crypto': { randomUUID },
+    'expo-secure-store':{getItemAsync:async k=>stored.get(k),setItemAsync:async(k,v)=>stored.set(k,v)},
     'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
     'react-native-svg': { __esModule: true, default: 'Svg', G: 'g', Path: 'path' },
     '@expo/vector-icons/Feather': 'Icon',
@@ -118,6 +132,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond }) {
   t.after(async () => {
     await act(async () => tree.unmount());
     assert.equal(stateListeners.size, 0, 'AppState observers leaked after unmount');
+    assert.equal(urlListeners.size, 0, 'Link listeners leaked after unmount');
     if (failures.length) throw failures[0];
   });
 
@@ -138,7 +153,18 @@ async function mount(t, { signedIn = false, platform = 'ios', respond }) {
     appState.currentState = state;
     await act(async () => { for (const fn of stateListeners) fn(state); });
   }
-  return { tap, input, has, screen, setAppState, calls, alerts, speechLoads: () => speechLoads };
+  function disabled(label) {
+    const button=tree.root.findAllByType('Pressable').find(n=>n.props.accessibilityLabel===label||text(n).trim().startsWith(label));
+    assert.ok(button,'Missing button '+label+' on '+screen());
+    return !!button.props.disabled;
+  }
+  async function hold(pressed) {
+    const scroll=tree.root.findByType('ScrollView');
+    const event={nativeEvent:{pageX:50,pageY:100}};
+    await act(async()=>scroll.props[pressed?'onTouchStart':'onTouchEnd'](event));
+  }
+  async function link(url){await act(async()=>{for(const fn of urlListeners)fn({url});});}
+  return { tap, input, has, screen, setAppState, calls, alerts, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount };

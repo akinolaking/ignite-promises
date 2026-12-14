@@ -68,6 +68,32 @@ export function liveRepository(connect) {
     const sql = await connect(context);
     const owner = context.userId;
     return {
+      async moderate({action, hashed, mayEnd, listener}) {
+        // In production scopedNeon sets the context first. A local owner login
+        // also needs the exact same scope when exercising this function.
+        const [, [result]] = await sql.transaction([
+          sql`SELECT set_config('app.room_code', ${context.roomCode}, true),
+            set_config('app.user_id', ${owner || ''}, true),
+            set_config('app.token_hash', ${context.tokenHash || ''}, true)
+            WHERE current_user <> 'promises_runtime'`,
+          sql`SELECT public.promises_live_moderate(${action}, ${hashed || null},
+            ${mayEnd ?? false}, ${listener || null}::uuid) AS response`
+        ]);
+        return result.response;
+      },
+      async signal({ action, stream, listener, sdp }, limit) {
+        // In production scopedNeon sets the context first. A local owner login
+        // also needs the exact same scope when exercising this function.
+        const [, [result]] = await sql.transaction([
+          sql`SELECT set_config('app.room_code', ${context.roomCode}, true),
+            set_config('app.user_id', ${owner || ''}, true),
+            set_config('app.token_hash', ${context.tokenHash || ''}, true)
+            WHERE current_user <> 'promises_runtime'`,
+          sql`SELECT public.promises_live_signal(${action}, ${stream || null}::uuid,
+            ${listener || null}::uuid, ${sdp || null}, ${limit}) AS response`
+        ]);
+        return result.response;
+      },
       insert: (code, title, moodId, requestId) => insert(sql, owner, code, title, moodId, requestId),
       previous: requestId => previous(sql, owner, requestId),
       share: input => share(sql, input),

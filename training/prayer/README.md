@@ -1,36 +1,41 @@
-# Promises prayer generation pilot
+# Prayer generation and evaluation
 
-This is a smoke test for a future prayer writer. It runs separately from the app and its feeling classifiers. No training job runs during app builds, deployment or normal testing.
+## Runtime
 
-The self-contained [script](pilot.py) contains eight fictional, original training examples and four held-out prompts. Each includes confirmed feelings, a circumstance, a passage reference and theme, and a prayer pattern from Jesus or his disciples. No user journals, speech, Bible quotations, provider responses, lyrics or sermons are included. Keep real user material and credentials out of the script and job arguments.
+The web and native clients use a small local topic model. The training data in [topics.json](topics.json) consists of 108 fictional situations across nine topics. The [training script](fit_topics.py) counts document frequency per topic over a restricted vocabulary. It downweights ambiguous terms and exports integer coefficients. The client abstains on weak or mixed evidence. A topic can be wrong. An inferred circumstance never changes the confirmed feeling, and the web reader can remove it.
 
-## Offline checks
+[Guided prayer](../../modules/recommendations/prayer.mjs) combines original wording for the confirmed feeling, optional topic and selected passage. It links each reading to a prayer of Jesus or a disciple. It has a finite range of wording and runs without a model download. Music suggestions rank independent theme tags before resolving titles or Spotify links. The browser checks additional links against the media provider when the listener expands the list and falls back to search links offline. No Spotify audio or lyrics are analysed.
 
-From this directory, use Python 3.11 or 3.12 with no external packages.
+On supported browsers, the [web reader](../../web/prayer.mjs) also offers an optional AI draft using the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api). The browser manages the separate model download. Starting a session requires a button press, and a user can cancel. The model receives only allowlisted feeling and circumstance labels, two Bible references, a theme and a prayer practice. There is no remote inference fallback. Blank, suspicious or malformed output leaves the prior prayer in place. On-device summaries receive aggregate feeling counts only. Never assume generated text is accurate because it passed automated checks.
+
+## Reproduction
+
+From this directory, run the following offline with Python 3.11 or 3.12. Regenerating the topic model should produce an identical file. Node tests use the project's existing dependencies and a controlled browser model adapter.
 
 ```sh
+python -B fit_topics.py
 python -B pilot.py
 python -B -m unittest -v test_pilot.py
+cd ../..
+node --test prayer.test.mjs engine.test.mjs media-client.test.mjs
 ```
 
-These checks use stand-ins for the tokenizer and Hub API. They verify separation of the fixtures, prompt masking, draft checks and destination restrictions. They do not execute GPU training or measure model quality.
+## Qwen3 tuning candidate
 
-## Optional one-hour experiment
+The standalone [pilot](pilot.py) contains 36 original, fictional demonstrations and 108 held-out circumstances covering all 12 feelings. The primary label has three training examples and nine evaluation examples per feeling. Passage and prayer-example references are disjoint across the splits. All situations are distinct. The evaluation set has no target prayers. No private user examples, provider text, lyrics, Bible quotations, speech or sermons are used. The corpus is synthetic and awaits independent pastoral review.
 
-Check the [Jobs rate](https://huggingface.co/docs/hub/jobs-pricing) and available credits immediately before spending. Budget for a single NVIDIA L4 for up to an hour. The timeout covers setup and downloads, and the eight training steps may finish sooner. No training time is guaranteed. A time limit is not an account spending limit.
+The [pinned Qwen3-0.6B revision](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca) is a separate experiment. The script disables thinking, trains rank-8 LoRA on query and value projections for one epoch and masks all prompt tokens from the loss. It compares the base and adapter on the same held-out prompts. The ordinary offline commands do not start training or publish a model.
 
-With the [current Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/package_reference/cli#hf-jobs-uv-run) and an authenticated account, preview the job without submitting it.
+With the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/package_reference/cli#hf-jobs-uv-run), preview the GPU job without submitting it.
 
 ```sh
 hf jobs uv run --dry-run --flavor l4x1 --timeout 1h --attempts 1 --python 3.12 pilot.py --train
 ```
 
-Only after authorising a paid run, remove `--dry-run`. The default experiment uses a public [pinned Qwen3-0.6B revision](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca), disables thinking, and fits rank-8 LoRA adapters on the query and value projections. Loss applies only to the prayer and its end token. The script prints aggregate checks for the baseline and adapted model. The default run discards weights and drafts when the worker stops.
+Check [Jobs rates](https://huggingface.co/docs/hub/jobs-pricing), credits and the authorised budget before starting a billable job. The one-hour timeout includes setup and downloads. It does not cap the account's total spend. Removing the dry-run option submits the job. Without an explicit destination the process only prints aggregate checks and discards weights and drafts on exit.
 
-To retain a candidate for manual review, prepare a fresh empty private model repository and a fine-grained write token restricted to it. Supply the token in the local environment as `ADAPTER_TOKEN`. Add `--secrets ADAPTER_TOKEN` before `pilot.py` and `--private-repo OWNER/REPO` after `--train`. The script checks privacy and destination contents before training and again before upload. It only uploads adapter weights, adapter configuration and a synthetic review report. Keep the destination private. Never pass tokens as literal command-line values.
+To retain a candidate, use a fresh empty private model repository. Set a fine-grained write token scoped to it as `ADAPTER_TOKEN` in the local environment. Add `--secrets ADAPTER_TOKEN` before `pilot.py` and `--private-repo OWNER/REPO` after `--train`. The worker checks privacy and existing contents twice. It uploads adapter weights, configuration and a synthetic review report with model revision, corpus digest and weights checksum. Never pass token values on the command line.
 
-## Review before further use
+## Review
 
-Compare both drafts on each held-out case. Check whether the prayer reflects the actual situation, represents the passage in context, follows the biblical prayer pattern, and avoids invented promises, blame or spiritual pressure. Reject recycled wording and unsupported claims. The automated counts check length, the ending, exact training copies and visible thinking tags. They cannot establish fidelity, safety or originality.
-
-The sample is far too small for release. A larger independently authored and reviewed dataset, fresh evaluation cases, safety testing, quantisation and benchmarks on real phones are still required. No model is published to the app by this experiment.
+Inspect the baseline and adapted drafts independently for every held-out situation. Automated checks flag length, endings, citations, some unsafe directives and guarantees, repeated drafts, training overlap and visible thinking tags. They cannot establish spiritual fidelity. Ask two reviewers to assess whether each draft respects the situation and Scripture, avoids coercion or false promises and follows the prayer pattern. Require at least 90% judged relevant by both reviewers with no invented verses or critical safety failures. Record remaining concerns before deciding whether to proceed to a signed, quantised model and physical-device tests. This experiment does not change the browser-managed model or release weights to clients.

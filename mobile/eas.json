@@ -18,7 +18,8 @@
       "env": {
         "EXPO_PUBLIC_BUILD_CHANNEL": "production",
         "EXPO_PUBLIC_API_URL": "https://mypromises.xyz"
-      }
+      },
+      "distribution": "store"
     },
     "testing": {
       "extends": "preview",
@@ -28,6 +29,22 @@
       },
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_BUILD_CHANNEL": "testing",
+        "EXPO_PUBLIC_API_URL": "https://ignite-promises-testing.vercel.app"
+      }
+    },
+    "device": {
+      "extends": "preview",
+      "distribution": "internal",
+      "environment": "preview",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
       },
       "env": {
         "EXPO_PUBLIC_BUILD_CHANNEL": "testing",

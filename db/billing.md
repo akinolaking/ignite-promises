@@ -1,32 +1,40 @@
-# Subscription access and suspension
+# Promises Pro payment testing
 
-The server checks Clerk for personal subscription access. Neon stores no payment details or plan flags. This integration ships with billing disabled. Existing accounts with the boolean `publicMetadata.adFree` set to `true` retain access, even if billing is disabled.
+The web preview uses hosted Stripe and Paystack subscription checkout for **US$2.99 monthly**. Clerk verifies the member and preserves previous Clerk test subscriptions and trusted staff grants. The server merges those checks with verified checkout records. The web app never collects card numbers. The mobile app can read access but does not initiate web checkout.
 
-## Test in a preview
+## Isolated setup
 
-1. Use matching development keys for Clerk on the web, server and Expo app. Point Expo at the preview API with `EXPO_PUBLIC_API_URL`. Configure the trusted web origin as described in [backend setup](./README.md).
-2. In the Clerk development instance, enable [Billing for users](https://clerk.com/docs/guides/billing/for-b2c). Create a publicly visible personal plan with slug `ad_free`, or give a personal plan the feature slug `voice_checkins`. Use Clerk's test payment environment. Prices, currency, intervals and trials come from Clerk.
-3. Set `CLERK_BILLING_ENABLED=true` on the preview server and redeploy. Leave this unset on production until pricing, payment setup and end-to-end checkout are approved. The flag controls the app's pricing table and entitlement checks. It does not deactivate an existing Clerk Billing configuration or cancel subscriptions.
-4. Sign in on the web with a test user who has no manual grant. Open **You → Subscription**, complete a test checkout in the [Clerk pricing table](https://clerk.com/docs/js-frontend/reference/components/billing/pricing-table) and tap **Refresh access**. Check the same account in Expo and refresh access there. Expo reads the account status and does not start a purchase.
-5. Open **Manage subscription** on the web to use [Clerk's user profile](https://clerk.com/docs/js-frontend/reference/components/user/user-profile). Test cancellation, the remaining paid period, and eventual removal of access. Also verify that a different account keeps its own access.
+1. Use a **separate preview Neon branch**. Apply `schema.sql`, `live.sql`, `production.sql` and then `billing.sql` as the schema owner. Configure a restricted `promises_runtime` connection with the [database setup](README.md). Confirm that transaction-local context, row security and cross-member tests pass. Production never reads test grants.
+2. Configure the preview with matching Clerk development credentials. When `CLERK_BILLING_ENABLED=true`, a Clerk outage blocks new checkout to avoid selling a second subscription. The legacy `ad_free` plan or `voice_checkins` feature and boolean `publicMetadata.adFree` grants remain supported.
+3. Scope sensitive variables to the protected `feature/promises-edge-checkin` preview. Set `STRIPE_SECRET_KEY` and/or `PAYSTACK_SECRET_KEY` to the respective test keys. Leave both unset on production. The adapter accepts only sandbox keys on a preview or local development server. The callback uses the first trusted `APP_ORIGIN` or the HTTPS deployment hostname from `VERCEL_URL`. Never put gateway secrets in Expo variables, browser assets, reports, logs or source control.
+4. Redeploy the selected branch. Verify an authenticated `GET /api/billing` before inviting testers. A provider button means an eligible test key is present and local storage is accessible. Merchant acceptance still needs proof from checkout.
+5. Save the Stripe test customer portal settings with cancellation enabled. For Paystack, confirm that the merchant supports monthly recurring USD card payments. Optionally supply the verified sandbox `PAYSTACK_PLAN_CODE`. Otherwise the first **explicit Paystack checkout** looks up or creates a matching test plan under a database lock. It rejects plans with the wrong currency, price, mode or interval. The test customer address uses an opaque checkout UUID at the reserved example.com domain. It cannot receive receipts. Use only test data on the Stripe form.
 
-## Server behavior
+## Server contract
 
-Both `GET /api/me` and `GET /api/me?access=1` require a verified Clerk session. The shorter response contains only `adFree`, `billingEnabled` and `access`. It skips the journal and profile queries. Both endpoints read the current [user subscription](https://clerk.com/docs/reference/backend/billing/get-user-billing-subscription) when billing is enabled and the user has no manual grant.
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /api/billing` | Returns status, pricing, eligible providers and the original provider for management. Rechecks a stored checkout with the gateway. |
+| `POST /api/billing` with `{"provider":"stripe"}` or `{"provider":"paystack"}` | Uses the verified identity and a server-owned price. Simultaneous attempts share one reservation. Resume an existing checkout with the same provider. |
+| `POST /api/billing` with `{"action":"manage"}` | Resolves the current owner and rechecks the gateway customer. Generates a fresh hosted management link. No client-supplied subscription or customer identifiers are accepted. |
+| `POST /api/stripeWebhook` | Requires the Stripe endpoint signing secret in `STRIPE_WEBHOOK_SECRET`. Checks a timestamped signature over the original bytes. |
+| `POST /api/paystackWebhook` | Set `PAYSTACK_WEBHOOK_SECRET` for signed, timestamped events. A legacy signature is accepted only when the provider sends no new header and no separate signing secret is configured. |
+| `GET /api/me?access=1` | Reads entitlement for this member without returning journal content. Call after refreshing billing status. |
 
-| Access | Voice | Meaning |
-| --- | --- | --- |
-| `included` | Yes | Trusted Clerk administrator granted `publicMetadata.adFree`. |
-| `subscription` | Yes | A personal plan or feature matches and covers the current period, including a valid trial or a canceled item through its remaining paid period. |
-| `free` | No | No qualifying current subscription. Default free plans, organization plans, expired items and past-due subscriptions do not qualify. |
-| `unavailable` | No | The subscription lookup failed. The app withholds checkout until a successful refresh. Journal sync can continue. |
+A browser redirect does not confer access. The server grants Pro only after verifying the matching provider record, amount, currency and payment state. Database updates and event receipts commit together. The app keeps the last verified paid-through date and withholds new access on an unavailable database. Suspend a Clerk account with trusted `privateMetadata.suspended`. Suspension does not cancel an external subscription.
 
-The server uses the authenticated user ID, ignores user-editable metadata, and rejects plan fields in profile writes. On-device voice controls are a product feature. They cannot prevent someone from downloading public model files. Any future paid server operation must check access on the server.
+## Webhook delivery and limitations
 
-## Pause or restore an account
+A protected Vercel preview can block provider webhooks before they reach the server. **Keep deployment protection in place.** Use the member’s authenticated refresh for manual testing. For automatic testing, provision an approved test ingress for these two signed webhook routes. Keep other project routes protected and preserve unrelated merchant callbacks. No public webhook registration is created by the code.
 
-An administrator can set `privateMetadata.suspended` to the boolean `true` in Clerk. The next authenticated request returns HTTP 403 with code `account_paused`. The same restriction applies when Clerk reports a banned, locked or deprovisioned user. These checks run before personal data access and Ignite Live host actions. Public guest features remain available.
+Subscribe to Stripe checkout completion and expiry, subscription changes, paid and failed invoices, refunds and disputes. Subscribe to Paystack successful charges and processed refunds. When an event matches a checkout the adapter rechecks it with the test provider. Without automatic events, a renewal, cancellation or refund may be reflected only after refresh or expiry. A refund may leave a provider subscription renewing. Use its management portal to stop renewal as well.
 
-To restore access, remove the suspension flag, resolve any separate Clerk restriction and sign in again. Suspension leaves saved data and subscription billing in place. Handle any required cancellation separately in Clerk.
+The preview does not charge real cards or enable production billing. Before a paid release, isolate production persistence, enable and verify store billing where required, reconcile provider outages and old subscriptions, agree on data retention and record end-to-end acceptance results.
 
-Run `node --test billing.test.mjs` for the local verification suite. It uses generated test keys and simulated Clerk responses. It does not contact a payment provider.
+## Verification
+
+Run `npm ci --prefix validation/native` to install the local PostgreSQL harness, then `node --test checkout.test.mjs web-billing.test.mjs billing.test.mjs` from the project root. The tests use synthetic gateway responses. They do not prove merchant access or completed payments.
+
+For each provider, use a different free test member. Finish a hosted sandbox checkout, return, refresh, verify Pro on a second device and verify another account stays Free. Test declined and interrupted payments, simultaneous attempts, renewal, the cancellation portal, refund, duplicate events and a failed signature. Capture only sanitised IDs, status, times and the preview revision. Exclude checkout URLs, management links, tokens, API keys and card details.
+
+[Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) · [Stripe portal](https://docs.stripe.com/api/customer_portal/sessions/create) · [Stripe signing](https://docs.stripe.com/webhooks/signature) · [Paystack subscriptions](https://paystack.com/docs/payments/subscriptions/) · [Paystack verification](https://paystack.com/docs/api/transaction/) · [Paystack signing](https://paystack.com/docs/payments/webhooks/)

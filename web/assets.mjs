@@ -1,8 +1,15 @@
 // Exact browser files, shared by the build and the offline worker.
 // Database code, server modules and training data never enter this list.
 export const assets = Object.freeze([
+  'Website.html','web/website.mjs','website.css',
   'Promises.html', 'Auth.html', 'Landing.html', 'promises.css', 'manifest.json',
   'brand.svg', 'sw.js', 'app.mjs', 'engine.mjs', 'web/assets.mjs',
+  'web/journal/index.mjs', 'journal.css', 'web/partners/index.mjs', 'web/billing/index.mjs',
+  'web/welcome/index.mjs', 'web/operations.mjs', 'web/operations-cockpit.mjs',
+  'web/operations-ministry.mjs', 'web/operations-notices.html', 'Cockpit.html', 'Console.html',
+  'web/live/audio.mjs','web/live/qr.mjs','web/prayer.mjs', 'modules/journey/limits.mjs',
+  'modules/recommendations/translations.mjs', 'modules/recommendations/prayer.mjs',
+  'modules/recommendations/topic-head.mjs',
   'web/identity/index.mjs', 'web/voice/index.mjs', 'web/voice/speech-worker.mjs',
   'web/live/index.mjs', 'web/shared/request.mjs',
   'modules/checkin/index.mjs', 'modules/checkin/matching.mjs',

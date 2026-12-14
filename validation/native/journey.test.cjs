@@ -229,3 +229,206 @@ test('signed participant stays anonymous and must authenticate to resume hosting
   assert.equal(calls.at(-1).headers.authorization, 'Bearer test-token');
   await tap('Back to Today');
 });
+
+test('the three first-use scenes support back, hold-safe manual navigation and one-time completion',async t=>{
+  const app=await mount(t,{firstUse:true,respond:()=>assert.fail('First use should work offline')});
+  app.has('Come as you are.');
+  await app.tap('Next');
+  app.has('A quiet moment.');
+  await app.tap('Previous scene');
+  app.has('Come as you are.');
+  await app.tap('Next');await app.tap('Next');
+  app.has('Take it with you.');
+  await app.tap('Begin');
+  app.has('How is your heart');
+  assert.equal(app.stored.get('promises.welcome.v1'),'done');
+});
+
+test('a live deep link takes priority, requires a tap and sends only the room code',async t=>{
+  const {respond}=backend();
+  const app=await mount(t,{respond,firstUse:true,initialURL:'ignitepromises://live/AB1234'});
+  app.has('Join session');
+  assert.equal(app.calls.length,0);
+  await app.tap('Join session');
+  assert.equal(app.calls[0].url,'/api/live?code=AB1234');
+  assert.equal(app.calls[0].headers.authorization,undefined);
+  app.has('Sunday gathering');
+  await app.tap('Leave session');
+  await app.link('ignitepromises://auth-callback?code=secret');
+  app.has('How is your heart');
+  assert.equal(app.calls.length,1);
+});
+
+test('a free reflection counts graphemes, keeps excess edits and blocks oversized submission',async t=>{
+  const app=await mount(t,{respond:backend().respond});
+  await app.tap('Check in');await app.tap('Tired');await app.tap('Continue');
+  await app.tap('Write a reflection');
+  const line='🙏🏾'.repeat(140);
+  await app.input(line);
+  app.has('140 / 140');
+  assert.equal(app.disabled('Keep for this session'),false);
+  await app.input(line+'!');
+  app.has('141 / 140');
+  assert.equal(app.disabled('Keep for this session'),true);
+  await app.input(line);await app.tap('Keep for this session');
+  app.has('Last 30 days');
+  await app.tap('Tired');
+  app.has('Read reflection');
+});
+
+function memberBackend({paid=false,accepted=true,history=[],nextBefore=null}={}) {
+  const version='2026-12-14';
+  const state={version,consent:accepted?{version,training:false}:null,requests:[],ministers:[{key:'pastoral',name:'Mary',ministry:'Grace'}]};
+  const {respond}=backend();
+  return req=>{
+    const {url,headers,body,method}=req;
+    const auth={adFree:paid,access:paid?'subscription':'free'};
+    if(url==='/api/me'||url.startsWith('/api/me?')||url==='/api/operations'||url==='/api/entries') {
+      assert.equal(headers.authorization,'Bearer test-token');
+      if(url!=='/api/operations')assert.ok(headers['x-time-zone']);
+      if(url==='/api/entries')return Response.json(body);
+      if(url==='/api/me?access=1')return Response.json(auth);
+      if(url==='/api/me'&&method==='PUT')return Response.json(body);
+      if(url==='/api/me')return Response.json({...auth,sync:true,profile:{translation:'KJV'},history,nextBefore,journalLimit:paid?2000:140});
+      if(url==='/api/operations') {
+        if(method==='GET')return Response.json(state);
+        if(body.action==='consent'){
+          assert.equal(body.privacy,true);assert.equal(body.accepted,true);
+          state.consent={version,training:body.training};return Response.json(state.consent);
+        }
+        const ticket={id:'test-receipt',kind:body.action,status:'open'};
+        state.requests.push(ticket);return Response.json(ticket);
+      }
+      assert.fail('Unexpected member request '+url);
+    }
+    return respond(req);
+  };
+}
+
+test('first sign-in gates access on current terms and data notices with separate opt-in',async t=>{
+  const app=await mount(t,{signedIn:true,respond:memberBackend({accepted:false})});
+  app.has('Before you begin');assert.ok(app.disabled('Continue'));
+  await app.tap('I accept the terms');assert.ok(app.disabled('Continue'));
+  await app.tap('I’ve read');await app.tap('Continue');
+  assert.deepEqual(app.calls.at(-1).body,{action:'consent',version:'2026-12-14',accepted:true,privacy:true,training:false});
+  app.has('How is your heart');
+  await app.tap('you');await app.tap('Your data choices');
+  await app.tap('Allow my separately');await app.tap('Save choices');
+  assert.equal(app.calls.at(-1).body.training,true);
+  app.has('Your requests');
+});
+
+test('Pro persists Bible preference, offers prayer variants and saves a long reflection',async t=>{
+  const app=await mount(t,{signedIn:true,respond:memberBackend({paid:true})});
+  await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');
+  app.has('Guided prayer');
+  const before=app.screen();
+  await app.tap('Another prayer');
+  assert.notEqual(app.screen(),before);
+  await app.tap('More songs');
+  assert.ok(app.screen().split('Spotify').length>=5);
+  await app.tap('NIV');
+  assert.deepEqual(app.calls.at(-1).body,{profile:{translation:'NIV'}});
+  await app.tap('Open NIV');
+  assert.equal(app.links.at(-1),'https://www.bible.com/bible/111/PSA.46.1.NIV');
+  app.has('World English Bible');
+  await app.tap('Write a reflection');
+  await app.input('A'.repeat(2001));assert.ok(app.disabled('Save to Journey'));
+  await app.input('A'.repeat(2000));await app.tap('Save to Journey');
+  assert.equal(app.calls.at(-1).body.reflection.length,2000);
+  app.has('1 day saved');
+});
+
+test('members can send a chosen prayer for review and direct a message to a chosen minister',async t=>{
+  const app=await mount(t,{signedIn:true,respond:memberBackend()});
+  await app.tap('Check in');await app.tap('Grateful');await app.tap('Continue');
+  await app.tap('Report prayer');await app.tap('Doesn’t align');
+  assert.ok(app.disabled('Send report'));
+  await app.tap('Send this prayer');await app.tap('Send report');
+  const report=app.calls.find(c=>c.body?.action==='report').body;
+  assert.equal(report.reason,'alignment');
+  assert.equal(report.consent,true);
+  assert.equal(report.ref,'Psalm 107:1');
+  assert.equal(report.model,'local');
+  await app.tap('Give my life to Christ');await app.tap('Mary');
+  await app.input('Please pray with me');
+  assert.ok(app.disabled('Send request'));
+  await app.tap('Send this message');await app.tap('Send request');
+  const care=app.calls.find(c=>c.body?.action==='care').body;
+  assert.equal(care.minister,'pastoral');assert.equal(care.consent,true);
+  assert.equal(care.message,'Please pray with me');
+  assert.deepEqual(Object.keys(care).sort(),['action','consent','message','minister','requestId']);
+});
+
+test('holding a welcome scene pauses the timer, releasing continues from the same place',async t=>{
+  const {act}=require('react-test-renderer');
+  t.mock.timers.enable({apis:['setInterval','Date'],now:Date.now()});
+  const app=await mount(t,{firstUse:true,respond:backend().respond,reduced:false});
+  const tick=ms=>act(async()=>t.mock.timers.tick(ms));
+  await tick(3000);
+  await app.hold(true);
+  await tick(8000);
+  app.has('Come as you are.');
+  await app.hold(false);
+  await tick(2300);
+  app.has('Come as you are.');
+  await tick(150);
+  app.has('A quiet moment.');
+  await app.setAppState('background');
+  await tick(10000);
+  app.has('A quiet moment.');
+  await app.setAppState('active');
+  await tick(5500);
+  app.has('Take it with you.');
+});
+test('Ghost Mode and sharing require confirmation and only send the selected action',async t=>{
+  const fallback=memberBackend({paid:true});
+  const link={owner:true,pending:false,name:'Ava',ghost:false};
+  const app=await mount(t,{signedIn:true,respond:req=>{
+    if(req.url!=='/api/partners')return fallback(req);
+    assert.equal(req.headers.authorization,'Bearer test-token');
+    if(req.method==='GET')return Response.json({links:[link]});
+    link.ghost=req.body.action==='ghost';
+    return Response.json({ghost:link.ghost});
+  }});
+  await app.tap('you');await app.tap('Prayer partner and Ghost Mode');app.has('Ava');
+  await app.tap('Turn on Ghost Mode');
+  assert.equal(app.alerts.at(-1).title,'Take time away?');
+  assert.ok(!app.calls.some(call=>call.body?.action==='ghost'));
+  await app.tap('Back');await app.tap('today');
+  await app.tap('Check in');await app.tap('Sad');await app.tap('Continue');
+  await app.tap('Share with my prayer partner');await app.tap('Share “Sad”');
+  assert.equal(app.alerts.at(-1).title,'Share with Ava?');
+  assert.ok(!app.calls.some(call=>call.body?.action==='share'));
+});
+test('Free view enforces rolling history and read-only access for long Pro reflections',async t=>{
+  const date=new Date();
+  const day=[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+  const history=[{day,moodId:'grateful',ref:'Psalm 107:1',reflection:'A'.repeat(300)},
+    {day:'2000-01-01',moodId:'worried',ref:'Psalm 46:1',reflection:'Old note'}];
+  const app=await mount(t,{signedIn:true,respond:memberBackend({history})});
+  await app.tap('journey');assert.doesNotMatch(app.screen(),/2000-01-01|Old note/);
+  await app.tap('Grateful');await app.tap('Read reflection');
+  app.has('This longer reflection is preserved');
+  assert.doesNotMatch(app.screen(),/Save to Journey/);
+});
+
+test('self suspension hides personal data until the service confirms resumption',async t=>{
+  const fallback=memberBackend({paid:true});
+  let paused=false;
+  const app=await mount(t,{signedIn:true,respond:req=>{
+    if(req.url==='/api/account'){
+      assert.equal(req.headers.authorization,'Bearer test-token');
+      paused=req.body.action==='pause';
+      return Response.json({paused});
+    }
+    if(paused)return Response.json({code:'self_paused'},{status:403});
+    return fallback(req);
+  }});
+  await app.tap('you');await app.tap('Pause my account');
+  app.has('Account access is paused.');app.has('Resume account');
+  assert.ok(!app.screen().includes('Ella'));
+  await app.tap('Resume account');
+  assert.equal(paused,false);
+  app.has('How is your heart');
+});

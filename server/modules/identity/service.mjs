@@ -46,7 +46,9 @@ async function accountAccess(verified, withBilling, billingEnabled) {
   if (user.banned || user.locked || user.deprovisioned || user.privateMetadata?.suspended === true) {
     throw new Problem(403, 'Account access is paused.', 'account_paused');
   }
-  if (!withBilling) return { userId };
+  if (user.privateMetadata?.selfPaused === true) throw new Problem(403,'Your account is paused.','self_paused');
+  if (!withBilling) return Number.isInteger(verified.factorAge) && verified.factorAge >= 0 ?
+    { userId, factorAge: verified.factorAge } : { userId };
   const result = access => ({
     userId, billingEnabled, access, adFree: access === 'subscription' || access === 'included'
   });
@@ -62,6 +64,17 @@ async function accountAccess(verified, withBilling, billingEnabled) {
 
 export function identityService({ publicKey, verify, billingEnabled }) {
   return {
+    async changeStatus(headers, action) {
+      if (!['pause','resume'].includes(action)) throw new Problem(400,'Invalid status');
+      const account = await verify(headers);
+      const {user} = account;
+      if (user.banned || user.locked || user.deprovisioned || user.privateMetadata?.suspended === true) {
+        throw new Problem(403,'Account access is paused.','account_paused');
+      }
+      const paused = action === 'pause';
+      await account.setPaused(paused);
+      return {paused};
+    },
     config: () => ({ clerkPublishableKey: publicKey() }),
     async authenticate(credentials, withBilling = false) {
       const verified = await verify(credentials);

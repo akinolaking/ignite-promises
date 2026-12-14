@@ -125,7 +125,7 @@ const s = StyleSheet.create({
   wordmark: { fontFamily: 'DMBold', fontSize: 24, letterSpacing: -1, color: ink },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: mist, alignItems: 'center', justifyContent: 'center' },
   date: { fontFamily: 'DMBold', color: iris, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1.5, marginTop: 26 },
-  greeting: { fontFamily: 'Newsreader', fontSize: 44, lineHeight: 47, letterSpacing: -1.5, color: ink, marginTop: 12, marginBottom: 18 },
+  greeting: { fontFamily: 'Newsreader', fontSize: 38, lineHeight: 42, letterSpacing: -.9, color: ink, marginTop: 12, marginBottom: 18 },
   hero: { overflow: 'hidden', backgroundColor: '#0C1433', borderRadius: 28, marginHorizontal: -4,
     justifyContent: 'flex-end', padding: 20, gap: 16 },
   question: { fontFamily: 'Newsreader', fontSize: 32, lineHeight: 34, letterSpacing: -1, color: '#FFF',

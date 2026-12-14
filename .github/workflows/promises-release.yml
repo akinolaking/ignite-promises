@@ -1,0 +1,38 @@
+name: Promises release checks
+on:
+  pull_request:
+  push:
+    branches: [feature/promises-edge-checkin]
+permissions:
+  contents: read
+concurrency:
+  group: promises-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci && npm ci --prefix validation/native
+      - name: Build static allowlist
+        run: npm run build
+      - name: Journey, device, role isolation, checkout and security tests
+        run: node --test --test-concurrency=2 *.test.mjs validation/db-protection/*.test.mjs mobile/release.test.mjs validation/native/*.test.cjs
+      - name: Synthetic corpus and held-out cases
+        working-directory: training/prayer
+        run: |
+          python -B -m unittest test_pilot.py
+          python -B fit_topics.py
+          git diff --exit-code -- ../../modules/recommendations/topic-head.mjs
+      - name: Mobile packages
+        working-directory: mobile
+        run: npm ci && npm run check

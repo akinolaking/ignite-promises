@@ -1,8 +1,50 @@
 {
   "rewrites": [
     {
-      "source": "/api/:action(config|me|entries|live|media)",
+      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry)",
       "destination": "/api?__action=:action"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "mypromises.xyz"
+        }
+      ],
+      "destination": "/Website.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "cockpit.mypromises.xyz"
+        }
+      ],
+      "destination": "/Cockpit.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "console.mypromises.xyz"
+        }
+      ],
+      "destination": "/Console.html"
+    },
+    {
+      "source": "/v1/billing/checkout",
+      "destination": "/api?__action=billing"
+    },
+    {
+      "source": "/v1/webhooks/stripe",
+      "destination": "/api?__action=stripeWebhook"
+    },
+    {
+      "source": "/v1/webhooks/paystack",
+      "destination": "/api?__action=paystackWebhook"
     },
     {
       "source": "/",

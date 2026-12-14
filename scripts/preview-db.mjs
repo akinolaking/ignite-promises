@@ -1,0 +1,44 @@
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {Client, neonConfig} from '@neondatabase/serverless';
+
+// A distinct role and schema for the one integrated preview. Nothing is
+// copied from pre-existing tables. No preview SQL executes on production.
+export async function previewSQL() {
+  const names=['schema','live','production','journal','billing','live-audio','operations','partners'];
+  const scripts=await Promise.all(names.map(n=>readFile(new URL('../db/'+n+'.sql', import.meta.url),'utf8')));
+  const sql=scripts.join('\n').replace(/^(BEGIN|COMMIT);\s*$/gm,'')
+    .replace(/\bpublic\b/g,'promises_edge')
+    .replace(/\bpromises_runtime\b/g,'promises_edge_app')
+    .replace('promises_edge_app LOGIN NOINHERIT','promises_edge_app NOLOGIN NOINHERIT')
+    .replace('OR NOT rolcanlogin','OR rolcanlogin');
+  return `BEGIN;
+    SET LOCAL lock_timeout='6s';
+    SET LOCAL statement_timeout='25s';
+    SELECT pg_advisory_xact_lock(872344738);
+    CREATE SCHEMA IF NOT EXISTS promises_edge;
+    REVOKE ALL ON SCHEMA promises_edge FROM PUBLIC;
+    SET LOCAL search_path=promises_edge,pg_catalog;
+    ${sql}
+    GRANT promises_edge_app TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
+    SET LOCAL ROLE promises_edge_app;
+    SELECT promises_edge.promises_set_context('migration_probe','','');
+    COMMIT;`;
+}
+export async function migrate(env=process.env) {
+  if (env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!=='feature/promises-edge-checkin') return;
+  if (env.NEON_PROJECT_ID!=='rough-queen-87958143'||!env.DATABASE_URL) throw Error('Verify branch preview database binding');
+  const url=env.DATABASE_URL_UNPOOLED||env.DATABASE_URL;
+  if (!URL.parse(url)?.hostname.endsWith('.neon.tech')) throw Error('Preview Neon endpoint missing');
+  neonConfig.webSocketConstructor=WebSocket;
+  const client=new Client({connectionString:url,connectionTimeoutMillis:12000});
+  try {
+    await client.connect();
+    await client.query(await previewSQL());
+    console.log('Preview schema ready. Restricted role verified.');
+  }catch(e){
+    console.error('Preview migration stopped', /^[A-Z0-9]{5}$/.test(e.code)?e.code:'transport',Number(e.position)||0);
+    throw Error('Preview storage verification failed');
+  }finally{await client.end();}
+}
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await migrate();

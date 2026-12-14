@@ -8,12 +8,20 @@ Use current Node 24, npm, and the iOS or Android toolchain. In mobile, run `npm 
 
 1. Sign in to the shared Expo workspace and pull the development environment with `npx eas-cli@latest env:pull --environment development`. Use a local environment file and keep it out of Git. Without the public key, the app runs as a guest.
 2. Run `npm run android` with an Android SDK or `npm run ios` on a Mac with Xcode. Alternatively, use EAS Build with the development profile and the platform’s signing credentials. When the development build is installed, use `npm start` to run Metro.
-3. Open You and sign in with a Clerk test user. For a voice-enabled test with the testing backend, use the same test identity in the [protected web preview](https://ignite-promises-ktl4g1kmw-akinolakings-projects.vercel.app/Promises.html) and complete the Promises Plus test checkout under You and Subscription. Refresh access in the native app. An administrator can also grant access using the boolean `adFree` in Clerk public metadata. The app reads it from Clerk when running without a server. When a backend URL is provided, the verified server response controls voice access.
+3. Open You and sign in with a Clerk test user. On the matching test service, provision Pro using a verified subscription or an approved test entitlement. Refresh access from You. Both typed and manual check-ins remain available without a subscription. Voice and the larger journal require server-confirmed access. The native app contains no payment secrets or in-app checkout. Store purchases and restore still require separate Apple and Google billing integrations.
 4. To test cloud sync and provider lookup, set `EXPO_PUBLIC_API_URL` to the HTTPS origin of the matching backend. Do not point a development app at production. Check [the server configuration](../db/README.md). Only the API base and Clerk publishable key belong in the mobile configuration.
 
 ## Internal testing
 
-In [Expo Builds](https://expo.dev/accounts/onenet-servers/projects/promises/builds), choose Build from GitHub, base directory `mobile`, ref `feature/promises-edge-checkin`, profile `testing`, and the Preview environment. Leave store submission off. The Android target uses an internal APK with local debug signing. The iOS target runs on an Apple simulator. A physical iPhone needs a separately signed build.
+In [Expo Builds](https://expo.dev/accounts/onenet-servers/projects/promises/builds), choose Build from GitHub, base directory `mobile` and ref `feature/promises-edge-checkin`. Keep store submission off for acceptance testing. Select Preview for the test builds and configure `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` for the test account.
+
+| EAS profile | Android | iOS | Backend |
+| --- | --- | --- | --- |
+| `testing` | Debug APK | Simulator | Testing |
+| `device` | Signed APK | Ad hoc internal distribution | Testing |
+| `production` | Store bundle | Store build for TestFlight | Production |
+
+The device profile requires signing credentials. Register each iPhone in the ad hoc provisioning profile before building. The device hook rejects a missing test publishable key or an API origin other than `https://ignite-promises-testing.vercel.app`. Ensure this backend serves the same branch with the consent, member, billing and Live database migrations before distributing links. Run a sign-in and save/read-back test with synthetic entries on both devices. A successful JavaScript export only verifies compilation.
 
 Expo Go supports the guest experience. In a native build, sign in and refresh subscription status under You. Voice requires an eligible account. A reachable API is required for Ignite Live and cloud sync. The web and mobile Live clients use the same room codes and themes.
 
@@ -21,9 +29,15 @@ Expo Go supports the guest experience. In a native build, sign in and refresh su
 
 The production EAS profile uses `https://mypromises.xyz`. Set `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Expo production environment to the publishable key for `clerk.mypromises.xyz`. Keep server credentials out of Expo. The production EAS pre-install hook stops the build if the channel, API or key is wrong. The app also disables account and cloud access when the production configuration fails validation. Run `npm test` to exercise these checks.
 
-The host can share a browser invite from a running production session. The URL format is `https://mypromises.xyz/Promises.html#live=ABC123`. A participant can also paste the link into the app’s session code field and tap Join session. Universal Links and Android App Links are not configured. Verify the website, live Clerk callback, room creation and guest joining before distributing builds.
+The host can share a browser invite from a running production session. The URL format is `https://mypromises.xyz/Promises.html#live=ABC123`. A participant can paste the link into the app’s session code field and tap Join session. The browser’s Open in the app action uses `ignitepromises://live/ABC123` to prefill a room code without joining it. No authentication token is included. Apple Universal Links and Android App Links are not configured. The app opens the web room for WebRTC listening and opens the host Console for broadcasting. These actions use the current trusted web origin and a room code. Web authentication is separate. Verify the website, live Clerk callback, room creation and guest joining before distributing builds.
 
 ## Behaviour
+
+First open offers three scenes with progress, hold-to-pause, swipe and skip. Reduced motion and screen readers disable automatic progression. The final screen waits for Begin. An incoming Live link goes straight to the join form. The first signed-in session against the new account API must acknowledge terms and privacy. Training permission is optional. Users can change preferences, submit a prayer for review, select a minister and withdraw a request under You.
+
+Free allows 140 visible characters per journal entry and the latest 30 days. Pro permits 2,000, paged history, optional period totals, a trusted prayer partner and Ghost Mode. A downgrade preserves longer writing as read-only. Export requires a deliberate action and uses the native share sheet. Partner invitations expire after 24 hours. Sharing a feeling or notifying a partner of Ghost Mode requires confirmation.
+
+The selected reading remains clearly marked with its own edition. The five version choices open KJV, NKJV, AMP, TPT or NIV on Bible.com and persist the preference for synced members. An unavailable TPT passage prompts a different choice. Guided prayers use reviewed patterns and local context tagging. Alternative songs open individual Spotify links. These builds do not include a prayer language model, music rebroadcast, or generated AI summaries.
 
 The [check-in module](../modules/checkin/index.mjs) uses a trained lexical classifier and negation handling. It can suggest up to four feelings offline. Choose “None of these fit” to see all 12. The larger MiniLM reranker is currently web-only. After a choice, the app varies the verse, prayer and song using saved history. Each check-in can be saved separately from a typed reflection. Without sync, entries and settings live only in the current session. The app never sends audio or a draft transcript to the server.
 

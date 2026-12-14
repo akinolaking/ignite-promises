@@ -9,7 +9,7 @@ export function liveRoutes({ service, authenticate }) {
       return service.view(params.get('code'));
     }
     if (params.size) bad();
-    const body = readBody(req, ['action', 'code', 'title', 'moodId', 'requestId', 'token', 'theme']);
-    return service.change(body, () => authenticate(req));
+    const body = readBody(req, ['action', 'code', 'title', 'moodId', 'requestId', 'token', 'theme', 'stream', 'listener', 'sdp', 'mayEnd']);
+    return service.change(body, () => authenticate(req, body.action === 'broadcast'));
   });
 }

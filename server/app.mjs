@@ -2,15 +2,44 @@ import { createIdentity } from './modules/identity/index.mjs';
 import { createJourney } from './modules/journey/index.mjs';
 import { liveHandler } from './modules/live/index.mjs';
 import { createMedia } from './modules/media/index.mjs';
+import { createBilling } from './modules/billing/index.mjs';
+import { createPartners } from './modules/partners/index.mjs';
+import { createOperations } from './modules/operations/index.mjs';
 import { database, configured } from './shared/database.mjs';
 import { router } from './shared/http.mjs';
 
-// Composition root. A verified principal crosses module boundaries, never
-// a Clerk client, a database connection owned by another module, or a token.
-export function createApp({ connect = database, hasDatabase = configured, clerk, providers } = {}) {
-  const identity = createIdentity(clerk);
-  const journey = createJourney({ connect, hasDatabase, authenticate: identity.authenticate });
-  const live = liveHandler({ connect, authenticate: req => identity.authenticate(req.headers) });
-  const media = createMedia(providers);
-  return router([identity.routes, journey.routes, { live }, media.routes]);
+export function createApp({connect=database, hasDatabase=configured, clerk, providers,
+  env=process.env, fetcher}={}) {
+  const identity=createIdentity(clerk);
+  const operations=createOperations({connect,authenticate:identity.authenticate,env});
+  const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher});
+  async function authenticate(headers,withBilling=false) {
+    const principal=await identity.authenticate(headers,withBilling);
+    return withBilling ? billing.access(principal) : principal;
+  }
+  const journey=createJourney({connect,hasDatabase,authenticate});
+  const live=liveHandler({connect,authenticate:async (req,withBilling)=>{
+    const principal=await authenticate(req.headers,withBilling);
+    if(requireTerms&&(withBilling || req.body?.action==='create')) await operations.requireConsent(principal.userId);
+    return principal;
+  }});
+  const partners=createPartners({connect,authenticate});
+  const media=createMedia(providers);
+  // First-use acceptance is independent from optional participation in training.
+  const requireTerms=env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
+  const protect=routes=>Object.fromEntries(Object.entries(routes).map(([name,run])=>[name,async(req,res)=>{
+    if(requireTerms && ['POST','PUT'].includes(req.method) && name!=='stripeWebhook' && name!=='paystackWebhook'){
+      try {
+        const {userId}=await identity.authenticate(req.headers);
+        await operations.requireConsent(userId);
+      }catch(err){
+        res.setHeader('Cache-Control','private, no-store');
+        return res.status([401,403].includes(err.status)?err.status:503).json(
+          err.code==='consent_required'?{code:err.code,error:'Please review the current terms.'}:{error:'Check your account and try again.'});
+      }
+    }
+    return run(req,res);
+  }]));
+  return router([identity.routes,protect(journey.routes),{live},media.routes,protect(billing.routes),
+    protect(partners.routes),operations.routes]);
 }

@@ -67,6 +67,7 @@ async function openApp(t, { adFree = false } = {}) {
   // jsdom does not load external resources or execute embedded scripts by default.
   const { window } = new JSDOM(html, { url: origin + '/Promises.html', pretendToBeVisual: true });
   const { document } = window;
+  window.localStorage.setItem('promises.intro','1');
   window.scrollTo = () => {};
   t.after(() => {
     window.dispatchEvent(new window.Event('pagehide'));

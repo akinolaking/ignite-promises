@@ -1,12 +1,19 @@
 import { apiCredentials, getMedia } from './web/shared/request.mjs';
 import { saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
-import { moods, chooseReading, localMedia, resolveMedia } from './modules/recommendations/index.mjs';
+import { journalUI } from './web/journal/index.mjs';
+import { mountPrayer, preparePrayer, songSuggestions, recap } from './web/prayer.mjs';
+import { moods, chooseReading, localMedia, resolveMedia, readerUrl, translations } from './modules/recommendations/index.mjs';
 import { suggest, fallback } from './engine.mjs';
 import { startVoice, transcribe } from './web/voice/index.mjs';
 import { landscape, downloadCard } from './modules/cards/index.mjs';
-import { initAccount, api, signIn, signUp, manageAccount, signOut, mountPlans, refreshAccess } from './web/identity/index.mjs';
+import { initAccount, api, signIn, signUp, manageAccount, signOut, refreshAccess } from './web/identity/index.mjs';
 import { liveSession } from './web/live/index.mjs';
 
+import { mountCheckout } from './web/billing/index.mjs';
+import { partnerUI } from './web/partners/index.mjs';
+import { openSupport, clearSupport } from './web/operations.mjs';
+import { mountMinistry } from './web/operations-ministry.mjs';
+import { welcomeJourney } from './web/welcome/index.mjs';
 const app = document.querySelector('#app');
 const toast = document.querySelector('#toast');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch =>
@@ -34,7 +41,7 @@ const nav = current => `<nav aria-label="Main">${['today','journey','listen','yo
   button(id,icon(id)+id[0].toUpperCase()+id.slice(1),'tab','',id===current?'aria-current="page"':'')).join('')}</nav>`;
 const art = scene => `<div class="art" aria-hidden="true">${landscape(scene)}</div>`;
 const match = id => moods.find(m => m.id===id);
-const defaults = () => ({name:'',scene:'blue',goal:5,showScore:true});
+const defaults = () => ({name:'',scene:'blue',goal:5,showScore:true,translation:'KJV'});
 const scenes = {blue:'Blue hour',night:'Midnight',green:'Still water',purple:'Lilac dusk'};
 const iso = (date=new Date()) => [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const dateLabel = (d, opts={day:'numeric',month:'short'}) => d.toLocaleDateString('en-GB',opts);
@@ -42,7 +49,11 @@ let account = {userId:null, configured:false, adFree:false, sync:false};
 let profile=defaults(), entries=[], page, draft='', proposed=[], choice='', transcript=false;
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
-let cleanupPlans;
+let cleanupPlans, cleanupPrayer, stopWelcome;
+const workspace=location.pathname.endsWith('/Console.html')||location.hostname==='console.mypromises.xyz';
+const returning=['return','cancel'].includes(new URLSearchParams(location.search).get('checkout'));
+if(returning)window.history.replaceState(null,'',location.pathname);
+const firstVisit=()=>{try{return !window.localStorage.getItem('promises.intro')&&!returning&&['/','/Promises.html'].includes(location.pathname);}catch{return false;}};
 const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
   location.pathname.endsWith('/Landing.html') ? 'welcome' : 'today';
 
@@ -54,6 +65,9 @@ function notice(text) {
 
 function render(id, html, dark=false) {
   if(page?.startsWith('live')&&!id.startsWith('live'))live.leave();
+  cleanupPrayer?.();
+  cleanupPrayer=undefined;
+  stopWelcome?.();stopWelcome=undefined;
   cleanupPlans?.();
   cleanupPlans=undefined;
   const changed=page!==id;
@@ -109,7 +123,8 @@ function today(){
     ${nav('today')}`);
 }
 function welcome(){
-  render('welcome',`${art('night')}${brand}<div class="centre"><h1>A Promise<br>for today.</h1><p>A moment for Scripture, prayer and music.</p></div><footer>${button('today','Get started','white')}${button('you','Sign in','link')}</footer>`,true);
+  render('welcome','',true);
+  stopWelcome=welcomeJourney({app,art,brand,button,today,you});
 }
 const faceData={
   grateful:['#FFCF60','M12 24 Q22 35 32 24','50%'],
@@ -240,6 +255,11 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',()=>{
   live.reset();
+  clearSupport();partners.reset();
+  journal.reset();
+  cleanupPrayer?.();
+  cleanupPrayer=undefined;
+  stopWelcome?.();stopWelcome=undefined;
   cleanupPlans?.();
   cleanupPlans=undefined;
   page=undefined;
@@ -256,16 +276,39 @@ window.addEventListener('pageshow',event=>{
 async function openReading(id,day=iso(),from='today',savedRef){
   const selection=chooseReading(id,entries,preferences[id],savedRef);
   if(!selection)return;
+  const prayer=preparePrayer(selection,savedRef?'':draft);
   clearDraft();
   const work=job=new AbortController();
   previous=from; readingDay=day; scene=profile.scene; signed=false;
   render('loading',`${bar('Your Promise',previous)}<div class="centre"><h1>One moment…</h1><progress aria-label="Loading your Promise"></progress></div>`);
   const item=await resolveMedia(selection,path=>getMedia(path,work.signal));
   if(work!==job)return;
-  job=null; media=item; reading();
+  job=null; media={...item,...prayer}; reading();
 }
 const songLink = m => outside(m.spotifyUrl,`${icon('listen')}<span><b>${esc(m.song)}</b><em>${esc(m.artist)} · Spotify</em></span>`,'song');
 const currentEntry=()=>entries.find(e=>e.day===readingDay);
+function translationSelect(id){
+  return `<select id="${id}" aria-label="Bible translation">${translations.map(key=>
+    `<option value="${key}" ${key===profile.translation?'selected':''}>${key}</option>`).join('')}</select>`;
+}
+function readerLink(edition){
+  const href=readerUrl(media,edition);
+  return href?outside(href,'Read '+esc(edition)+' on Bible.com','inline'):
+    '<em>This passage is unavailable in this translation.</em>';
+}
+async function switchReader(select){
+  const owner=account, translation=select.value;
+  if(!translations.includes(translation)||!media)return;
+  const link=app.querySelector('[data-reader-link]');
+  link.innerHTML=readerLink(translation);
+  select.disabled=true;
+  try{
+    await savePreferences({translation},owner.sync?api:undefined);
+    if(owner===account)profile.translation=translation;
+  }catch{
+    if(owner===account&&select.isConnected)notice('This translation is open here, but your preference didn’t sync.');
+  }finally{select.disabled=false;}
+}
 function reading(){
   if(!media)return today();
   const saved=currentEntry();
@@ -274,24 +317,28 @@ function reading(){
     <div class="verse"><small>${esc(media.label)}</small><h1>${esc(media.verse)}</h1>
     ${outside(media.bibleUrl,esc(media.ref)+' · '+esc(media.version),'verseRef')}</div>
     ${button('studio','Make a card','white')}</section>
-    <section class="readingDetails"><h2>A prayer for today</h2><p>${esc(media.prayer)}</p>
+    <section class="readingDetails"><div class="reader-picker">
+      ${translationSelect('reader-translation')}<span data-reader-link aria-live="polite">${readerLink(profile.translation)}</span>
+    </div><h2>A prayer for today</h2><div id="prayer"></div>
     ${songLink(media)}
+    <details class="journal-songs"><summary>More songs for this prayer</summary>
+    ${songSuggestions(media).map(songLink).join('')}</details>
     <footer>${same?button('journey','View in Journey'):button('save',saved?'Replace today’s Promise':account.sync?'Save to Journey':'Keep for this session')}
     ${button('reflect',same&&saved.reflection?'Read reflection':'Write a reflection','link')}
+    ${account.userId&&account.adFree?button('shareFeeling','Share my feeling','secondary'):''}
+    ${account.userId?button('reportPrayer','Report this prayer','link'):''}
     <span class="credit">${esc(media.attribution)}</span></footer></section>`);
+  cleanupPrayer=mountPrayer(app.querySelector('#prayer'),media);
 }
 function reflect(){
-  const existing=currentEntry()?.reflection||'';
-  render('reflect',`${bar('Reflection','reading')}<h1>What stands out?</h1>
-    <p>${esc(media.ref)} · ${esc(media.label)}</p>
-    <div class="writing"><textarea id="reflection" autocorrect="off" spellcheck="false" maxlength="2000" aria-label="Reflection" rows="7" placeholder="Today I noticed…" autocomplete="off">${esc(existing)}</textarea></div>
-    <footer>${button('save',account.sync?'Save to Journey':'Keep for this session')}</footer>`);
+  journal.reflect(media,currentEntry());
 }
 async function save(){
   if(!media)return;
   const data={moodId:media.id,day:readingDay,ref:media.ref};
   const note=document.querySelector('#reflection');
   if(note){
+    if(!journal.validate(note))return;
     data.reflection=note.value.trim();
     if(!data.reflection){notice('Write a reflection before saving.');return;}
   }
@@ -318,12 +365,7 @@ function studio(){
 }
 function journey(){
   clearDraft();
-  render('journey',`<small>Journey</small><h1>Your days.</h1>${week()}
-    ${entries.length?`<h2>Saved Promises</h2>${entries.map(e=>{
-      const m=match(e.moodId);
-      return m?button('read',`<span><b>${esc(m.label)}</b><em>${esc(e.ref)}</em></span><span>${dateLabel(new Date(e.day+'T12:00:00'))}</span>${icon('next')}`,'line entry',e.day):'';
-    }).join('')}`:`<p>Save a Promise to see it here.</p>${button('check','Check in')}`}
-    ${nav('journey')}`);
+  journal.home();
 }
 function listen(){
   clearDraft();
@@ -340,55 +382,56 @@ function you(){
     account.configured?`<div class="pair">${button('in','Sign in')}${button('up','Sign up','secondary')}</div>`:
     '<p>Guest session</p>'}
   ${account.userId&&!account.suspended?button('subscription','Subscription'+icon('next'),'line plan-link'):''}
+  ${account.userId&&!account.suspended?`<div class="member-options">
+    ${button('partners','Prayer partner &amp; Ghost Mode'+icon('next'),'line')}
+    ${button('liveSupport','Prayer &amp; follow-up'+icon('next'),'line')}
+    ${button('consent','Data &amp; AI settings'+icon('next'),'line')}</div>`:''}
+  ${account.selfPaused?button('resumeAccount','Resume account'):''}
   <section class="fields"><label>Your first name<input id="name" maxlength="80" value="${esc(profile.name)}" autocomplete="given-name"></label>
   <label>Weekly goal<select id="goal">${[1,2,3,4,5,6,7].map(i=>`<option value="${i}" ${profile.goal===i?'selected':''}>${i} day${i>1?'s':''}</option>`).join('')}</select></label>
   <label class="between">Show weekly score<input type="checkbox" id="score" ${profile.showScore?'checked':''}></label>
+  <label>Bible translation${translationSelect('preferred-translation')}</label>
   <h2>Card background</h2>${palette(profile.scene,'preferred')}
   ${button('prefs',account.sync?'Save settings':'Apply for this session')}
-  ${entries.length?button('clear','Clear Journey','link danger'):''}
+  ${journal.settings()}
+  ${entries.length||account.lockedCount?button('clear','Clear Journey','link danger'):''}
+  <a href="/web/operations-notices.html" class="inline">Terms, privacy and AI</a>
+  ${account.userId&&!account.suspended?button('pauseAccount','Pause account','link'):''}
   ${account.userId?button('out','Sign out','link'):''}</section>${nav('you')}`);
 }
 function subscription(back=page==='gate'?'voice':'you'){
   if(!account.userId||account.suspended)return you();
-  const {access,billingEnabled}=account;
-  const offer=billingEnabled && access==='free';
-  const heading={
-    subscription:'Your subscription is active.',
-    included:'Access included.',
-    free:'Free plan.'
-  }[access]||'We couldn’t check your plan.';
-  render('subscription',`${bar('Subscription',back)}<h1>${heading}</h1>
-    ${offer?'<div id="plan-picker"></div>':''}
-    ${access==='free'&&!billingEnabled?'<p>Paid plans aren’t available yet.</p>':''}
-    ${access==='included'?'<p>Voice check-ins are included with your account.</p>':''}
-    <footer>
-      ${access==='subscription'?button('account','Manage subscription'):''}
-      ${offer?'<em>After checkout, refresh access to update your plan.</em>':''}
-      ${button('syncAccess','Refresh access','secondary',back)}
-    </footer>`);
-  if(offer){
-    const picker=app.querySelector('#plan-picker');
-    try{cleanupPlans=mountPlans(picker);}
-    catch{picker.textContent='Couldn’t load plans. Refresh access to try again.';}
-  }
+  const {access}=account;
+  render('subscription',`${bar('Subscription',back)}<small>Promises Pro</small>
+    <h1>${account.adFree?'Your Pro plan.':'A little more room.'}</h1>
+    <p>Voice check-ins, longer reflections, full history, prayer partners and Ghost Mode.</p>
+    ${account.adFree?'':'<h2>US$2.99 a month</h2>'}
+    ${access==='unavailable'?'<p>We couldn’t check your plan.</p>':'<div id="plan-picker"></div>'}
+    <footer>${button('syncAccess','Refresh access','secondary',back)}</footer>`);
+  if(access==='unavailable')return;
+  if(access==='included'){document.getElementById('plan-picker').textContent='Access included with your account.';return;}
+  cleanupPlans=mountCheckout({picker:document.getElementById('plan-picker'),api,account,notice,manageAccount,refresh:()=>syncAccess(back)});
 }
 async function syncAccess(back){
-  const owner=account, refresh=app.querySelector('[data-act=syncAccess]');
+  const owner=account,refresh=app.querySelector('[data-act=syncAccess]');
+  if(!refresh||refresh.disabled)return;
   refresh.disabled=true;
   try{
+    if(page==='subscription')await api('/api/billing');
     const access=await refreshAccess();
+    const me=await api('/api/me');
     if(account!==owner)return;
-    account={...account,...access};
+    journal.reset();
+    account={...account,...access,nextBefore:me.nextBefore||null,lockedCount:me.lockedCount||0};
+    entries=me.history||[];
     if(refresh.isConnected)subscription(back);
     else if(page==='gate')voice();
   }catch{
     if(owner===account&&refresh.isConnected)notice('Couldn’t refresh access. Try again.');
-  }finally{
-    refresh.disabled=false;
-  }
+  }finally{refresh.disabled=false;}
 }
 async function prefs(){
-  const data={name:app.querySelector('#name').value.trim(),goal:Number(app.querySelector('#goal').value),
+  const data={name:app.querySelector('#name').value.trim(),translation:app.querySelector('#preferred-translation').value,goal:Number(app.querySelector('#goal').value),
     showScore:app.querySelector('#score').checked,scene:app.querySelector('.scene[aria-pressed=true]').dataset.value};
   const owner=account;
   const updated=await savePreferences(data,owner.sync?api:undefined);
@@ -400,7 +443,7 @@ async function removeEntries(){
   const owner=account;
   const updated=await clearEntries(owner.sync?api:undefined);
   if(owner!==account)return;
-  entries=updated;you();
+  entries=updated;account.lockedCount=0;journal.cleared();you();
 }
 function select(act,id){
   for(const el of app.querySelectorAll('[data-act="'+act+'"]')){
@@ -416,7 +459,20 @@ function select(act,id){
   }
 }
 const live=liveSession({app,render,bar,button,icon,esc,art,api,notice,account:()=>account,signIn,check});
+const journal=journalUI({
+  app,render,bar,icon,esc,button,api,notice,week,nav,match,iso,
+  account:()=>account,entries:()=>entries,setEntries:rows=>{entries=rows},generateRecap:recap
+});
+const partners=partnerUI({api,account:()=>account,render,bar,button,notice,esc,signIn});
 const actions={
+  ...partners.actions,
+  shareFeeling:()=>partners.share(media),
+  consent:()=>openSupport({api,section:'consent'}),
+  liveSupport:()=>openSupport({api:account.userId&&!account.suspended?api:null,section:'care'}),
+  reportPrayer:()=>openSupport({api,section:'report',ref:media.ref,prayer:media.prayer,model:media.prayerSource}),
+  pauseAccount:async()=>{if(window.confirm('Pause access on all devices? You can resume after signing in. This does not cancel a subscription.')){await api('/api/account','POST',{action:'pause'});await signOut();}},
+  resumeAccount:async()=>{await api('/api/account','POST',{action:'resume'});window.location.reload();},
+  ...journal.actions,
   ...live.actions, subscription:()=>subscription(),syncAccess,
   today, welcome, check, journey, listen, you, type, voice, record, stop:finishVoice,
   suggest:find, quick:()=>results(fallback(draft)), all:()=>{choice='';candidates(true);},
@@ -432,6 +488,9 @@ const actions={
   preferred:id=>select('preferred',id),prefs,clear:removeEntries,
   in:signIn, up:signUp, account:manageAccount, out:signOut
 };
+app.addEventListener('change',e=>{
+  if(e.target.id==='reader-translation')switchReader(e.target);
+});
 app.addEventListener('input',e=>{
   if(e.target.id==='words'){
     draft=e.target.value;choice='';proposed=[];
@@ -443,7 +502,7 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-act]');
   if(!target||target.disabled||busy)return;
   const {act,value}=target.dataset;
-  const lock=['prefs','save','clear','download','out'].includes(act);
+  const lock=['partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
   if(lock){busy=true;target.disabled=true;}
   try{
     await actions[act](value);
@@ -455,22 +514,32 @@ app.addEventListener('click',async e=>{
 });
 
 if(live.invite)live.home(live.invite);
+else if(workspace)live.home();
+else if(partners.invited||location.hash==='#partners')partners.home();
+else if(location.hash==='#welcome'||firstVisit())welcome();
 else actions[initial]();
 initAccount(next=>{
   if(!page)return;
   const first=!ready;
   const changed=account.userId!==next.userId;
+  if(changed||next.suspended){clearSupport();if(account.userId)partners.reset();}
   account=next; ready=true;
+  if(workspace)mountMinistry({api,account});
+  if(next.userId&&next.sync&&!next.suspended&&next.journalLimit)openSupport({api,section:'consent',required:true,onDecline:signOut}).catch(()=>notice('Please check your data settings.'));
   if(changed||next.suspended){
     if(!first||next.suspended)live.reset();
     clearDraft();
+    journal.reset();
     entries=next.history;
     profile={...defaults(),name:next.name,...next.profile};
     toast.textContent='';
     if(next.suspended)you();
+    else if(partners.invited||page==='partners'&&account.userId)partners.home();
+    else if(first&&returning)subscription('you');
     else if(first&&page?.startsWith('live'))live.updateHostOptions();
     else if(page==='live'&&account.userId)live.create();
     else if(page==='gate'&&account.userId)voice();
+    else if(workspace)live.home();
     else today();
   }else if(page==='gate')voice();
   else if(page==='live')live.updateHostOptions();

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS promises_entries (
   day date NOT NULL,
   mood_id text NOT NULL,
   ref text NOT NULL,
-  reflection text NOT NULL DEFAULT '' CHECK (char_length(reflection) <= 2000),
+  reflection text NOT NULL DEFAULT '' CHECK (char_length(reflection) <= 32000),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (owner_id, day)
 );

@@ -1,24 +1,31 @@
-import React, {useState,useRef,useEffect} from 'react';
+import React, {useState,useRef,useEffect,useCallback} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,Linking,ActivityIndicator,
   AppState,Alert,KeyboardAvoidingView,Platform,Switch,BackHandler} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {useFonts} from 'expo-font';
 import {DMSans_400Regular} from '@expo-google-fonts/dm-sans/400Regular';
-import {DMSans_700Bold} from '@expo-google-fonts/dm-sans/700Bold';
-import {Newsreader_500Medium} from '@expo-google-fonts/newsreader/500Medium';
+import {DMSans_500Medium} from '@expo-google-fonts/dm-sans/500Medium';
+import {Newsreader_400Regular} from '@expo-google-fonts/newsreader/400Regular';
 import Feather from '@expo/vector-icons/Feather';
 import {Accounts} from './Account';
 import {Today} from './Today';
 import {Landscape,CardStudio} from './Art';
 import {Live} from './Live';
-import {moods,chooseReading,localMedia,resolveMedia} from '../modules/recommendations/index.mjs';
+import {Partners} from './Partners';
+import {Welcome} from './Welcome';
+import {MemberGate,MemberCentre,Notices} from './MemberCare';
+import {Journey,exportJournal} from './Journal';
+import {journeyPages,visibleHistory} from './journeyPages.mjs';
+import {inviteCode} from './release.mjs';
+import * as SecureStore from 'expo-secure-store';
+import {moods,chooseReading,localMedia,resolveMedia,readerUrl,translations,preparePrayer,songSuggestions} from '../modules/recommendations/index.mjs';
 import {fallback} from '../modules/checkin/index.mjs';
-import {saveEntry,savePreferences,clearEntries} from '../modules/journey/index.mjs';
+import {saveEntry,savePreferences,clearEntries,journalLimit,characterCount} from '../modules/journey/index.mjs';
 
 const blue='#414FE7',ink='#121A34',mist='#F3F6FC',grey='#576580';
 const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
-const plans={subscription:'Active subscription',included:'Included access',free:'Free plan',unavailable:'Plan unavailable'};
+const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
 const artistLink=m=>m.spotifyUrl||(m.trackId?'https://open.spotify.com/track/'+m.trackId:
@@ -26,8 +33,8 @@ const artistLink=m=>m.spotifyUrl||(m.trackId?'https://open.spotify.com/track/'+m
 function Btn({text,press,icon,light=false,flat=false,disabled=false}){
   const color=flat?blue:light?ink:'white';
   return <Pressable onPress={press} disabled={disabled} accessibilityRole="button"
-    style={({pressed})=>[s.btn,light&&s.soft,flat&&s.flat,{opacity:disabled?.45:pressed?.73:1}]}>
-    {icon&&<Feather name={icon} size={20} color={color}/>}<Text style={[s.bold,{color,textAlign:'center'}]}>{text}</Text>
+    accessibilityState={{disabled}} style={({pressed})=>[s.btn,light&&s.soft,flat&&s.flat,{opacity:disabled?.45:pressed?.73:1}]}>
+    {icon&&<Feather name={icon} size={20} color={color}/>}<Text style={[s.bold,{color,textAlign:'center',flexShrink:1}]}>{text}</Text>
   </Pressable>;
 }
 function Heading({children,white=false}){
@@ -39,9 +46,43 @@ function Song({m}){
     <Text style={s.bold}>{m.song}</Text><Text style={s.note}>{m.artist} · Spotify</Text></View>
     <Feather name="arrow-up-right" size={20} color={grey}/></Pressable>;
 }
-function Screen({account:a}){
+function MoreSongs({media,api}){
+  const [songs,setSongs]=useState(()=>songSuggestions(media));
+  useEffect(()=>{
+    let current=true;
+    const controller=new AbortController();
+    const request=path=>api(path,'GET',undefined,controller.signal);
+    const local=songSuggestions(media);
+    setSongs(local);
+    Promise.all(local.map(song=>resolveMedia(song,request).catch(()=>song))).then(results=>{
+      if(current)setSongs(results);
+    });
+    return ()=>{current=false;controller.abort();};
+  },[media,api]);
+  return songs.map(song=><Song key={song.key} m={song}/>);
+}
+function Versions({value,onSelect,disabled}) {
+  return <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="Bible translation">
+    {translations.map(version=><Pressable key={version} accessibilityRole="radio"
+      accessibilityLabel={version==='AMP'?'AMP · Amplified Bible':version} accessibilityState={{checked:value===version,disabled}}
+      onPress={()=>onSelect(version)} disabled={disabled} style={[s.chip,value===version&&s.selected]}>
+      <Text style={[s.bold,{fontSize:15}]}>{version}</Text>
+    </Pressable>)}
+  </View>;
+}
+
+function Screen({account:a,home,setHome,invite,clearInvite}){
   const [page,setPage]=useState('today'), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
-  const [entries,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
+  const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
+  const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
+  const [inputCode,setInputCode]=useState('');
+  const [today,setToday]=useState(iso);
+  const entries=visibleHistory(rows,a.adFree,today);
+  const oldAccess=useRef(a.adFree);
+  const syncGeneration=useRef(0);
+  const [listening,setListening]=useState(false);
+  const [reader,setReader]=useState(profile.translation||'KJV');
+  const [careSource,setCareSource]=useState('you');
   const [options,setOptions]=useState([]), [choice,setChoice]=useState(null), [media,setMedia]=useState(null);
   const [day,setDay]=useState(null),[note,setNote]=useState(''),[prefs,setPrefs]=useState(profile);
   const [status,setStatus]=useState(''), [busy,setBusy]=useState(false);
@@ -50,22 +91,76 @@ function Screen({account:a}){
   const mic=useRef(null),stop=useRef(null),generation=useRef(0),previous=useRef('today');
   const saved=entries.find(e=>e.day===day), dark=page==='voice'&&a.adFree;
   const journeyApi=a.sync?a.api:undefined;
+  const limit=journalLimit(a.adFree);
+  const noteCount=characterCount(note.trim());
+  const protectedEntry=!!saved?.reflection&&characterCount(saved.reflection)>limit;
+  const versionLink=readerUrl(media,reader);
+  const hasNewAPI=a.operations;
+  const canCare=!!home;
+  function care(source){setCareSource(source);go('care');}
+  async function older(from){
+    if(busy||!journeyApi||!a.adFree||!before)return false;
+    const version=generation.current, load=syncGeneration.current;
+    const current=()=>version===generation.current&&load===syncGeneration.current;
+    setBusy(true);
+    try{
+      const result=await journeyPages(entries,before,journeyApi,from,current);
+      if(!current())return false;
+      setEntries(result.rows);setBefore(result.nextBefore);
+      return true;
+    }catch{if(current())Alert.alert('Couldn’t load earlier days. Please try again.');return false;}
+    finally{setBusy(false);}
+  }
+  useEffect(()=>{
+    if(a.adFree===oldAccess.current)return;
+    oldAccess.current=a.adFree;
+    const id=++syncGeneration.current;
+    if(!a.adFree){
+      setEntries(old=>visibleHistory(old,false,iso()));setBefore(null);
+      if(day && !visibleHistory([{day}],false,iso()).length)go('journey');
+    }
+    if(!journeyApi||!hasNewAPI)return;
+    const controller=new AbortController();
+    journeyApi('/api/me','GET',undefined,controller.signal).then(fresh=>{
+      if(!controller.signal.aborted && fresh?.sync && id===syncGeneration.current){
+        setEntries(fresh.history);setBefore(fresh.nextBefore);setLocked(fresh.lockedCount||0);
+      }
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[a.adFree]);
+  useEffect(()=>{
+    if(!invite||busy||a.paused)return;
+    const accept=()=>{setLive(null);setInputCode(invite);go('live');};
+    if(['today','journey','listen'].includes(page)&&!live)accept();
+    else Alert.alert('Open this session?', 'You have an invite for '+invite+'.', [
+      {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
+    ]);
+    clearInvite();
+  },[invite,busy,a.paused]);
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
   function go(next){
-    generation.current++;
+    generation.current++;setToday(iso());
     cancel();setStatus('');
     if(tabs[next]){
       setDraft('');setVoice(false);setChoice(null);setOptions([]);setMedia(null);setNote('');
       setPrefs(profile);
     }
     if(next==='check'||next==='all')setChoice(null);
+    if(next!=='reading')setListening(false);
     if(next==='voice'&&!a.adFree)next='gate';
     setPage(next);
   }
   function back(){
     if(busy)return;
-    go(({reading:previous.current,loading:previous.current,studio:'reading',reflection:'reading',
-      options:'type',all:'check',voice:'check',gate:'check',type:'check'})[page]||'today');
+    if(page==='reflection'&&note!==(saved?.reflection||'')){
+      Alert.alert('Discard your edits?', 'You haven’t saved this reflection yet.',[
+        {text:'Keep writing',style:'cancel'},
+        {text:'Discard',style:'destructive',onPress:()=>{setNote(saved?.reflection||'');go('reading');}}
+      ]);
+      return;
+    }
+    go(({reading:previous.current,loading:previous.current,studio:'reading',reflection:'reading',report:'reading',
+      care:careSource,partners:media?'reading':'you',requests:'you',notices:'you',options:'type',all:options.length?'options':'check',voice:'check',gate:'check',type:'check'})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -76,6 +171,7 @@ function Screen({account:a}){
   });
   useEffect(()=>{
     const sub=AppState.addEventListener('change',state=>{
+      if(state==='active')setToday(iso());
       if(state==='background'&&mic.current){cancel();setStatus('');}
     });
     return ()=>{sub.remove();cancel();generation.current++;};
@@ -138,7 +234,8 @@ function Screen({account:a}){
     });
     if(generation.current!==version)return;
     const date=entry?.day||iso();
-    setMedia(item);setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go('reading');
+    setReader(profile.translation||'KJV');
+    setMedia({...item,...preparePrayer(selected,entry?'':draft)});setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go('reading');
   }
   async function write(task){
     if(busy)return;
@@ -149,26 +246,38 @@ function Screen({account:a}){
     finally{setBusy(false);}
   }
   function save(){
+    if(page==='reflection'&&(protectedEntry||noteCount>limit||!note.trim()||note.length>32000))return;
     write(async current=>{
       const data={moodId:media.id,day,ref:media.ref};
       if(page==='reflection'&&note.trim())data.reflection=note.trim();
       const next=await saveEntry(entries,data,journeyApi);
       if(!current())return;
-      setEntries(next);go('journey');
+      ++syncGeneration.current;setEntries(next);go('journey');
     });
+  }
+  async function changePause(pause){
+    if(busy)return;
+    setBusy(true);
+    try { if(!await a.changePause(pause))Alert.alert('Account status could not be confirmed. Please refresh.'); }
+    finally {setBusy(false);}
   }
   function clear(){
     Alert.alert('Clear Journey?','This removes all saved days and reflections.',[
       {text:'Cancel',style:'cancel'},{text:'Delete all',style:'destructive',onPress:()=>write(async current=>{
         const next=await clearEntries(journeyApi);
-        if(current())setEntries(next);
+        if(current()){++syncGeneration.current;setEntries(next);setBefore(null);setLocked(0);}
       })}]);
   }
   function content(){
     switch(page){
       case 'today':return <Today {...profile} entries={entries} go={go} live={!!live}/>;
       case 'live':return <Live account={a} session={live} setSession={setLive} identifiers={identifiers}
-        onBusy={setBusy} onExit={()=>go('today')} onCheck={()=>go('check')}/>;
+        key={inputCode} initialCode={inputCode} onBusy={setBusy}
+        onExit={()=>{setInputCode('');go('today');}} onCheck={()=>go('check')} onCare={canCare?()=>care('live'):null}/>;
+      case 'partners':return <Partners account={a} media={media}/>;
+      case 'notices':case 'requests':case 'care':case 'report':
+        return canCare?<MemberCentre key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
+          onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>:null;
       case 'check':return <>
         <Heading>How is your heart today?</Heading>
         <View style={s.grid}>{moods.slice(0,6).map((m,i)=>
@@ -229,26 +338,49 @@ function Screen({account:a}){
           <Landscape scene={profile.scene}/><View style={s.shade}/>
           <Text style={[s.bold,s.white]}>{media.label}</Text>
           <Text style={s.verse}>{media.verse}</Text>
-          <Pressable accessibilityRole="link" onPress={()=>open(media.bibleUrl)}><Text style={[s.bold,s.white]}>{media.ref} · {media.version} ↗</Text></Pressable>
+          <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" onPress={()=>open(media.bibleUrl)}><Text style={[s.bold,s.white]}>{media.ref} · {media.version} ↗</Text></Pressable>
           <Btn text="Make a card" light press={()=>go('studio')}/>
         </View>
-        <Text style={s.bold}>A prayer for today</Text><Text style={s.text}>{media.prayer}</Text><Song m={media}/>
+        <Text style={s.bold}>Read in another translation</Text>
+        <Versions value={reader} onSelect={choice=>{setReader(choice);
+          if(!journeyApi||!hasNewAPI){setProfile({...profile,translation:choice});return;}
+          write(async current=>{
+            await savePreferences({translation:choice},journeyApi);
+            if(current())setProfile({...profile,translation:choice});
+          });
+        }} disabled={busy}/>
+        {versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
+          <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
+        <Text style={s.note}>{media.attribution}</Text>
+        <Text style={s.bold}>{media.prayerSource} · {media.prayerPattern}</Text>
+        <Text accessibilityLiveRegion="polite" style={s.text}>{media.prayer}</Text>
+        <Btn text="Another prayer" light icon="refresh-cw" press={()=>setMedia({...media,...preparePrayer(media,'',{previous:media.prayer})})}/>
+        {!!media.prayerTopic&&<Btn text="Remove the suggested context" flat
+          press={()=>setMedia({...media,...preparePrayer(media,'',{previous:media.prayer,clearTopic:true})})}/>}
+        <Song m={media}/>
+        <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
+        {listening&&<MoreSongs media={media} api={a.api}/>}
         {saved?.ref===media.ref?<Btn text="View in Journey" press={()=>go('journey')}/>:
           <Btn text={saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'} press={save} disabled={busy}/>}
         <Btn text={saved?.reflection?'Read reflection':'Write a reflection'} flat press={()=>go('reflection')}/>
-        <Text style={s.note}>{media.attribution}</Text>
+        {a.adFree&&canCare&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
+        {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
+          <Btn text="Report prayer" flat press={()=>go('report')}/></>}
       </>;
       case 'reflection':return <><Heading>What stands out?</Heading><Text style={s.bold}>{media.ref}</Text>
         <TextInput value={note} onChangeText={setNote} style={s.input} multiline textAlignVertical="top"
-          maxLength={2000} autoCorrect={false} spellCheck={false} accessibilityLabel="Reflection"/>
-        <Btn text={a.sync?'Save to Journey':'Keep for this session'} press={save} disabled={busy||!note.trim()}/></>;
-      case 'journey':return <><Heading>Your days.</Heading>
-        {!entries.length&&<><Text style={s.text}>Save a Promise to see it here.</Text><Btn text="Check in" press={()=>go('check')}/></>}
-        {entries.map(e=><Pressable key={e.day} style={s.row} onPress={()=>show(e.moodId,e)} accessibilityRole="button">
-          <View style={s.grow}><Text style={s.bold}>{moods.find(m=>m.id===e.moodId)?.label}</Text>
-          <Text style={s.note}>{e.ref}</Text></View><Text style={s.note}>{e.day}</Text>
-          <Feather name="chevron-right" color={blue} size={20}/></Pressable>)}
-      </>;
+          editable={!busy&&!protectedEntry} autoCorrect={false} spellCheck={false} accessibilityLabel="Reflection"/>
+        {protectedEntry?<Text style={s.note}>This longer reflection is preserved. Editing it requires Pro.</Text>:<>
+          <Text accessibilityLiveRegion="polite" style={[s.note,(noteCount>limit||note.length>32000)&&s.warning]}>
+            {noteCount} / {limit} characters
+          </Text>
+          {noteCount>limit&&<Text style={s.warning}>Shorten your reflection by {noteCount-limit} characters to save.</Text>}
+          {note.length>32000&&<Text style={s.warning}>Reduce repeated symbols to save.</Text>}
+          <Btn text={a.sync?'Save to Journey':'Keep for this session'} press={save}
+            disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>
+        </>}</>;
+      case 'journey':return <Journey entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
+        busy={busy} load={older} open={show} check={()=>go('check')}/>;
       case 'listen':return <><Heading>Songs for today.</Heading>
         {[...new Set([...entries.map(e=>e.moodId),...moods.map(m=>m.id)])].map(id=>{
           const item=chooseReading(id,[],undefined,entries.find(e=>e.moodId===id)?.ref);
@@ -266,11 +398,13 @@ function Screen({account:a}){
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} accessibilityLabel="First name" maxLength={80} value={prefs.name}
           onChangeText={name=>setPrefs({...prefs,name})}/>
+        {(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
+          <Versions value={prefs.translation||'KJV'} disabled={busy} onSelect={translation=>setPrefs({...prefs,translation})}/></>}
         <Text style={s.bold}>Weekly goal</Text>
         <View style={s.spread}>{[1,2,3,4,5,6,7].map(goal=><Pressable accessibilityRole="button"
-          key={goal} onPress={()=>setPrefs({...prefs,goal})} accessibilityLabel={goal+' days'}
+          accessibilityState={{selected:goal===prefs.goal}} key={goal} onPress={()=>setPrefs({...prefs,goal})} accessibilityLabel={goal+' days'}
           style={[s.day,goal===prefs.goal&&s.selected]}><Text style={s.bold}>{goal}</Text></Pressable>)}</View>
-        <View style={s.spread}><Text style={s.bold}>Show weekly score</Text><Switch value={prefs.showScore}
+        <View style={s.spread}><Text style={s.bold}>Show weekly score</Text><Switch accessibilityLabel="Show weekly score" value={prefs.showScore}
           onValueChange={showScore=>setPrefs({...prefs,showScore})} trackColor={{true:blue}}/></View>
         <Text style={s.bold}>Card background</Text>
         <View style={s.spread}>{['blue','green','purple','night'].map(scene=>
@@ -283,7 +417,19 @@ function Screen({account:a}){
           if(!current())return;
           setProfile(next);go('today');
         })}/>
-        {!!entries.length&&<Btn text="Clear Journey" light press={clear} disabled={busy}/>}
+        {canCare?<><Btn text={a.adFree?'Prayer partner and Ghost Mode':'Prayer partners'} light press={()=>go('partners')}/>
+          <Btn text="Your data choices" light press={()=>go('notices')}/>
+          <Btn text="Your requests" light press={()=>go('requests')}/>
+          <Btn text="Give my life to Christ" flat press={()=>care('you')}/></>:<Notices account={a}/>}
+        {journeyApi&&hasNewAPI&&<Btn text="Export Journey" icon="download" light disabled={busy}
+          press={()=>Alert.alert('Export all saved days?', 'Your profile and every reflection, including older days, will be in a JSON file. Choose a safe destination.',[
+            {text:'Cancel',style:'cancel'},{text:'Export',onPress:()=>write(current=>exportJournal(journeyApi,current))}
+          ])}/>}
+        {(!!entries.length||!!locked)&&<Btn text="Clear Journey" light press={clear} disabled={busy}/>}
+        {canCare&&<Btn text="Pause my account" flat disabled={busy} press={()=>Alert.alert('Pause your account?',
+          'Your saved entries will be kept. This does not cancel any subscription. You can resume after signing in.',[
+            {text:'Cancel',style:'cancel'},{text:'Pause',style:'destructive',onPress:()=>changePause(true)}
+          ])}/>}
         {!!a.userId&&<Btn text="Sign out" flat press={()=>a.signOut()} disabled={busy}/>}
       </>;
     }
@@ -291,6 +437,7 @@ function Screen({account:a}){
   if(a.paused)return <SafeAreaView style={s.loading}>
     <View style={s.main}>
       <Heading>Account access is paused.</Heading>
+      {a.selfPaused&&<Btn text="Resume account" disabled={busy} press={()=>changePause(false)}/>}
       <Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>
       <Btn text="Sign out" flat press={()=>a.signOut()}/>
     </View>
@@ -313,17 +460,50 @@ function Screen({account:a}){
       </KeyboardAvoidingView>}
   </SafeAreaView>;
 }
+const firstOpen='promises.welcome.v1';
+function Start({account}) {
+  const [welcome,setWelcome]=useState(null);
+  const [invite,setInvite]=useState('');
+  const [busy,setBusy]=useState(true);
+  const done=useCallback(()=>{
+    setWelcome(false);
+    SecureStore.setItemAsync(firstOpen,'done').catch(()=>{});
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    function receive({url}){
+      const code=inviteCode(url,account.production);
+      if(code&&active){setInvite(code);setWelcome(false);}
+      return !!code;
+    }
+    const sub=Linking.addEventListener('url',receive);
+    Promise.all([SecureStore.getItemAsync(firstOpen).catch(()=>null),Linking.getInitialURL().catch(()=>null)])
+      .then(([seen,url])=>{
+        if(!active)return;
+        if(!receive({url}))setWelcome(previous=>previous===false?false:seen!=='done');
+        setBusy(false);
+      });
+    return ()=>{active=false;sub.remove();};
+  },[account.production]);
+  if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
+  if(welcome)return <Welcome done={done}/>;
+  return <MemberGate account={account}>{(home,setHome)=><Screen account={account} home={home} setHome={setHome}
+    invite={invite} clearInvite={()=>setInvite('')}/>}</MemberGate>;
+}
 export default function App(){
-  const [fonts,error]=useFonts({DMSans:DMSans_400Regular,DMBold:DMSans_700Bold,Newsreader:Newsreader_500Medium,...Feather.font});
-  return <SafeAreaProvider><Accounts>{a=>a.ready&&(fonts||error)?<Screen account={a}/>:
+  const [fonts,error]=useFonts({DMSans:DMSans_400Regular,DMBold:DMSans_500Medium,Newsreader:Newsreader_400Regular,...Feather.font});
+  return <SafeAreaProvider><Accounts>{a=>a.ready&&(fonts||error)?<Start account={a}/>:
     <View style={s.loading}><ActivityIndicator color={blue} size="large"/></View>}</Accounts></SafeAreaProvider>;
 }
 const s=StyleSheet.create({
+  wrap:{flexDirection:'row',gap:6,flexWrap:'wrap'},chip:{minHeight:46,minWidth:46,justifyContent:'center',alignItems:'center',
+    padding:10,borderWidth:2,borderColor:'transparent',borderRadius:24,backgroundColor:mist},
+  warning:{fontFamily:'DMBold',fontSize:15,color:'#A02237'},
   grow:{flex:1},loading:{flex:1,backgroundColor:'white',alignItems:'center',justifyContent:'center'},
   main:{flexGrow:1,gap:16,paddingHorizontal:24,paddingTop:16,paddingBottom:28,maxWidth:600,width:'100%',alignSelf:'center'},
   bold:{fontFamily:'DMBold',fontSize:16,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
   note:{fontFamily:'DMSans',fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
-  h:{fontFamily:'Newsreader',fontSize:42,lineHeight:46,letterSpacing:-1.4,marginVertical:16,color:ink},
+  h:{fontFamily:'Newsreader',fontSize:36,lineHeight:41,letterSpacing:-.7,marginVertical:16,color:ink},
   btn:{flexDirection:'row',gap:10,minHeight:56,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     paddingVertical:12,paddingHorizontal:20,borderRadius:32},
   soft:{backgroundColor:mist},flat:{backgroundColor:'transparent',minHeight:44},

@@ -53,3 +53,62 @@ test('cancellation and mismatched saves never commit guest changes or overwrite 
   await assert.rejects(saveEntry(history, updated, async () => first), /verify/);
   assert.deepEqual(history, [first]);
 });
+
+import { characterCount, journalLimit, recap, downloadJourney } from './modules/journey/index.mjs';
+import { historyWindow, confirmedEntry, preferences } from './server/modules/journey/service.mjs';
+
+test('journal limits count visible characters and reject excessive input without altering the original', async () => {
+  const family = '👨‍👩‍👧‍👧';
+  assert.equal(characterCount('e\u0301' + family + '🇬🇧'), 3);
+  assert.equal(journalLimit('true'), 140);
+  assert.equal(journalLimit(true), 2000);
+  for (const n of [139, 140, 141, 250, 251, 2000, 2001]) {
+    const row = { ...first, reflection: family.repeat(n) };
+    const validate = pro => confirmedEntry(row, [{id:first.moodId,ref:first.ref}], journalLimit(pro), characterCount);
+    for (const pro of [true, false]) {
+      if (n > journalLimit(pro)) assert.throws(() => validate(pro), { status:400 });
+      else assert.deepEqual(validate(pro), row);
+    }
+  }
+  await assert.rejects(saveEntry([], { ...first, reflection: family.repeat(141) }), /too long/);
+  for (const note of ['\u0000', '\uD800', 'x' + '\u0301'.repeat(32000)]) {
+    assert.throws(() => confirmedEntry({ ...first, reflection:note }, [{id:first.moodId,ref:first.ref}], 140, characterCount));
+  }
+});
+
+test('subscription window is inclusive and based on local calendar dates across daylight saving boundaries', () => {
+  const now = new Date('2026-03-29T23:35:00Z');
+  assert.deepEqual(historyWindow('Europe/London', now), { first:'2026-03-01', today:'2026-03-30' });
+  assert.deepEqual(historyWindow('America/New_York', now), { first:'2026-02-28', today:'2026-03-29' });
+  assert.throws(() => historyWindow('not/a/timezone', now));
+  assert.throws(() => historyWindow('2020-01-01', now));
+});
+
+test('translation preferences and summary data exclude unauthorised fields and raw reflection text', async () => {
+  for (const translation of ['KJV', 'NKJV', 'AMP', 'NIV', 'TPT']) {
+    assert.deepEqual(await savePreferences(preferences({translation})), {translation});
+  }
+  for (const translation of ['AMPC', 'https://example.test', '']) assert.throws(() => preferences({translation}));
+  const rows = [
+    { ...first, reflection:'personal words' }, { ...first, day:'2026-11-29' },
+    { ...updated, day:'2026-01-01' }, { ...updated, day:'2025-12-31' }
+  ];
+  assert.equal(recap(rows, 'week', '2026-12-14').count, 1);
+  assert.equal(recap(rows, 'month', '2026-12-14').count, 2);
+  const year = recap(rows, 'year', '2026-12-14');
+  assert.equal(year.count, 3);
+  assert.deepEqual(year.feelings, [{moodId:'worried',count:2},{moodId:'sad',count:1}]);
+  assert.equal(year.reference,'Psalm 46:1');
+  assert.ok(!JSON.stringify(year).includes('personal words'));
+});
+
+test('owner export fails closed after switching accounts and rejects repeated cursors', async () => {
+  let current = true;
+  await assert.rejects(downloadJourney(async () => {
+    current = false;
+    return {sync:true,history:[first]};
+  }, () => current));
+  await assert.rejects(downloadJourney(async () => ({
+    sync:true, history:[first], nextBefore:first.day
+  })), /cursor|page/);
+});

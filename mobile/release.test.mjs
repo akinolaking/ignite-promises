@@ -68,3 +68,57 @@ test('production invites use the web fragment, accept pasting, and never include
   assert.equal(sessionCode(invite + '&extra', true), '');
   assert.equal(sessionCode(invite.replace('mypromises.xyz', 'other.example'), true), '');
 });
+
+test('physical-device profile requires credentials, a test backend and a test Clerk key', () => {
+  const profile=build.device;
+  assert.equal(profile.ios.simulator,false);
+  assert.equal(profile.android.buildType,'apk');
+  assert.notEqual(profile.android.withoutCredentials,true);
+  assert.equal(profile.distribution,'internal');
+  assert.equal(build.production.distribution,'store');
+  function check(values) {
+    return spawnSync(process.execPath,['check-release.mjs'],{cwd:new URL('.',import.meta.url),encoding:'utf8',
+      env:{...profile.env,EAS_BUILD_PROFILE:'device',...values}});
+  }
+  assert.equal(check({}).status,1);
+  const testKey={EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_sample'};
+  assert.equal(check(testKey).status,0);
+  assert.equal(check({...testKey,EXPO_PUBLIC_API_URL:'https://other.example'}).status,1);
+  assert.equal(check({...testKey,EXPO_PUBLIC_API_URL:'https://api.mypromises.xyz'}).status,1);
+  assert.equal(check({...testKey,EXPO_PUBLIC_BUILD_CHANNEL:'development'}).status,1);
+  assert.equal(check({EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:production.publishableKey}).status,1);
+});
+
+test('custom Live URLs prefill only the intended room and never import account data', async () => {
+  const { inviteCode, publicPage, webRoom }=await import('./release.mjs');
+  assert.equal(inviteCode('ignitepromises://live/a3b4c5',true),'A3B4C5');
+  assert.equal(inviteCode('https://live.mypromises.xyz/j/A3B4C5',true),'A3B4C5');
+  assert.equal(inviteCode('https://live.mypromises.xyz/j/A3B4C5',false),'');
+  for (const url of ['ignitepromises://auth-callback','ignitepromises://live/ABC123?token=foo',
+    'ignitepromises://live/ABC123/../ABC123','https://evil.example/#live=ABC123','ABC123']) {
+    assert.equal(inviteCode(url,true),'');
+  }
+  assert.equal(webRoom(production.apiUrl,'ABC123'),webInvite(true,'ABC123'));
+  assert.equal(webRoom('https://other.example','ABC123'),null);
+  assert.equal(publicPage(production.apiUrl,'/web/operations-notices.html#ai'),'https://mypromises.xyz/web/operations-notices.html#ai');
+  assert.equal(publicPage(production.apiUrl,'//other.example'),null);
+});
+
+test('the journey client permits only known authenticated paths and prevents cursor loops',async()=>{
+  const {journeyRequest,journeyPages,visibleHistory}=await import('./journeyPages.mjs');
+  for (const path of ['/api/me','/api/me?before=2026-12-14','/api/me?export=1&before=2026-12-14','/api/me?access=1']) {
+    assert.equal(journeyRequest(path,'GET'),true);
+  }
+  for (const path of ['/api/me?before=not-a-day','/api/me?export=1&user=other','/api/media?id=hopeful','/api/me?access=1&export=1','https://example.org']) {
+    assert.equal(journeyRequest(path,'GET'),false);
+  }
+  const history=[{day:'2026-12-14'},{day:'2026-11-15'},{day:'2026-11-14'}];
+  assert.deepEqual(visibleHistory(history,false,'2026-12-14'),history.slice(0,2));
+  assert.deepEqual(visibleHistory(history,true,'2026-12-14'),history);
+  const second={sync:true,adFree:true,history:[history[1]],nextBefore:'2026-11-15'};
+  const older=await journeyPages([history[0]],history[0].day,
+    async url=>url.endsWith('12-14')?second:{sync:true,adFree:true,history:[history[2]],nextBefore:null},'2026-01-01');
+  assert.deepEqual(older,{rows:history,nextBefore:null});
+  await assert.rejects(journeyPages([history[0]],history[0].day,async()=>({...second,nextBefore:history[0].day})));
+  await assert.rejects(journeyPages([history[0]],history[0].day,async()=>({...second,adFree:false})));
+});

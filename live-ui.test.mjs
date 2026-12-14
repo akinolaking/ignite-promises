@@ -18,11 +18,13 @@ const clerk={
 };
 async function openApp(t,{signed=false,hash=''}={}){
   const {window}=new JSDOM(html,{url:origin+'/Promises.html'+hash,pretendToBeVisual:true});
-  const {document}=window;
+  const { document } = window;
+  if(!hash)window.localStorage.setItem('promises.intro','1');
   const app=document.querySelector('#app');
   const calls=[];
   const mock={
     me:()=>Response.json({adFree:false,billingEnabled:true,access:'free',sync:true}),
+    billing:()=>Response.json({mode:'test',providers:['stripe','paystack'],currency:'USD',amount:299,interval:'month',plan:'free',ready:true}),
     live:()=>Response.json(room)
   };
   if(signed){
@@ -36,6 +38,7 @@ async function openApp(t,{signed=false,hash=''}={}){
     if(url.pathname==='/api/config')return Response.json({
       clerkPublishableKey:signed?'pk_test_'+btoa('example.clerk.accounts.dev$'):null
     });
+    if(url.pathname==='/api/billing')return mock.billing();
     if(url.pathname==='/api/me')return mock.me();
     const data=options.body&&JSON.parse(options.body);
     calls.push({path:url.pathname+url.search,options,data});
@@ -198,6 +201,7 @@ test('a subscription refresh after sign-out cannot restore paid access',async t=
   const {click,app,mock}=await openApp(t,{signed:true});
   await click('you');
   await click('subscription');
+  const picker=app.querySelector('#plan-picker');
   const pending=Promise.withResolvers();
   mock.me=()=>pending.promise;
   await click('syncAccess');
@@ -207,7 +211,7 @@ test('a subscription refresh after sign-out cannot restore paid access',async t=
   pending.resolve(Response.json({adFree:true,billingEnabled:true,access:'subscription'}));
   await wait(0);
   assert.equal(app.dataset.screen,'today');
-  assert.equal(clerk.removed,clerk.picker);
+  assert.equal(picker.childElementCount,0);
   await click('voice');
   assert.equal(app.dataset.screen,'gate');
 });
@@ -216,17 +220,21 @@ test('plans unmount on navigation, unavailable access prevents checkout, suspens
   const {app,find,click,mock}=await openApp(t,{signed:true});
   await click('you');
   await click('subscription');
-  assert.match(find('#plan-picker').textContent,/Choose a plan/);
+  const picker=find('#plan-picker');
+  assert.match(picker.textContent,/Continue with Stripe/);
+  assert.match(picker.textContent,/Continue with Paystack/);
   await click('you');
-  assert.equal(clerk.removed,clerk.picker);
+  assert.equal(picker.childElementCount,0);
   await click('subscription');
   mock.me=()=>Response.json({adFree:false,billingEnabled:true,access:'unavailable'});
   await click('syncAccess');
   assert.equal(find('#plan-picker'),null);
-  assert.equal(clerk.removed,clerk.picker);
+  assert.equal(picker.childElementCount,0);
   mock.me=()=>Response.json({adFree:true,billingEnabled:true,access:'subscription'});
+  mock.billing=()=>Response.json({mode:'test',plan:'pro',manager:'clerk'});
   await click('syncAccess');
-  await click('account');
+  const manage=find('#plan-picker button');
+  assert.match(manage.textContent,/Manage subscription/);manage.click();
   assert.equal(clerk.managed,true);
   await click('you');
   await click('today');

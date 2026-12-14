@@ -41,7 +41,9 @@ function current(account) {
 
 export async function api(path, method = 'GET', data) {
   // Never send a session token to provider URLs or follow redirects with it.
-  if (path !== '/api/me' && path !== '/api/entries' && !(path === '/api/live' && method === 'POST') &&
+  const memberRoute = /^\/api\/(operations|cockpit|ministry|partners|billing|account)$/.test(path) && ['GET','POST'].includes(method);
+  const historyPage = method === 'GET' && /^\/api\/me\?(?:export=1(?:&before=\d{4}-\d{2}-\d{2})?|before=\d{4}-\d{2}-\d{2})$/.test(path);
+  if (!memberRoute && !historyPage && path !== '/api/me' && path !== '/api/entries' && !(path === '/api/live' && method === 'POST') &&
       !(path === '/api/me?access=1' && method === 'GET')) {
     throw new Error('Unknown account endpoint');
   }
@@ -51,6 +53,7 @@ export async function api(path, method = 'GET', data) {
   const token = await clerk.session.getToken();
   if (!token || !current(account)) throw new Error('Your session changed');
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+  if (path.startsWith('/api/me') || path === '/api/entries') headers['X-Time-Zone'] = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   const reply = await fetch(new URL(path, window.location.origin), {
     method, headers, body: JSON.stringify(data), credentials: apiCredentials(), cache: 'no-store',
@@ -58,6 +61,14 @@ export async function api(path, method = 'GET', data) {
   });
   if (reply.status === 403) {
     const result = await reply.json().catch(() => null);
+    if (current(account) && ['mfa_required','staff_required','consent_required'].includes(result?.code)) {
+      const messages={mfa_required:'Sign in with two-step verification to continue.',staff_required:'You do not have access to this workspace.',consent_required:'Review the current terms before continuing.'};
+      throw Object.assign(new Error(messages[result.code]),{code:result.code});
+    }
+    if (current(account) && result?.code === 'self_paused') {
+      account.selfPaused();
+      throw new Error('Your account is paused.');
+    }
     if (current(account) && result?.code === 'account_paused') {
       account.pause();
       throw new Error('Account access is paused.');
@@ -152,6 +163,12 @@ export async function initAccount(callback) {
 
     const account = {
       userId, sessionId, controller: new AbortController(),
+      selfPaused() {
+        if (this.controller.signal.aborted) return;
+        this.paused = true;
+        this.plan = readAccess({});
+        callback({ ...empty(true), ...this.plan, userId, suspended: true, selfPaused: true });
+      },
       pause() {
         if (this.controller.signal.aborted) return;
         this.controller.abort();
@@ -166,13 +183,16 @@ export async function initAccount(callback) {
       account.plan = readAccess(result);
       Object.assign(state, account.plan);
       state.sync = result.sync === true;
+      state.journalLimit = result.journalLimit;
+      state.nextBefore = result.nextBefore || null;
+      state.lockedCount = result.lockedCount || 0;
       state.profile = result.profile || {};
       state.history = Array.isArray(result.history) ? result.history : [];
     } catch {
       Object.assign(state, readAccess({}));
       state.error = 'Could not load your account. Check your connection and reload.';
     }
-    if (current(account) && !account.controller.signal.aborted) callback(state);
+    if (current(account) && !account.paused && !account.controller.signal.aborted) callback(state);
   }
 
   unsubscribe = clerk.addListener(change, { skipInitialEmit: true });

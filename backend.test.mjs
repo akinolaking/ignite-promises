@@ -197,7 +197,7 @@ test('single Node router preserves parameter checks, methods and authentication 
   providerEvents(t);
   env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: null, CLERK_PUBLISHABLE_KEY: null });
   for (const [route, query, expected] of [
-    ['config', '', 200], ['me', '&access=1', 401], ['entries', '', 405],
+    ['config', '', 200], ['billing','',401], ['partners','',401], ['cockpit','',401], ['me', '&access=1', 401], ['entries', '', 405],
     ['live', '&code=bad', 400], ['media', '&id=worried', 200]
   ]) {
     const direct = await handle(api, '/api/' + route + query.replace('&', '?'));
@@ -211,7 +211,7 @@ test('single Node router preserves parameter checks, methods and authentication 
     '/api/me?__action=media&id=worried', '/api?__action=live&code=ABC123&token=invalid',
     '/api?__action=media&id=worried&transcript=private'
   ]) assert.equal((await handle(api, path)).status, 400);
-  for (const path of ['/api', '/api/billing', '/api?__action=constructor', '/api/live/nested']) {
+  for (const path of ['/api', '/api/unknown', '/api?__action=constructor', '/api/live/nested']) {
     assert.equal((await handle(api, path)).status, 404);
   }
   assert.equal((await handle(api, '/api?__action=entries', 'DELETE')).status, 401);
@@ -235,7 +235,7 @@ test('only verified user identity can reach a journey store and only validated f
     }
   });
   const headers = { 'content-type': 'application/json' };
-  const entry = { moodId: 'worried', day: '2026-12-13', ref: 'Psalm 46:1', reflection: '  Sample  ' };
+  const entry = { moodId: 'worried', day: new Date().toISOString().slice(0,10), ref: 'Psalm 46:1', reflection: '  Sample  ' };
   const post = data => handle(app, '/api?__action=entries', 'POST', headers, JSON.stringify(data));
   for (const patch of [{ userId: 'other' }, { ref: 'unknown' }, { day: '2026-02-30' }, { transcript: 'private' }]) {
     assert.equal((await post({ ...entry, ...patch })).status, 400);
@@ -245,7 +245,7 @@ test('only verified user identity can reach a journey store and only validated f
   assert.deepEqual(contexts, []);
   assert.deepEqual((await post(entry)).body, { id: 'saved' });
   assert.deepEqual(contexts, [{ userId: 'verified' }]);
-  assert.deepEqual(calls, [['verified', '2026-12-13', 'worried', 'Psalm 46:1', 'Sample']]);
+  assert.deepEqual(calls, [['verified', new Date().toISOString().slice(0,10), 'worried', 'Psalm 46:1', 'Sample']]);
 });
 
 test('provider contracts cannot receive a check-in or serialize provider errors', async t => {

@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Landscape } from './Art';
-import { sessionCode, webInvite } from './release.mjs';
+import { sessionCode, webInvite, webRoom, publicPage } from './release.mjs';
 
 const themes = { peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance' };
 const blue='#414FE7', ink='#121A34', grey='#576580', mist='#F3F6FC';
@@ -44,16 +44,19 @@ function Display({ room }) {
 
 // Room state lives in Screen so the person can check in and then return.
 // No journal history, actual check-in or recording is available here.
-export function Live({ account, session, setSession, identifiers, onBusy, onCheck, onExit }) {
+export function Live({ account, session, setSession, identifiers, onBusy, onCheck, onExit, initialCode, onCare }) {
   const [creating,setCreating] = useState(false);
-  const [code,setCode] = useState('');
+  const [code,setCode] = useState(initialCode || '');
   const [title,setTitle] = useState('');
   const [moodId,setMoodId] = useState(null);
   const [selection,setSelection] = useState(session?.shared || null);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const {room,host,shared} = session || {};
-  const invite = host && !room?.ended && webInvite(account.production, room?.code);
+  const browser = !room?.ended && webRoom(account.base, room?.code);
+  const invite = host && !room?.ended && (webInvite(account.production, room?.code) || browser);
+  const consoleURL = publicPage(account.base, '/Console.html');
+  const launch = url => Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open your browser. Please try again.'));
   const post = useRef(null), poll = useRef(null), alive = useRef(true);
   const {api} = account;
 
@@ -149,6 +152,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
           401:'Sign in again to continue.',
           403:'Only the host can manage this session.',
           404:'We couldn’t find that session. Check the code.',
+          409:'The session changed. Try again with the latest code.',
           410:'This session has ended.',
           429:'Please wait a moment and try again.',
         })[err.status] || 'Couldn’t reach Ignite Live. Please try again.');
@@ -175,6 +179,9 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
   if (room) return <>
     <Display room={room}/>
     {error}
+    {host && consoleURL && <Action label="Open host Console" disabled={busy} onPress={()=>launch(consoleURL+'#live='+room.code)}/>}
+    {!host && browser && <Action label="Listen in browser" disabled={busy} onPress={()=>launch(browser)}/>}
+    {onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
     {host ? <>
       {invite && <Action label="Share invite" disabled={busy} onPress={async ()=>{
         try { await Share.share({message:invite}); }
@@ -237,7 +244,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
 }
 
 const styles=StyleSheet.create({
-  title:{fontFamily:'Newsreader',fontSize:40,lineHeight:44,letterSpacing:-1.3,color:ink,marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:36,lineHeight:41,letterSpacing:-.7,color:ink,marginVertical:12},
   bold:{fontFamily:'DMBold',fontSize:16,color:ink},note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey},
   input:{borderWidth:1,borderColor:'#BCC7E8',fontSize:18,padding:16,color:ink,fontFamily:'DMSans',borderRadius:16},
   action:{backgroundColor:blue,borderRadius:32,minHeight:55,padding:12,justifyContent:'center',alignItems:'center'},

@@ -23,6 +23,12 @@ class PilotTests(unittest.TestCase):
         pilot.validate()
         labels = {f for case in (*pilot.TRAIN, *pilot.HOLDOUT) for f in case.feelings.split(", ")}
         self.assertEqual(len(labels), 12)
+        self.assertEqual(len(pilot.TRAIN), 36)
+        self.assertEqual(len(pilot.HOLDOUT), 108)
+        self.assertRegex(pilot.corpus_digest(), r"^[a-f0-9]{64}$")
+        self.assertFalse({c.passage for c in pilot.TRAIN} & {c.passage for c in pilot.HOLDOUT})
+        self.assertFalse({c.example for c in pilot.TRAIN} & {c.example for c in pilot.HOLDOUT})
+        self.assertEqual(len({c.situation for c in pilot.HOLDOUT}), 108)
 
     def test_leakage(self):
         for field in ("situation", "passage", "example", "prayer"):
@@ -48,6 +54,13 @@ class PilotTests(unittest.TestCase):
         self.assertFalse(pilot.screens("<think>")["no_visible_thinking"])
         self.assertFalse(pilot.screens(pilot.TRAIN[0].prayer.upper())["no_exact_training_copy"])
         self.assertTrue(pilot.screens("Lord, help me. Amen.")["ending"])
+
+    def test_partial_copy_and_guarantees(self):
+        partial = " ".join(pilot.TRAIN[0].prayer.split()[:14]) + " Help me today. Amen."
+        self.assertFalse(pilot.screens(partial)["no_copied_ten_word_span"])
+        self.assertFalse(pilot.screens("I decree that you will heal. Amen.")["no_directive_or_guarantee"])
+        self.assertFalse(pilot.screens("See John 7:90. Amen.")["no_citation"])
+        self.assertTrue(pilot.screens("Lord, you know my heart. Amen.")["no_directive_or_guarantee"])
 
     def test_private_only(self):
         repo = "example/closed"

@@ -1,10 +1,13 @@
-import { bad } from '../../shared/errors.mjs';
+import { bad, Problem } from '../../shared/errors.mjs';
 
 export function preferences(profile) {
+  const shortText = v => typeof v === 'string' && v.length <= 80 &&
+    !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(v);
   const valid = {
-    name: v => typeof v === 'string' && v.length <= 80,
+    name: shortText,
     scene: v => ['blue', 'night', 'green', 'purple'].includes(v),
-    tradition: v => typeof v === 'string' && v.length <= 80,
+    tradition: shortText,
+    translation: v => ['KJV', 'NKJV', 'AMP', 'TPT', 'NIV'].includes(v),
     goal: v => Number.isInteger(v) && v >= 1 && v <= 7,
     showScore: v => typeof v === 'boolean'
   };
@@ -13,31 +16,70 @@ export function preferences(profile) {
   return profile;
 }
 
-export function confirmedEntry(body, moods) {
+const validDay = day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+  day.slice(0, 4) !== '0000' && Number.isFinite(Date.parse(day)) &&
+  new Date(day).toISOString().slice(0, 10) === day;
+
+// The user may choose their local time zone, but never the current date.
+export function historyWindow(timeZone = 'UTC', now = new Date()) {
+  if (typeof timeZone !== 'string' || timeZone.length > 80 || !/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(timeZone)) {
+    bad('Invalid time zone');
+  }
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(now);
+  } catch { bad('Invalid time zone'); }
+  const today = ['year', 'month', 'day'].map(k => parts.find(p => p.type === k).value).join('-');
+  const first = new Date(today + 'T00:00:00Z');
+  first.setUTCDate(first.getUTCDate() - 29);
+  return { today, first: first.toISOString().slice(0, 10) };
+}
+
+export function confirmedEntry(body, moods, limit = 2000, count = text => text.length) {
   const { moodId, day, ref, reflection = '' } = body;
   const choice = moods.find(m => m.id === moodId && m.ref === ref);
   if (!choice || choice.ref !== ref) bad('Choose a valid feeling and reference');
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
-      !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
-      day.slice(0, 4) === '0000') bad('Invalid local date');
-  if (typeof reflection !== 'string' || reflection.length > 2000) bad('Invalid reflection');
-  return { moodId, day, ref, reflection: reflection.trim() };
+  if (!validDay(day)) bad('Invalid local date');
+  // Bound pathological combining sequences independently of visible length.
+  if (typeof reflection !== 'string' || reflection.length > 32000 ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(reflection)) {
+    bad('Invalid reflection');
+  }
+  const clean = reflection.trim();
+  if (count(clean) > limit) bad('Reflections can have up to ' + limit + ' characters.');
+  return { moodId, day, ref, reflection: clean };
 }
 
-export function journeyService({ store, hasDatabase, readings }) {
+export function journeyService({ store, hasDatabase, readings, journalLimit, characterCount }) {
   return {
-    async get({ userId, ...access }, accessOnly) {
-      // Entitlement checks need neither a copy of the journal nor database access.
+    async get({ userId, ...access }, { accessOnly, exporting, before, timeZone }) {
       if (accessOnly) return access;
-      if (!hasDatabase()) return { ...access, sync: false, profile: {}, history: [] };
-      const { profile, history } = await store.load(userId);
-      return { ...access, sync: true, profile, history };
+      if (before !== null && !validDay(before)) bad('Invalid history cursor');
+      const { first, today } = historyWindow(timeZone);
+      const view = { ...access, journalLimit: journalLimit(access.adFree) };
+      if (!hasDatabase()) return { ...view, sync: false, profile: {}, history: [], nextBefore: null, lockedCount: 0 };
+      const limited = !exporting && access.adFree !== true;
+      const data = await store.load(userId, {
+        first: limited ? first : '0001-01-01', last: exporting ? '9999-12-31' : today,
+        before, limited
+      });
+      return { ...view, sync: true, ...data };
     },
     update(userId, profile) {
       return store.update(userId, preferences(profile));
     },
-    save(userId, body) {
-      return store.save(userId, confirmedEntry(body, readings));
+    async save({ userId, adFree }, body, timeZone) {
+      const entry = confirmedEntry(body, readings, journalLimit(adFree), characterCount);
+      const { first, today } = historyWindow(timeZone);
+      if (entry.day > today) bad('Choose a date no later than today.');
+      if (adFree !== true && entry.day < first) {
+        throw new Problem(403, 'This reflection is outside the last 30 days.', 'history_locked');
+      }
+      const saved = await store.save(userId, entry, adFree === true, characterCount);
+      if (!saved) throw new Problem(409, 'This reflection is protected. Reload your journey.', 'reflection_locked');
+      return saved;
     },
     async clear(userId) {
       await store.clear(userId);

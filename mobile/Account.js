@@ -5,6 +5,7 @@ import { ClerkProvider, useAuth, useSession, useUser } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { mobileConfig } from './release.mjs';
+import { journeyRequest } from './journeyPages.mjs';
 
 const { key, base, production } = mobileConfig({
   channel: process.env.EXPO_PUBLIC_BUILD_CHANNEL,
@@ -14,6 +15,7 @@ const { key, base, production } = mobileConfig({
 const disabled = async () => false;
 const empty = { profile: {}, history: [], sync: false, adFree: false, access: 'unavailable' };
 const paused = { ...empty, paused: true, error: 'Account access is paused.' };
+const pauseState=error=>({...paused,selfPaused:error?.selfPaused===true});
 const changed = () => new Error('Your account changed. Please try again.');
 
 function plan(result) {
@@ -29,6 +31,8 @@ function loadedAccount(result) {
   return {
     sync: result.sync, ...plan(result), profile: result.profile || {},
     history: Array.isArray(result.history) ? result.history : [],
+    nextBefore: result.nextBefore || null, lockedCount: result.lockedCount || 0,
+    operations: result.sync && Number.isInteger(result.journalLimit),
   };
 }
 
@@ -42,11 +46,17 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
   const live = path === '/api/live' && method === 'POST';
   const anonymous = media || room || (live && data?.action === 'share');
-  const access = method === 'GET' && data === undefined && path === '/api/me?access=1';
-  if (!anonymous && !access && path !== '/api/me' && path !== '/api/entries' &&
+  const journey = journeyRequest(path, method, data);
+  const operations = ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
+  const status = path === '/api/account' && method === 'POST' && ['pause','resume'].includes(data?.action);
+  if (!anonymous && !status && !operations && !journey &&
       !(live && ['create', 'resume', 'end'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
+  if (journey) {
+    try { headers['x-time-zone'] = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
+    catch { headers['x-time-zone'] = 'UTC'; }
+  }
   if (!anonymous) {
     if (!session) throw new Error('Sign in to continue.');
     const token = await session.getToken();
@@ -67,7 +77,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
     if (!response.ok) {
       const detail = response.status === 403 ? await response.json().catch(() => null) : null;
       throw Object.assign(new Error('Request failed.'), {
-        status: response.status, paused: !anonymous && detail?.code === 'account_paused',
+        status: response.status, paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
+        selfPaused: !anonymous && detail?.code === 'self_paused',
       });
     }
     const value = await response.json();
@@ -82,7 +93,7 @@ async function request(path, method = 'GET', data, session, signal, operation) {
 
 const guest = {
   ...empty, userId: null, name: '', configured: false, ready: true, error: '',
-  connected: !!base, production,
+  connected: !!base, production, base,
   api: (path, method, data, operation) => request(path, method, data, null, null, operation),
   signIn: disabled, signUp: disabled, signOut: disabled, refreshAccess: disabled,
 };
@@ -106,7 +117,7 @@ function AccountSession({ children, session, user, signOut }) {
     const current = owner.current;
     if (!current || current.signal.aborted) return Promise.reject(changed());
     return request(path, method, data, current.session, current.signal, operation).catch(err => {
-      if (!current.signal.aborted && err.paused) setCloud(paused);
+      if (!current.signal.aborted && err.paused) setCloud(pauseState(err));
       throw err;
     });
   }, []);
@@ -118,7 +129,7 @@ function AccountSession({ children, session, user, signOut }) {
       if (!mounted) return;
       setCloud(loadedAccount(result));
     }).catch(err => {
-      if (mounted) setCloud(err.paused ? paused : { ...empty, error: err.status === 403
+      if (mounted) setCloud(err.paused ? pauseState(err) : { ...empty, error: err.status === 403
         ? 'Account access is restricted.' : 'Could not load your account. Changes will stay in this session.' });
     });
     return () => { mounted = false; };
@@ -133,8 +144,8 @@ function AccountSession({ children, session, user, signOut }) {
     if (!current?.session || !user) return Promise.resolve(false);
     refreshing.current = (async () => {
       try {
-        const result = base ? await api(cloud?.paused ? '/api/me' : '/api/me?access=1')
-          : (await user.reload()).publicMetadata;
+        if (!base) return false;
+        const result = await api(cloud?.paused ? '/api/me' : '/api/me?access=1');
         if (current.signal.aborted) return false;
         const next = plan(result);
         if (base && typeof result?.adFree !== 'boolean') throw changed();
@@ -178,11 +189,25 @@ function AccountSession({ children, session, user, signOut }) {
     }
   }
 
+  async function changePause(pause) {
+    const current=owner.current;
+    if(!current?.session || (pause ? !cloud?.sync : !cloud?.selfPaused))return false;
+    try {
+      const result=await api('/api/account','POST',{action:pause?'pause':'resume'});
+      if(current.signal.aborted || result.paused!==pause)return false;
+      if(pause)setCloud({...paused,selfPaused:true});
+      else {
+        const restored=await api('/api/me');
+        if(current.signal.aborted)return false;
+        setCloud(loadedAccount(restored));
+      }
+      return true;
+    } catch { return false; }
+  }
   const ready = !session || !base || !!cloud;
   const account = {
-    ...guest, ...cloud, configured: true, ready, api, refreshAccess,
+    ...guest, ...cloud, configured: true, ready, api, refreshAccess, changePause,
     userId: user?.id || null, name: user?.firstName || user?.fullName || '',
-    ...(!base && !cloud ? plan(user?.publicMetadata) : {}),
     error: error || cloud?.error || '',
     signIn: () => authenticate('sign-in'), signUp: () => authenticate('sign-up'),
     signOut: () => authenticate('sign-out'),

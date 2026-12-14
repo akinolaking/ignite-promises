@@ -48,13 +48,13 @@ export function router(groups) {
   const handlers = new Map();
   for (const group of groups) {
     for (const [name, handler] of Object.entries(group)) {
-      if (!/^[a-z]+$/.test(name) || handlers.has(name)) throw new Error('Invalid route: ' + name);
+      if (!/^[a-z][a-zA-Z]*$/.test(name) || handlers.has(name)) throw new Error('Invalid route: ' + name);
       handlers.set(name, handler);
     }
   }
   return async (req, res) => {
     const [path] = req.url.split('?', 1);
-    const direct = /^\/api\/([a-z]+)$/.exec(path)?.[1];
+    const direct = /^\/api\/([a-z][a-zA-Z]*)$/.exec(path)?.[1];
     const rewritten = ['/api', '/api/', '/api/index'].includes(path);
     if (!direct && !rewritten) return reject(res, 404, 'Not found');
     const params = new URLSearchParams(req.url.slice(path.length));
@@ -78,7 +78,34 @@ export function router(groups) {
     if (params.getAll('_vercel_share').length > 1) return reject(res, 400, 'Invalid route');
     params.delete('_vercel_share');
     // Keep access to the Node request's lazy body parser without modifying it.
-    const input = { method: req.method, headers: req.headers, params, get body() { return req.body; } };
-    return handler(input, res);
+    const input = { method: req.method, headers: req.headers, params, get body() { return req.body; },
+      // Read the stream before accessing the lazy platform JSON parser.
+      rawBody: async () => {
+        const cap = 512 * 1024;
+        if (Number(req.headers['content-length']) > cap) throw new Problem(413,'Event too large');
+        const raw = req.rawBody;
+        if (typeof raw === 'string' || Buffer.isBuffer(raw)) {
+          if (Buffer.byteLength(raw) > cap) throw new Problem(413,'Event too large');
+          return Buffer.from(raw);
+        }
+        if (req[Symbol.asyncIterator]) {
+          const parts = []; let size = 0;
+          for await (const chunk of req) {
+            size += Buffer.byteLength(chunk);
+            if (size > cap) throw new Problem(413,'Event too large');
+            parts.push(Buffer.from(chunk));
+          }
+          return Buffer.concat(parts);
+        }
+        throw new Problem(400,'Original event required');
+      }
+    };
+    const start = Date.now();
+    try { return await handler(input, res); }
+    finally {
+      if (process.env.VERCEL === '1') console.info(JSON.stringify({
+        event: 'api.request', route: name, status: res.statusCode, elapsedMs: Date.now()-start
+      }));
+    }
   };
 }

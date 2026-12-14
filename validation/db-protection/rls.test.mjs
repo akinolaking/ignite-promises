@@ -114,7 +114,7 @@ test('production role on a reused PostgreSQL connection', async t => {
     for (const name of ['case-one', 'case-two']) {
       await request(name, 'me', 'PUT', { profile: { name } });
       await request(name, 'entries', 'POST', {
-        day: '2026-10-01', moodId: 'worried', ref: 'Psalm 46:1', reflection: name
+        day: new Date().toISOString().slice(0,10), moodId: 'worried', ref: 'Psalm 46:1', reflection: name
       });
     }
     const read = user => request(user, 'me');

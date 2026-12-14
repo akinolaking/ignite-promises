@@ -1,0 +1,30 @@
+#journal-count,.journal-hint{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+#journal-count{text-align:right}
+#reflection[aria-invalid=true]+#journal-count,#journal-warning{color:#a22443}
+#journal-warning:empty{display:none}
+.journal-text,[data-recap-result]{overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.65;color:var(--ink)}
+.journal-panel{background:var(--mist);padding:20px;border-radius:22px;margin:20px 0}
+.journal-panel p{margin:10px 0 16px}
+.journal-recap-link{margin-bottom:24px;border-bottom:1px solid var(--line);color:var(--blue)}
+.journal-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,32%);gap:8px}
+.journal-search>*{min-width:0}
+.journal-hint{margin:10px 0 16px}
+.journal-periods button.plain{min-height:44px;justify-content:center;text-transform:none}
+.journal-feelings{list-style:none;margin:12px 0 10px;padding:0}
+.journal-feelings li{display:grid;align-items:center;grid-template-columns:minmax(86px,30%) minmax(0,1fr) 2em;gap:8px;padding:8px 0}
+.journal-feelings b{text-align:right;font-variant-numeric:tabular-nums}
+.journal-feelings meter{width:100%;height:1em;accent-color:var(--blue)}
+.journal-feelings meter::-webkit-meter-bar{background:var(--mist)}
+.journal-feelings meter::-webkit-meter-optimum-value{background:var(--blue)}
+.journal-feelings meter::-moz-meter-bar{background:var(--blue)}
+[data-recap-result]:not(:empty){margin:16px 0}
+[data-journal-list]{margin:0 0 18px}
+@media(max-width:365px){
+  .journal-search{grid-template-columns:1fr}
+  .journal-periods{font-size:14px}
+  .journal-feelings li{grid-template-columns:minmax(90px,44%) minmax(0,1fr) 2em}
+}
+.reader-picker{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+.reader-picker select{width:auto;min-width:100px;margin:0}
+.reader-picker .inline{gap:6px}
+.journal-songs summary{cursor:pointer;color:var(--blue);font-weight:500;line-height:1.4;padding:12px 0;min-height:44px}

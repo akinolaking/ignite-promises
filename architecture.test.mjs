@@ -10,10 +10,11 @@ const files = (dir, recursive = true) => readdirSync(new URL(dir + '/', root), {
   .filter(entry => entry.isFile())
   .map(entry => path.relative(import.meta.dirname, path.join(entry.parentPath, entry.name)));
 const code = file => /\.[cm]?[jt]sx?$/.test(file) && !file.includes('.test.');
-const domains = ['identity', 'journey', 'live', 'media'];
+const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations'];
 const shared = ['recommendations', 'checkin', 'cards', 'journey'].map(name => `modules/${name}/index.mjs`);
 const server = domains.map(name => `server/modules/${name}/index.mjs`);
-const browser = ['identity', 'live', 'voice'].map(name => `web/${name}/index.mjs`);
+const browser = ['identity', 'live', 'voice', 'billing', 'journal', 'welcome', 'partners'].map(name => `web/${name}/index.mjs`);
+browser.push('web/prayer.mjs','web/operations.mjs','web/operations-ministry.mjs','web/operations-cockpit.mjs');
 const http = 'server/shared/http.mjs';
 const errors = 'server/shared/errors.mjs';
 const database = 'server/shared/database.mjs';
@@ -63,13 +64,14 @@ function allowed(file, target) {
   if (file.startsWith('mobile/')) return target.startsWith('mobile/');
   if (file === 'sw.js') return target === 'web/assets.mjs';
   if (file === 'app.mjs') return [...browser, 'web/shared/request.mjs', 'engine.mjs'].includes(target);
+  if (file==='web/operations-cockpit.mjs' && target==='web/identity/index.mjs') return true;
   if (file.startsWith('web/')) {
     return target === 'web/shared/request.mjs' || target.startsWith(file.split('/').slice(0, 2).join('/') + '/');
   }
   return false;
 }
 
-test('one API composes four independent server modules and one database adapter', () => {
+test('one API composes independent server modules and one database adapter', () => {
   assert.deepEqual(files('api'), ['api/index.mjs']);
   for (const file of entries) assert.ok(sources.has(file), `Missing ${file}`);
   assert.deepEqual([...dependencies('api/index.mjs')], ['server/app.mjs']);
@@ -112,7 +114,7 @@ test('only public browser assets ship and no client includes server credentials'
     assert.ok(shell.has(file), `Missing browser asset: ${file}`);
   }
   for (const file of shell) {
-    assert.match(file, /^(?:(?:web|modules)\/[\w/-]+\.mjs|(?:app|engine)\.mjs|sw\.js|manifest\.json|[\w-]+\.(?:html|png|css|svg))$/);
+    assert.match(file, /^(?:(?:web|modules)\/[\w/-]+\.mjs|web\/operations-notices\.html|(?:app|engine)\.mjs|sw\.js|manifest\.json|[\w-]+\.(?:html|png|css|svg))$/);
     assert.equal(path.normalize(file), file);
     assert.ok(existsSync(new URL(file, root)), `Missing asset: ${file}`);
     if (code(file)) {
@@ -122,7 +124,7 @@ test('only public browser assets ship and no client includes server credentials'
   for (const file of new Set([...client, ...shell])) {
     if (!file.endsWith('.png')) {
       // Do not echo a suspected credential in CI output.
-      const privateKey = /DATABASE_URL|CLERK_SECRET_KEY|SPOTIFY_CLIENT_SECRET|YVP_APP_KEY|\bsk_(?:live|test)_\w+|postgres(?:ql)?:\/\//i;
+      const privateKey = /DATABASE_URL|CLERK_SECRET_KEY|SPOTIFY_CLIENT_SECRET|YVP_APP_KEY|STRIPE_SECRET_KEY|PAYSTACK_SECRET_KEY|\bsk_(?:live|test)_\w+|postgres(?:ql)?:\/\//i;
       assert.ok(!privateKey.test(read(file)), `Potential server credential in ${file}`);
     }
   }

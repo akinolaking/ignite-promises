@@ -143,7 +143,6 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
           <Switch value={signed} onValueChange={setSigned} disabled={busy}
             trackColor={{true:accent,false:'#DFE4F1'}} accessibilityLabel="Include my name"/>
         </View> : null}
-        <Text style={s.privacy}>Your check-in stays off the card.</Text>
       </View>
     </ScrollView>
     <View style={s.footer}>
@@ -164,7 +163,7 @@ const s=StyleSheet.create({
   body:{alignItems:'center',paddingHorizontal:20,paddingTop:10,paddingBottom:16},
   preview:{overflow:'hidden',borderRadius:18},
   copy:{position:'absolute',left:'7%',right:'7%',justifyContent:'center',alignItems:'center'},
-  passage:{fontFamily:'Newsreader',color:'#FFFEFA',textAlign:'center',flexShrink:1,includeFontPadding:false},
+  passage:{fontFamily:'Newsreader',color:'#FFFFFF',textAlign:'center',flexShrink:1,includeFontPadding:false},
   source:{fontFamily:'DMBold',textAlign:'center'},
   signature:{position:'absolute',left:'8%',right:'8%',color:'#F2EFFA',fontFamily:'DMSans',textAlign:'center',letterSpacing:.5},
   options:{width:'100%',maxWidth:450,marginTop:24},
@@ -182,7 +181,6 @@ const s=StyleSheet.create({
   selected:{color:accent,fontFamily:'DMBold'},
   row:{marginTop:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:50,gap:12},
   nameLabel:{fontFamily:'DMBold',fontSize:16,flexShrink:1,color:ink},
-  privacy:{marginTop:10,fontFamily:'DMSans',fontSize:14,color:'#56637E',textAlign:'center'},
   footer:{paddingVertical:12,paddingHorizontal:20,width:'100%',maxWidth:490,alignSelf:'center'},
   primary:{backgroundColor:accent,minHeight:56,padding:12,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9,borderRadius:32},
   buttonText:{fontFamily:'DMBold',fontSize:16,color:'#FFF'},
