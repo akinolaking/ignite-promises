@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{
-  margin:0;min-height:100svh;color:var(--invite-ink);
+  margin:0;min-height:100svh;color:var(--invite-ink);container-type:inline-size;
   background:radial-gradient(ellipse at 16% 4%,#26346c 0,transparent 55%),var(--invite-nav)
 }
 .invite-wrap{width:min(100% - 40px,62rem);margin-inline:auto}
@@ -55,6 +55,7 @@ input,button,.outline{
 }
 input{
   background:#101c45;font-size:1.18rem;font-variant-numeric:tabular-nums;
+  padding-inline:min(1rem,4vw);
   text-transform:uppercase;letter-spacing:.09em
 }
 input::placeholder{color:#bec9f0}
@@ -76,6 +77,13 @@ input[aria-invalid=true]+small{color:#ffcbc6}
   .invite-wrap{max-width:30rem}
   .invite-intro{padding-top:.6rem}
   .invite-intro p:not(.overline){margin:.65rem 0 1.35rem}
+  .sky{display:none}
+  .invite-entry{padding:0;border:0;border-radius:0;background:transparent}
+}
+/* Reflow the entry when text grows even if the viewport itself stays wide. */
+@container (max-width:44rem){
+  main{grid-template-columns:minmax(0,1fr);gap:0;padding-top:.8rem}
+  .invite-wrap{max-width:30rem}
   .sky{display:none}
   .invite-entry{padding:0;border:0;border-radius:0;background:transparent}
 }

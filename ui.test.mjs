@@ -358,6 +358,38 @@ test('member browser Back and Forward retain the reading and guard a dirty refle
   assert.equal(app.dataset.screen,'reading');
 });
 
+test('browser Forward can skip from Journey directly to a saved reflection',async t=>{
+  const {app,click,find}=await openApp(t,{adFree:true,modern:true});
+  const saved='A quiet moment to keep.';
+  await click('manual','worried');
+  await click('show');
+  await click('reflect');
+  const note=await find('#reflection');
+  note.value=saved;
+  note.dispatchEvent(new window.Event('input',{bubbles:true}));
+  await click('save');
+  assert.equal(app.dataset.screen,'journey');
+  await click('read');
+  await click('reflect');
+  const reflectionState=history.state;
+  const count=history.length;
+  const traverse=async direction=>{
+    const done=new Promise(resolve=>window.addEventListener('popstate',resolve,{once:true}));
+    history.go(direction);
+    await done;
+  };
+  await traverse(-2);
+  await find('[data-act="read"]');
+  assert.equal(app.dataset.screen,'journey');
+  await traverse(2);
+  assert.equal((await find('#reflection')).value,saved);
+  assert.equal(app.dataset.screen,'reflect');
+  assert.equal(history.length,count);
+  assert.deepEqual(history.state,reflectionState);
+  assert.deepEqual(Object.keys(history.state),['promises']);
+  assert.doesNotMatch(JSON.stringify([history.state,localStorage,sessionStorage,location.href]),/A quiet moment/);
+});
+
 test('a fresh browser opens the requested check-in directly',async t=>{
   const {app}=await openApp(t,{url:'https://app.mypromises.xyz/#check-in',firstVisit:true,enter:false});
   assert.equal(app.dataset.screen,'check');
@@ -366,6 +398,26 @@ test('a fresh browser opens the requested check-in directly',async t=>{
   assert.equal(document.activeElement.tagName,'H1');
   app.querySelector('.bar button').click();
   assert.equal(app.dataset.screen,'today');
+});
+
+test('typing instead of a voice check-in returns to the originating screen',async t=>{
+  const {app,click}=await openApp(t,{enter:false});
+  await click('voice');
+  assert.equal(app.dataset.screen,'gate');
+  const voiceHistory=history.state.promises;
+  await click('type');
+  assert.equal(app.dataset.screen,'type');
+  assert.equal(history.state.promises,voiceHistory);
+  const back=()=>app.querySelector('button[aria-label=Back]').click();
+  back();
+  assert.equal(app.dataset.screen,'today');
+  await wait(25);
+  await click('check');
+  await click('voice');
+  await click('type');
+  back();
+  assert.equal(app.dataset.screen,'check');
+  await wait(25);
 });
 
 test('returning members bypass onboarding on a direct link and settings retain their screen after saving',async t=>{

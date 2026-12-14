@@ -68,6 +68,7 @@ try{
     await page.goto(origin+'/Promises.html');
     await page.locator('#app[data-screen=today]').waitFor();
     const nav=page.getByRole('navigation',{name:'Main'});
+    const mainSections=['Today','Journey','Listen','You'];
     const layout=async()=>page.evaluate(()=>{
       const navigation=document.querySelector('.browser-nav').getBoundingClientRect();
       const content=document.querySelector('.browser-content').getBoundingClientRect();
@@ -76,16 +77,36 @@ try{
     async function verifyNavigation(){
       const boxes=await layout();
       assert.ok(width>=900?boxes.navRight<=boxes.contentLeft+1:boxes.navBottom<=boxes.contentTop+1,JSON.stringify(boxes));
+      assert.deepEqual(await nav.getByRole('button').allTextContents(),mainSections);
+      assert.equal(await nav.locator('[aria-current="page"]').count(),1);
+      const controls=await nav.getByRole('button').evaluateAll(items=>items.map(item=>{
+        const {width,height}=item.getBoundingClientRect();
+        return {width,height};
+      }));
+      assert.ok(controls.every(({width,height})=>width>=44&&height>=44),'Main sections must keep 44 CSS pixel targets');
     }
     await verifyNavigation();
     await action('check').waitFor();await inspect('today');
     for(const [label,view] of [['Journey','journey'],['Listen','listen'],['You','you']]){
       await nav.getByRole('button',{name:label,exact:true}).click();
       await page.locator('#app[data-screen="'+view+'"]').waitFor();
+      assert.equal(await nav.locator('[aria-current="page"]').textContent(),label);
       await verifyNavigation();await inspect(view);
     }
     await nav.getByRole('button',{name:'Today',exact:true}).click();
+    await page.goBack();
+    await page.locator('#app[data-screen=you]').waitFor();
+    assert.equal(await nav.locator('[aria-current="page"]').textContent(),'You');
+    await page.goForward();
+    await page.locator('#app[data-screen=today]').waitFor();
+    await action('voice').click();
+    await page.getByRole('button',{name:'Type instead',exact:true}).click();
+    await page.locator('#app[data-screen=type]').waitFor();
+    await page.getByRole('button',{name:'Back',exact:true}).press('Enter');
+    await page.locator('#app[data-screen=today]').waitFor();
+    assert.equal(await nav.locator('[aria-current="page"]').textContent(),'Today');
     await action('check').click();await action('type').click();
+    assert.equal(await nav.count(),0);
     await page.locator('textarea#words').fill('I am worried and grateful for tomorrow');
     await action('suggest').click();await action('pick').first().waitFor();
     assert.equal(await action('pick').count(),4);
@@ -98,6 +119,23 @@ try{
     await action('show').click();await action('save').waitFor();await inspect('prayer');
     await action('save').click();
     await page.close();
+  }
+  for(const width of [320,768]){
+    const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
+    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    try{
+      await page.goto(origin+'/j/ABC123');
+      await page.addStyleTag({content:':root{font-size:200%}'});
+      const code=page.locator('#code');
+      await code.fill('WWWWWW');
+      assert.ok(await code.evaluate(input=>input.scrollWidth<=input.clientWidth+1),
+        `The entire invitation code must fit at ${width}px with 200% text`);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
+        `The invitation must reflow at ${width}px with 200% text`);
+      assert.ok(await page.getByRole('button',{name:'Continue in browser'}).isVisible());
+    }finally{
+      await page.close();
+    }
   }
 }finally{
   await writeFile(folder+'/audit.json',JSON.stringify({issues,report},null,2));

@@ -80,27 +80,34 @@ const navigable=new Set(['today','journey','listen','you','signup','check','type
 function resetRoutes(){
   routes.clear();deferredRoutes.length=0;pointer=0;resetNavigation=true;awaitingBack=false;signupIntent=false;
 }
-function recordRoute(id){
+function recordRoute(id,returnFromVoice=false){
   const key=screenKey(id);
   if(workspace||restoring||!navigable.has(key))return;
   const route={key,source:previous,day:readingDay,allFrom,
     back:key==='subscription'?app.querySelector('.bar button')?.dataset.act:null};
-  commitRoute(route,backIntent);
+  commitRoute(route,backIntent,returnFromVoice);
 }
-function commitRoute(route,goingBack){
+function commitRoute(route,goingBack,returnFromVoice=false){
   // Rapid taps can reach the next screen before popstate. Render immediately,
   // then serialise only the non-sensitive metadata until the browser catches up.
-  if(awaitingBack){deferredRoutes.push([route,goingBack]);return;}
+  if(awaitingBack){deferredRoutes.push([route,goingBack,returnFromVoice]);return;}
   const {key}=route;
   const current=routes.get(pointer);
   if(current?.key===key)return;
   const before=routes.get(current?.parent);
   // Consume the previous browser entry once. Replacing the current state
   // with its parent would leave duplicate stops on the next Back gesture.
-  if(goingBack&&before?.key===key&&history.state?.promises===pointer){
+  const leavingVoice=returnFromVoice&&current?.key==='voice'&&history.state?.promises===pointer;
+  if((goingBack||leavingVoice)&&before?.key===key&&history.state?.promises===pointer){
     pointer=current.parent;
     awaitingBack=true;
     history.back();return;
+  }
+  // Typing replaces the unfinished recording step. Keep the original caller
+  // as the previous browser entry, including after a direct voice launch.
+  if(leavingVoice){
+    routes.set(pointer,{...route,parent:current.parent});
+    return;
   }
   const parent=pointer;
   pointer=++serial;
@@ -132,7 +139,7 @@ function restoreRoute(route){
       return reading();
     }
     const saved=entries.find(row=>row.day===day);
-    if(saved)return openReading(saved.moodId,day,source==='today'?'today':'journey',saved.ref);
+    if(saved)return openReading(saved.moodId,day,source==='today'?'today':'journey',saved.ref,key);
     return journey();
   }
   if(key==='subscription')return subscription(back||'you');
@@ -182,7 +189,7 @@ function notice(text) {
   noticeTimer=setTimeout(()=>{toast.textContent='';},4000);
 }
 
-function render(id, html, dark=false) {
+function render(id, html, dark=false, returnFromVoice=false) {
   if(page==='you'&&id!=='you')applyDisplay(display);
   if(page==='signup'&&id!=='signup')signupIntent=false;
   if(page?.startsWith('live')&&!id.startsWith('live'))live.leave();
@@ -196,7 +203,7 @@ function render(id, html, dark=false) {
   app.className=(dark?'dark ':'')+(id==='today'?'home':'');
   app.dataset.screen=id;
   app.innerHTML=html;
-  recordRoute(id);
+  recordRoute(id,returnFromVoice);
   if(!workspace)document.title=(({today:'Today',you:'You',signup:'Create account',journey:'Journey',listen:'Listen',studio:'Card studio',welcome:'Welcome',reading:'Your Promise',reflect:'Reflection',partners:'Prayer partner',subscription:'Subscription',live:'Ignite Live',support:'Support'})[screenKey(id)]||'Check in')+' · Promises';
   if(!workspace && (id==='reading'||id==='listen')) stopListening=mountListening(app);
   if(changed){
@@ -282,13 +289,15 @@ function check(){
   <footer>${button('show',confirmLabel(true),'primary','',choices.length?'':'disabled')}</footer>`);
 }
 function type(){
+  const fromVoice=['gate','voice','voice-error','permission','transcribing'].includes(page);
   if(['today','check'].includes(page))typeOrigin=page;
+  else if(fromVoice&&voiceOrigin!=='type')typeOrigin=voiceOrigin;
   cancelJob();
   render('type',`${bar(transcript?'Your words':'Check in',typeOrigin==='today'&&draft?'exitCheck':typeOrigin)}<h1>${transcript?'Does this sound right?':'What’s on your mind?'}</h1>
   <div class="writing"><textarea id="words" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="How you feel" rows="7" maxlength="500" placeholder="I’ve been thinking about…">${esc(draft)}</textarea><span id="count">${draft.length} / 500</span></div>
   <footer>${button('suggest','Find my feeling','primary','',!draft.trim()||draft.length>500?'disabled':'')}
   ${button('voice',icon('mic')+(transcript?'Record again':'Use my voice'),'secondary')}${button('manualCheck','Choose a feeling myself','link')}
-  ${button('discardWords','Discard my words','link','',draft?'':'hidden')}</footer>`);
+  ${button('discardWords','Discard my words','link','',draft?'':'hidden')}</footer>`,false,fromVoice);
 }
 function selectedNames(){
   return feelingNames({context:{moodIds:choices,ownFeeling:ownFeeling.trim()}},id=>match(id)?.label);
@@ -435,7 +444,7 @@ function backToCheck(){
   if(previous==='options'||previous==='all')candidates(previous==='all');
   else check();
 }
-async function openReading(id,day=iso(),from='today',savedRef){
+async function openReading(id,day=iso(),from='today',savedRef,restoreScreen){
   const saved=savedRef?entries.find(e=>e.day===day):undefined;
   if(!saved&&[ownFeeling,draft].some(t=>t&&fallback(t).source==='support'))return results({source:'support'});
   if(!saved&&media && day===readingDay){
@@ -457,7 +466,16 @@ async function openReading(id,day=iso(),from='today',savedRef){
   media={...item,...prayer,moodIds,ownFeeling:saved?context?.ownFeeling||'':ownFeeling.trim(),
     edition:context?.translation||profile.translation, reopened:!!saved, confirmedAt:saved?null:Date.now()};
   if(context?.prayer)Object.assign(media,{prayer:context.prayer,prayerSource:context.source});
-  reading();
+  if(!restoreScreen)return reading();
+  // The history traversal has already selected this entry. After fetching the
+  // reading, restore its requested screen without recording a new history stop.
+  const wasRestoring=restoring;
+  restoring=true;
+  try{
+    if(restoreScreen==='reflect')return reflect();
+    if(restoreScreen==='studio')return studio();
+    return reading();
+  }finally{restoring=wasRestoring;}
 }
 const songLink = m => outside(m.spotifyUrl,`${icon('listen')}<span><b>${esc(m.song)}</b><em>${esc(m.artist)} · Spotify</em></span>`,'song');
 const currentEntry=()=>entries.find(e=>e.day===readingDay);
