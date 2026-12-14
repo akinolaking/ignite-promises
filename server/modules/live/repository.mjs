@@ -1,34 +1,18 @@
-async function insert(sql, owner, code, title, moodId, requestId) {
+async function insert(sql, owner, code, title, moodId, requestId, startsAt, limit) {
   const [created] = await sql`
     WITH expired AS (DELETE FROM promises_live_sessions WHERE expires_at <= now())
-    INSERT INTO promises_live_sessions (code, owner_id, title, mood_id, request_key)
-    VALUES (${code}, ${owner}, ${title}, ${moodId}, ${requestId})
+    INSERT INTO promises_live_sessions (code, owner_id, title, mood_id, request_key, starts_at, guest_limit, expires_at)
+    VALUES (${code}, ${owner}, ${title}, ${moodId}, ${requestId}, ${startsAt}, ${limit},
+      coalesce(${startsAt}::timestamptz,now()) + interval '3 hours')
     ON CONFLICT DO NOTHING RETURNING code`;
   return created;
 }
 
 async function previous(sql, owner, requestId) {
   const [previous] = await sql`
-    SELECT code, title, mood_id AS "moodId" FROM promises_live_sessions
+    SELECT code, title, mood_id AS "moodId", starts_at AS "startsAt" FROM promises_live_sessions
     WHERE owner_id = ${owner} AND request_key = ${requestId}`;
   return previous;
-}
-
-async function share(sql, { code, digest, theme }) {
-  if (theme === null) {
-    await sql`DELETE FROM promises_live_themes WHERE code = ${code} AND token_hash = ${digest}`;
-    return;
-  }
-  // Lock against a concurrent host close. The host transaction waits for any
-  // in-flight share to commit, then clears every response before returning.
-  await sql`
-    WITH active_room AS (
-      SELECT code FROM promises_live_sessions
-      WHERE code = ${code} AND ended_at IS NULL AND expires_at > now() FOR SHARE
-    )
-    INSERT INTO promises_live_themes (code, token_hash, theme)
-    SELECT code, ${digest}, ${theme} FROM active_room
-    ON CONFLICT (code, token_hash) DO UPDATE SET theme = EXCLUDED.theme`;
 }
 
 async function closeRoom(sql, owner, code) {
@@ -40,11 +24,13 @@ async function closeRoom(sql, owner, code) {
   ]);
 }
 
-async function summary(sql, code, owner) {
+async function summary(sql, code, owner, canRead) {
   // Guests receive only the public title and passage selection, response total
   // and counts above the small-group threshold. No participant list is exposed.
   const [row] = await sql`
     SELECT s.code, s.title, s.mood_id AS "moodId", s.expires_at AS "expiresAt",
+           s.relay_stream IS NOT NULL AS "relayActive", s.starts_at AS "startsAt", s.guest_limit AS "guestLimit", s.locked,
+           coalesce(s.starts_at > now(), false) AS scheduled,
            (s.ended_at IS NOT NULL OR s.expires_at <= now()) AS ended,
            s.owner_id = ${owner} AS owns,
            agg.total, agg.counts
@@ -54,7 +40,7 @@ async function summary(sql, code, owner) {
              COALESCE(jsonb_object_agg(theme, n) FILTER (WHERE n >= 3), '{}'::jsonb) AS counts
       FROM (
         SELECT theme, count(*)::int AS n FROM promises_live_themes
-        WHERE code = s.code AND s.ended_at IS NULL AND s.expires_at > now()
+        WHERE ${canRead}::boolean AND code = s.code AND s.ended_at IS NULL AND s.expires_at > now()
         GROUP BY theme
       ) AS grouped
     ) AS agg WHERE s.code = ${code}`;
@@ -67,38 +53,43 @@ export function liveRepository(connect) {
   return async context => {
     const sql = await connect(context);
     const owner = context.userId;
+    // scopedNeon sets the transaction context in production. Exercise the
+    // same SQL functions with the same scope for local development.
+    const scope = () => sql`SELECT set_config('app.room_code', ${context.roomCode}, true),
+        set_config('app.user_id', ${owner || ''}, true),
+        set_config('app.token_hash', ${context.tokenHash || ''}, true)
+        WHERE current_user <> 'promises_runtime'`;
     return {
-      async moderate({action, hashed, mayEnd, listener}) {
-        // In production scopedNeon sets the context first. A local owner login
-        // also needs the exact same scope when exercising this function.
-        const [, [result]] = await sql.transaction([
-          sql`SELECT set_config('app.room_code', ${context.roomCode}, true),
-            set_config('app.user_id', ${owner || ''}, true),
-            set_config('app.token_hash', ${context.tokenHash || ''}, true)
-            WHERE current_user <> 'promises_runtime'`,
+      async relay(action, stream) {
+        const [, [result]] = await sql.transaction([scope(),
+          sql`SELECT public.promises_live_relay(${action},${stream}::uuid) AS response`
+        ]);
+        return result.response;
+      },
+      async visit({action, theme, reason}) {
+        const [, [result]] = await sql.transaction([scope(),
+          sql`SELECT public.promises_live_visit(${action},${theme ?? reason ?? null}) AS response`
+        ]);
+        return result.response;
+      },
+      async moderate({action, hashed, mayEnd, listener, seat}) {
+        const [, [result]] = await sql.transaction([scope(),
           sql`SELECT public.promises_live_moderate(${action}, ${hashed || null},
-            ${mayEnd ?? false}, ${listener || null}::uuid) AS response`
+            ${mayEnd ?? false}, ${listener || null}::uuid, ${seat || null}) AS response`
         ]);
         return result.response;
       },
       async signal({ action, stream, listener, sdp }, limit) {
-        // In production scopedNeon sets the context first. A local owner login
-        // also needs the exact same scope when exercising this function.
-        const [, [result]] = await sql.transaction([
-          sql`SELECT set_config('app.room_code', ${context.roomCode}, true),
-            set_config('app.user_id', ${owner || ''}, true),
-            set_config('app.token_hash', ${context.tokenHash || ''}, true)
-            WHERE current_user <> 'promises_runtime'`,
+        const [, [result]] = await sql.transaction([scope(),
           sql`SELECT public.promises_live_signal(${action}, ${stream || null}::uuid,
             ${listener || null}::uuid, ${sdp || null}, ${limit}) AS response`
         ]);
         return result.response;
       },
-      insert: (code, title, moodId, requestId) => insert(sql, owner, code, title, moodId, requestId),
+      insert: (code, input) => insert(sql, owner, code, input.title, input.moodId, input.requestId, input.startsAt, input.limit),
       previous: requestId => previous(sql, owner, requestId),
-      share: input => share(sql, input),
       close: code => closeRoom(sql, owner, code),
-      summary: code => summary(sql, code, owner)
+      summary: (code, canRead) => summary(sql, code, owner, canRead)
     };
   };
 }

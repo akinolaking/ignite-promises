@@ -17,7 +17,7 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_BUILD_CHANNEL": "production",
-        "EXPO_PUBLIC_API_URL": "https://mypromises.xyz"
+        "EXPO_PUBLIC_API_URL": "https://api.mypromises.xyz"
       },
       "distribution": "store"
     },

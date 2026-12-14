@@ -13,7 +13,7 @@ const entry = { moodId: 'worried', ref: 'Psalm 46:1' };
 test('real SQL on PostgreSQL enforces history, protects long reflections and paginates owner exports', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['schema','live','production']) {
+  for (const file of ['schema','live','production','journal','journal']) {
     await db.exec(await readFile(new URL('../../db/' + file + '.sql', import.meta.url), 'utf8'));
   }
   await db.exec(`
@@ -53,6 +53,16 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
   await write('back date', 30, 403);
   await write('future', -1, 400);
   await write('x'.repeat(141), 0, 400);
+  const context = { moodIds: ['worried','tired'], ownFeeling: 'Homesick', translation: 'NIV',
+    prayer: 'Lord, help me settle into this new home. Amen.', source: 'Your own words' };
+  const details = { ...entry, day: day(0), context };
+  const saved = await api('/api/entries','POST',details);
+  assert.deepEqual(saved.context, context);
+  assert.equal(saved.reflection, 'note 0');
+  assert.deepEqual((await api('/api/me')).history[0].context, context);
+  const otherHistory = await api('/api/me','GET',undefined,200,'outsider');
+  assert.doesNotMatch(JSON.stringify(otherHistory), /Homesick|settle/);
+  assert.equal((await api('/api/entries','POST',{...details, context:{...context, transcript:'test'}},400)).error,'Invalid reading details');
   const emoji = '👨‍👩‍👧‍👧'.repeat(140);
   assert.equal((await write(emoji)).reflection, emoji);
   assert.equal((await write('new note')).reflection, 'new note');
@@ -63,6 +73,8 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
   assert.equal(new Set(data.history.map(e => e.day)).size, 401);
   assert.equal(data.history.at(-1).day, day(400));
   assert.equal(data.profile.translation, 'AMP');
+  // A legacy client editing the reflection must preserve the saved prayer.
+  assert.deepEqual(data.history[0].context, context);
   assert.ok(!JSON.stringify(data).includes('never share'));
   paid = true;
   const pro = await api('/api/me');
@@ -78,6 +90,10 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
   assert.equal((await write('')).reflection, longNote);
   assert.equal((await write('would replace', 0, 409)).code, 'reflection_locked');
   assert.equal((await api('/api/me')).history[0].reflection, longNote);
+  // A replacement reading from a legacy client must not inherit a stale prayer.
+  const replaced = await api('/api/entries','POST',{ moodId:'grateful',ref:'Psalm 107:1',day:day(0) });
+  assert.equal(replaced.context,null);
+  assert.equal(replaced.reflection,longNote);
   await api('/api/entries', 'DELETE');
   assert.equal((await downloadJourney(api)).history.length, 0);
   const outsider = await api('/api/me', 'GET', undefined, 200, 'outsider');

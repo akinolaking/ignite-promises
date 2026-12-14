@@ -35,13 +35,13 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
   actions.style.gap = '10px';
   picker.replaceChildren(status,actions);
 
-  async function start(provider, manage = false) {
+  async function start(provider, manage = false, live = false) {
     if (!active() || !owner || busy) return;
     const sequence = ++request;
     busy = true;
     for (const item of actions.children) item.disabled = true;
     actions.setAttribute('aria-busy','true');
-    status.textContent = 'Opening ' + labels[provider] + (manage ? ' subscription settings…' : ' test checkout…');
+    status.textContent = 'Opening ' + labels[provider] + (manage ? ' subscription settings…' : live ? ' checkout…' : ' test checkout…');
     try {
       const result = await api('/api/billing','POST',manage ? {action:'manage'} : {provider});
       if (!active() || request !== sequence) return;
@@ -84,9 +84,24 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
     try {
       const data = await api('/api/billing','GET');
       if (!active() || sequence !== request) return;
-      const managed = data.mode === 'test' && Object.keys(hosts).includes(data.manager);
-      if (data.plan === 'pro' || managed) {
+      const production = view.location.origin === 'https://app.mypromises.xyz';
+      const live = data.mode === 'live' && production;
+      const test = data.mode === 'test' && !production;
+      actions.setAttribute('aria-label',live ? 'Subscription' : 'Test checkout');
+      const managed = (test && Object.keys(hosts).includes(data.manager)) || (live && data.manager==='stripe');
+      const awaiting = data.awaitingEvent === true;
+      if (data.manager==='googleplay' && test) {
+        status.textContent = data.plan==='pro' ? 'Promises Pro is active.' : 'Restore your purchase in the Android app.';
+        const link = doc.createElement('a');
+        link.href = 'https://play.google.com/store/account/subscriptions?sku=promises_pro&package=com.onenetservers.ignitepromises';
+        link.textContent = 'Manage with Google Play';
+        actions.append(link);
+        if (data.plan === 'pro' && !account.adFree && account.access === 'free') await refresh?.();
+        return;
+      }
+      if (data.plan === 'pro' || managed || awaiting) {
         status.textContent = data.plan === 'pro' ? 'Promises Pro is active.' : 'Your subscription needs attention.';
+        if (awaiting) status.textContent = 'We’re waiting for payment confirmation. Keep using Free and refresh access in a moment. Please don’t pay twice.';
         const includeClerk = data.manager === 'clerk' && typeof manageAccount === 'function';
         if (managed || includeClerk) {
           const item = doc.createElement('button');
@@ -107,12 +122,12 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
         status.textContent = 'You’re on Free. Refresh access here after upgrading in the web preview.';
         return;
       }
-      if (account.adFree || data.plan !== 'free' || data.mode !== 'test' ||
+      if (account.adFree || data.plan !== 'free' || !(test || (live && data.liveCheckout===true)) ||
           data.amount !== 299 || data.currency !== 'USD' || data.interval !== 'month') {
         status.textContent = 'Refresh access to check your plan.';
         return;
       }
-      const options = Object.keys(hosts).filter(key => data.ready === true &&
+      const options = Object.keys(hosts).filter(key => data.ready === true && (!live || key==='stripe') &&
         Array.isArray(data.providers) && data.providers.includes(key) &&
         (!data.pending || key === data.pendingProvider));
       if (!options.length) {
@@ -121,13 +136,14 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
           : 'Checkout is unavailable right now. You can keep using Free.';
         return;
       }
-      status.textContent = 'Pro · US$2.99 a month. Test checkout only. No real charges.';
+      status.textContent = live ? 'Pro · US$2.99 a month. Renews automatically until you cancel in subscription settings.'
+        : 'Pro · US$2.99 a month. Test checkout only. No real charges.';
       for (const name of options) {
         const item = doc.createElement('button');
         item.type = 'button';
         item.className = actions.childElementCount ? 'secondary' : 'primary';
         item.textContent = (data.pending ? 'Resume with ' : 'Continue with ') + labels[name];
-        item.addEventListener('click', () => start(name));
+        item.addEventListener('click', () => start(name,false,live));
         actions.append(item);
       }
     } catch {

@@ -58,6 +58,7 @@ function cleanup(state) {
     state.player.removeAttribute('src');
   }
   if (state.fileURL) URL.revokeObjectURL(state.fileURL);
+  if (state.monitor) state.monitor.disconnect();
   state.context?.close().catch(()=>{});
 }
 
@@ -72,14 +73,18 @@ export function worshipAudio({app,api,button}) {
   function panel(host) {
     const s=state;
     const active=s?.active;
-    const source=s?.file?'Recording':'Microphone';
+    const source=s?.file?'Worship set':'Microphone';
+    const queue=active && host && s.file ? '<div data-track style="overflow-wrap:anywhere;margin-top:12px"></div>'+
+      '<div class="pair">'+(s.index>0?button('livePrevious','Previous track','secondary'):'')+
+      (s.index+1<s.files.length?button('liveNext','Next track','secondary'):'')+'</div>':'';
     const controls = !s
       ? host
         ? button('liveMic','Broadcast microphone','primary')+
-          '<details style="margin-top:14px"><summary style="cursor:pointer;min-height:44px">Play a recording</summary>'+
-          '<label>Choose your audio file<input data-recording type="file" accept="audio/*"></label>'+
+          '<details style="margin-top:14px"><summary style="cursor:pointer;min-height:44px">Play a worship set</summary>'+
+          '<label>Choose up to 20 recordings<input data-recording type="file" accept="audio/*" multiple></label>'+
           '<label style="display:block;margin:16px 0"><input data-rights type="checkbox"> I have permission to broadcast this audio.</label>'+
-          button('liveFile','Prepare recording','secondary')+'</details>'
+          '<label style="display:block;margin:16px 0"><input data-monitor type="checkbox"> Also play on this device or paired speaker</label>'+
+          button('liveFile','Prepare worship set','secondary')+'</details>'
         : button('liveListen','Listen','primary')
       : '<div class="pair">'+(active && host ? button('liveAudioToggle',s.file
           ?(s.player.paused?'Play recording':'Pause recording')
@@ -89,10 +94,12 @@ export function worshipAudio({app,api,button}) {
     return '<div style="background:var(--mist);color:var(--ink);padding:20px;border-radius:20px;margin:20px 0 0">'+
       '<h2>'+(host?(active?source:'Worship audio'):'Live audio')+'</h2>'+
       '<p role="status" data-audio-status style="margin:6px 0 16px">'+(feedback||defaultInfo(host))+'</p>'+
-      controls+(!host&&active?'<div data-player></div>':'')+
+      controls+queue+(!host&&active?'<div data-player></div>':'')+
       (!s?'<em>Direct audio may share your network address with the other device.</em>':'')+'</div>';
   }
   function mount() {
+    const title=app.querySelector('[data-track]');
+    if (title && state?.file) title.textContent=(state.index+1)+' of '+state.files.length+' · '+state.file.name;
     const node=app.querySelector('[data-player]');
     if (node && state?.player && !state.host) {
       node.append(state.player);
@@ -192,9 +199,31 @@ export function worshipAudio({app,api,button}) {
       s.timer=setTimeout(()=>audience(s),2200);
     } catch (error) {fail(s,error);}
   }
-  async function startHost(code,file) {
+  function trackAt(s,index) {
+    if(!current(s) || !s.files[index])return;
+    s.index=index;
+    s.file=s.files[index];
+    if(s.fileURL)URL.revokeObjectURL(s.fileURL);
+    s.fileURL=URL.createObjectURL(s.file);
+    s.player.src=s.fileURL;
+  }
+  async function skip(step,auto=false){
+    const s=state;
+    if(!s?.active || !s.file)return;
+    const next=s.index+step;
+    if (!s.files[next])return auto?stop('Worship set finished.'):undefined;
+    const play=auto||!s.player.paused;
+    trackAt(s,next);
+    if(play) {
+      try {await s.player.play();}
+      catch {if(current(s))say('Tap Play recording to continue.');}
+    }
+    if(current(s)){paint();hostStatus(s);}
+  }
+  async function startHost(code,files,monitor) {
     if (state) return;
-    const s=state={host:true,code,peers:new Map(),file};
+    const file=files?.[0];
+    const s=state={host:true,code,peers:new Map(),file,files};
     feedback=file?'Preparing recording…':'Checking your microphone…';
     paint();
     try {
@@ -202,12 +231,17 @@ export function worshipAudio({app,api,button}) {
       if (file) {
         s.context=new AudioContext();
         s.player=new Audio();
-        s.fileURL=URL.createObjectURL(file);
-        s.player.src=s.fileURL;
+        trackAt(s,0);
         s.player.onerror=()=>{if(current(s)) stop('This file could not be played. Choose another recording.');};
-        s.player.onended=()=>{if(current(s))stop('Recording finished.');};
+        s.player.onended=()=>{if(current(s))skip(1,true);};
         const output=s.context.createMediaStreamDestination();
-        s.context.createMediaElementSource(s.player).connect(output);
+        const source=s.context.createMediaElementSource(s.player);
+        source.connect(output);
+        if (monitor) {
+          s.monitor=s.context.createGain();
+          source.connect(s.monitor);
+          s.monitor.connect(s.context.destination);
+        }
         s.source=output.stream;
         await s.context.resume();
       } else {
@@ -292,22 +326,24 @@ export function worshipAudio({app,api,button}) {
   window.addEventListener('pagehide',()=>stop());
   return {
     stop, mount, panel,
-    actions(code,host) {
+    actions(code,host,guestToken=()=>crypto.randomUUID()) {
       return {
         liveMic:()=>{if (host()) return startHost(code());},
         liveFile:()=>{
           if (!host()) return;
-          const file=app.querySelector('[data-recording]')?.files?.[0];
-          if (!file || !file.type.startsWith('audio/') || !file.size || file.size>200*1024*1024) {
-            return say('Select an audio file up to 200 MB.');
+          const files=Array.from(app.querySelector('[data-recording]')?.files || []);
+          if (!files.length || files.length>20 || files.some(file=>!file.type.startsWith('audio/') || !file.size || file.size>200*1024*1024)) {
+            return say('Select 1–20 audio files up to 200 MB each.');
           }
           if (!app.querySelector('[data-rights]').checked) return say('Confirm you have permission before sharing.');
-          return startHost(code(),file);
+          return startHost(code(),files,app.querySelector('[data-monitor]').checked);
         },
+        livePrevious:()=>skip(-1),
+        liveNext:()=>skip(1),
         liveListen:()=>{
           if (state||host()) return;
           if (!window.RTCPeerConnection) return say('Open this link in a browser that supports live audio.');
-          const s=state={code:code(),host:false,token:crypto.randomUUID(),peers:new Map()};
+          const s=state={code:code(),host:false,token:guestToken(),peers:new Map()};
           feedback='Reserving a place…';
           paint();
           return listen(s);
@@ -317,7 +353,8 @@ export function worshipAudio({app,api,button}) {
           if (!s?.active) return;
           if (!s.host) return playGuest(s);
           if (s.file) {
-            if (s.player.paused) await s.player.play();else s.player.pause();
+            try {if (s.player.paused) await s.player.play();else s.player.pause();}
+            catch {if(current(s))say('Tap Play recording to retry.');return;}
           } else {
             const track=s.source.getAudioTracks()[0];
             track.enabled=!track.enabled;

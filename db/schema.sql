@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS promises_entries (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (owner_id, day)
 );
+ALTER TABLE promises_entries ADD COLUMN IF NOT EXISTS context jsonb
+  CONSTRAINT promises_entries_context_check CHECK (
+    context IS NULL OR (jsonb_typeof(context) = 'object' AND octet_length(context::text) <= 8192)
+  );
 REVOKE ALL ON promises_profiles, promises_entries FROM PUBLIC;
 ALTER TABLE promises_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE promises_entries ENABLE ROW LEVEL SECURITY;

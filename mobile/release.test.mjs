@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { mobileConfig, sessionCode, webInvite } from './release.mjs';
+import { versionedRequest, mobileConfig, sessionCode, webInvite } from './release.mjs';
 
 const { build } = JSON.parse(readFileSync(new URL('./eas.json', import.meta.url)));
 const production = {
@@ -11,9 +11,9 @@ const production = {
   publishableKey: 'pk_live_' + btoa('clerk.mypromises.xyz$'),
 };
 
-test('only the matching live Clerk frontend and apex API can enable production', () => {
+test('only the matching live Clerk frontend and versioned API host can enable production', () => {
   assert.deepEqual(mobileConfig(production), {
-    production: true, base: 'https://mypromises.xyz', key: production.publishableKey,
+    production: true, base: 'https://api.mypromises.xyz', key: production.publishableKey,
   });
   for (const change of [
     { publishableKey: undefined }, { publishableKey: 'pk_test_fake' },
@@ -57,9 +57,9 @@ test('EAS blocks production builds missing the correct key without printing its 
   }
 });
 
-test('production invites use the web fragment, accept pasting, and never include other data', () => {
+test('production invites use the Live website, accept pasting, and never include other data', () => {
   const invite = webInvite(true, 'ABC123');
-  assert.equal(invite, 'https://mypromises.xyz/Promises.html#live=ABC123');
+  assert.equal(invite, 'https://live.mypromises.xyz/j/ABC123');
   assert.equal(sessionCode(invite, true), 'ABC123');
   assert.equal(sessionCode('abc-123', false), 'ABC123');
   assert.equal(webInvite(false, 'ABC123'), null);
@@ -98,9 +98,9 @@ test('custom Live URLs prefill only the intended room and never import account d
     'ignitepromises://live/ABC123/../ABC123','https://evil.example/#live=ABC123','ABC123']) {
     assert.equal(inviteCode(url,true),'');
   }
-  assert.equal(webRoom(production.apiUrl,'ABC123'),webInvite(true,'ABC123'));
+  assert.equal(webRoom(production.apiUrl,'ABC123'),'https://app.mypromises.xyz/Promises.html#live=ABC123');
   assert.equal(webRoom('https://other.example','ABC123'),null);
-  assert.equal(publicPage(production.apiUrl,'/web/operations-notices.html#ai'),'https://mypromises.xyz/web/operations-notices.html#ai');
+  assert.equal(publicPage(production.apiUrl,'/web/operations-notices.html#ai'),'https://app.mypromises.xyz/web/operations-notices.html#ai');
   assert.equal(publicPage(production.apiUrl,'//other.example'),null);
 });
 
@@ -121,4 +121,23 @@ test('the journey client permits only known authenticated paths and prevents cur
   assert.deepEqual(older,{rows:history,nextBefore:null});
   await assert.rejects(journeyPages([history[0]],history[0].day,async()=>({...second,nextBefore:history[0].day})));
   await assert.rejects(journeyPages([history[0]],history[0].day,async()=>({...second,adFree:false})));
+});
+
+test('test links stay on test servers, verified links require explicit user admission',async()=>{
+  const {inviteCode,webRoom,sessionInvite}=await import('./release.mjs');
+  const link=sessionInvite(build.testing.env.EXPO_PUBLIC_API_URL,'ZYX987');
+  assert.notEqual(link,webRoom(build.testing.env.EXPO_PUBLIC_API_URL,'ZYX987'));
+  assert.equal(link,'https://ignite-promises-testing.vercel.app/j/ZYX987');
+  assert.equal(inviteCode(link,false),'ZYX987');
+  assert.equal(inviteCode(link,true),'');
+  assert.equal(inviteCode('https://mypromises.xyz/Promises.html#live=ABC123',true),'ABC123');
+  assert.equal(inviteCode(link+'?token=a',false),'');
+});
+
+test('mobile sends only versioned paths, preserving allowed query values',()=>{
+  assert.equal(versionedRequest('/api/me?export=1&before=2026-08-01'),'/v1/me?export=1&before=2026-08-01');
+  assert.equal(versionedRequest('/api/media?id=worried&chapter=WEB'),'/v1/media?id=worried&chapter=WEB');
+  assert.equal(versionedRequest('/api/billing'),'/v1/billing/checkout');
+  for(const bad of ['/api/live/../account','/api/me#token','/api/anything','https://example.com/api/me'])
+    assert.throws(()=>versionedRequest(bad));
 });

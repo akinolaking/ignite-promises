@@ -39,16 +39,18 @@ function current(account) {
     clerk?.session?.id === account.sessionId;
 }
 
-export async function api(path, method = 'GET', data) {
+export async function api(path, method = 'GET', data, signal) {
   // Never send a session token to provider URLs or follow redirects with it.
   const memberRoute = /^\/api\/(operations|cockpit|ministry|partners|billing|account)$/.test(path) && ['GET','POST'].includes(method);
   const historyPage = method === 'GET' && /^\/api\/me\?(?:export=1(?:&before=\d{4}-\d{2}-\d{2})?|before=\d{4}-\d{2}-\d{2})$/.test(path);
-  if (!memberRoute && !historyPage && path !== '/api/me' && path !== '/api/entries' && !(path === '/api/live' && method === 'POST') &&
+  const chapter = method === 'GET' && /^\/api\/media\?id=[a-z][a-z0-9_-]{0,47}&chapter=WEB$/.test(path);
+  if (!memberRoute && !chapter && !historyPage && path !== '/api/me' && path !== '/api/entries' && !(path === '/api/live' && method === 'POST') &&
       !(path === '/api/me?access=1' && method === 'GET')) {
     throw new Error('Unknown account endpoint');
   }
   const account = active;
   if (!current(account)) throw new Error('Sign in to continue');
+  signal?.throwIfAborted();
   account.controller.signal.throwIfAborted();
   const token = await clerk.session.getToken();
   if (!token || !current(account)) throw new Error('Your session changed');
@@ -57,8 +59,15 @@ export async function api(path, method = 'GET', data) {
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   const reply = await fetch(new URL(path, window.location.origin), {
     method, headers, body: JSON.stringify(data), credentials: apiCredentials(), cache: 'no-store',
-    redirect: 'error', signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(15000)])
+    redirect: 'error', signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(15000), signal].filter(Boolean))
   });
+  if (!reply.ok && path === '/api/account' && ['deleteRequest','deleteConfirm'].includes(data?.action)) {
+    const error = await reply.json().catch(()=>null);
+    if (!current(account)) throw new Error('Your session changed');
+    const code = error?.code;
+    if (Object.hasOwn(deletionErrors, code)) throw Object.assign(new Error(deletionErrors[code]),{code});
+    throw new Error('Deletion status unavailable');
+  }
   if (reply.status === 403) {
     const result = await reply.json().catch(() => null);
     if (current(account) && ['mfa_required','staff_required','consent_required'].includes(result?.code)) {
@@ -82,9 +91,10 @@ export async function api(path, method = 'GET', data) {
       ? 'paystack_usd_unsupported' : 'paystack_unavailable';
     throw Object.assign(new Error('Paystack checkout unavailable.'),{code});
   }
-  if (!reply.ok) throw new Error(reply.status === 401 ? 'Sign in again to continue' : 'Could not sync your account');
+  if (!reply.ok) throw Object.assign(new Error(reply.status === 401 ? 'Sign in again to continue' : 'Could not sync your account'), {status:reply.status});
   const result = await reply.json();
   if (!current(account)) throw new Error('Your session changed');
+  signal?.throwIfAborted();
   account.controller.signal.throwIfAborted();
   return result;
 }
@@ -229,4 +239,39 @@ export async function signOut() {
   if (!current(active)) return false;
   await clerk.signOut({ sessionId: active.sessionId });
   return true;
+}
+
+const deletionErrors = {
+  recent_login_required:'Sign out, sign back in and retry within five minutes. Use two-step verification if enabled.',
+  billing_unresolved:'A payment or subscription needs attention. Resolve any pending checkout and wait for the paid period to end.',
+  handover_required:'Arrange a handover of your staff duties before deleting your account.',
+  confirmation_expired:'Confirmation expired. Start again to request a new one.',
+  account_paused:'Contact support to review your account restrictions.'
+};
+let deleting = false;
+export async function deleteAccount({notice}) {
+  const account = active;
+  if (deleting || !current(account)) return;
+  deleting = true;
+  try {
+    const {challenge,retry} = await api('/api/account','POST',{action:'deleteRequest'});
+    if (!current(account) || !/^[a-f0-9]{64}$/.test(challenge)) return;
+    const warning = retry ? 'Your Promises data has already been removed. Finish deleting your sign-in?' :
+      'Permanently delete this account, journal, requests, invitations and hosted sessions? Export anything you want to keep first. Cancel external subscriptions separately. Limited billing and audit records may remain.';
+    const confirmation = window.prompt(warning+'\n\nType DELETE to continue. This cannot be undone.');
+    if (!current(account) || confirmation === null) return;
+    if (confirmation !== 'DELETE') return notice('Confirmation did not match. No changes made.');
+    const result = await api('/api/account','POST',{action:'deleteConfirm',challenge,confirmation});
+    if (!current(account)) return;
+    if (result.identityPending) {
+      window.alert('Your Promises data was erased. Your sign-in could not be removed yet. After reloading, select Delete account again to finish.');
+      window.location.reload();
+    } else if (result.deleted) {
+      window.alert('Your account has been deleted.');
+      await signOut().catch(()=>{});
+      window.location.reload();
+    } else throw new Error();
+  } catch (error) {
+    if (current(account)) window.alert(deletionErrors[error.code] || 'Couldn’t confirm deletion. Check your connection, sign in again and retry.');
+  } finally { deleting = false; }
 }

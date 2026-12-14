@@ -1,0 +1,85 @@
+import { versions } from '../server/shared/transport.mjs';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const routes={
+  config:['GET','Client configuration and optional capabilities'],
+  me:['GET PUT','Profile, membership, paged personal history or owner export'],
+  entries:['POST DELETE','Save a reflection or clear the signed-in member’s journal'],
+  live:['GET POST','Preview a room or submit a participant or host action'],
+  media:['GET','Resolve an approved reading, music or chapter'],
+  billing:['GET POST','Membership, checkout, restore or subscription management'],
+  stripeWebhook:['POST','Receive a signed Stripe event using its original bytes'],
+  paystackWebhook:['POST','Receive a signed Paystack event using its original bytes'],
+  partners:['GET POST','Trusted contacts, optional sharing and revocation'],
+  account:['POST','Pause, restore or confirm account deletion'],
+  operations:['GET POST','Terms, privacy choices, resources, prayer reports and care requests'],
+  cockpit:['GET POST','Staff oversight and authorisation by assigned role'],
+  ministry:['GET POST','Minister assignments, follow-up and materials']
+};
+const text={type:'string'}, object={type:'object'};
+const day={type:'string',format:'date'};
+const code={type:'string',pattern:'^[A-Z0-9]{6}$'};
+const id={type:'string',pattern:'^[a-z0-9-]+$'};
+const schemas={
+  entries:{moodId:id,day,ref:text,reflection:text,context:object},
+  me:{profile:object},
+  billing:{provider:{enum:['stripe','paystack']},action:{enum:['manage','playIntent','playVerify']},purchaseToken:text},
+  account:{action:text,challenge:text,confirmation:text}
+};
+const query={live:{code},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
+export function contract(){
+  const paths={};
+  for(const [path,name] of Object.entries(versions)){
+    const [methods,summary]=routes[name];
+    const item=paths['/v1/'+path]={};
+    for(const method of methods.split(' ')){
+      const hook=name.endsWith('Webhook');
+      const optional=['media','live'].includes(name);
+      const security=hook?[{[name]:[]}]:name==='config'?[]:[...(optional?[{}]:[]),{member:[]}];
+      const op=item[method.toLowerCase()]={operationId:name+'_'+method.toLowerCase(),summary,security,
+        responses:{
+          200:{description:'Request accepted',content:{'application/json':{schema:object}}},
+          default:{description:'Rejected or temporarily unavailable',content:{'application/json':{schema:{
+            type:'object',required:['error'],properties:{error:text,code:text}
+          }}}}
+        }};
+      if(method==='GET' && query[name])op.parameters=Object.entries(query[name]).map(([key,schema])=>({
+        name:key,in:'query',required:['code','id'].includes(key),schema
+      }));
+      if(name==='me'||name==='entries')(op.parameters??=[]).push({name:'X-Time-Zone',in:'header',description:'IANA time zone for the member’s calendar days',schema:text});
+      if(['POST','PUT'].includes(method)){
+        const shape=schemas[name];
+        const required={entries:['moodId','day','ref'],me:['profile'],account:['action'],billing:[]};
+        const schema=hook?object:shape?{type:'object',properties:shape,required:required[name],additionalProperties:false}:
+          {type:'object',required:['action'],properties:{action:text},description:'The selected action determines which fields the service accepts.'};
+        op.requestBody={required:true,content:{'application/json':{schema}}};
+      }
+    }
+  }
+  return {openapi:'3.1.0',info:{title:'Promises',version:'1.0.0',description:'Use Clerk bearer tokens for account actions. Guest Live participants use room capabilities. Provider callbacks and checkout are unavailable on the public testing backend.'},
+    servers:[{url:'/'}],paths,components:{securitySchemes:{
+      member:{type:'http',scheme:'bearer',bearerFormat:'JWT'},
+      stripeWebhook:{type:'apiKey',in:'header',name:'Stripe-Signature'},
+      paystackWebhook:{type:'apiKey',in:'header',name:'x-paystack-signature'}
+    }}};
+}
+const testCert='0A:FD:52:02:92:85:62:AA:A9:D5:CE:50:ED:E6:A1:D1:F9:C0:53:3E:02:A5:DC:C5:57:25:98:E6:58:89:FA:23';
+export function links(env) {
+  const test=env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b' &&
+    env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app';
+  const fingerprint=test?testCert:env.VERCEL_ENV==='production'?env.ANDROID_APP_LINK_SHA256:'';
+  if(!fingerprint)return [];
+  if(!/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(fingerprint)||(!test&&fingerprint===testCert))throw Error('Verify Android signing certificate');
+  return [{relation:['delegate_permission/common.handle_all_urls'],target:{namespace:'android_app',package_name:'com.onenetservers.ignitepromises',sha256_cert_fingerprints:[fingerprint]}}];
+}
+export async function publishContracts(root,out,env=process.env){
+  const schema=contract();
+  const config=JSON.parse(await readFile(join(root,'vercel.json'),'utf8'));
+  for(const [path,name] of Object.entries(versions)){
+    if(config.rewrites.filter(r=>r.source==='/v1/'+path&&r.destination==='/api?__action='+name).length!==1)throw Error('Missing rewrite for '+path);
+  }
+  await mkdir(join(out,'.well-known'),{recursive:true});
+  await writeFile(join(out,'.well-known','assetlinks.json'),JSON.stringify(links(env)));
+  await writeFile(join(out,'openapi.json'),JSON.stringify(schema));
+}

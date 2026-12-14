@@ -11,7 +11,8 @@ import { router } from './shared/http.mjs';
 export function createApp({connect=database, hasDatabase=configured, clerk, providers,
   env=process.env, fetcher}={}) {
   const readOnlyTest = isolatedTestProject(env);
-  const identity=createIdentity(clerk,{readOnlyTest});
+  const policy=env.VERCEL==='1'?()=>operations.mediaPolicy():undefined;
+  const identity=createIdentity(clerk,{readOnlyTest,connect,env,policy});
   const operations=createOperations({connect,authenticate:identity.authenticate,env});
   const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher});
   async function authenticate(headers,withBilling=false) {
@@ -19,15 +20,15 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     return withBilling ? billing.access(principal) : principal;
   }
   const journey=createJourney({connect,hasDatabase,authenticate});
-  const live=liveHandler({connect,authenticate:async (req,withBilling)=>{
+  const live=liveHandler({connect,env,authenticate:async (req,withBilling)=>{
     const principal=await authenticate(req.headers,withBilling);
     if(requireTerms&&(withBilling || req.body?.action==='create')) await operations.requireConsent(principal.userId);
     return principal;
   }});
   const partners=createPartners({connect,authenticate});
-  const media=createMedia(providers);
+  const media=createMedia(providers,{authenticate,policy});
   // First-use acceptance is independent from optional participation in training.
-  const requireTerms=readOnlyTest||env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
+  const requireTerms=env.VERCEL==='1'||readOnlyTest||env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
   const protect=routes=>Object.fromEntries(Object.entries(routes).map(([name,run])=>[name,async(req,res)=>{
     if(requireTerms && ['POST','PUT'].includes(req.method) && name!=='stripeWebhook' && name!=='paystackWebhook'){
       try {
@@ -42,5 +43,5 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     return run(req,res);
   }]));
   return router([identity.routes,protect(journey.routes),{live},media.routes,protect(billing.routes),
-    protect(partners.routes),operations.routes]);
+    protect(partners.routes),operations.routes],{env,connect,recordRequest:operations.recordRequest});
 }

@@ -1,3 +1,4 @@
+import { publishContracts } from './contracts.mjs';
 import { copyFile, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,3 +26,4 @@ for (const file of assets) {
 const output = await readdir(out, { recursive: true, withFileTypes: true });
 if (output.filter(entry => entry.isFile()).length !== assets.length) throw Error('Unexpected output');
 console.log('Built ' + assets.length + ' browser assets');
+await publishContracts(root,out);

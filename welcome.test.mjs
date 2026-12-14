@@ -22,3 +22,21 @@ test('translation links retain the verse and do not substitute unsupported editi
  }
  assert.equal(readerUrl(readings[0],'__proto__'),null);
 });
+
+test('welcome preserves remaining time on hold, resumes on release and never auto-enters the app',t=>{
+ const {window}=new JSDOM('<main></main>',{url:'https://example.org',pretendToBeVisual:true});
+ Object.assign(globalThis,{window,document:window.document});
+ t.mock.timers.enable({apis:['Date','setTimeout']});
+ const app=document.querySelector('main');let started=false;
+ const exit=welcomeJourney({app,art:()=>'',brand:'Promises',today(){started=true;}});
+ t.after(()=>{exit();window.close();delete globalThis.window;delete globalThis.document});
+ t.mock.timers.tick(5000);
+ app.dispatchEvent(new window.MouseEvent('pointerdown',{clientX:32}));
+ t.mock.timers.tick(10000);
+ assert.match(app.textContent,/A moment/);
+ window.dispatchEvent(new window.MouseEvent('pointerup',{clientX:32}));
+ t.mock.timers.tick(499);assert.match(app.textContent,/A moment/);
+ t.mock.timers.tick(1);assert.match(app.textContent,/Find a prayer/);
+ t.mock.timers.tick(5500);assert.match(app.textContent,/Make it your own/);
+ t.mock.timers.tick(10000);assert.equal(started,false);
+});

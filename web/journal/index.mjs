@@ -1,4 +1,4 @@
-import { characterCount, journalLimit, recap, downloadJourney } from '../../modules/journey/index.mjs';
+import { feelingNames, filterJourney, characterCount, journalLimit, recap, downloadJourney } from '../../modules/journey/index.mjs';
 
 const dayLabel = day => new Date(day + 'T12:00:00').toLocaleDateString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric'
@@ -100,19 +100,18 @@ export function journalUI({
     update();
   }
 
+  const label = id => match(id)?.label;
   function entryRows(rows) {
     return rows.map(entry => {
       const mood = match(entry.moodId);
       if (!mood) return '';
-      return button('read', `<span><b>${esc(mood.label)}</b><em>${esc(entry.ref)}${entry.reflection ? ' · Reflection' : ''}</em></span>
+      return button('read', `<span><b>${esc(feelingNames(entry, label))}</b><em>${esc(entry.ref)}${entry.reflection ? ' · Reflection' : ''}</em></span>
         <span>${esc(dayLabel(entry.day))}</span>${icon('next')}`, 'line entry', entry.day);
     }).join('');
   }
 
   function filterHistory() {
-    const q = search.trim().toLocaleLowerCase();
-    const rows = entries().filter(e => (!year || e.day.slice(0, 4) === year) &&
-      (!q || [e.ref, e.reflection, match(e.moodId)?.label, e.day].some(t => t?.toLocaleLowerCase().includes(q))));
+    const rows = filterJourney(entries(), search, year, label);
     const list = app.querySelector('[data-journal-list]');
     list.innerHTML = entryRows(rows) || '<p>No matching entries here.</p>';
     app.querySelector('[data-journal-count]').textContent = rows.length + (rows.length === 1 ? ' entry' : ' entries');
@@ -140,7 +139,7 @@ export function journalUI({
       ${rows.length
         ? `<h2>Saved Promises</h2>
           ${pro() ? `<div class="journal-search">
-              <input id="journal-search" type="search" autocomplete="off" aria-label="Search reflections, feelings and passages" placeholder="Search your journey" value="${esc(search)}">
+              <input id="journal-search" type="search" autocomplete="off" aria-label="Search reflections, feelings, prayers and passages" placeholder="Search your journey" value="${esc(search)}">
               <select id="journal-year" aria-label="Filter by year"><option value="">All years</option>
                 ${years.map(y => `<option${year === y ? ' selected' : ''}>${esc(y)}</option>`).join('')}
               </select>

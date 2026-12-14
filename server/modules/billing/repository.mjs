@@ -1,7 +1,16 @@
 // Every tag runs inside the existing transaction-scoped Neon adapter. No
 // checkout sends the member ID outside Neon. Provider IDs are not credentials.
-export function billingRepository(connect) {
-  const byUser = userId => connect({ userId });
+export function billingRepository(connect, live = false) {
+  const byUser = async userId => {
+    const query = await connect({userId});
+    if (!live) return query;
+    // Only static SQL fragments are mapped. Never rewrite values or derive a table name from input.
+    return (parts,...values) => {
+      const paid = parts.map(part=>part.replaceAll('promises_test_checkouts','promises_paid_checkouts')
+        .replaceAll('promises_test_billing_events','promises_paid_billing_events'));
+      return query(Object.assign(paid,{raw:[...paid]}),...values);
+    };
+  };
   async function get(owner) {
     const sql = await byUser(owner);
     const [row] = await sql`SELECT * FROM promises_test_checkouts WHERE owner_id=${owner}`;
@@ -14,7 +23,7 @@ export function billingRepository(connect) {
       const [row] = await sql`SELECT EXISTS(
         SELECT 1 FROM promises_test_checkouts
         WHERE owner_id=${owner} AND state='active' AND paid_until>now()
-          AND payment_id IS NOT NULL AND provider IN ('stripe','paystack')
+          AND payment_id IS NOT NULL AND provider IN ('stripe','paystack','googleplay')
       ) AS entitled`;
       return row?.entitled === true;
     },
@@ -33,9 +42,19 @@ export function billingRepository(connect) {
           session_id=NULL, customer_id=NULL, payment_id=NULL, plan_code=NULL,
           redirect_url=NULL, paid_until=NULL, changed_at=now(), revision=0
         WHERE promises_test_checkouts.state='expired' OR
-          (promises_test_checkouts.state='starting' AND promises_test_checkouts.changed_at < now()-interval '2 minutes')
+          (promises_test_checkouts.state='starting' AND promises_test_checkouts.changed_at < now()-
+             CASE WHEN promises_test_checkouts.provider='googleplay' THEN interval '15 minutes' ELSE interval '2 minutes' END)
         RETURNING *`;
       return row;
+    },
+    async linkPlay(row,digest) {
+      const sql=await byUser(row.owner_id);
+      const [saved]=await sql`UPDATE promises_test_checkouts SET
+        state='paused',session_id=${digest},changed_at=now(),revision=revision+1
+        WHERE owner_id=${row.owner_id} AND attempt_id=${row.attempt_id}::uuid
+          AND provider='googleplay' AND state='starting' RETURNING *`;
+      if (!saved) throw new Error('Play receipt state changed');
+      return saved;
     },
     async finish(row, checkout) {
       const sql = await byUser(row.owner_id);

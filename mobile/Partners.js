@@ -11,6 +11,7 @@ function Action({label,disabled,onPress,soft=false}) {
 }
 export function Partners({account,media}) {
   const [links,setLinks]=useState([]);
+  const [blocks,setBlocks]=useState([]);
   const [name,setName]=useState('');
   const [invite,setInvite]=useState('');
   const [accepting,setAccepting]=useState(false);
@@ -42,7 +43,7 @@ export function Partners({account,media}) {
       const data=await account.api(path,'GET',undefined,ctrl.signal);
       if(ctrl.signal.aborted)return;
       if(!Array.isArray(data?.links))throw Error();
-      setLinks(data.links);setStatus('ready');
+      setLinks(data.links);setBlocks(data.blocks||[]);setStatus('ready');
       if(!data.links.some(link=>link.owner&&link.pending))setInvite('');
     } catch(err) {
       if(!ctrl.signal.aborted)setStatus(err.status===409?'This invitation may have expired or been used.':
@@ -57,7 +58,9 @@ export function Partners({account,media}) {
     Alert.alert(title,message,[{text:'Cancel',style:'cancel'},{text:'Confirm',style:destructive?'destructive':'default',onPress:()=>load(action)}]);
   }
   const end=(p)=>confirm('Stop sharing?', 'This clears the shared status and ends this invitation or partnership.',
-    p.owner?{action:'stop'}:{action:'stop',ownerId:p.id},true);
+    {action:'stop',id:p.linkId},true);
+  const block=p=>confirm('Block '+p.name+'?', 'This ends partnerships in both directions and prevents new invitations between these accounts until you unblock them.',
+    {action:'block',id:p.linkId},true);
   return <>
     <Text style={s.title} accessibilityRole="header">Prayer partner</Text>
     {busy?<Text style={s.note}>Checking invitations…</Text>:status!=='ready'?<Text accessibilityRole="alert" style={s.body}>{status}</Text>:
@@ -76,13 +79,15 @@ export function Partners({account,media}) {
             try{await Share.share({message:invite});}catch{Alert.alert('Unable to share the invitation.');}
           }}/>}</>:<>
           <Text style={s.label}>{owner.name}</Text>
-          <Text style={s.note}>{owner.ghost?'Ghost Mode is on. Your prayer partner sees you’re taking time away.':
+          <Text style={s.note}>{owner.ghost?(owner.seenAt?'Ghost Mode is on. Your partner acknowledged your notice.':'Ghost Mode is on. No acknowledgement yet.'):
             owner.feeling?'Last shared · '+owner.feeling:'You choose which feeling to share after a check-in.'}</Text>
           {!owner.ghost&&account.adFree&&media&&<Action label={'Share “'+media.label+'”'} onPress={()=>
-            confirm('Share with '+owner.name+'?', 'Only the feeling “'+media.label+'” will be visible.',{action:'share',moodId:media.id})}/>}
+            confirm('Share with '+owner.name+'?', 'Only the feeling “'+media.label+'” will be visible.',{action:'share',moodId:media.id,id:owner.linkId})}/>}
           {(account.adFree||owner.ghost)&&<Action label={owner.ghost?'Turn off Ghost Mode':'Turn on Ghost Mode'} soft
-            onPress={()=>owner.ghost?load({action:'visible'}):confirm('Take time away?',
-              owner.name+' will see a notice and your shared feeling will be cleared.',{action:'ghost'})}/>}
+            onPress={()=>owner.ghost?load({action:'visible',id:owner.linkId}):confirm('Take time away?',
+              owner.name+' will see a notice and your shared feeling will be cleared.',{action:'ghost',id:owner.linkId})}/>}
+          {!!owner.feeling&&!owner.ghost&&<Action label="Clear shared feeling" soft onPress={()=>load({action:'clear',id:owner.linkId})}/>}
+          <Action label="Block partner" soft onPress={()=>block(owner)}/>
         </>}
         <Action label={owner.pending?'Cancel invitation':'End partnership'} soft onPress={()=>end(owner)}/>
       </View>:account.adFree&&prefix?<><Text style={s.body}>Invite someone you trust. The one-use link expires after 24 hours.</Text>
@@ -92,9 +97,15 @@ export function Partners({account,media}) {
       {links.filter(link=>!link.owner).map(item=><View key={item.id} style={s.box}>
         <Text style={s.label}>Praying with {item.name}</Text>
         <Text style={s.body}>{item.ghost?'Taking time away':item.feeling||'No feeling shared yet'}</Text>
-        <Action label="Leave partnership" soft onPress={()=>end(item)}/>
+        {item.ghost&&item.noticeId&&(item.seenAt?<Text style={s.note}>Notice acknowledged</Text>:
+          <Action label="Acknowledge notice" onPress={()=>confirm('Acknowledge notice?',item.name+' will see that you’ve read their notice.',{action:'ack',id:item.noticeId})}/>)}
+        <Action label="Block partner" soft onPress={()=>block(item)}/>
+        <Action label="Leave partnership"  soft onPress={()=>end(item)}/>
       </View>)}
-      {prefix&&<Action label="I have an invitation" soft onPress={()=>{setName('');setAccepting(true);}}/>}
+      {blocks.length>0&&<Text style={s.label} accessibilityRole="header">Blocked partners</Text>}
+      {blocks.map(item=><Action key={item.id} soft label={'Unblock '+item.label} onPress={()=>
+        confirm('Unblock '+item.label+'?', 'Sharing will stay off until you accept a new invitation.',{action:'unblock',id:item.id})}/>)}
+      {prefix&&<Action label="I have an invitation"  soft onPress={()=>{setName('');setAccepting(true);}}/>}
     </>}
     {!busy&&!accepting&&<Action label="Refresh partners" soft onPress={()=>load()}/>}
     {web&&account.adFree&&<Action label="Open partners in browser" soft

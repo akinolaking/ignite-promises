@@ -1,4 +1,5 @@
 import { readings } from './pairings.mjs';
+import { moods } from './catalogue.mjs';
 import { localMedia } from './service.mjs';
 import { prayerTopic } from './topic-head.mjs';
 
@@ -104,7 +105,43 @@ const plans = {
     'Help me slow down enough to listen. Give me words that are both honest and kind, and room to step away.'],
   'angry-2': ['guarding speech', 'Matthew 6:13', 'restraint',
     'Help me resist the urge to wound someone with my words. Give me a clear and steady voice to set a boundary.',
-    'Guide my words while I decide how to reply. Help me choose a safe moment to speak honestly.']
+    'Guide my words while I decide how to reply. Help me choose a safe moment to speak honestly.'],
+  'worried-3': ['bringing requests with gratitude', 'John 11:41–42', 'thanksgiving',
+    'Thank you for listening before I have found the right words. Let me name one worry and one gift in the same breath.',
+    'Help me tell you what I need. Thank you for hearing even the requests I find hard to put into words.'],
+  'grateful-3': ['gratitude in hard circumstances', 'Luke 10:21', 'thanksgiving',
+    'Please help me receive the good without hiding what still hurts. Thank you for being here in both.',
+    'I want to notice small kindnesses as I walk through this. Teach me to say thank you without rushing past the hard parts.'],
+  'peaceful-3': ['the peace Jesus gives', 'John 17:11', 'trust',
+    'Help me carry this gift of peace into the things I cannot predict. Keep my heart close to yours.',
+    'Thank you for offering your peace. As things change around me, help me remember I can return to you.'],
+  'lost-3': ['asking God for wisdom', 'Ephesians 1:16–17', 'guidance',
+    'I can ask you for wisdom before I know which way to go. Help me admit what I do not understand and listen well.',
+    'Give me wisdom to see what matters here. Help me ask a better question before I make a decision.'],
+  'tired-3': ['making time for rest', 'Matthew 6:11', 'daily needs',
+    'Please make room in my day for a quiet pause. Help me notice when I need a meal or a few minutes away.',
+    'Let me hear your invitation to step aside for a little while. Please help me find the time and support to rest.'],
+  'sad-3': ['comfort for those who mourn', 'Matthew 26:39', 'lament',
+    'You see what this loss means to me. Let me mourn at my own pace and recognise comfort when it comes.',
+    'Help me speak honestly about what I miss. Please keep me company in the moments when the sadness returns.'],
+  'overwhelmed-3': ['carrying burdens together', 'John 17:20–23', 'unity',
+    'Please show me one burden I could share. Bring someone to mind who might be willing to listen and help.',
+    'Let us learn to ask each other for help. Give me the words to say where the load has become too heavy.'],
+  'uncertain-3': ['trust beyond understanding', 'Luke 23:46', 'trust',
+    'When I cannot make sense of things, help me lean on you. I entrust the unanswered questions to your care.',
+    'Teach me to trust you with what is still unclear. Give me patience when I reach the limit of my understanding.'],
+  'financial-3': ['generosity within our means', 'Matthew 6:11', 'provision',
+    'You know what I have and what I need. Help me recognise the care I can offer without neglecting my own needs.',
+    'Please provide what is needed today. Give me freedom to be honest about my limits when I want to help.'],
+  'lonely-3': ['encouraging one another', 'John 17:20–23', 'unity',
+    'Show me a way to meet people who welcome me as I am. Help us encourage each other in ordinary acts of kindness.',
+    'Please guide me towards a community where I can belong. Help me notice someone who might welcome a word of encouragement.'],
+  'hopeful-3': ['holding on to hope in prayer', 'Ephesians 3:14–16', 'strength',
+    'Please give me strength to keep praying when progress is slow. Help me enjoy this small beginning and be patient with the rest.',
+    'Let this hope keep bringing me back to you. Give me patience through the difficult days and joy in each small step.'],
+  'angry-3': ['responding to anger without harm', 'Matthew 6:13', 'restraint',
+    'Help me pause before acting on this anger. Show me a safe way to name the hurt and make space for peace tonight.',
+    'Give me the courage to set a boundary without seeking revenge. Let me find enough quiet to think clearly about what comes next.']
 };
 
 function approved(selection) {
@@ -117,19 +154,68 @@ function topicFor(selection) {
   return Object.hasOwn(situations, selection.prayerTopic) ? selection.prayerTopic : '';
 }
 
+function confirmed(reading, ids) {
+  const known = [reading];
+  if (Array.isArray(ids)) for (const id of new Set(ids.slice(0, moods.length))) {
+    const extra = moods.find(mood => mood.id === id);
+    if (extra && extra.id !== reading.id) known.push(extra);
+  }
+  return known;
+}
+
+export function readingReason(selection) {
+  const row = approved(selection);
+  return row.ref + ' speaks of ' + plans[row.key][0] + '.';
+}
+
+// Short phrases let us acknowledge mixed feelings without assuming that
+// every check-in has a single cause or a single desired outcome.
+const also = {
+  worried: 'the worries on my mind', grateful: 'my gratitude', peaceful: 'the peace I feel',
+  lost: 'my need for direction', tired: 'my tiredness', sad: 'my sadness',
+  overwhelmed: 'the weight of it all', uncertain: 'my unanswered questions',
+  financial: 'the pressure on my finances', lonely: 'my loneliness',
+  hopeful: 'the hope I feel', angry: 'my anger'
+};
+
+// Original summaries of the prayer practice in each example, with no direct
+// Bible quotations. A reference alone leaves a small model guessing.
+const examples = {
+  'Matthew 26:39': 'Jesus names the relief he longs for and entrusts the outcome to his Father.',
+  'Mark 14:36': 'Jesus addresses the Father intimately and speaks honestly about his distress.',
+  'John 11:41–42': 'Jesus thanks his Father for listening before the outcome is visible.',
+  'Luke 10:21': 'Jesus rejoices and thanks the Father for what ordinary people can see.',
+  'John 17:20–23': 'Jesus asks for his followers to grow in unity and love.',
+  'Luke 23:46': 'Jesus entrusts himself to his Father in a moment of suffering.',
+  'Acts 1:24–25': 'The disciples ask God, who knows each heart, to guide their choice.',
+  'Matthew 6:11': 'Jesus teaches his disciples to ask for what they need today.',
+  'Ephesians 3:14–16': 'Paul asks the Father for inner strength through the Spirit.',
+  'Acts 4:29': 'The believers speak of the threats they face and ask for courage.',
+  'Luke 11:3': 'Jesus teaches a daily request for food in the company of others.',
+  'John 17:11': 'Jesus asks his Father to keep his friends together.',
+  'Romans 15:13': 'Paul asks for joy, peace and hope through the Holy Spirit.',
+  'Matthew 6:12': 'Jesus teaches his disciples to seek and extend forgiveness.',
+  'Matthew 6:13': 'Jesus teaches his disciples to ask for help resisting temptation.',
+  'Ephesians 1:16–17': 'Paul gives thanks for others and asks God to give them wisdom.'
+};
+
 export function preparePrayer(selection, draft = '', options = {}) {
   const reading = approved(selection);
   const topic = options.clearTopic ? '' : draft ? prayerTopic(draft) : topicFor(selection);
+  const feelings = confirmed(reading, options.moodIds ?? selection.moodIds);
+  const details = feelings.slice(1,4).map(row => also[row.id]);
+  const list = details.length < 3 ? details.join(' and ') : details.slice(0,-1).join(', ') + ' and ' + details.at(-1);
+  const extra = list ? 'I also bring you ' + list + '.' : '';
   const [, pattern, practice, first, second] = plans[reading.key];
   const lines = openings[reading.id];
   const start = Math.floor(Math.random() * 4);
   for (let i = 0; i < 4; i++) {
     const index = (start + i) % 4;
-    const prayer = [lines[index % 2], situations[topic]?.[1], index < 2 ? first : second, 'Amen.']
+    const prayer = [lines[index % 2], extra, situations[topic]?.[1], index < 2 ? first : second, 'Amen.']
       .filter(Boolean).join(' ');
     if (prayer !== options.previous) return {
       prayer, prayerPattern: pattern, prayerPractice: practice, prayerTopic: topic,
-      prayerSource: 'Guided prayer'
+      prayerSource: 'Guided prayer', moodIds: feelings.map(row => row.id)
     };
   }
 }
@@ -140,8 +226,9 @@ export function prayerContext(selection) {
   const reading = approved(selection);
   const [theme, example, practice] = plans[reading.key];
   return {
-    feeling: reading.label, circumstance: situations[topicFor(selection)]?.[0] || '',
-    passage: reading.ref, theme, example, practice
+    feeling: reading.label, additionalFeelings: confirmed(reading, selection.moodIds).slice(1).map(row => row.label),
+    circumstance: situations[topicFor(selection)]?.[0] || '',
+    passage: reading.ref, theme, example, practice, pattern: examples[example]
   };
 }
 
@@ -159,7 +246,13 @@ const themes = {
   financial: ['need','trust','thanks'], 'financial-2': ['need','guidance','trust'],
   lonely: ['comfort','shelter'], 'lonely-2': ['comfort','kindness'],
   hopeful: ['hope','joy','peace'], 'hopeful-2': ['hope','courage','trust'],
-  angry: ['need','peace','mercy'], 'angry-2': ['mercy','guidance','peace']
+  angry: ['need','peace','mercy'], 'angry-2': ['mercy','guidance','peace'],
+  'worried-3': ['thanks','trust','peace'], 'grateful-3': ['thanks','comfort','trust'],
+  'peaceful-3': ['peace','trust','comfort'], 'lost-3': ['guidance','strength','trust'],
+  'tired-3': ['rest','comfort','need'], 'sad-3': ['comfort','hope','kindness'],
+  'overwhelmed-3': ['kindness','strength','need'], 'uncertain-3': ['trust','guidance','hope'],
+  'financial-3': ['kindness','need','guidance'], 'lonely-3': ['kindness','joy','comfort'],
+  'hopeful-3': ['hope','strength','courage'], 'angry-3': ['peace','mercy','courage']
 };
 const extraThemes = {
   work: 'guidance', study: 'guidance', health: 'strength', change: 'courage', faith: 'trust',
@@ -171,15 +264,32 @@ const practiceThemes = {
   provision: 'need', belonging: 'comfort', hope: 'hope', mercy: 'mercy', restraint: 'peace'
 };
 
+// An edit can influence the music. Only local theme labels are derived from
+// the prayer, and no prayer words or provider data enter a search string.
+const prayerThemes = {
+  trust: /\b(?:trust|entrust|surrender|faith)\b/, thanks: /\b(?:grateful|gratitude|thanks?)\b/,
+  strength: /\b(?:strength\w*|strong|renew\w*)\b/, hope: /\bhope\w*\b/,
+  guidance: /\b(?:guide|guidance|lead|direction|wisdom)\b/, comfort: /\b(?:comfort\w*|tears?|grie\w*)\b/,
+  peace: /\b(?:peace\w*|calm|stillness)\b/, joy: /\b(?:joy\w*|celebrat\w*|rejoic\w*)\b/,
+  courage: /\b(?:courage\w*|brave\w*)\b/, shelter: /\b(?:refuge|shelter|safety)\b/,
+  need: /\b(?:needs?|provide|bread|food|provision)\b/, kindness: /\b(?:kind\w*|friend\w*|share)\b/,
+  mercy: /\b(?:mercy|forgiv\w*|grace)\b/, rest: /\b(?:rest|sleep|pause)\b/
+};
+
 export function songSuggestions(selection) {
   const picked = approved(selection);
   const wanted = themes[picked.key];
   const emphasis = extraThemes[topicFor(selection)];
   const prayer = practiceThemes[plans[picked.key][2]];
+  const ids = confirmed(picked, selection.moodIds).map(row => row.id);
+  const text = typeof selection.prayer === 'string' ? selection.prayer.slice(0,700).toLowerCase() : '';
+  const voiced = Object.keys(prayerThemes).filter(theme => prayerThemes[theme].test(text));
   return readings.filter(item => item.key !== picked.key).map(item => {
     const shared = themes[item.key].filter(theme => wanted.includes(theme));
-    const score = shared.length ? shared.length * 2 + Number(shared.includes(prayer)) +
-      Number(themes[item.key].includes(emphasis)) + Number(item.id === picked.id) : 0;
+    const aligned = themes[item.key].filter(tag => voiced.includes(tag)).length;
+    const score = shared.length ? shared.length * 3 + Number(shared.includes(prayer)) +
+      Number(themes[item.key].includes(emphasis)) + Number(ids.includes(item.id)) * 3 +
+      Math.min(2,aligned) * 2 : 0;
     return { item, score };
   }).filter(row => row.score > 0).sort((a,b) => b.score - a.score)
     .slice(0,4).map(row => localMedia(row.item));

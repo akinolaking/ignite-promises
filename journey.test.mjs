@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearEntries, mergeEntry, saveEntry, savePreferences } from './modules/journey/index.mjs';
+import { toggleFeeling, snapshot, filterJourney, clearEntries, mergeEntry, saveEntry, savePreferences } from './modules/journey/index.mjs';
 
 const first = { moodId: 'worried', day: '2026-12-12', ref: 'Psalm 46:1' };
 const updated = { ...first, moodId: 'sad', ref: 'Psalm 147:3' };
@@ -111,4 +111,34 @@ test('owner export fails closed after switching accounts and rejects repeated cu
   await assert.rejects(downloadJourney(async () => ({
     sync:true, history:[first], nextBefore:first.day
   })), /cursor|page/);
+});
+
+
+test('multiple feelings lead a single reading, are counted once each and search stays local', async () => {
+  const ids = ['sad','worried','hopeful','tired'].reduce(toggleFeeling,[]);
+  assert.deepEqual(ids,['tired','hopeful','worried','sad']);
+  assert.equal(toggleFeeling(ids,'grateful'),ids);
+  const moodIds = toggleFeeling(ids,'tired');
+  const context = snapshot({id:'hopeful',moodIds,ownFeeling:'Homesick',prayer:'Lord, guide me. Amen.',prayerSource:'Your own words'},'AMP');
+  const row = { ...first, moodId:'hopeful',context };
+  const [saved] = await saveEntry([], {...row,context:{...context,transcript:'never saved'}});
+  assert.deepEqual(saved.context,context);
+  for (const text of ['Homesick','guide','SAD','AMP']) assert.equal(filterJourney([saved],text,'2026',x=>x).length,1);
+  assert.equal(filterJourney([saved],'guide','2025',x=>x).length,0);
+  const summary = recap([saved],'month',first.day);
+  assert.equal(summary.count,1);
+  assert.deepEqual(summary.feelings,moodIds.map(moodId=>({moodId,count:1})));
+  assert.doesNotMatch(JSON.stringify(summary),/Homesick|guide|never saved/);
+  await assert.rejects(saveEntry([],row,async()=>({...row,context:null})), /verify/);
+});
+
+test('invalid reading details and hidden inputs cannot enter a saved journey', () => {
+  const moods=['worried','tired','sad','peaceful','lost'].map(id=>({id,ref:first.ref}));
+  const context={moodIds:['worried','tired'],ownFeeling:'Homesick',translation:'KJV',prayer:'Lord, help me. Amen.',source:'Your own words'};
+  assert.deepEqual(confirmedEntry({...first,context},moods).context,context);
+  for (const change of [
+    {moodIds:[]}, {moodIds:['tired','worried']}, {moodIds:['worried','unknown']}, {moodIds:['worried','worried']},
+    {moodIds:moods.map(row=>row.id)}, {translation:'bogus'}, {prayer:'x'.repeat(701)}, {prayer:' '}, {source:'spoof'},
+    {ownFeeling:'x'.repeat(61)}, {ownFeeling:'a\u202eb'}, {prayer:'boom\u0000'}, {transcript:'never store'}
+  ]) assert.throws(()=>confirmedEntry({...first,context:{...context,...change}},moods));
 });

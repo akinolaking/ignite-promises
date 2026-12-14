@@ -17,39 +17,57 @@ function keyFor(raw) {
   return raw.toLowerCase().replaceAll('-', '');
 }
 
+const guestActions = new Set(['share','join','depart','report']);
+const guestDigest = (code, token) => createHash('sha256').update(code + '/' + keyFor(token)).digest('hex');
+
 function command(body, moods) {
   const only = (...keys) => {
     if (Object.keys(body).some(key => key !== 'action' && !keys.includes(key))) bad();
   };
   const { action } = body;
   if (action === 'create') {
-    only('title', 'moodId', 'requestId');
+    only('title', 'moodId', 'requestId', 'startsAt');
+    const startsAt = body.startsAt ?? null;
+    if (startsAt !== null && (typeof startsAt !== 'string' || !Number.isFinite(Date.parse(startsAt)) ||
+      new Date(startsAt).toISOString() !== startsAt || Date.parse(startsAt) < Date.now()-60000 ||
+      Date.parse(startsAt) > Date.now()+90*86400000)) bad('Choose a time within the next 90 days.');
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title || title.length > 80 || /[\p{Cc}\p{Cf}<>]/u.test(title)) bad('Enter a short session title.');
     const moodId = body.moodId ?? null;
     if (moodId !== null && !moods.some(m => m.id === moodId)) bad('Choose a known theme.');
-    return { action, title, moodId, requestId: keyFor(body.requestId ?? randomUUID()) };
+    return { action, title, moodId, startsAt, requestId: keyFor(body.requestId ?? randomUUID()) };
   }
   const code = codeFor(body.code);
-  if (action === 'share') {
-    only('code', 'token', 'theme');
-    if (body.theme !== null && !themes.has(body.theme)) bad('Choose a theme or withdraw your response.');
-    const digest = createHash('sha256').update(code + '/' + keyFor(body.token)).digest('hex');
-    return { action, code, digest, theme: body.theme };
+  if (guestActions.has(action)) {
+    const digest = guestDigest(code,body.token);
+    if (action === 'share') {
+      only('code', 'token', 'theme');
+      if (body.theme !== null && !themes.has(body.theme)) bad('Choose a theme or withdraw your response.');
+      return { action, code, digest, theme: body.theme };
+    }
+    if (action === 'report') {
+      only('code', 'token', 'reason');
+      if (!['content','safety','sound'].includes(body.reason)) bad('Choose a reason to report.');
+      return { action, code, digest, reason: body.reason };
+    }
+    only('code', 'token');
+    return { action, code, digest };
   }
   if (action !== 'end' && action !== 'resume') bad();
   only('code');
   return { action, code };
 }
 
-async function createRoom(store, { title, moodId, requestId }) {
+async function createRoom(store, input) {
+  const { title, moodId, requestId, startsAt } = input;
   // A host retry after a lost response returns the original room.
   for (let attempt = 0; attempt < 4; attempt++) {
-    const created = await store.insert(generateCode(), title, moodId, requestId);
+    const created = await store.insert(generateCode(), input);
     if (created) return created.code;
     const previous = await store.previous(requestId);
     if (previous) {
-      if (previous.title !== title || previous.moodId !== moodId) {
+      if (previous.title !== title || previous.moodId !== moodId ||
+          (previous.startsAt ? new Date(previous.startsAt).toISOString() : null) !== startsAt) {
         throw new Problem(409, 'Create a new session to change the title or verse.');
       }
       return previous.code;
@@ -58,22 +76,30 @@ async function createRoom(store, { title, moodId, requestId }) {
   throw new Problem(503, 'Could not create a code. Try again.');
 }
 
-function summary(row, owner) {
+function summary(row, owner, grant) {
   if (!row) throw new Problem(404, 'Session not found. Check the code.');
   if (owner && !row.owns) throw new Problem(403, 'Only the host can manage this session.');
+  const visible = !row.ended && (owner || grant?.admitted);
   return {
-    code: row.code, title: row.ended ? '' : row.title, moodId: row.ended ? null : row.moodId,
+    code: row.code, title: row.ended ? '' : row.title, moodId: visible ? row.moodId : null,
+    ...(!row.ended ? {
+      admissionRequired:true, scheduled:!!row.scheduled,
+      startsAt:row.startsAt ? new Date(row.startsAt).toISOString() : null,
+      ...(owner ? {guestLimit:row.guestLimit, locked:row.locked} : grant || {})
+    } : {}),
     expiresAt: new Date(row.expiresAt).toISOString(), ended: row.ended,
-    total: row.ended ? 0 : row.total, counts: row.ended ? {} : row.counts,
+    total: visible ? row.total : 0, counts: visible ? row.counts : {},
   };
 }
 
-const moderation = new Set(['delegate', 'revokeRole', 'acceptRole', 'roleInfo', 'removeListener', 'haltAudio', 'delegateEnd']);
+const moderation = new Set(['delegate', 'revokeRole', 'acceptRole', 'roleInfo', 'removeListener', 'removeGuest', 'lock', 'unlock', 'haltAudio', 'delegateEnd']);
 async function manage(body, authenticate, repository) {
   const action=body.action, code=codeFor(body.code);
   const fields=new Set(['action','code']);
   if (action==='delegate' || action==='acceptRole') fields.add('token');
-  if (action==='removeListener') fields.add('listener');
+  if (action==='removeListener' || action==='removeGuest') fields.add('listener');
+  if (!['delegate','revokeRole','lock','unlock'].includes(action)) fields.add('seat');
+  const seat=body.seat===undefined ? null : guestDigest(code,body.seat);
   if (action==='delegate') fields.add('mayEnd');
   if (Object.keys(body).some(key=>!fields.has(key))) bad();
   if (action==='delegate' && typeof body.mayEnd!=='boolean') bad();
@@ -82,7 +108,7 @@ async function manage(body, authenticate, repository) {
   const {userId}=await authenticate();
   if (!userId) throw new Problem(401,'Sign in to moderate.');
   const store=await repository({userId, roomCode:code});
-  const result=await store.moderate({action,hashed,mayEnd:body.mayEnd,listener});
+  const result=await store.moderate({action,hashed,mayEnd:body.mayEnd,listener,seat});
   if (result.error==='ended') throw new Problem(410,'This session has ended.');
   if (result.error) throw new Problem(403,'Access denied or invitation expired.');
   return result;
@@ -149,7 +175,7 @@ async function audioSignal(body, authenticate, repository) {
   if (exchange) fields.add('sdp');
   if (Object.keys(body).some(key => !fields.has(key))) bad();
   const code = codeFor(body.code);
-  const digest = host ? undefined : createHash('sha256').update('audio/' + code + '/' + keyFor(body.token)).digest('hex');
+  const digest = host ? undefined : guestDigest(code,body.token);
   const stream = start ? undefined : uuid(body.stream);
   const listener = peer ? uuid(body.listener) : undefined;
   const relay = (exchange || action === 'broadcast' || start) && turn();
@@ -166,13 +192,56 @@ async function audioSignal(body, authenticate, repository) {
   return result;
 }
 
-export function liveService({ repository, moods }) {
+export function liveService({ repository, moods, relay }) {
+  async function external(body, authenticate) {
+    const {action}=body;
+    const code=codeFor(body.code);
+    const probe=action==='relayProbe';
+    const open=action==='openRelay';
+    const fields=['action','code',...(probe?['stream','token']:open?['licensed']:[])];
+    if (Object.keys(body).some(k=>!fields.includes(k)) || (open && body.licensed!==true)) bad();
+    if (!relay && action!=='closeRelay') throw new Problem(503, 'The device relay is unavailable.');
+    const stream=open?randomUUID():probe?uuid(body.stream):null;
+    let userId=null;
+    if (probe) {
+      if (!relay.probe(code,stream,body.token)) throw new Problem(403,'Access denied.');
+    } else {
+      const principal=await authenticate();
+      userId=principal?.userId;
+      if(!userId)throw new Problem(401,'Sign in to manage a broadcast.');
+      if(open && principal.adFree!==true)throw new Problem(403,'A Pro subscription is required.');
+    }
+    const store=await repository({roomCode:code,userId});
+    const result=await store.relay(action,stream);
+    if(result.error==='ended')throw new Problem(410,'The room is unavailable.');
+    if(result.error)throw new Problem(403,'Access denied.');
+    return open?relay.publisher(code,stream):result;
+  }
+
   async function execute(input, owner) {
     const store = await repository({ userId: owner, roomCode: input.code, tokenHash: input.digest });
     const code = input.action === 'create' ? await createRoom(store, input) : input.code;
-    if (input.action === 'share') await store.share(input);
+    let grant;
+    if (guestActions.has(input.action)) {
+      grant = await store.visit(input);
+      if (grant.error==='ended') throw new Problem(410, 'This session has ended.');
+      if (grant.error==='missing') throw new Problem(404, 'Session not found. Check the code.');
+      if (grant.error) throw new Problem(403, 'This room is unavailable.');
+      if (grant.departed || grant.reported) return {code, ok:true};
+      if (input.action !== 'join' && !grant.admitted) throw new Problem(409,'Join the session before sharing.');
+    }
     if (input.action === 'end') await store.close(code);
-    const room = summary(await store.summary(code), owner);
+    const row=await store.summary(code, !!owner || !!grant?.admitted);
+    const stream=grant?.relay;
+    if(grant)delete grant.relay;
+    const room = summary(row, owner, grant);
+    if (!room.ended && owner && (relay || row.relayActive)) {
+      room.relayAvailable=!!relay && row.guestLimit===null;
+      room.relayActive=!!row.relayActive;
+    }
+    if(!room.ended && grant?.admitted && stream && row.relayActive && relay) {
+      room.playback=relay.listener(code,stream,grant.visitor);
+    }
     if (input.action === 'share' && room.ended) throw new Problem(410, 'This session has ended.');
     return room;
   }
@@ -182,13 +251,15 @@ export function liveService({ repository, moods }) {
       return execute({ action: 'view', code: codeFor(code) }, null);
     },
     async change(body, authenticate) {
+      if (['openRelay','closeRelay','relayProbe'].includes(body.action)) return external(body,authenticate);
       if (moderation.has(body.action)) return manage(body, authenticate, repository);
       if (broadcasterActions.has(body.action) || listenerActions.has(body.action)) {
         return audioSignal(body, authenticate, repository);
       }
       const input = command(body, moods);
-      if (input.action === 'share') return execute(input, null);
-      const { userId } = await authenticate();
+      if (guestActions.has(input.action)) return execute(input, null);
+      const { userId, adFree } = await authenticate();
+      if (input.action==='create') input.limit = adFree === true ? null : 5;
       if (!userId) throw new Problem(401, 'Sign in again to continue');
       return execute(input, userId);
     }

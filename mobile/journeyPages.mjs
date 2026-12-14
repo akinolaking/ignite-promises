@@ -18,9 +18,12 @@ export function visibleHistory(rows, pro, today) {
 // ordinary scrolling. Recaps may need more than one page to cover this year.
 export async function journeyPages(rows, before, api, from = '', current = () => true) {
   const items = rows.slice();
+  // Search all years follows a strictly decreasing server cursor. The
+  // fourteen-page bound applies to recaps, whose maximum span is a year.
+  const allYears = from === '0001-01-01';
   let count = 0;
   while (before && (!from || before > from)) {
-    if (!current() || !validDay(before) || ++count > 14) throw Error('Invalid history cursor');
+    if (!current() || !validDay(before) || (!allYears && ++count > 14)) throw Error('Invalid history cursor');
     const page = await api('/api/me?before=' + before);
     if (!current() || !page?.sync || !page.adFree || !Array.isArray(page.history)) {
       throw Error('Cannot access older entries');

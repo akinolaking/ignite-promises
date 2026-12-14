@@ -66,15 +66,19 @@ test('guest reads and contributions never require an account or return identifie
   const args = [], scopes = [];
   const sql = async (parts, ...values) => {
     args.push(...values);
+    if (parts[0].includes('promises_live_visit')) return [{response:{admitted:true}}];
     return [{ ...room, owns: null, owner_id: 'hidden', token_hash: 'hidden' }];
   };
+  sql.transaction = queries => Promise.all(queries);
   const handler = liveHandler({
     connect: async context => { scopes.push(context); return sql; },
     authenticate: async () => { throw Error('guests do not authenticate'); },
   });
-  assert.deepEqual((await request(handler, 'code=' + code.toLowerCase())).data, room);
-  assert.deepEqual((await request(handler, valid)).data, room);
-  assert.deepEqual((await request(handler, { ...valid, theme: null })).data, room);
+  const current={...room, admissionRequired:true,scheduled:false,startsAt:null};
+  assert.deepEqual((await request(handler, 'code=' + code.toLowerCase())).data,
+    {...current, moodId:null,total:0,counts:{}});
+  assert.deepEqual((await request(handler, valid)).data, {...current,admitted:true});
+  assert.deepEqual((await request(handler, { ...valid, theme: null })).data, {...current,admitted:true});
   assert.ok(args.includes(code));
   assert.ok(args.includes('hope'));
   const cleanToken = valid.token.replaceAll('-', '');
@@ -87,10 +91,15 @@ test('guest reads and contributions never require an account or return identifie
 });
 
 test('ended rooms are redacted and unknown rooms do not accept contributions', async () => {
-  const handler = liveHandler({ connect: async () => async () => [{ ...room, ended: true }] });
+  function store(error) {
+    const sql=async parts=>parts[0].includes('promises_live_visit')?[{response:{error}}]:[{...room,ended:true}];
+    sql.transaction=queries=>Promise.all(queries);
+    return async()=>sql;
+  }
+  const handler = liveHandler({ connect: store('ended') });
   const result = await request(handler, 'code=' + code);
   assert.deepEqual(result.data, { ...room, ended: true, title: '', moodId: null, total: 0, counts: {} });
   assert.equal((await request(handler, valid)).status, 410);
-  const missing = liveHandler({ connect: async () => async () => [] });
+  const missing = liveHandler({ connect: store('missing') });
   assert.equal((await request(missing, valid)).status, 404);
 });

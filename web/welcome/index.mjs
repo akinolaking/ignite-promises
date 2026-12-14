@@ -7,7 +7,7 @@ export function welcomeJourney({app,art,brand,button,today,you}) {
   const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const life=new window.AbortController();
   const listen=(el,event,fn)=>el.addEventListener(event,fn,{signal:life.signal});
-  let index=0,timer,due=0,time=5500,down,held=false,stop=reduce;
+  let index=0,timer,due=0,time=5500,down,held=false,stop=reduce,ignoreTap=false;
   function remember(){try{window.localStorage.setItem('promises.intro','1');}catch{}}
   function arm(){
     clearTimeout(timer);
@@ -18,29 +18,33 @@ export function welcomeJourney({app,art,brand,button,today,you}) {
   function hold(){if(!held){held=true;clearTimeout(timer);if(due)time=Math.max(100,due-Date.now());}}
   function release(){held=false;arm();}
   function show(i){
-    index=i; time=5500;
+    index=i; time=5500;due=0;
     const [scene,title,body]=panels[index];
     app.innerHTML=art(scene)+'<div class="between">'+brand+'<button data-intro="skip">Skip</button></div>'+
-      '<div class="intro-indicators" aria-label="Step '+(i+1)+' of 3">'+panels.map((_,j)=>'<i class="'+(j<=i?'lit':'')+'"></i>').join('')+'</div>'+
+      '<div class="intro-indicators" role="group" aria-label="Step '+(i+1)+' of 3">'+panels.map((_,j)=>'<i class="'+(j<=i?'lit':'')+'"></i>').join('')+'</div>'+
       '<div class="centre"><h1>'+title+'</h1><p>'+body+'</p></div><footer><button data-intro="next" class="white">'+(i===2?'Get started':'Next')+'</button><button class="link" data-intro="back">'+(i?'Back':'Sign in')+'</button></footer>';
     if(stop) {const heading=app.querySelector('h1');heading.tabIndex=-1;heading.focus();}
     arm();
   }
   listen(app,'click',e=>{
+    if(ignoreTap&&e.detail!==0){ignoreTap=false;e.preventDefault();return;}
     const cmd=e.target.closest('[data-intro]')?.dataset.intro;
     if(cmd==='skip'||cmd==='next'&&index===2){remember();today();}
     else if(cmd==='next')show(index+1);
     else if(cmd==='back'){if(index)show(index-1);else {remember();you();}}
   });
-  listen(app,'pointerdown',e=>{down=e.clientX;hold();});
+  listen(app,'pointerdown',e=>{if(e.isPrimary===false)return;ignoreTap=false;down=e.clientX;hold();});
   listen(window,'pointerup',e=>{
-    if(down===undefined)return;
+    if(down===undefined||e.isPrimary===false)return;
     const drift=down-e.clientX;down=undefined;
-    if(Math.abs(drift)>55)show(Math.max(0,Math.min(2,index+Math.sign(drift))));
+    if(Math.abs(drift)>55)ignoreTap=true;
+    if(ignoreTap)show(Math.max(0,Math.min(2,index+Math.sign(drift))));
     release();
   });
   listen(window,'pointercancel',()=>{down=undefined;release();});
-  listen(document,'visibilitychange',()=>document.hidden?hold():release());
+  listen(document,'visibilitychange',()=>{down=undefined;document.hidden?hold():release();});
+  listen(window,'blur',()=>{down=undefined;hold();});
+  listen(window,'focus',()=>{if(down===undefined)release();});
   listen(document,'keydown',e=>{stop=true;clearTimeout(timer);
     if(e.key==='ArrowLeft'&&index)show(index-1);
     if(e.key==='ArrowRight'&&index<2)show(index+1);

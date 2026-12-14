@@ -35,3 +35,10 @@
 .personal-player p a{text-decoration:underline;text-underline-offset:3px}
 .personal-player>div{overflow-x:auto}
 .personal-player iframe{display:block;border:0;min-width:280px;margin-top:12px}
+
+.own-feeling{display:grid;gap:6px;margin:12px 0 16px;font-weight:500}
+.own-feeling input{margin:0}
+.own-feeling span,.checkin-selected{color:var(--sub);font-size:14px;line-height:1.5}
+.checkin-selected:not(:empty){color:var(--blue);margin-bottom:12px;overflow-wrap:anywhere}
+.verse small,.entry b,.journal-songs p{overflow-wrap:anywhere}
+.journal-songs.reasoning{margin:-10px 0 20px}

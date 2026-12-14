@@ -1,6 +1,6 @@
 import { Problem } from '../../../shared/errors.mjs';
 
-const productionOrigin = 'https://mypromises.xyz';
+import { appSites } from '../../../shared/transport.mjs';
 const productionKey = 'pk_live_' + Buffer.from('clerk.mypromises.xyz$').toString('base64');
 
 function origins() {
@@ -21,8 +21,8 @@ export function publicKey() {
       allowed.includes('https://ignite-promises-testing.vercel.app') &&
       CLERK_PUBLISHABLE_KEY.startsWith('pk_test_') && CLERK_SECRET_KEY.startsWith('sk_test_')) return CLERK_PUBLISHABLE_KEY;
   // Never trust a generated deployment hostname or a development Clerk instance on the public app.
-  if ((VERCEL_ENV ?? NODE_ENV) === 'production' || allowed.includes(productionOrigin)) {
-    if (APP_ORIGIN !== productionOrigin || CLERK_PUBLISHABLE_KEY !== productionKey ||
+  if ((VERCEL_ENV ?? NODE_ENV) === 'production' || allowed.some(h=>appSites.includes(h))) {
+    if (!APP_ORIGIN || !APP_ORIGIN.split(',').every(h=>appSites.includes(h.trim())) || CLERK_PUBLISHABLE_KEY !== productionKey ||
         !/^sk_live_\S+$/.test(CLERK_SECRET_KEY)) return null;
   }
   return CLERK_PUBLISHABLE_KEY;
@@ -51,7 +51,26 @@ export async function verify({ authorization, origin: source }) {
   // Keep the SDK client and its credentials within the adapter. Every request
   // rechecks the current user even if the session token has not expired yet.
   return {
-    userId, factorAge: sessionClaims?.fva?.[1],
+    userId, sessionId, firstFactorAge: sessionClaims?.fva?.[0], factorAge: sessionClaims?.fva?.[1],
+    // A valid short-lived token can outlast a revoked session. Recheck the
+    // Clerk session itself before issuing or consuming erasure confirmation.
+    async sessionActive() {
+      const current = await clerk.sessions.getSession(sessionId);
+      return current.id === sessionId && current.userId === userId && current.status === 'active' &&
+        !current.actor && !sessionClaims?.act;
+    },
+    async remove() {
+      try {
+        const deleted = await clerk.users.deleteUser(userId);
+        return deleted?.id === userId;
+      } catch (error) {
+        // An overlapping confirmed deletion may already have finished.
+        if (error?.status !== 404) throw error;
+        try { await clerk.users.getUser(userId); }
+        catch (check) { if (check?.status === 404) return true; }
+        return false;
+      }
+    },
     setPaused: paused => clerk.users.updateUserMetadata(userId, { privateMetadata: { selfPaused: paused } }),
     user: await clerk.users.getUser(userId),
     subscription: () => clerk.billing.getUserBillingSubscription(userId),

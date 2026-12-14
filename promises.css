@@ -10,13 +10,13 @@ body,h1,h2,p{margin:0}
 button,textarea,select,input{font:inherit;color:inherit}
 button,a{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button{display:flex;align-items:center;justify-content:center;gap:9px;border:none;background:none;padding:0;min-height:44px}
-button,a,b,h2{font-weight:600}
+button,a,h2{font-weight:500}b{font-weight:600}
 a{color:var(--blue);text-decoration:none}
 button:disabled{opacity:.43;cursor:default}
 button:not(:disabled):active{transform:scale(.983)}
 :focus-visible{outline:3px solid #278bdf;outline-offset:4px}
 h1:focus{outline:none}
-h1,.hero h2{font:500 clamp(36px,10vw,48px)/1.04 var(--display);letter-spacing:-.035em;overflow-wrap:anywhere;text-wrap:balance}
+h1,.hero h2{font:400 clamp(32px,9vw,44px)/1.04 var(--display);letter-spacing:-.035em;overflow-wrap:anywhere;text-wrap:balance}
 h1{margin:16px 0 25px}
 h2{font-size:19px;letter-spacing:-.03em}
 small{display:block;text-transform:uppercase;letter-spacing:.14em;color:var(--blue);font-size:12px;font-weight:700}
@@ -101,7 +101,7 @@ textarea{resize:vertical;min-height:160px;width:100%;border:0;outline:none!impor
 .dark .round,.reading .round{background:#ffffff24;color:white}
 .dark .brand img{background:white}
 .centre{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center}
-.centre h1{font-size:clamp(39px,11vw,52px)}
+.centre h1{font-size:clamp(34px,9vw,44px)}
 .centre p{max-width:320px}
 .microphone,.finish{width:94px;height:94px;border-radius:50%;margin:clamp(40px,9vh,104px) 0 58px;color:white;background:var(--blue);
  box-shadow:0 0 0 12px #ffffff18,0 0 0 13px #becbff80,0 0 0 28px #ffffff08,0 0 0 29px #becbff55,0 0 0 44px #ffffff08,0 0 0 45px #becbff44}

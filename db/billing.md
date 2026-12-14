@@ -1,48 +1,70 @@
-# Promises Pro payment testing
+# Promises Pro billing
 
-The web preview uses hosted Stripe and Paystack subscription checkout for **US$2.99 monthly**. Clerk verifies the member and preserves previous Clerk test subscriptions and trusted staff grants. The server merges those checks with verified checkout records. The web app never collects card numbers. The mobile app can read access but does not initiate web checkout.
+The server fixes the web price at **US$2.99 per month**. The app never collects card details. For Stripe and Paystack, Pro begins or renews only when a signed successful event matches an independent provider lookup. Opening a checkout, returning to the app or refreshing access cannot grant Pro. Existing verified periods remain valid until they expire or the gateway revokes them. Legacy Clerk subscriptions and trusted account grants remain separate.
 
-## Isolated setup
+The paid Stripe path is disabled by default. Paystack and Google Play run in test mode only. This document describes the setup and acceptance tests. It does not certify that any gateway, webhook or device has passed them.
 
-1. Use the designated preview Neon database. The guarded branch migration in `scripts/preview-db.mjs` applies the schema and billing changes in the isolated `promises_edge` schema. The application sets the `promises_edge_app` role and member scope inside each transaction. Confirm row security and cross-account tests pass. The public production site never reads test grants.
-2. Configure the preview with matching Clerk development credentials. When `CLERK_BILLING_ENABLED=true`, a Clerk outage blocks new checkout to avoid selling a second subscription. The legacy `ad_free` plan or `voice_checkins` feature and boolean `publicMetadata.adFree` grants remain supported.
-3. Scope sensitive variables to the protected `feature/promises-edge-checkin` preview. Set `STRIPE_SECRET_KEY` and/or `PAYSTACK_SECRET_KEY` to the respective test keys. Leave both unset on production. The adapter accepts only sandbox keys on a preview or local development server. The callback uses the first trusted `APP_ORIGIN` or the HTTPS deployment hostname from `VERCEL_URL`. Never put gateway secrets in Expo variables, browser assets, reports, logs or source control.
-4. Redeploy the selected branch. Verify an authenticated `GET /api/billing` before inviting testers. A provider button means an eligible test key is present and local storage is accessible. Merchant acceptance still needs proof from checkout.
-5. Save the Stripe test customer portal settings with cancellation enabled. For Paystack, confirm that the merchant supports monthly recurring USD card payments. Optionally supply the verified sandbox `PAYSTACK_PLAN_CODE`. Otherwise the first **explicit Paystack checkout** looks up or creates a matching test plan under a database lock. It rejects plans with the wrong currency, price, mode or interval. The test customer address uses an opaque checkout UUID at the reserved example.com domain. It cannot receive receipts. Use only test data on the Stripe form.
+## Protected Stripe test setup without the CLI
 
-## Expo testing backend
+1. Use the protected `feature/promises-edge-checkin` Preview of `ignite-promises`. Keep production and the public Expo project separate. Use the matching development Clerk instance, preview Neon project and branch migration in `scripts/preview-db.mjs`. Verify that `promises_edge_app` can access only the current member’s rows. If Clerk Billing is enabled, a Clerk outage blocks a second checkout.
+2. In Vercel, scope every test setting below to **Preview and that Git branch only**. Store sensitive values in the server environment. Set `STRIPE_SECRET_KEY` to the sandbox API key. Set the first `APP_ORIGIN` to the protected HTTPS preview origin, or let the server use its `VERCEL_URL`. Leave `PROMISES_STRIPE_RECEIVER_VERIFIED` unset. Never put secrets in Expo configuration, a browser asset, URLs, reports or logs.
+3. Keep deployment protection enabled. A Stripe server cannot complete the Vercel sign-in page. Arrange an approved HTTPS ingress restricted to `POST /v1/webhooks/stripe` on the protected deployment. It must preserve the raw bytes, `Content-Type`, and `Stripe-Signature`, return the upstream status and reject unrelated paths and methods. A forwarding service must pin the upstream host and path, refuse redirects and supply any required deployment-protection credentials only in a server-side header. Never include a protection credential in the Stripe destination URL. Stop here if there is no reachable receiver.
+4. In the Stripe Dashboard, select the intended sandbox. Under **Workbench → Webhooks**, create a new event destination for this account, choose snapshot events and **Webhook endpoint**. Use `https://<approved-ingress-host>/v1/webhooks/stripe`. Preserve unrelated destinations. Select the following events.
 
-The separate `ignite-promises-testing.vercel.app` project can read a verified member’s active test entitlement. Its project ID, production alias, deployment type, Neon project, test Clerk keys and allowed origin must match. Keep all gateway credentials off this project. Never copy the protected preview’s payment keys into Expo.
+   - `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`
+   - `invoice.paid`, `invoice.payment_failed`
+   - `customer.subscription.updated`, `customer.subscription.deleted`
+   - `charge.refunded`, `charge.dispute.created`
 
-After completing a sandbox checkout, refresh access in the protected web preview first. Sign into Expo with the same Clerk test account. The testing API returns only the plan and a read-only flag on `GET /api/billing`. The query checks whether the signed-in owner has an active unexpired payment. It never returns gateway IDs, checkout links or card data. Checkout, provider portals and webhook callbacks are disabled on this target. Terms acceptance remains mandatory before saving entries.
+5. Reveal the signing secret of this **specific** endpoint and save it as sensitive `STRIPE_WEBHOOK_SECRET` in the same branch Preview. Redeploy. Enable cancellation in the sandbox customer portal. The checkout sets the amount and monthly recurrence on the server.
+6. Use a Stripe-signed sandbox event from that destination, such as a resend of an eligible test event. In Workbench, check for a 200 response from this receiver and verify that an unsigned request gets 400. An unmatched test event is acknowledged without granting access. A login redirect or HTML success page is a failure. Only after those checks, set `PROMISES_STRIPE_RECEIVER_VERIFIED=true` and redeploy that branch. A free, signed-in tester with accepted terms should now see Stripe on the plan screen.
+7. Complete the acceptance checks below before inviting other testers. To pause new starts, unset the receiver flag and redeploy while retaining the gateway and signing secrets for existing checkouts, management and callbacks. Redeliver missing positive events from the same destination.
 
-Run `node --test validation/db-protection/preview.test.mjs` with the native validation dependencies installed to check access, isolation, expiry, revocation and the consent gate.
+## Paystack sandbox
 
-## Server contract
+Paystack setup remains deferred. Confirm the merchant supports recurring USD card subscriptions before enabling it. Keep the sandbox key in `PAYSTACK_SECRET_KEY`. The test receiver path is `POST /v1/webhooks/paystack`. It needs the original body, `paystack-signature` and the destination’s `PAYSTACK_WEBHOOK_SECRET`. Subscribe to `charge.success` and `refund.processed`. Apply the same delivery checks before setting `PROMISES_PAYSTACK_RECEIVER_VERIFIED=true`. A legacy `x-paystack-signature` is accepted for existing test events only if neither the new header nor a separate secret is configured. It cannot enable new checkout.
 
-| Endpoint | Behaviour |
+Optionally set `PAYSTACK_PLAN_CODE` to a verified matching sandbox plan. Otherwise the first explicit Paystack checkout looks up or provisions a test plan under a database lease. It checks the mode, exact amount, currency and interval. The opaque example.com test payer does not receive email. A merchant rejection leaves the member on Free. The user can choose another enabled provider.
+
+## Endpoints and recovery
+
+| Request | Behaviour |
 | --- | --- |
-| `GET /api/billing` | Returns status, pricing, eligible providers and the original provider for management. Rechecks a stored checkout with the gateway. |
-| `POST /api/billing` with `{"provider":"stripe"}` or `{"provider":"paystack"}` | Uses the verified identity and a server-owned price. Simultaneous attempts share one reservation. Resume an existing checkout with the same provider. |
-| `POST /api/billing` with `{"action":"manage"}` | Resolves the current owner and rechecks the gateway customer. Generates a fresh hosted management link. No client-supplied subscription or customer identifiers are accepted. |
-| `POST /api/stripeWebhook` | Requires the Stripe endpoint signing secret in `STRIPE_WEBHOOK_SECRET`. Checks a timestamped signature over the original bytes. |
-| `POST /api/paystackWebhook` | Set `PAYSTACK_WEBHOOK_SECRET` for signed, timestamped events. A legacy signature is accepted only when the provider sends no new header and no separate signing secret is configured. |
-| `GET /api/me?access=1` | Reads entitlement for this member without returning journal content. Call after refreshing billing status. |
+| `GET /api/billing` | Returns the current plan, price, eligible providers and management route. Can downgrade or revoke from gateway state. New positive evidence must arrive through the signed receiver. |
+| `POST /api/billing` with `{"provider":"stripe"}` or `{"provider":"paystack"}` | Starts one checkout per member or resumes their existing open session with the same provider. The server rejects client prices and identities. |
+| `POST /api/billing` with `{"action":"manage"}` | Rechecks ownership and returns a fresh, allowlisted provider portal link. |
+| `GET /api/me?access=1` | Refreshes the signed-in member’s entitlement without journal content. |
+| `POST /v1/webhooks/stripe` and `POST /v1/webhooks/paystack` | Aliases for `/api/stripeWebhook` and `/api/paystackWebhook`. A signed event is checked against the current matching payment before applying it. |
 
-A browser redirect does not confer access. The server grants Pro only after verifying the matching provider record, amount, currency and payment state. Database updates and event receipts commit together. The app keeps the last verified paid-through date and withholds new access on an unavailable database. Suspend a Clerk account with trusted `privateMetadata.suspended`. Suspension does not cancel an external subscription.
+Database changes and consumed event IDs commit together. If a return precedes the signed event, the web app keeps the member on Free and blocks a second sale. Refresh after delivery. A receipt that arrives before settlement may return 503 for provider retry. A refund or dispute can remove access while a provider subscription remains renewable. Manage renewal through the provider. Suspending an account does not cancel renewal.
 
-## Webhook delivery and limitations
+The public `ignite-promises-testing.vercel.app` API allows authenticated, owner-scoped `GET /api/billing` only, returning `plan` and `readOnly`. It never accepts billing mutations or webhook events. Keep gateway credentials off this project. After signed sandbox confirmation, refresh with the same Clerk test account in Expo.
 
-A protected Vercel preview can block provider webhooks before they reach the server. **Keep deployment protection in place.** Use the member’s authenticated refresh for manual testing. For automatic testing, provision an approved test ingress for these two signed webhook routes. Keep other project routes protected and preserve unrelated merchant callbacks. No public webhook registration is created by the code.
+## Google Play closed-test verification
 
-Subscribe to Stripe checkout completion and expiry, subscription changes, paid and failed invoices, refunds and disputes. Subscribe to Paystack successful charges and processed refunds. When an event matches a checkout the adapter rechecks it with the test provider. Without automatic events, a renewal, cancellation or refund may be reflected only after refresh or expiry. A refund may leave a provider subscription renewing. Use its management portal to stop renewal as well.
+The Android server adapter runs only in local development or on the designated branch Preview with explicit credentials. Use a Play license tester, an approved test build and a backend the build can reach. The current public Expo reader cannot verify purchases. Never embed a protection bypass key in a mobile app.
 
-The preview does not charge real cards or enable production billing. Before a paid release, isolate production persistence, enable and verify store billing where required, reconcile provider outages and old subscriptions, agree on data retention and record end-to-end acceptance results.
+- Set `PLAY_SERVICE_ACCOUNT_EMAIL`, the multiline RSA PEM `PLAY_SERVICE_ACCOUNT_PRIVATE_KEY` and a stable, independently generated `PLAY_ACCOUNT_BINDING_SECRET` of at least 32 characters on the server. Limit Play permissions to this app and required purchase operations. Set `PROMISES_PLAY_TEST_ENABLED=true` after configuring package `com.onenetservers.ignitepromises`, subscription `promises_pro` and monthly USD base plan `monthly`.
+- An authenticated `POST /api/billing` with `{"action":"playIntent"}` reserves the checkout and returns the product, base plan and obfuscated account ID. Pass this ID to Google Play when starting billing. Use the actual store price in the purchase sheet.
+- Submit `{"action":"playVerify","purchaseToken":"<device receipt>"}` on completion and on restore. The server obtains a short-lived OAuth token, checks the Android Publisher API for the test marker, account, product, plan, payment order, expiry and state, then binds the token hash to the member. It acknowledges eligible purchases before returning Pro. Retry a failed acknowledgment by restoring. The database stores hashes of the purchase token and order ID, never the raw values.
+- Pending transactions block a second purchase until resolved in Play and checked again. Account hold and pause withdraw access on verification. Cancellation preserves the paid period. An expired period cannot confer access. There is no production Play processing, automatic real-time Play notification receiver, subscription replacement or Apple purchase flow in this adapter. A device must resubmit its receipt for renewal and early revocation checks. Verify those flows on a real license-test device before considering release.
+
+## Paid release controls
+
+Use an isolated production database with `db/billing.sql` applied after the core production migrations. The paid tables begin empty, have forced row-level security and never copy sandbox records. Never create a paid grant from a test transaction.
+
+Only the designated Vercel production project with `https://app.mypromises.xyz` as its first `APP_ORIGIN`, live Clerk credentials, a distinct Neon project and the `promises_runtime` database role qualifies. Keep `PROMISES_BILLING_MODE` unset until separately authorized. After approval, set it to `live` with the dedicated `STRIPE_LIVE_SECRET_KEY` and `STRIPE_LIVE_WEBHOOK_SECRET`. This enables the live receiver and management. The server still refuses new checkout until both `PROMISES_STRIPE_LIVE_RECEIVER_VERIFIED=true` and `PROMISES_STRIPE_LIVE_CHECKOUT=enabled`. Remove only the checkout flag to halt new starts while retaining subscriptions and reconciliation.
+
+Before enabling payments, verify published terms and refund disclosures, cancellation and receipt settings, provider approvals, delivery monitoring and an incident recovery process. Keep separate records of explicit release authorization and acceptance results.
 
 ## Verification
 
-Run `npm ci --prefix validation/native` to install the local PostgreSQL harness, then `node --test checkout.test.mjs web-billing.test.mjs billing.test.mjs` from the project root. The tests use synthetic gateway responses. They do not prove merchant access or completed payments.
+With the project dependencies and `npm ci --prefix validation/native` installed, run the following command.
 
-For each provider, use a different free test member. Finish a hosted sandbox checkout, return, refresh, verify Pro on a second device and verify another account stays Free. Test declined and interrupted payments, simultaneous attempts, renewal, the cancellation portal, refund, duplicate events and a failed signature. Capture only sanitised IDs, status, times and the preview revision. Exclude checkout URLs, management links, tokens, API keys and card details.
+```sh
+node --test --test-concurrency=2 checkout.test.mjs web-billing.test.mjs play-billing.test.mjs billing.test.mjs validation/db-protection/preview.test.mjs
+```
 
-[Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) · [Stripe portal](https://docs.stripe.com/api/customer_portal/sessions/create) · [Stripe signing](https://docs.stripe.com/webhooks/signature) · [Paystack subscriptions](https://paystack.com/docs/payments/subscriptions/) · [Paystack verification](https://paystack.com/docs/api/transaction/) · [Paystack signing](https://paystack.com/docs/payments/webhooks/)
+These tests use synthetic providers and local PostgreSQL. For each enabled sandbox provider, complete an actual checkout with a separate free test member. Check the signed event, second-device access and another member’s isolation. Exercise an interrupted checkout, duplicate attempts, a late event, replay, wrong signature, renewal, cancellation and refund. Record only sanitized results, times and deployment revision.
+
+[Stripe Webhooks](https://docs.stripe.com/webhooks) · [Stripe subscriptions](https://docs.stripe.com/billing/subscriptions/webhooks) · [Paystack Webhooks](https://paystack.com/docs/payments/webhooks/) · [Play verification](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.subscriptionsv2/get) · [Play acknowledgment](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.subscriptions/acknowledge) · [Play lifecycle](https://developer.android.com/google/play/billing/lifecycle/subscriptions)

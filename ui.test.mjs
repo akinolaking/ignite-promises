@@ -238,3 +238,54 @@ test('ad-free voice starts on request, releases the mic and lets the user correc
   assert.deepEqual(saved, { day: saved.day, moodId: 'tired', ref: 'Matthew 11:28' });
   privateDataCheck();
 });
+
+test('edits survive check-in Back, guest save and reopening a reading without sharing typed words', async t => {
+  const {app,click,type,find,privateDataCheck} = await openApp(t);
+  await click('type');
+  await type('I am worried, private123');
+  await click('suggest');
+  await click('all');
+  const own=await find('#own-feeling');
+  own.value='Homesick <style>';
+  own.dispatchEvent(new window.Event('input',{bubbles:true}));
+  await click('pick','tired');
+  await click('pick','worried');
+  await click('show');
+  assert.match(app.textContent,/Homesick <style> · Worried · Tired/);
+  assert.equal(app.querySelector('style'),null);
+  const prayerButton=label=>[...app.querySelectorAll('#prayer button')].find(button=>button.textContent===label).click();
+  prayerButton('Edit');
+  const prayer=await find('#prayer textarea');
+  prayer.value='Lord, help me find my way. Amen.';
+  prayerButton('Use my words');
+  await click('backToCheck');
+  assert.equal((await find('#own-feeling')).value,'Homesick <style>');
+  assert.equal(app.querySelectorAll('[data-act="pick"][aria-pressed="true"]').length,2);
+  await click('show');
+  assert.match(app.textContent,/help me find my way/);
+  await click('save');
+  await click('read');
+  assert.match(app.textContent,/help me find my way/);
+  assert.equal(app.querySelector('[data-act="save"]'),null);
+  prayerButton('Edit');
+  (await find('#prayer textarea')).value='Lord, give me strength. Amen.';
+  prayerButton('Use my words');
+  await click('save');
+  await click('read');
+  assert.match(app.textContent,/give me strength/);
+  privateDataCheck();
+});
+
+test('going back from a reading restores the exact suggestions and original words',async t=>{
+  const {app,click,type,find,privateDataCheck}=await openApp(t);
+  const words='I am worried and tired, private123';
+  await click('type');await type(words);await click('suggest');
+  const ids=()=>[...app.querySelectorAll('[data-act="pick"]')].map(el=>el.dataset.value);
+  const original=ids();
+  await click('pick',original[0]);await click('show');await click('backToCheck');
+  assert.deepEqual(ids(),original);
+  assert.equal((await find('[data-act="pick"]')).getAttribute('aria-pressed'),'true');
+  await click('type');
+  assert.equal((await find('#words')).value,words);
+  privateDataCheck();
+});

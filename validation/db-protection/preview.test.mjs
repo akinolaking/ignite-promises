@@ -26,6 +26,12 @@ test('isolated preview migrates twice and uses restricted scoping across context
  };
  const raw=neon(env.DATABASE_URL);
  const connect=ctx=>scopedNeon(raw,ctx,env);
+ const key='d'.repeat(64);
+ const bucket=connect({userId:'rate:'+key});
+ const debit=()=>bucket`SELECT public.promises_charge_request(${key},2) AS ok`;
+ for(const expected of [true,true,false,false]) assert.equal((await debit())[0].ok,expected);
+ assert.equal((await connect({userId:'user_owner'})`SELECT public.promises_charge_request(${key},2) AS ok`)[0].ok,false);
+ await assert.rejects(async()=>await bucket`SELECT * FROM promises_throttle`);
  const app=createApp({env,connect,hasDatabase:()=>true,clerk:{billingEnabled:()=>false,verify:async({authorization:id})=>({userId:id,user:{publicMetadata:{adFree:id==='user_owner'}}})}});
  const run=async(user,path,body)=>{
    const res={setHeader(){},status(n){this.code=n;return this},json(data){return {code:this.code,data}}};

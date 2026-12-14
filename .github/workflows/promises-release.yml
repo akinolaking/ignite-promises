@@ -1,8 +1,9 @@
 name: Promises release checks
 on:
+  workflow_dispatch:
   pull_request:
   push:
-    branches: [feature/promises-edge-checkin]
+    branches: [feature/promises-edge-checkin, main]
 permissions:
   contents: read
 concurrency:
@@ -30,9 +31,34 @@ jobs:
       - name: Synthetic corpus and held-out cases
         working-directory: training/prayer
         run: |
-          python -B -m unittest test_pilot.py test_review.py
+          python -B -m unittest discover -p 'test_*.py'
           python -B fit_topics.py
           git diff --exit-code -- ../../modules/recommendations/topic-head.mjs
       - name: Mobile packages
         working-directory: mobile
         run: npm ci && npm run check
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build anonymous web application
+        run: npm ci && npm run build
+      - name: Install pinned browser and accessibility checker
+        run: |
+          npm install --prefix validation/browser --no-save --ignore-scripts playwright@1.56.1 axe-core@4.11.0
+          validation/browser/node_modules/.bin/playwright install chromium --with-deps
+      - name: Check layouts, fonts, guest journey and accessibility
+        run: node validation/browser/acceptance.mjs
+      - name: Retain anonymous screenshots and manual review items
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anonymous-ui-audit
+          path: validation/browser/results
+          retention-days: 7

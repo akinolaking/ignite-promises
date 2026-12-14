@@ -29,7 +29,7 @@ function loadScreen(name, mocks, fetch) {
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
-    if (['./Account', './Today', './Live','./Welcome','./Journal','./MemberCare','./Partners'].includes(id)) return loadScreen(id, mocks, fetch);
+    if (['./Account', './Today','./ModelPack', './Live','./Welcome','./Journal','./MemberCare','./Partners'].includes(id)) return loadScreen(id, mocks, fetch);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env });
   return mod.exports;
@@ -39,6 +39,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
   const stateListeners = new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [];
+  const liveAudio=[];
   const calls = [];
   const failures = [];
   let speechLoads = 0;
@@ -94,6 +95,14 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     '@clerk/expo/hosted-auth': { useHostedAuth: () => ({}) },
     '@clerk/expo/token-cache': { tokenCache: {} },
     'expo-crypto': { randomUUID },
+    'expo-audio': {
+      useAudioPlayer(url) {
+        const player=React.useMemo(()=>({play(){liveAudio.push({play:url});}}),[url]);
+        React.useEffect(()=>()=>{liveAudio.push({release:url});},[url]);
+        return player;
+      },
+      useAudioPlayerStatus(){return {playing:true};}
+    },
     'expo-secure-store':{getItemAsync:async k=>stored.get(k),setItemAsync:async(k,v)=>stored.set(k,v)},
     'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
     'react-native-svg': { __esModule: true, default: 'Svg', G: 'g', Path: 'path' },
@@ -164,7 +173,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     await act(async()=>scroll.props[pressed?'onTouchStart':'onTouchEnd'](event));
   }
   async function link(url){await act(async()=>{for(const fn of urlListeners)fn({url});});}
-  return { tap, input, has, screen, setAppState, calls, alerts, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { tap, input, has, screen, setAppState, calls, alerts, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount };

@@ -1,16 +1,21 @@
 // All plans use the restricted runtime role. Both context variables expire at commit.
 export function operationsRepository(connect) {
-  async function run({userId,role,delegated=false}, prepare) {
+  async function run({userId,role,delegated=false,assignment=null}, prepare) {
     const sql = await connect({userId});
-    const [, , ...data] = await sql.transaction([
+    const [, [decision], ...data] = await sql.transaction([
       sql`SELECT public.promises_set_context(${userId}, '', '')`,
       // Recheck a delegated grant inside the same transaction as the private read.
+      assignment ? sql`SELECT set_config('app.ops_role', CASE WHEN EXISTS (
+          SELECT 1 FROM public.promises_assignments WHERE user_id=${userId} AND invite_id=${assignment}::uuid
+          AND scope=${role} AND accepted_at IS NOT NULL AND expires_at>now()
+        ) THEN ${role} ELSE 'denied' END,true)` :
       delegated ? sql`SELECT set_config('app.ops_role', CASE WHEN EXISTS (
           SELECT 1 FROM public.promises_reviewers WHERE reviewer_id=${userId} AND expires_at>now()
         ) THEN 'reviewer' ELSE 'denied' END, true)` :
         sql`SELECT set_config('app.ops_role', ${role}, true)`,
       ...prepare(sql)
     ]);
+    if ((assignment||delegated) && decision?.set_config!==role) throw Error('Access unavailable');
     return data;
   }
   const log = (sql,ctx,event,subject=null) => sql`
@@ -18,19 +23,183 @@ export function operationsRepository(connect) {
     VALUES (${ctx.userId}, ${ctx.role}, ${event}, ${subject})`;
   const consent = (sql,userId) => sql`
     SELECT version, training, updated_at AS "updatedAt" FROM public.promises_consents WHERE owner_id=${userId}`;
+  const stats=sql=>sql`SELECT route, count(*)::int AS total,
+    count(*) FILTER (WHERE status>=500)::int AS failures,
+    count(*) FILTER (WHERE status=429)::int AS throttled,
+    percentile_disc(0.95) WITHIN GROUP (ORDER BY elapsed_ms) AS p95
+    FROM public.promises_requests WHERE at>now()-interval '15 minutes' GROUP BY route ORDER BY total DESC`;
+  const recent=sql=>sql`SELECT at,id,route,method,status,elapsed_ms AS ms FROM public.promises_requests ORDER BY at DESC LIMIT 60`;
+  const incidentList=(sql,ctx)=>sql`SELECT id,category,priority,created_at AS opened,assigned_to IS NOT NULL AS claimed,
+    assigned_to=${ctx.userId} AS mine FROM public.promises_incidents
+    WHERE resolved_at IS NULL ORDER BY priority DESC,created_at LIMIT 100`;
+  const alertList=sql=>sql`SELECT * FROM public.promises_care_alerts ORDER BY opened LIMIT 100`;
   return {
+    async record({requestId,route,method,status,elapsedMs}) {
+      await run({userId:'service:requests',role:'system'},sql=>[
+        sql`SELECT public.promises_log_request(${requestId}::uuid,${route},${method},${status},${elapsedMs})`
+      ]);
+    },
+    async policy(){
+      const [flags]=await run({userId:'service:controls',role:'system'},sql=>[
+        sql`SELECT provider,enabled FROM public.promises_controls`
+      ]);
+      return Object.fromEntries(flags.map(x=>[x.provider,x.enabled]));
+    },
+    async control(ctx,provider,enabled){
+      const [[item]]=await run(ctx,sql=>[sql`
+        WITH changed AS (
+          UPDATE public.promises_controls SET enabled=${enabled},changed_at=now()
+          WHERE provider=${provider} AND enabled<>${enabled} RETURNING provider,enabled
+        ), logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},'admin',${enabled?'provider.enabled':'provider.paused'},provider FROM changed
+        ) SELECT * FROM changed`]);
+      return item;
+    },
+    async ministers(ctx){
+      const [active]=await run(ctx,sql=>[sql`
+        SELECT user_id AS id,display_name AS name,ministry FROM public.promises_ministers_directory
+        WHERE user_id<>${ctx.userId} ORDER BY display_name LIMIT 100`]);
+      return active;
+    },
+    async assignment(ctx){
+      const [[row]]=await run(ctx,sql=>[sql`
+        SELECT invite_id AS id,scope,display_name AS name,ministry,accepted_at AS accepted,expires_at AS expires
+        FROM public.promises_assignments WHERE user_id=${ctx.userId} AND expires_at>now()`]);
+      return row;
+    },
+    async invite(ctx,{user,scope,name,ministry,checked}){
+      const [,,[row]]=await run(ctx,sql=>[
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${user},3114))`,
+        sql`DELETE FROM public.promises_assignments WHERE user_id=${user} AND expires_at<=now()`,
+        sql`WITH changed AS (
+          INSERT INTO public.promises_assignments(user_id,scope,display_name,ministry,verified,safeguarding_checked,approved_by)
+          VALUES(${user},${scope},${name},${ministry},true,${checked},${ctx.userId})
+          ON CONFLICT DO NOTHING RETURNING invite_id AS id,user_id,scope,expires_at
+        ), logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},'admin','staff.invited',user_id FROM changed
+        ) SELECT id,scope,expires_at AS expires FROM changed`
+      ]);
+      return row;
+    },
+    async assignmentChange(ctx,id,action){
+      const revoke=action==='offboard',event=revoke?'staff.revoked':action==='acceptInvite'?'staff.accepted':'staff.declined';
+      const [[row]]=await run(ctx,sql=>[sql`
+        WITH confirmed AS (
+          UPDATE public.promises_assignments SET accepted_at=now(),expires_at=now()+interval '30 days'
+            WHERE ${action==='acceptInvite'} AND user_id=${ctx.userId}
+             AND invite_id=${id}::uuid AND expires_at>now() AND accepted_at IS NULL
+            RETURNING user_id,scope
+        ), removed AS (
+          DELETE FROM public.promises_assignments
+          WHERE ${action!=='acceptInvite'} AND invite_id=${id}::uuid
+            AND (${revoke} OR (user_id=${ctx.userId} AND accepted_at IS NULL)) RETURNING user_id,scope
+        ), changed AS (
+          SELECT * FROM confirmed UNION ALL SELECT * FROM removed
+        ), logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},${ctx.role},${event},user_id FROM changed
+        ) SELECT scope FROM changed`]);
+      return row;
+    },
+    async reroute(ctx,id,{requestId,recipient,payload}){
+      const [[row]]=await run(ctx,sql=>[sql`SELECT public.promises_reroute(${id}::uuid,${requestId}::uuid,
+        ${recipient},${JSON.stringify(payload)}::jsonb) AS id`]);
+      return row?.id?{id:row.id,status:'open'}:null;
+    },
+    async safeguard(ctx){
+      const [alerts]=await run(ctx,sql=>[alertList(sql),log(sql,ctx,'safeguarding.read')]);
+      return alerts;
+    },
+    async escalate(ctx,id,take){
+      const [[row]]=await run(ctx,sql=>[sql`
+        WITH changed AS (SELECT public.promises_escalate(${id}::uuid,${take}) AS ok),
+        logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},${ctx.role},${take?'care.claimed':'care.escalated'},${id} FROM changed WHERE ok
+        ) SELECT ok FROM changed WHERE ok`]);
+      return row;
+    },
+    async prompt(ctx,id){
+      const [[row]]=await run(ctx,sql=>[sql`
+        WITH changed AS (SELECT public.promises_prompt_handover(${id}::uuid) AS ok),
+        logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},${ctx.role},'care.prompted',${id} FROM changed WHERE ok
+        ) SELECT ok FROM changed WHERE ok`]);
+      return row;
+    },
+    async submitResource(ctx,title,content){
+      const [[row]]=await run(ctx,sql=>[sql`
+        WITH changed AS (
+          INSERT INTO public.promises_resources(author_id,title,content)
+          SELECT ${ctx.userId},${title},${content} WHERE
+            (SELECT count(*) FROM public.promises_resources WHERE author_id=${ctx.userId} AND submitted_at>now()-interval '1 day')<10
+          RETURNING id,status
+        ), logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},'minister','resource.submitted',id::text FROM changed
+        ) SELECT * FROM changed`]);
+      return row;
+    },
+    async reviewResource(ctx,id,status){
+      const [[row]]=await run(ctx,sql=>[sql`
+        WITH changed AS (
+          UPDATE public.promises_resources SET reviewed_by=${ctx.userId},reviewed_at=now(),status=${status}
+          WHERE id=${id}::uuid AND status=${status==='retired'?'published':'pending'} AND author_id<>${ctx.userId}
+          RETURNING id,status
+        ), logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},'admin','resource.'||status,id::text FROM changed
+        ) SELECT * FROM changed`]);
+      return row;
+    },
+    async resolveLive(ctx,id){
+      const [[row]]=await run(ctx,sql=>[sql`SELECT public.promises_ops_live_reports(${id}::uuid) AS result`]);
+      return row.result;
+    },
+    async technical(ctx){
+      const [incidents,health,events]=await run(ctx,sql=>[incidentList(sql,ctx),stats(sql),recent(sql),log(sql,ctx,'health.read')]);
+      return {incidents,health,events};
+    },
+    async incident(ctx,{id=null,category=null,priority=null,action}){
+      const open=action==='incident',claim=action==='claimIncident';
+      const [[row]]=await run(ctx,sql=>[sql`
+        WITH opened AS (
+          INSERT INTO public.promises_incidents(opened_by,category,priority)
+          SELECT ${ctx.userId},${category},${priority} WHERE ${open}
+          RETURNING id
+        ), changed AS (
+          UPDATE public.promises_incidents SET assigned_to=${ctx.userId},
+            resolved_at=CASE WHEN ${claim} THEN NULL ELSE now() END,
+            resolved_by=CASE WHEN ${claim} THEN NULL ELSE ${ctx.userId}::text END
+          WHERE id=${id}::uuid AND resolved_at IS NULL AND NOT ${open}
+            AND ((${claim} AND assigned_to IS NULL) OR
+              (NOT ${claim} AND (assigned_to=${ctx.userId} OR ${ctx.role==='admin'})))
+          RETURNING id
+        ), done AS (
+          SELECT * FROM changed UNION ALL SELECT * FROM opened
+        ), logged AS (
+          INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+          SELECT ${ctx.userId},${ctx.role},${open?'incident.opened':claim?'incident.claimed':'incident.resolved'},id::text FROM done
+        ) SELECT id FROM done`]);
+      return row;
+    },
     async consent(ctx) {
       const [[row]] = await run(ctx, sql => [consent(sql,ctx.userId)]);
       return row ?? null;
     },
     async home(ctx) {
-      const [[current],requests] = await run(ctx, sql => [
+      const [[current],requests,resources] = await run(ctx, sql => [
         consent(sql,ctx.userId),sql`
-        SELECT id, status, kind, reply, recipient, created_at AS "createdAt"
+        SELECT id, status, kind, reply, recipient, created_at AS "createdAt",
+          id IN (SELECT id FROM public.promises_member_alerts) AS prompted
         FROM public.promises_cases WHERE owner_id=${ctx.userId} AND status <> 'withdrawn'
-        ORDER BY created_at DESC LIMIT 50`
+        ORDER BY created_at DESC LIMIT 50`,
+        sql`SELECT id,title,content FROM public.promises_resources WHERE status='published' ORDER BY reviewed_at DESC LIMIT 20`
       ]);
-      return {consent:current ?? null, requests};
+      return {consent:current ?? null, requests,resources};
     },
     async accept(ctx, version, training) {
       const [[row]] = await run(ctx, sql => [
@@ -72,41 +241,42 @@ export function operationsRepository(connect) {
       return Boolean(row);
     },
     async dashboard(ctx) {
-      const [[metrics],audit,staff,[streams]] = await run(ctx, sql=>[
+      const [[metrics],audit,staff,[streams],assignments,alerts,resources,incidents,health,events,controls,[trends],[live]] = await run(ctx, sql=>[
         sql`SELECT members,entries,rooms,reports,observed FROM public.promises_ops_summary`,
         sql`SELECT at, actor_id AS actor, role, event, subject FROM public.promises_ops_audit ORDER BY at DESC LIMIT 80`,
         sql`SELECT reviewer_id AS reviewer, expires_at AS "expiresAt"
             FROM public.promises_reviewers WHERE expires_at > now() ORDER BY expires_at`,
-        sql`SELECT public.promises_ops_rooms() AS rooms`
+        sql`SELECT public.promises_ops_rooms() AS rooms`,
+        sql`SELECT user_id AS "user",invite_id AS id,display_name AS name,scope,ministry,accepted_at AS accepted,
+          approved_by AS approver,expires_at AS expires FROM public.promises_assignments WHERE expires_at>now() ORDER BY expires_at`,
+        alertList(sql),
+        sql`SELECT id,title,content,status,submitted_at AS submitted FROM public.promises_resources
+          WHERE status IN ('pending','published') ORDER BY status,submitted_at LIMIT 100`,
+        incidentList(sql,ctx),stats(sql),recent(sql),
+        sql`SELECT provider,enabled,changed_at AS changed FROM public.promises_controls ORDER BY provider`,
+        sql`SELECT * FROM public.promises_ops_trends`,
+        sql`SELECT public.promises_ops_live_reports() AS reports`
       ]);
       if (!metrics) throw new Error('Overview unavailable');
-      return {metrics, audit, staff, rooms:streams.rooms};
+      return {metrics, audit, staff, rooms:streams.rooms,assignments,alerts,resources,incidents,health,events,controls,trends,liveReports:live.reports};
     },
     async stop(ctx,handle,reason) {
       const [[row]]=await run(ctx,sql=>[sql`SELECT public.promises_ops_stop(${handle},${reason}) AS stopped`]);
       return row.stopped ? row : null;
     },
-    async access(ctx,reviewer,grant) {
-      const [[row]] = await run(ctx, sql => [
-        sql`WITH changed AS (
-          INSERT INTO public.promises_reviewers(reviewer_id,approved_by,expires_at)
-          SELECT ${reviewer},${ctx.userId},now()+interval '30 days' WHERE ${grant}
-          ON CONFLICT (reviewer_id) DO UPDATE
-            SET approved_by=EXCLUDED.approved_by, expires_at=EXCLUDED.expires_at RETURNING reviewer_id
-        ), removed AS (
-          DELETE FROM public.promises_reviewers WHERE reviewer_id=${reviewer} AND NOT ${grant} RETURNING reviewer_id
-        ), effective AS (
-          SELECT reviewer_id FROM changed UNION ALL SELECT reviewer_id FROM removed
+    async access(ctx,reviewer) {
+      const [[row]] = await run(ctx, sql => [sql`
+        WITH removed AS (
+          DELETE FROM public.promises_reviewers WHERE reviewer_id=${reviewer} RETURNING reviewer_id
         ), logged AS (
           INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
-          SELECT ${ctx.userId},'admin',${grant?'reviewer.granted':'reviewer.revoked'},reviewer_id FROM effective
-        ) SELECT reviewer_id AS reviewer FROM effective`
-      ]);
+          SELECT ${ctx.userId},'admin','reviewer.revoked',reviewer_id FROM removed
+        ) SELECT reviewer_id AS reviewer FROM removed`]);
       return row;
     },
     async inbox(ctx) {
       const care=ctx.role==='minister';
-      const [cases] = await run(ctx,sql=>[
+      const [cases,,resources] = await run(ctx,sql=>[
         care ? sql`SELECT id,status,created_at AS "createdAt",
                  CASE WHEN status='accepted' THEN payload->>'message' END AS message
                  FROM public.promises_cases WHERE recipient=${ctx.userId} AND kind='care'
@@ -114,9 +284,11 @@ export function operationsRepository(connect) {
              : sql`SELECT id,status,created_at AS "createdAt",payload FROM public.promises_cases
                  WHERE kind='report' AND owner_id<>${ctx.userId} AND status IN ('open','flagged')
                  ORDER BY created_at LIMIT 100`,
-        log(sql,ctx,care?'care.read':'reports.read')
+        log(sql,ctx,care?'care.read':'reports.read'),
+        ...(care?[sql`SELECT id,title,status FROM public.promises_resources WHERE author_id=${ctx.userId}
+           ORDER BY submitted_at DESC LIMIT 40`]:[])
       ]);
-      return cases;
+      return care?{cases,resources}:cases;
     },
     async change(ctx,{id,status,from,reply=null}) {
       const kind=ctx.role==='minister'?'care':'report';

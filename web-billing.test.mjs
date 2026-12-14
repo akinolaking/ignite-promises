@@ -6,8 +6,8 @@ import { mountCheckout } from './web/billing/index.mjs';
 const ready = { plan:'free', mode:'test', amount:299, currency:'USD', interval:'month',
   providers:['stripe','paystack'], ready:true };
 const flush = () => new Promise(resolve => setImmediate(resolve));
-function render(t,api,props) {
-  const {window} = new JSDOM('<div id="picker"></div>',{url:'https://preview.example/'});
+function render(t,api,props,url='https://preview.example/') {
+  const {window} = new JSDOM('<div id="picker"></div>',{url});
   const picker = window.document.querySelector('#picker');
   const dispose = mountCheckout({ picker, api, account:{userId:'u',access:'free'}, ...props });
   t.after(() => {dispose();window.close();});
@@ -123,4 +123,38 @@ test('no alternate gateway is offered when only Paystack was eligible', async t 
   await flush();
   assert.doesNotMatch(picker.textContent,/Stripe/);
   assert.match(picker.textContent,/Refresh access/);
+});
+
+test('delayed signed confirmation blocks checkout but preserves management', async t => {
+  const {picker} = render(t,async () => ({...ready,manager:'stripe',awaitingEvent:true}));
+  await flush();
+  assert.match(picker.textContent,/payment confirmation/);
+  assert.equal(picker.querySelectorAll('button').length,1);
+  assert.equal(picker.querySelector('button').textContent,'Manage with Stripe');
+});
+
+test('live checkout needs the exact app origin and an explicit server release gate', async t => {
+  const app = 'https://app.mypromises.xyz';
+  const live = {...ready,mode:'live',liveCheckout:true};
+  for (const [response,url] of [[live,app+'.example'],[{...live,liveCheckout:false},app],[ready,app]]) {
+    const {picker} = render(t,async () => response,{},url);
+    await flush();
+    assert.equal(picker.querySelector('button'),null);
+  }
+  const {picker} = render(t,async () => live,{},app);
+  await flush();
+  assert.match(picker.textContent,/Renews automatically/);
+  assert.equal(picker.querySelectorAll('button').length,1);
+  assert.equal(picker.querySelector('button').textContent,'Continue with Stripe');
+  const pause = render(t,async () => ({...live,liveCheckout:false,manager:'stripe',plan:'pro'}),{},app);
+  await flush();
+  assert.equal(pause.picker.querySelector('button').textContent,'Manage with Stripe');
+});
+
+test('Google Play manages its own subscription without exposing receipt IDs', async t => {
+  const {picker} = render(t,async () => ({...ready,manager:'googleplay',plan:'pro'}));
+  await flush();
+  assert.equal(picker.querySelector('button'),null);
+  assert.equal(picker.querySelector('a').href,
+    'https://play.google.com/store/account/subscriptions?sku=promises_pro&package=com.onenetservers.ignitepromises');
 });

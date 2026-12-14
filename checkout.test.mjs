@@ -11,7 +11,8 @@ import { Problem } from './server/shared/errors.mjs';
 
 const random = () => randomBytes(20).toString('hex');
 const env = {
-  VERCEL_ENV:'preview', VERCEL_URL:'promises.preview.test',
+  VERCEL_ENV:'preview', VERCEL_URL:'promises.preview.test', VERCEL_GIT_COMMIT_REF:'feature/promises-edge-checkin',
+  PROMISES_STRIPE_RECEIVER_VERIFIED:'true', PROMISES_PAYSTACK_RECEIVER_VERIFIED:'true',
   STRIPE_SECRET_KEY:'sk_test_' + random(), STRIPE_WEBHOOK_SECRET:'whsec_' + random(),
   PAYSTACK_SECRET_KEY:'sk_test_' + random(), PAYSTACK_WEBHOOK_SECRET:'whsec_' + random()
 };
@@ -49,6 +50,10 @@ test('checkout fails closed on missing migration, live keys, production, and cli
   assert.equal((await req('billing','POST',{provider:'invalid'},'u')).code,400);
   for (const disabled of [
     {...env,VERCEL_ENV:'production'},
+    {...env,VERCEL_GIT_COMMIT_REF:'other'},
+    {...env,STRIPE_WEBHOOK_SECRET:''},
+    {...env,PROMISES_STRIPE_RECEIVER_VERIFIED:'false'},
+    {...env,PROMISES_BILLING_MODE:'live'},
     {...env,APP_ORIGIN:'https://mypromises.xyz'},
     {...env,STRIPE_SECRET_KEY:'sk_live_'+random(),PAYSTACK_SECRET_KEY:''}
   ]) {
@@ -120,7 +125,7 @@ test('isolated PostgreSQL checkouts and signed provider events', {
           metadata:{promises_attempt:id},current_period_end:Math.floor(Date.now()/1000)+86400,
           items:{data:[{quantity:1,price:{currency:'usd',unit_amount:299,recurring:{interval:'month',interval_count:1}}}]},
           latest_invoice:{
-            customer:'cus_one',subscription:'sub_one',status:'paid',livemode:false,amount_paid:299,currency:'usd',
+            id:'in_one',customer:'cus_one',subscription:'sub_one',status:'paid',livemode:false,amount_paid:299,currency:'usd',
             charge:{id:'ch_one',customer:'cus_one',status:'succeeded',paid:true,livemode:false,amount:299,currency:'usd'}
           }
         }
@@ -178,11 +183,28 @@ test('isolated PostgreSQL checkouts and signed provider events', {
     assert.equal((await connect({userId:'other'})`SELECT owner_id FROM promises_test_checkouts`).length,0);
     assert.equal((await mod.access(principal(user))).adFree,false);
   });
-  await t.test('Stripe API status grants access once, then verified refund revokes access', async () => {
+  await t.test('Stripe needs an exact signed receipt for initial and renewed access, then a verified refund revokes access', async () => {
+    const id = stripeSession.client_reference_id;
+    const completed = {id:'evt_paid',livemode:false,type:'checkout.session.completed',data:{object:{
+      metadata:{promises_attempt:id},client_reference_id:id,id:stripeSession.id,invoice:'in_one',customer:'cus_one',
+      subscription:'sub_one',amount_total:299,currency:'usd',payment_status:'paid',mode:'subscription'
+    }}};
+    const early = Buffer.from(JSON.stringify(completed));
+    assert.equal((await req('stripeWebhook','POST',early,null,signature('stripe',early))).code,503);
     stripeSession.status = 'complete';
     stripeSession.amount_total = 1;
     assert.equal((await read(user)).plan,'free');
     stripeSession.amount_total = 299;
+    const waiting = await read(user);
+    assert.equal(waiting.plan,'free');
+    assert.equal(waiting.awaitingEvent,true);
+    assert.equal(waiting.ready,false);
+    assert.equal((await start(user,stripe)).code,409);
+    await event('stripe',{...completed,id:'evt_wrong',data:{object:{...completed.data.object,invoice:'in_old'}}});
+    await event('stripe',{...completed,id:'evt_bad',type:'customer.subscription.updated'});
+    assert.equal((await mod.access(principal(user))).adFree,false);
+    await event('stripe',completed);
+    await event('stripe',completed);
     assert.equal((await read(user)).plan,'pro');
     assert.equal((await mod.access(principal(user))).adFree,true);
     assert.equal((await mod.access(principal('other'))).adFree,false);
@@ -199,8 +221,13 @@ test('isolated PostgreSQL checkouts and signed provider events', {
     stripeSession.subscription.cancel_at_period_end = false;
     stripeSession.subscription.current_period_end += 28 * 86400;
     stripeSession.subscription.latest_invoice.charge.id = 'ch_renewal';
+    stripeSession.subscription.latest_invoice.id = 'in_renewal';
+    await read(user);
+    await event('stripe',completed);
+    const [previous] = await connect({userId:user})`SELECT payment_id FROM promises_test_checkouts`;
+    assert.equal(previous.payment_id,'ch_one');
     await event('stripe',{id:'evt_renew',livemode:false,type:'invoice.paid',
-      data:{object:{customer:'cus_one'}}});
+      data:{object:{id:'in_renewal',customer:'cus_one',status:'paid',amount_paid:299,currency:'usd'}}});
     const [newer] = await connect({userId:user})`SELECT payment_id FROM promises_test_checkouts`;
     assert.equal(newer.payment_id,'ch_renewal');
     const refund = {id:'evt_refund',livemode:false,type:'charge.refunded',data:{object:{customer:'cus_one'}}};
@@ -252,6 +279,8 @@ test('isolated PostgreSQL checkouts and signed provider events', {
     tx.customer.email = 'unrelated@example.com';
     assert.equal((await read(who)).plan,'free');
     tx.customer.email = tx.email;
+    assert.equal((await read(who)).awaitingEvent,true);
+    assert.equal((await start(who,stripe)).code,409);
     const purchase = {event:'charge.success',data:{domain:'test',reference:tx.reference}};
     await event('paystack',purchase);
     await event('paystack',purchase);
@@ -263,8 +292,12 @@ test('isolated PostgreSQL checkouts and signed provider events', {
     const old = tx.reference;
     tx.reference = 'renewal-example';
     tx.paid_at = new Date(Date.now()+1000).toISOString();
-    await event('paystack',{event:'charge.success',data:{domain:'test',reference:tx.reference,
-      customer:{customer_code:'CUS_two'}}});
+    const renewal={event:'charge.success',data:{domain:'test',reference:tx.reference,customer:{customer_code:'CUS_two'}}};
+    const early=Buffer.from(JSON.stringify(renewal));
+    paid=false;
+    assert.equal((await req('paystackWebhook','POST',early,null,signature('paystack',early))).code,503);
+    paid=true;
+    await event('paystack',renewal);
     const [renewed] = await connect({userId:who})`SELECT payment_id FROM promises_test_checkouts`;
     assert.equal(renewed.payment_id,tx.reference);
     await event('paystack',{event:'refund.processed',data:{domain:'test',transaction_reference:old}});
@@ -275,5 +308,70 @@ test('isolated PostgreSQL checkouts and signed provider events', {
       customer:{customer_code:'CUS_two'}}});
     assert.equal((await read(who)).plan,'free');
     assert.equal((await mod.access(principal(who))).adFree,false);
+  });
+  await t.test('paid release needs independent switches and signed live-mode evidence in its own ledger',async ()=>{
+    // Synthetic responses and random bytes only. Production host checks run without network I/O.
+    const production={...env,VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qfQudtTk',
+      APP_ORIGIN:'https://app.mypromises.xyz',NEON_PROJECT_ID:'synthetic-empty-db',
+      DATABASE_URL:'postgresql://promises_runtime@fixture.invalid/empty',
+      PROMISES_BILLING_MODE:'live',CLERK_PUBLISHABLE_KEY:'pk_live_'+random(),CLERK_SECRET_KEY:'sk_live_'+random(),
+      STRIPE_LIVE_SECRET_KEY:'sk_live_'+random(), STRIPE_LIVE_WEBHOOK_SECRET:'whsec_'+random(),
+      PROMISES_STRIPE_LIVE_RECEIVER_VERIFIED:'true',PROMISES_STRIPE_LIVE_CHECKOUT:'enabled'};
+    for (const gate of [{PROMISES_STRIPE_LIVE_RECEIVER_VERIFIED:''},{PROMISES_STRIPE_LIVE_CHECKOUT:''},
+      {STRIPE_LIVE_WEBHOOK_SECRET:undefined},{STRIPE_LIVE_SECRET_KEY:env.STRIPE_SECRET_KEY},
+      {APP_ORIGIN:'https://mypromises.xyz'},{CLERK_SECRET_KEY:'sk_test_'+random()},
+      {NEON_PROJECT_ID:'rough-queen-87958143'},{VERCEL_PROJECT_ID:'other'},{PROMISES_BILLING_MODE:''}]) {
+      const request=call(createBilling({connect,authenticate,env:{...production,...gate},
+        fetcher:()=>assert.fail('No external request allowed')}));
+      assert.equal((await request('billing','POST',stripe,user)).code,503);
+      assert.equal((await request('billing','GET',null,user)).data.ready,false);
+    }
+    let session;
+    const fake=async (url,options)=>{
+      assert.equal(options.headers.Authorization,'Bearer '+production.STRIPE_LIVE_SECRET_KEY);
+      if (options.method==='POST') {
+        assert.equal(options.body.get('success_url'),'https://app.mypromises.xyz/Promises.html?checkout=return');
+        const id=options.body.get('client_reference_id');
+        session=structuredClone(stripeSession);
+        Object.assign(session,{id:'cs_live_local_fixture',client_reference_id:id,status:'open',livemode:true});
+        const sub=session.subscription;
+        sub.metadata.promises_attempt=id;
+        sub.livemode=sub.latest_invoice.livemode=sub.latest_invoice.charge.livemode=true;
+        sub.latest_invoice.charge.refunded=false;
+      }
+      return Response.json(session);
+    };
+    const paid=createBilling({connect,authenticate,env:production,fetcher:fake});
+    const request=call(paid);
+    const before=(await request('billing','GET',null,user)).data;
+    assert.equal(before.plan,'free');
+    assert.deepEqual(before.providers,['stripe']);
+    assert.equal((await request('billing','POST',paystack,user)).code,503);
+    assert.equal((await request('billing','POST',stripe,user)).code,200);
+    session.status='complete';
+    const id=session.client_reference_id;
+    const notice={id:'evt_live_fixture',livemode:true,type:'invoice.paid',
+      data:{object:{...session.subscription.latest_invoice,subscription_details:{metadata:{promises_attempt:id}}}}};
+    const hook=async body=>{
+      const raw=Buffer.from(JSON.stringify(body));
+      const t=Math.floor(Date.now()/1000);
+      const digest=createHmac('sha256',production.STRIPE_LIVE_WEBHOOK_SECRET).update(t+'.').update(raw).digest('hex');
+      return request('stripeWebhook','POST',raw,null,{'stripe-signature':'t='+t+',v1='+digest});
+    };
+    const raw=Buffer.from(JSON.stringify(notice));
+    assert.equal((await request('stripeWebhook','POST',raw,null,signature('stripe',raw))).code,400);
+    assert.equal((await hook({...notice,livemode:false})).code,200);
+    assert.equal((await paid.access(principal(user))).adFree,false);
+    assert.equal((await hook(notice)).code,200);
+    assert.equal((await paid.access(principal(user))).adFree,true);
+    assert.equal((await mod.access(principal(user))).adFree,false);
+    const sql=connect({userId:user});
+    assert.equal((await sql`SELECT state FROM promises_paid_checkouts`)[0].state,'active');
+    assert.equal((await sql`SELECT state FROM promises_test_checkouts`)[0].state,'revoked');
+    assert.equal((await sql`SELECT event_id FROM promises_paid_billing_events`).length,1);
+    assert.equal((await connect({userId:'other'})`SELECT * FROM promises_paid_billing_events`).length,0);
+    const stopped=createBilling({connect,authenticate,env:{...production,PROMISES_STRIPE_LIVE_CHECKOUT:''},fetcher:fake});
+    assert.equal((await stopped.access(principal(user))).adFree,true);
+    assert.equal((await call(stopped)('billing','GET',null,user)).data.manager,'stripe');
   });
 });

@@ -36,10 +36,11 @@ function weekDays(now, entries) {
   });
 }
 
-export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go, live = false }) {
+export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go, open, live = false }) {
   const { width, fontScale } = useWindowDimensions();
   const now = new Date();
   const greeting = now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening';
+  const saved = entries.find(e => e.day === dayKey(now));
   const firstName = name.trim().split(/\s+/)[0];
   const days = weekDays(now, entries);
   const count = days.filter(day => day.done).length;
@@ -103,6 +104,12 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
       ))}
     </View>
 
+    {saved && open && <Pressable accessibilityRole="button" onPress={() => open(saved.moodId,saved)}
+      style={({ pressed }) => [s.line, pressed && s.pressed]}>
+      <Feather name="book-open" size={20} color={iris} />
+      <Text style={[s.label, s.flex]}>Today’s Promise · {saved.ref}</Text>
+      <Feather name="chevron-right" size={20} color={muted} />
+    </Pressable>}
     <Pressable accessibilityRole="button" onPress={() => go('type')}
       style={({ pressed }) => [s.line, pressed && s.pressed]}>
       <Feather name="edit-3" size={20} color={iris} />

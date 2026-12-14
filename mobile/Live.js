@@ -4,7 +4,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Landscape } from './Art';
-import { sessionCode, webInvite, webRoom, publicPage } from './release.mjs';
+import { sessionCode, sessionInvite, webRoom, publicPage } from './release.mjs';
 
 const themes = { peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance' };
 const blue='#414FE7', ink='#121A34', grey='#576580', mist='#F3F6FC';
@@ -14,6 +14,33 @@ function Action({ label, onPress, subtle=false, disabled=false }) {
     style={({ pressed })=>[styles.action, subtle && styles.subtle, {opacity:disabled ? .45 : pressed ? .72 : 1}]}>
     <Text style={[styles.bold, {color:subtle ? blue : 'white'}]}>{label}</Text>
   </Pressable>;
+}
+
+// Mount only after an explicit tap. The Expo hook owns teardown and releases
+// the native player on leave, role changes, revocation and room closure.
+function Playing({url,stop}) {
+  const {useAudioPlayer,useAudioPlayerStatus}=require('expo-audio');
+  const player=useAudioPlayer(url);
+  const state=useAudioPlayerStatus(player);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    try {player.play();}
+    catch {setFailed(true);}
+  },[player]);
+  const ended=failed||state.didJustFinish||state.playbackState==='error';
+  return <>
+    <Text accessibilityLiveRegion="polite" style={styles.note}>{ended?'Broadcast unavailable.':
+      state.playing?'Listening to worship audio':'Connecting to the encoder…'}</Text>
+    <Action label={ended?'Close player':'Stop listening'} onPress={stop} subtle/>
+  </>;
+}
+
+function DeviceAudio({playback}) {
+  // A heartbeat renews the ticket for *new* connections. Never replace a
+  // playing stream just because its short-lived start credential rotated.
+  const [source,setSource]=useState(null);
+  return source?<Playing url={source} stop={()=>setSource(null)}/>:
+    <Action label="Listen to worship audio" onPress={()=>setSource(playback)}/>;
 }
 
 function Display({ room }) {
@@ -54,11 +81,43 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
   const [message,setMessage] = useState('');
   const {room,host,shared} = session || {};
   const browser = !room?.ended && webRoom(account.base, room?.code);
-  const invite = host && !room?.ended && (webInvite(account.production, room?.code) || browser);
+  const invite = host && !room?.ended && sessionInvite(account.base, room?.code);
   const consoleURL = publicPage(account.base, '/Console.html');
   const launch = url => Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open your browser. Please try again.'));
   const post = useRef(null), poll = useRef(null), alive = useRef(true);
   const {api} = account;
+  function visitor(key) {
+    const guests=identifiers.current.guests;
+    if (!guests.has(key)) guests.set(key,{token:randomUUID(),theme:null});
+    return guests.get(key);
+  }
+  async function depart(){
+    if(host || !room?.admissionRequired || room.ended)return;
+    try { await api('/api/live','POST',{action:'depart',code:room.code,token:visitor(room.code).token}); }
+    catch { /* A missed departure is released by the server lease. */ }
+  }
+  async function openAudio(){
+    if(!room?.admissionRequired)return launch(browser);
+    const key=room.code;
+    setBusy(true);
+    poll.current?.abort();
+    await depart();
+    if(!alive.current)return;
+    setCode(key);
+    setSession(null);
+    setBusy(false);
+    await launch(browser);
+  }
+  async function report(reason){
+    if (!room?.admitted || host || busy)return;
+    setBusy(true);
+    try {
+      await api('/api/live','POST',{action:'report',code:room.code,token:visitor(room.code).token,reason});
+      if(alive.current)setMessage('Sent to the Promises team for review.');
+    } catch {
+      if(alive.current)setMessage('Couldn’t send this report. Try again.');
+    } finally {if(alive.current)setBusy(false);}
+  }
 
   useEffect(()=>{
     alive.current = true;
@@ -82,14 +141,19 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
       if (post.current || poll.current) return schedule();
       const task = poll.current = new AbortController();
       try {
-        const updated = await api('/api/live?code='+checkCode,'GET',undefined,task.signal);
+        const updated = room.admissionRequired ? await api('/api/live','POST',
+          host?{action:'resume',code:checkCode}:{action:'join',code:checkCode,token:visitor(checkCode).token},task.signal)
+          : await api('/api/live?code='+checkCode,'GET',undefined,task.signal);
         if (!closed && !task.signal.aborted && updated?.code===checkCode) {
           setSession(prev=>prev?.room.code===checkCode ? {...prev,room:updated} : prev);
           setMessage(old=>old==='Reconnecting…' ? '' : old);
         }
       } catch (err) {
         if (!closed && !task.signal.aborted) {
-          if ([404,410].includes(err.status)) {
+          if (err.status===403) {
+            setSession(null);
+            setMessage('You no longer have access to this session.');
+          } else if ([404,410].includes(err.status)) {
             setSession(prev=>prev && {...prev,room:{...prev.room,ended:true}});
           } else setMessage('Reconnecting…');
         }
@@ -113,7 +177,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
       poll.current?.abort();
       poll.current=null;
     };
-  }, [room?.code,room?.ended,api,setSession]);
+  }, [room?.code,room?.ended,room?.admissionRequired,api,setSession,host]);
 
   async function send(action) {
     if (!alive.current || post.current) return;
@@ -130,11 +194,13 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
         body={action,title:title.trim(),moodId,requestId:ids.pending.requestId};
       } else if (action==='share' || action==='withdraw') {
         // Reuse one token across retries, changes and rejoining in this app session.
-        if (!ids.guests.has(nextCode)) ids.guests.set(nextCode,{token:randomUUID(),theme:null});
-        token=ids.guests.get(nextCode);
+        token=visitor(nextCode);
         body={action:'share',code:nextCode,token:token.token,theme:action==='withdraw'?null:selection};
       } else if (action!=='join') body={action,code:nextCode};
-      const next=await api(body?'/api/live':'/api/live?code='+nextCode,body?'POST':'GET',body,controller.signal);
+      let next=await api(body?'/api/live':'/api/live?code='+nextCode,body?'POST':'GET',body,controller.signal);
+      if (action==='join' && next?.code===nextCode && next.admissionRequired && !next.ended && !controller.signal.aborted) {
+        next=await api('/api/live','POST',{action:'join',code:nextCode,token:visitor(nextCode).token},controller.signal);
+      }
       if (controller.signal.aborted) return;
       if (!next || !/^[A-Z0-9]{6}$/.test(next.code) || (action!=='create' && next.code!==nextCode) ||
           !Number.isFinite(next.total) || !next.counts) throw new Error('Invalid session');
@@ -150,7 +216,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
         else setMessage(({
           400:'Check your details and try again.',
           401:'Sign in again to continue.',
-          403:'Only the host can manage this session.',
+          403:action==='join'?'You don’t have access to this session.':'Only the host can manage this session.',
           404:'We couldn’t find that session. Check the code.',
           409:'The session changed. Try again with the latest code.',
           410:'This session has ended.',
@@ -164,7 +230,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
     }
   }
 
-  const leave=()=>{setSession(null);onExit();};
+  const leave=()=>{void depart();setSession(null);onExit();};
   const error=message?<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>:null;
   if (!account.connected) return <>
     <Text style={styles.title}>Ignite Live</Text>
@@ -176,11 +242,24 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
     <Action label="Check in" onPress={()=>{setSession(null);onCheck();}}/>
     <Action label="Done" subtle onPress={leave}/>
   </>;
+  if (room && !host && room.admissionRequired && !room.admitted) return <>
+    <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.bold}>
+      {room.scheduled?'Starting '+new Date(room.startsAt).toLocaleString():room.locked?'Admissions paused':'You’re number '+room.position+' in the queue'}
+    </Text>
+    <Text style={styles.note}>We’ll let you in automatically when a place opens.</Text>
+    {error}
+    <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
+  </>;
   if (room) return <>
     <Display room={room}/>
+    {room.scheduled && <Text style={styles.note}>Scheduled for {new Date(room.startsAt).toLocaleString()}</Text>}
+    {room.visitor && <Text style={styles.note}>Guest {room.visitor.slice(0,6)}</Text>}
     {error}
     {host && consoleURL && <Action label="Open host Console" disabled={busy} onPress={()=>launch(consoleURL+'#live='+room.code)}/>}
-    {!host && browser && <Action label="Listen in browser" disabled={busy} onPress={()=>launch(browser)}/>}
+    {!host && room.admitted && room.playback?.startsWith('https://media.mypromises.xyz/v1/') &&
+      <DeviceAudio key={room.playback.split('?')[0]} playback={room.playback}/>}
+    {!host && browser && !room.playback && <Action label="Listen in browser" disabled={busy} onPress={openAudio}/>}
     {onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
     {host ? <>
       {invite && <Action label="Share invite" disabled={busy} onPress={async ()=>{
@@ -204,6 +283,12 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
         disabled={busy || !selection || shared===selection} onPress={()=>send('share')}/>
       {shared && <Action label="Withdraw my theme" subtle disabled={busy} onPress={()=>send('withdraw')}/>}
       <Action label="Check in on my own" subtle disabled={busy} onPress={onCheck}/>
+      {room.admitted && <Action label="Report session" subtle disabled={busy}
+        onPress={()=>Alert.alert('Report session','Choose a reason.',[
+          {text:'Inappropriate content',onPress:()=>report('content')},
+          {text:'Safety concern',onPress:()=>report('safety')},
+          {text:'Audio problem',onPress:()=>report('sound')}
+        ],{cancelable:true})}/>}
       <Action label="Leave session" subtle disabled={busy} onPress={leave}/>
     </>}
   </>;
@@ -244,7 +329,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
 }
 
 const styles=StyleSheet.create({
-  title:{fontFamily:'Newsreader',fontSize:36,lineHeight:41,letterSpacing:-.7,color:ink,marginVertical:12},
+  title:{fontFamily:'Newsreader',fontSize:31,lineHeight:37,letterSpacing:-.7,color:ink,marginVertical:12},
   bold:{fontFamily:'DMBold',fontSize:16,color:ink},note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey},
   input:{borderWidth:1,borderColor:'#BCC7E8',fontSize:18,padding:16,color:ink,fontFamily:'DMSans',borderRadius:16},
   action:{backgroundColor:blue,borderRadius:32,minHeight:55,padding:12,justifyContent:'center',alignItems:'center'},

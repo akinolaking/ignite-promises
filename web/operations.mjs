@@ -45,7 +45,7 @@ export function clearSupport(){
   revision++;
   if(active){const el=active;active=null;if(el.open)el.close?.();el.remove()}
 }
-export async function openSupport({api,section='care',ref,prayer,model,required=false,onDecline}={}){
+export async function openSupport({api,section='care',ref,prayer,model,required=false,onDecline,onDelete}={}){
   clearSupport();
   const ticket=revision,live=()=>ticket===revision;
   const dialog=node('dialog'),title=node('h2'),view=node('div'),error=node('p');
@@ -56,6 +56,7 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
   error.setAttribute('role','alert');
   dialog.className='promises-dialog';dialog.setAttribute('aria-labelledby',title.id);
   dialog.append(node('style',style),title,view,error,close);
+  if(required&&onDelete)dialog.append(button('Delete account',()=>{if(!sending&&live())onDelete()}));
   dialog.addEventListener('cancel',e=>{e.preventDefault();leave()});
   function screen(heading,...items){
     if(!live())return;
@@ -118,9 +119,12 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
         row=>screen('Report received',node('p','Reference '+row.id+'. You can check the outcome under Prayer and follow-up.')));
     },true));
   }
-  function handover(data){
-    screen('Ask for a conversation',node('p','Your chosen minister can respond here. Keep personal contact details out of your message.'));
-    const choice=dropdown(view,'Who should receive this?',data.ministers.map(m=>[m.key,m.name+' · '+m.ministry]));
+  function handover(data,prior=null){
+    screen(prior?'Choose another minister':'Ask for a conversation',node('p',prior?
+      'Sending this request withdraws your earlier message. Only your new message goes to the minister you choose.':
+      'Your chosen minister can respond here. Keep personal contact details out of your message.'));
+    const available=data.ministers.filter(m=>m.key!==prior?.recipientKey);
+    const choice=dropdown(view,'Who should receive this?',available.map(m=>[m.key,m.name+' · '+m.ministry]));
     const label=node('label','Message'),field=node('textarea');
     field.rows=4;field.maxLength=800;field.autocomplete='off';
     field.placeholder='I’d like someone to pray with me.';
@@ -132,7 +136,7 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
       if(!field.value.trim()||!agree.checked){
         error.textContent='Write a message and confirm who can read it.';return;
       }
-      save({action:'care',requestId:id,minister:choice.value,message:field.value.trim(),consent:true},
+      save({...(prior?{action:'reroute',id:prior.id}:{action:'care'}),requestId:id,minister:choice.value,message:field.value.trim(),consent:true},
         row=>screen('Request received',node('p','Reference '+row.id+'. Check Prayer and follow-up for a reply.')));
     },true),button('Back',()=>carePage(data)));
   }
@@ -142,6 +146,13 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
     if(data?.ministers.length)view.append(button('Talk with a minister',()=>handover(data),true));
     else view.append(node('p',!api?'Sign in to check for available ministers.':
       !data?'We couldn’t check availability. Try again later.':'No minister is available here right now.'));
+    if(data?.resources?.length){
+      view.append(node('h3','More to explore'));
+      for(const {title,content} of data.resources){
+        const reading=node('details');
+        reading.append(node('summary',title),node('p',content));view.append(reading);
+      }
+    }
     if(!data?.requests.length)return;
     view.append(node('h3','Your requests'));
     for(const req of data.requests){
@@ -149,6 +160,9 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
       row.append(node('strong',req.kind==='care'?(req.minister||'Care request'):'Prayer report'),
         node('p',req.status+' · '+new Date(req.createdAt).toLocaleDateString('en-GB')+'\n'+req.id));
       if(req.reply)row.append(node('p',req.reply));
+      if(req.needsHandover)row.append(node('p','Please choose another minister or withdraw this request.'));
+      if(req.kind==='care'&&['open','accepted'].includes(req.status)&&data.ministers.some(m=>m.key!==req.recipientKey))
+        row.append(button('Choose another minister',()=>handover(data,req)));
       row.append(button('Withdraw',()=>{
         if(confirm('Withdraw this request and remove its message and reply?'))
           save({action:'withdraw',id:req.id},()=>{

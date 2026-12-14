@@ -37,6 +37,23 @@ export function historyWindow(timeZone = 'UTC', now = new Date()) {
   return { today, first: first.toISOString().slice(0, 10) };
 }
 
+// Save the confirmed snapshot only. No transcript, raw check-in or prompts.
+function confirmedContext(value, moodId, moods) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some(k => !['moodIds','ownFeeling','translation','prayer','source'].includes(k))) bad('Invalid reading details');
+  const { moodIds, ownFeeling = '', translation, prayer, source } = value;
+  if (!Array.isArray(moodIds) || moodIds.length < 1 || moodIds.length > 4 ||
+      moodIds[0] !== moodId || new Set(moodIds).size !== moodIds.length ||
+      moodIds.some(id => !moods.some(m => m.id === id))) bad('Choose up to four feelings');
+  if (typeof ownFeeling !== 'string' || ownFeeling.length > 60 ||
+      /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(ownFeeling)) bad('Invalid feeling');
+  if (!['KJV','NKJV','AMP','TPT','NIV'].includes(translation) ||
+      !['Guided prayer','On-device AI draft','Your own words'].includes(source) ||
+      typeof prayer !== 'string' || !prayer.trim() || prayer.length > 700 ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(prayer)) bad('Invalid reading details');
+  return { moodIds, ownFeeling: ownFeeling.trim(), translation, prayer: prayer.trim(), source };
+}
+
 export function confirmedEntry(body, moods, limit = 2000, count = text => text.length) {
   const { moodId, day, ref, reflection = '' } = body;
   const choice = moods.find(m => m.id === moodId && m.ref === ref);
@@ -49,7 +66,9 @@ export function confirmedEntry(body, moods, limit = 2000, count = text => text.l
   }
   const clean = reflection.trim();
   if (count(clean) > limit) bad('Reflections can have up to ' + limit + ' characters.');
-  return { moodId, day, ref, reflection: clean };
+  const entry = { moodId, day, ref, reflection: clean };
+  if (Object.hasOwn(body, 'context')) entry.context = confirmedContext(body.context, moodId, moods);
+  return entry;
 }
 
 export function journeyService({ store, hasDatabase, readings, journalLimit, characterCount }) {

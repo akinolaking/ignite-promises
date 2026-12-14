@@ -12,7 +12,8 @@ export function operationsRoutes({authenticate,service}) {
   return {
     operations:handle(service.account,['version','accepted','privacy','training','id','consent','requestId',
       'minister','message','reason','ref','prayer','model']),
-    cockpit:handle(service.cockpit,['reviewer','id','handle','reason']),
-    ministry:handle(service.ministry,['id','reply'])
+    cockpit:handle(service.cockpit,['reviewer','id','handle','reason','user','scope','name','ministry','verified',
+      'checked','provider','enabled','status','category','priority']),
+    ministry:handle(service.ministry,['id','reply','title','content'])
   };
 }

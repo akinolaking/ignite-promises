@@ -1,10 +1,10 @@
--- Preview only. Apply after schema.sql, live.sql and production.sql.
+-- Apply after schema.sql, live.sql and production.sql. Keep test and paid ledgers physically separate.
 -- Test access is never consulted on production, even with a shared database.
 BEGIN;
 CREATE TABLE IF NOT EXISTS public.promises_test_checkouts (
   owner_id text PRIMARY KEY,
   attempt_id uuid NOT NULL UNIQUE,
-  provider text NOT NULL CHECK (provider IN ('stripe','paystack')),
+  provider text NOT NULL CHECK (provider IN ('stripe','paystack','googleplay')),
   state text NOT NULL DEFAULT 'starting'
     CHECK (state IN ('starting','open','active','expired','revoked','paused')),
   session_id text,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.promises_test_checkouts (
   UNIQUE(provider,payment_id)
 );
 CREATE TABLE IF NOT EXISTS public.promises_test_billing_events (
-  provider text NOT NULL CHECK (provider IN ('stripe','paystack')),
+  provider text NOT NULL CHECK (provider IN ('stripe','paystack','googleplay')),
   event_id text NOT NULL,
   attempt_id uuid NOT NULL,
   owner_id text NOT NULL,
@@ -68,4 +68,36 @@ GRANT SELECT, INSERT, UPDATE (attempt_id,provider,state,session_id,redirect_url,
   ON public.promises_test_checkouts TO promises_runtime;
 GRANT SELECT, INSERT ON public.promises_test_billing_events TO promises_runtime;
 GRANT SELECT, INSERT, UPDATE (claim,claimed_at,plan_code) ON public.promises_test_plan TO promises_runtime;
+-- Idempotent extension for existing pilot ledgers.
+ALTER TABLE public.promises_test_checkouts DROP CONSTRAINT IF EXISTS promises_test_checkouts_provider_check;
+ALTER TABLE public.promises_test_checkouts ADD CONSTRAINT promises_test_checkouts_provider_check CHECK (provider IN ('stripe','paystack','googleplay'));
+ALTER TABLE public.promises_test_billing_events DROP CONSTRAINT IF EXISTS promises_test_billing_events_provider_check;
+ALTER TABLE public.promises_test_billing_events ADD CONSTRAINT promises_test_billing_events_provider_check CHECK (provider IN ('stripe','paystack','googleplay'));
+
+-- Paid data starts empty. Test records can never migrate or be promoted by a switch.
+CREATE TABLE IF NOT EXISTS public.promises_paid_checkouts (LIKE public.promises_test_checkouts INCLUDING ALL);
+CREATE TABLE IF NOT EXISTS public.promises_paid_billing_events (LIKE public.promises_test_billing_events INCLUDING ALL);
+REVOKE ALL ON public.promises_paid_checkouts, public.promises_paid_billing_events FROM PUBLIC, promises_runtime;
+ALTER TABLE public.promises_paid_checkouts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promises_paid_billing_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promises_paid_checkouts FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.promises_paid_billing_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS promises_paid_checkout_owner ON public.promises_paid_checkouts;
+DROP POLICY IF EXISTS promises_paid_checkout_match ON public.promises_paid_checkouts;
+DROP POLICY IF EXISTS promises_paid_receipt_owner ON public.promises_paid_billing_events;
+CREATE POLICY promises_paid_checkout_owner ON public.promises_paid_checkouts TO promises_runtime
+  USING (owner_id = nullif(current_setting('app.user_id',true),''))
+  WITH CHECK (owner_id = nullif(current_setting('app.user_id',true),''));
+CREATE POLICY promises_paid_checkout_match ON public.promises_paid_checkouts FOR SELECT TO promises_runtime
+  USING (current_setting('app.user_id',true) IN (
+    'hook:' || provider || ':' || attempt_id::text,
+    'hook:' || provider || ':' || customer_id,
+    'hook:' || provider || ':' || payment_id));
+CREATE POLICY promises_paid_receipt_owner ON public.promises_paid_billing_events TO promises_runtime
+  USING (owner_id = nullif(current_setting('app.user_id',true),''))
+  WITH CHECK (owner_id = nullif(current_setting('app.user_id',true),''));
+GRANT SELECT, INSERT, UPDATE (attempt_id,provider,state,session_id,redirect_url,
+  plan_code,customer_id,payment_id,paid_until,revision,changed_at)
+  ON public.promises_paid_checkouts TO promises_runtime;
+GRANT SELECT, INSERT ON public.promises_paid_billing_events TO promises_runtime;
 COMMIT;

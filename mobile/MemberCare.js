@@ -32,6 +32,72 @@ export function Notices({account}) {
     </Pressable> : null;
   })}</View>;
 }
+const deletionErrors={
+  recent_login_required:'Sign out, sign back in and retry within five minutes. Use two-step verification if enabled.',
+  billing_unresolved:'Resolve pending payments or subscriptions and wait for the paid period to end before trying again.',
+  handover_required:'Arrange a handover of outstanding ministry or staff duties before deletion.',
+  confirmation_expired:'Confirmation expired. Start again to request a new one.',
+  account_paused:'Contact support to review your account restrictions.'
+};
+
+export function DeleteAccount({account}) {
+  const [ticket,setTicket]=useState(null);
+  const [confirmation,setConfirmation]=useState('');
+  const [busy,setBusy]=useState(false);
+  const task=useRef(null);
+  const active=useRef(true);
+  useEffect(()=>{
+    active.current=true;
+    return ()=>{active.current=false;task.current?.abort();};
+  },[account.userId]);
+  function cancel() {setTicket(null);setConfirmation('');}
+  async function submit(final=false) {
+    if(task.current||!active.current||!account.userId)return;
+    if(final&&(!ticket||confirmation!=='DELETE'))return;
+    const ctrl=task.current=new AbortController();
+    setBusy(true);
+    try {
+      const body=final?{action:'deleteConfirm',confirmation,challenge:ticket.challenge}:{action:'deleteRequest'};
+      const data=await account.api('/api/account','POST',body,ctrl.signal);
+      if(ctrl.signal.aborted)return;
+      if(!final){
+        if(!/^[a-f0-9]{64}$/.test(data?.challenge))throw Error();
+        setTicket(data);
+        return;
+      }
+      cancel();
+      if(data?.identityPending){
+        await account.signOut();
+        Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');
+      }else if(data?.deleted) {
+        const signedOut=await account.signOut();
+        Alert.alert('Your account has been deleted',signedOut?'':'Close the app and reopen it to clear this session.');
+      }else throw Error();
+    } catch(error) {
+      if(ctrl.signal.aborted)return;
+      cancel();
+      Alert.alert('Couldn’t confirm deletion',deletionErrors[error.code]||'Check your connection, sign in again and retry.');
+    } finally {
+      if(!ctrl.signal.aborted)setBusy(false);
+      if(task.current===ctrl)task.current=null;
+    }
+  }
+  if(!ticket)return <Action label={busy?'Checking account…':'Delete account'} plain disabled={busy} onPress={()=>submit()}/>;
+  return <View style={s.panel}>
+    <Text style={s.label} accessibilityRole="header">Permanently delete your account?</Text>
+    <Text style={s.body}>{ticket.retry?'Your Promises data has already been removed. Finish deleting your sign-in.':
+      'This erases your journal, requests, invitations and hosted sessions. Export anything you want to keep first. Cancel external subscriptions separately. Limited billing and audit records may remain.'}</Text>
+    <Text style={s.note}>Type DELETE to confirm. This cannot be undone.</Text>
+    <TextInput accessible accessibilityLabel="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation}
+      style={[s.input,{minHeight:50}]} autoCorrect={false} autoCapitalize="characters" editable={!busy} maxLength={12}/>
+    <Action plain label="Keep account" onPress={cancel} disabled={busy}/>
+    <Action label="Delete permanently" disabled={busy||confirmation!=='DELETE'} onPress={()=>
+      Alert.alert('Delete permanently?','This cannot be undone.',[
+        {text:'Cancel',style:'cancel'}, {text:'Delete',style:'destructive',onPress:()=>submit(true)}
+      ])}/>
+  </View>;
+}
+
 function Terms({account,version,previous,onSuccess}) {
   const [terms,setTerms]=useState(!!previous);
   const [privacy,setPrivacy]=useState(!!previous);
@@ -80,6 +146,7 @@ export function MemberGate({account,children}) {
       <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/></>:
       home?<Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>:<ActivityIndicator color={iris}/>}
     <Action label="Sign out" plain onPress={account.signOut}/>
+    {!!account.userId&&<DeleteAccount account={account}/>}
   </ScrollView></SafeAreaView>;
 }
 
@@ -90,7 +157,12 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
   const pending=useRef(null);
-  const selected=home.ministers?.find(m=>m.key===minister);
+  const [reroute,setReroute]=useState(null);
+  const ministers=(home.ministers||[]).filter(m=>m.key!==reroute?.recipientKey);
+  const selected=ministers.find(m=>m.key===minister);
+  function changeRecipient(row=null){
+    setReroute(row);setMinister('');setMessage('');setConsent(false);pending.current=null;
+  }
   const report=mode==='report';
   const ready=consent&&(report?!!reason:!!selected&&!!message.trim());
   const active=useRef(true);
@@ -106,7 +178,7 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
         if(action.action!=='withdraw') {
           pending.current=null;setConsent(false);setMessage('');setReason('');
           Alert.alert(report?'Report received':'Request received','You can follow its progress under You.');
-          onBack();
+          if(action.action==='reroute')changeRecipient();else onBack();
         }
       }
       const updated=await account.api(path);
@@ -117,7 +189,9 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
   }
   function submit() {
     if(!ready||busy)return;
-    const draft=report?{action:'report',ref:media.ref,prayer:media.prayer,model:'local',reason,consent}:
+    const model=({'On-device AI draft':'generated','Guided prayer':'local','Your own words':'edited'})[media?.prayerSource]||'authored';
+    const draft=report?{action:'report',ref:media.ref,prayer:media.prayer,model,reason,consent}:
+      reroute?{action:'reroute',id:reroute.id,message:message.trim(),minister,consent}:
       {action:'care',message:message.trim(),minister,consent};
     const key=JSON.stringify(draft);
     if(pending.current?.key!==key)pending.current={key,id:randomUUID()};
@@ -125,7 +199,7 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
   }
   if(mode==='notices')return <Terms account={account} version={home.version} previous={home.consent}
     onSuccess={consent=>{setHome({...home,consent});onBack();}}/>;
-  if(mode==='requests')return <>
+  if(mode==='requests'&&!reroute)return <>
     <Text accessibilityRole="header" style={s.title}>Your requests</Text>
     <Action label="Refresh requests" plain disabled={busy} onPress={()=>request()}/>
     {!home.requests?.length&&<Text style={s.note}>Your care requests and prayer reports will appear here.</Text>}
@@ -133,10 +207,17 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
       <Text style={s.label}>{row.kind==='care'?'Pastoral care':'Prayer report'} · {row.status}</Text>
       {!!row.minister&&<Text style={s.body}>{row.minister}</Text>}
       {!!row.reply&&<Text style={s.body}>{row.reply}</Text>}
+      {row.needsHandover===true&&<Text style={s.body} accessibilityRole="alert">Please choose another minister or withdraw this request.</Text>}
+      {row.kind==='care'&&['open','accepted'].includes(row.status)&&home.ministers?.some(m=>m.key!==row.recipientKey)&&
+        <Action label="Choose another minister" plain disabled={busy} onPress={()=>changeRecipient(row)}/>}
       <Action label="Withdraw" plain disabled={busy} onPress={()=>Alert.alert('Withdraw this request?',
         'This also removes any reply from your inbox.',[{text:'Keep'}, {text:'Withdraw',style:'destructive',onPress:()=>request({action:'withdraw',id:row.id})}])}/>
     </View>)}
     <Action label="Ask for prayer" onPress={()=>onMode('care')}/>
+    {!!home.resources?.length&&<Text accessibilityRole="header" style={s.label}>Reviewed resources</Text>}
+    {home.resources?.map(item=><View style={s.panel} key={item.id}>
+      <Text style={s.label}>{item.title}</Text><Text style={s.body} selectable>{item.content}</Text>
+    </View>)}
   </>;
   if(report)return <>
     <Text accessibilityRole="header" style={s.title}>Report this prayer</Text>
@@ -148,20 +229,22 @@ export function MemberCentre({account,home,setHome,onBack,mode,media,onMode}) {
     <Action label="Send report" disabled={!ready||busy} onPress={submit}/>
   </>;
   return <>
-    <Text accessibilityRole="header" style={s.title}>A step of faith</Text>
-    <Text style={s.body}>Jesus, I turn to you and trust you with my life. Forgive me, guide me and teach me to follow you. Amen.</Text>
-    <Text style={s.note}>Pray on your own or choose a minister to receive a message. Replies appear in Your requests.</Text>
-    {!home.ministers?.length&&<Text style={s.body}>No minister is available right now. You can return here later.</Text>}
-    {home.ministers?.map(m=><Action key={m.key} plain={m.key!==minister} label={m.name+' · '+m.ministry}
+    <Text accessibilityRole="header" style={s.title}>{reroute?'Choose another minister':'A step of faith'}</Text>
+    {reroute?<Text style={s.body}>Write a new message. Sending it withdraws your previous request. Your previous minister may already have read it.</Text>:<>
+      <Text style={s.body}>Jesus, I turn to you and trust you with my life. Forgive me, guide me and teach me to follow you. Amen.</Text>
+      <Text style={s.note}>Pray on your own or choose a minister to receive a message. Replies appear in Your requests.</Text>
+    </>}
+    {!ministers.length&&<Text style={s.body}>No minister is available right now. You can return here later.</Text>}
+    {ministers.map(m=><Action key={m.key} plain={m.key!==minister} label={m.name+' · '+m.ministry}
       disabled={busy} onPress={()=>{setMinister(m.key);setConsent(false);}}/>)}
     {selected&&<>
       <TextInput accessibilityLabel="Message for your minister" value={message} onChangeText={v=>{setMessage(v);setConsent(false);}}
         maxLength={800} multiline style={s.input} editable={!busy} textAlignVertical="top" placeholder="What would you like to share?"/>
       <Check checked={consent} disabled={busy} toggle={()=>setConsent(!consent)}
         label={'Send this message to '+selected.name+' at '+selected.ministry+'.'}/>
-      <Action label="Send request" disabled={!ready||busy} onPress={submit}/>
+      <Action label={reroute?'Withdraw and send new request':'Send request'} disabled={!ready||busy} onPress={submit}/>
     </>}
-    <Action label="Done" plain disabled={busy} onPress={onBack}/>
+    <Action label={reroute?'Keep original request':'Done'} plain disabled={busy} onPress={reroute?()=>changeRecipient():onBack}/>
   </>;
 }
 const s=StyleSheet.create({

@@ -1,13 +1,13 @@
 import { apiCredentials, getMedia } from './web/shared/request.mjs';
-import { saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
+import { toggleFeeling, feelingNames, snapshot, saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
 import { mountListening } from './web/listen/index.mjs';
 import { journalUI } from './web/journal/index.mjs';
 import { mountPrayer, preparePrayer, songSuggestions, recap } from './web/prayer.mjs';
-import { moods, chooseReading, localMedia, resolveMedia, readerUrl, translations } from './modules/recommendations/index.mjs';
+import { moods, chooseReading, localMedia, resolveMedia, readingReason, readerUrl, translations } from './modules/recommendations/index.mjs';
 import { suggest, fallback } from './engine.mjs';
 import { startVoice, transcribe } from './web/voice/index.mjs';
 import { landscape, downloadCard } from './modules/cards/index.mjs';
-import { initAccount, api, signIn, signUp, manageAccount, signOut, refreshAccess } from './web/identity/index.mjs';
+import { initAccount, api, signIn, signUp, manageAccount, deleteAccount, signOut, refreshAccess } from './web/identity/index.mjs';
 import { liveSession } from './web/live/index.mjs';
 
 import { mountCheckout } from './web/billing/index.mjs';
@@ -47,7 +47,7 @@ const scenes = {blue:'Blue hour',night:'Midnight',green:'Still water',purple:'Li
 const iso = (date=new Date()) => [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const dateLabel = (d, opts={day:'numeric',month:'short'}) => d.toLocaleDateString('en-GB',opts);
 let account = {userId:null, configured:false, adFree:false, sync:false};
-let profile=defaults(), entries=[], page, draft='', proposed=[], choice='', transcript=false;
+let profile=defaults(), entries=[], page, draft='', proposed=[], choices=[], ownFeeling='', transcript=false, allFrom='check';
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
 let cleanupPlans, cleanupPrayer, stopWelcome, stopListening;
@@ -94,7 +94,7 @@ function cancelJob(){
 }
 function clearDraft(){
   cancelJob();
-  draft=''; transcript=false; proposed=[]; choice=''; media=null; preferences={};
+  draft=''; transcript=false; proposed=[]; choices=[]; ownFeeling=''; allFrom='check'; media=null; preferences={};
 }
 function week(){
   const now=new Date();
@@ -143,12 +143,12 @@ function face(id) {
   return `<svg width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="${r}" fill="${color}"/><path d="${eyes} ${mouth}" stroke="#121A34" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
 }
 function check(){
-  preferences={};
-  render('check',`${bar('Check in')}<h1>How is your heart today?</h1>
-  <div class="feelings">${Object.keys(faceData).map(id=>button('manual',face(id)+match(id).label,'feeling',id,`aria-pressed="${choice===id}"`)).join('')}</div>
+  cancelJob();
+  render('check',`${bar('Check in',draft||choices.length||ownFeeling?'exitCheck':'today')}<h1>How is your heart today?</h1>${choiceHint()}
+  <div class="feelings">${Object.keys(faceData).map(id=>button('manual',face(id)+match(id).label,'feeling',id,`aria-pressed="${choices.includes(id)}"`)).join('')}</div>
   <div class="inputrow">${button('type',icon('edit')+'Describe how I feel','plain')}${button('voice',icon('mic'),'round','','aria-label="Use voice"')}</div>
   ${button('all','More feelings','link')}
-  <footer>${button('show',choice?'Continue with “'+match(choice).label.toLowerCase()+'”':'Continue','primary','',choice?'':'disabled')}</footer>`);
+  <footer>${button('show',confirmLabel(true),'primary','',choices.length?'':'disabled')}</footer>`);
 }
 function type(){
   cancelJob();
@@ -157,14 +157,29 @@ function type(){
   <footer>${button('suggest','Find my feeling','primary','',!draft.trim()||draft.length>500?'disabled':'')}
   ${button('voice',icon('mic')+(transcript?'Record again':'Use my voice'),'secondary')}${button('check','Choose a feeling myself','link')}</footer>`);
 }
+function selectedNames(){
+  return feelingNames({context:{moodIds:choices,ownFeeling:ownFeeling.trim()}},id=>match(id)?.label);
+}
+function choiceHint(){
+  return `<p class="journal-hint">Choose up to four. Your last choice leads the reading.</p>
+    <p class="checkin-selected" role="status" data-chosen>${esc(selectedNames())}</p>`;
+}
+function confirmLabel(manual){
+  return !manual?'See my Promise':choices.length===1?'Continue with “'+match(choices[0]).label.toLowerCase()+'”':'Continue';
+}
 function candidates(all=false){
   const options=all?moods:proposed;
-  render(all?'all':'options',`${bar('Your check-in',all?'check':'type')}<h1>What feels closest?</h1>
+  render(all?'all':'options',`${bar('Your check-in',all?allFrom:'type')}<h1>What feels closest?</h1>
+  ${all?`<label class="own-feeling">Name it in your words
+    <input id="own-feeling" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. homesick" value="${esc(ownFeeling)}">
+    <span>Choose the closest theme below for your reading.</span></label>`:''}
+  ${choiceHint()}
   <div class="choices">${options.map(({id,label,hint},i)=>button('pick',`
     <span class="tile">${art(Object.keys(scenes)[i%4])}</span><span><b>${label}</b><em>${hint}</em></span>
-    <i>${choice===id?icon('tick'):''}</i>`,'option',id,`aria-pressed="${id===choice}"`)).join('')}</div>
+    <i>${choices.includes(id)?icon('tick'):''}</i>`,'option',id,`aria-pressed="${choices.includes(id)}"`)).join('')}</div>
     ${all?'':button('all','None of these fit','link')}
-    <footer class="sticky">${button('show','See my Promise','primary','',choice?'':'disabled')}</footer>`);
+    ${button('type','Edit my words','link')}
+    <footer class="sticky">${button('show','See my Promise','primary','',choices.length?'':'disabled')}</footer>`);
 }
 function progress(n){
   const el=app.querySelector('progress');
@@ -173,13 +188,13 @@ function progress(n){
 function results(result){
   cancelJob();
   if(result.source==='support'){
-    draft=''; transcript=false; proposed=[]; choice='';
+    clearDraft();
     render('support',`${bar('Check in')}<h1>You deserve support right now.</h1><p>If you may be in immediate danger, contact local emergency services now.</p><p>Can you reach someone you trust and ask them to stay with you?</p><footer>${button('today','Back to Today')}</footer>`);
     return;
   }
   preferences=result.preferences || {};
   proposed=result.options;
-  choice='';
+  choices=[]; ownFeeling=''; media=null; allFrom='type';
   candidates(!proposed.length);
 }
 async function find(){
@@ -187,8 +202,12 @@ async function find(){
   cancelJob();
   const work=job=new AbortController();
   render('finding',`${bar('Check in','type')}<div class="centre"><h1>Finding the words…</h1><progress max="100" aria-label="Finding feelings"></progress>${button('quick','Show suggestions now','link')}</div>`);
-  const result=await suggest(draft,{onProgress:progress,signal:work.signal});
-  if(work===job)results(result);
+  try {
+    const result=await suggest(draft,{onProgress:progress,signal:work.signal});
+    if(work===job)results(result);
+  }catch{
+    if(work===job)results(fallback(draft));
+  }
 }
 
 function voice(){
@@ -248,7 +267,7 @@ async function finishVoice(){
     if(work!==job){pcm.fill(0); return;}
     const words=await transcribe(pcm,{signal:work.signal,onProgress:progress});
     if(work!==job)return;
-    draft=words; transcript=true;
+    draft=words; transcript=true; resetSuggestions();
     type();
     if(words.length>500)notice('Shorten your words to 500 characters to continue.');
   }catch(err){voiceProblem(err,work);}
@@ -277,23 +296,40 @@ window.addEventListener('pageshow',event=>{
   if(event.persisted)window.location.reload();
 });
 
+function backToCheck(){
+  cancelJob();
+  if(previous==='options'||previous==='all')candidates(previous==='all');
+  else check();
+}
 async function openReading(id,day=iso(),from='today',savedRef){
-  const selection=chooseReading(id,entries,preferences[id],savedRef);
+  const saved=savedRef?entries.find(e=>e.day===day):undefined;
+  if(!saved&&[ownFeeling,draft].some(t=>t&&fallback(t).source==='support'))return results({source:'support'});
+  if(!saved&&media && day===readingDay){
+    previous=from;
+    return reading();
+  }
+  const context=saved?.context, moodIds=context?.moodIds || (saved?[id]:choices);
+  const words=saved?'':draft;
+  const selection=chooseReading(id,entries,preferences[id],savedRef,{draft:words,moodIds});
   if(!selection)return;
-  const prayer=preparePrayer(selection,savedRef?'':draft);
-  clearDraft();
+  const prayer=preparePrayer(selection,words,{moodIds});
+  cancelJob();
   const work=job=new AbortController();
   previous=from; readingDay=day; scene=profile.scene; signed=false;
-  render('loading',`${bar('Your Promise',previous)}<div class="centre"><h1>One moment…</h1><progress aria-label="Loading your Promise"></progress></div>`);
-  const item=await resolveMedia(selection,path=>getMedia(path,work.signal));
+  render('loading',`${bar('Your Promise',saved?previous:'backToCheck')}<div class="centre"><h1>One moment…</h1><progress aria-label="Loading your Promise"></progress></div>`);
+  const item=await resolveMedia(selection,path=>getMedia(path,work.signal)).catch(()=>localMedia(selection));
   if(work!==job)return;
-  job=null; media={...item,...prayer}; reading();
+  job=null;
+  media={...item,...prayer,moodIds,ownFeeling:saved?context?.ownFeeling||'':ownFeeling.trim(),
+    edition:context?.translation||profile.translation, reopened:!!saved};
+  if(context?.prayer)Object.assign(media,{prayer:context.prayer,prayerSource:context.source});
+  reading();
 }
 const songLink = m => outside(m.spotifyUrl,`${icon('listen')}<span><b>${esc(m.song)}</b><em>${esc(m.artist)} · Spotify</em></span>`,'song');
 const currentEntry=()=>entries.find(e=>e.day===readingDay);
-function translationSelect(id){
+function translationSelect(id,edition=profile.translation){
   return `<select id="${id}" aria-label="Bible translation">${translations.map(key=>
-    `<option value="${key}" ${key===profile.translation?'selected':''}>${key}</option>`).join('')}</select>`;
+    `<option value="${key}" ${key===edition?'selected':''}>${key}</option>`).join('')}</select>`;
 }
 function readerLink(edition){
   const href=readerUrl(media,edition);
@@ -305,6 +341,8 @@ async function switchReader(select){
   if(!translations.includes(translation)||!media)return;
   const link=app.querySelector('[data-reader-link]');
   link.innerHTML=readerLink(translation);
+  media.edition=translation;
+  enableSave();
   select.disabled=true;
   try{
     await savePreferences({translation},owner.sync?api:undefined);
@@ -313,26 +351,35 @@ async function switchReader(select){
     if(owner===account&&select.isConnected)notice('This translation is open here, but your preference didn’t sync.');
   }finally{select.disabled=false;}
 }
+function enableSave(){
+  media.edited=true;
+  const view=app.querySelector('button[data-act="journey"].primary');
+  if(view){view.dataset.act='save';view.textContent=account.sync?'Save changes':'Keep changes for this session';}
+}
 function reading(){
   if(!media)return today();
   const saved=currentEntry();
-  const same=saved?.moodId===media.id && saved.ref===media.ref;
-  render('reading',`<section class="reading">${art(scene)}${bar('Your Promise',previous)}
-    <div class="verse"><small>${esc(media.label)}</small><h1>${esc(media.verse)}</h1>
+  const same=media.reopened && !media.edited;
+  const names=feelingNames({context:media},id=>match(id)?.label);
+  render('reading',`<section class="reading">${art(scene)}${bar('Your Promise',media.reopened?'returnToHistory':'backToCheck')}
+    <div class="verse"><small>${esc(names)}</small><h1>${esc(media.verse)}</h1>
     ${outside(media.bibleUrl,esc(media.ref)+' · '+esc(media.version),'verseRef')}</div>
     ${button('studio','Make a card','white')}</section>
     <section class="readingDetails"><div class="reader-picker">
-      ${translationSelect('reader-translation')}<span data-reader-link aria-live="polite">${readerLink(profile.translation)}</span>
-    </div><h2>A prayer for today</h2><div id="prayer"></div>
+      ${translationSelect('reader-translation',media.edition)}<span data-reader-link aria-live="polite">${readerLink(media.edition)}</span>
+    </div><details class="journal-songs reasoning"><summary>Why this passage?</summary><p>${esc(readingReason(media))}</p></details>
+    <h2>A prayer for today</h2><div id="prayer"></div>
     ${songLink(media)}
     <details class="journal-songs"><summary>More songs for this prayer</summary>
     ${songSuggestions(media).map(songLink).join('')}</details>
-    <footer>${same?button('journey','View in Journey'):button('save',saved?'Replace today’s Promise':account.sync?'Save to Journey':'Keep for this session')}
-    ${button('reflect',same&&saved.reflection?'Read reflection':'Write a reflection','link')}
+    <footer>${same?button('journey','View in Journey'):button('save',media.reopened?'Save changes':saved?'Replace today’s Promise':account.sync?'Save to Journey':'Keep for this session')}
+    ${button('reflect',saved?.reflection?'Read reflection':'Write a reflection','link')}
     ${account.userId&&account.adFree?button('shareFeeling','Share my feeling','secondary'):''}
     ${account.userId?button('reportPrayer','Report this prayer','link'):''}
     <span class="credit">${esc(media.attribution)}</span></footer></section>`);
-  cleanupPrayer=mountPrayer(app.querySelector('#prayer'),media);
+  cleanupPrayer=mountPrayer(app.querySelector('#prayer'),media,undefined,{
+    onChange:enableSave,pro:account.adFree,edition:()=>media.edition,request:(path,signal)=>api(path,'GET',undefined,signal)
+  });
 }
 function reflect(){
   journal.reflect(media,currentEntry());
@@ -340,6 +387,7 @@ function reflect(){
 async function save(){
   if(!media)return;
   const data={moodId:media.id,day:readingDay,ref:media.ref};
+  if(!account.sync||account.journalLimit)data.context=snapshot(media,media.edition);
   const note=document.querySelector('#reflection');
   if(note){
     if(!journal.validate(note))return;
@@ -401,6 +449,7 @@ function you(){
   ${entries.length||account.lockedCount?button('clear','Clear Journey','link danger'):''}
   <a href="/web/operations-notices.html" class="inline">Terms, privacy and AI</a>
   ${account.userId&&!account.suspended?button('pauseAccount','Pause account','link'):''}
+  ${account.userId&&(!account.suspended||account.selfPaused)?button('deleteAccount','Delete account','link danger'):''}
   ${account.userId?button('out','Sign out','link'):''}</section>${nav('you')}`);
 }
 function subscription(back=page==='gate'?'voice':'you'){
@@ -449,17 +498,24 @@ async function removeEntries(){
   if(owner!==account)return;
   entries=updated;account.lockedCount=0;journal.cleared();you();
 }
+function resetSuggestions(){
+  choices=[];ownFeeling='';proposed=[];preferences={};media=null;
+}
 function select(act,id){
+  if(act!=='preferred'){
+    const next=toggleFeeling(choices,id);
+    if(next===choices)return notice('Unselect one feeling before choosing another.');
+    choices=next;media=null;
+    const confirm=app.querySelector('[data-act=show]');
+    confirm.disabled=!choices.length;
+    confirm.textContent=confirmLabel(act==='manual');
+    app.querySelector('[data-chosen]').textContent=selectedNames();
+    if(act==='manual')app.querySelector('.bar button').dataset.act=choices.length||draft||ownFeeling?'exitCheck':'today';
+  }
   for(const el of app.querySelectorAll('[data-act="'+act+'"]')){
-    const selected=el.dataset.value===id;
+    const selected=act==='preferred'?el.dataset.value===id:choices.includes(el.dataset.value);
     el.setAttribute('aria-pressed',String(selected));
     if(act==='pick')el.querySelector('i').innerHTML=selected?icon('tick'):'';
-  }
-  if(act!=='preferred'){
-    choice=id;
-    const confirm=app.querySelector('[data-act=show]');
-    confirm.disabled=false;
-    if(act==='manual')confirm.textContent='Continue with “'+match(id).label.toLowerCase()+'”';
   }
 }
 const live=liveSession({app,render,bar,button,icon,esc,art,api,notice,account:()=>account,signIn,check});
@@ -475,13 +531,18 @@ const actions={
   liveSupport:()=>openSupport({api:account.userId&&!account.suspended?api:null,section:'care'}),
   reportPrayer:()=>openSupport({api,section:'report',ref:media.ref,prayer:media.prayer,model:media.prayerSource}),
   pauseAccount:async()=>{if(window.confirm('Pause access on all devices? You can resume after signing in. This does not cancel a subscription.')){await api('/api/account','POST',{action:'pause'});await signOut();}},
+  deleteAccount:()=>deleteAccount({notice}),
   resumeAccount:async()=>{await api('/api/account','POST',{action:'resume'});window.location.reload();},
   ...journal.actions,
   ...live.actions, subscription:()=>subscription(),syncAccess,
   today, welcome, check, journey, listen, you, type, voice, record, stop:finishVoice,
-  suggest:find, quick:()=>results(fallback(draft)), all:()=>{choice='';candidates(true);},
+  suggest:find, quick:()=>results(fallback(draft)),
+  all:()=>{allFrom=page;candidates(true);},options:()=>candidates(false),
+  backToCheck,
+  exitCheck:()=>{if((!draft&&!choices.length&&!ownFeeling)||window.confirm('Discard this check-in?'))today();},
+  returnToHistory:()=>{if(!media.edited||window.confirm('Discard changes to this Promise?'))actions[previous]();},
   manual:id=>select('manual',id), pick:id=>select('pick',id),
-  show:()=>openReading(choice), reading, reflect, save, studio,
+  show:()=>openReading(choices[0],iso(),page), reading, reflect, save, studio,
   read:day=>{
     const entry=entries.find(e=>e.day===day);
     if(entry)return openReading(entry.moodId,day,page,entry.ref);
@@ -496,8 +557,12 @@ app.addEventListener('change',e=>{
   if(e.target.id==='reader-translation')switchReader(e.target);
 });
 app.addEventListener('input',e=>{
+  if(e.target.id==='own-feeling'){
+    ownFeeling=e.target.value;media=null;
+    app.querySelector('[data-chosen]').textContent=selectedNames();
+  }
   if(e.target.id==='words'){
-    draft=e.target.value;choice='';proposed=[];
+    draft=e.target.value;resetSuggestions();
     app.querySelector('#count').textContent=draft.length+' / 500';
     app.querySelector('[data-act=suggest]').disabled=!draft.trim()||draft.length>500;
   }
@@ -506,7 +571,7 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-act]');
   if(!target||target.disabled||busy)return;
   const {act,value}=target.dataset;
-  const lock=['partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
+  const lock=['deleteAccount','partnerBlock','partnerUnblock','partnerAck','partnerClear','partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
   if(lock){busy=true;target.disabled=true;}
   try{
     await actions[act](value);
@@ -529,7 +594,7 @@ initAccount(next=>{
   if(changed||next.suspended){clearSupport();if(account.userId)partners.reset();}
   account=next; ready=true;
   if(workspace)mountMinistry({api,account});
-  if(next.userId&&next.sync&&!next.suspended&&next.journalLimit)openSupport({api,section:'consent',required:true,onDecline:signOut}).catch(()=>notice('Please check your data settings.'));
+  if(next.userId&&next.sync&&!next.suspended&&next.journalLimit)openSupport({api,section:'consent',required:true,onDecline:signOut,onDelete:()=>deleteAccount({notice})}).catch(()=>notice('Please check your data settings.'));
   if(changed||next.suspended){
     if(!first||next.suspended)live.reset();
     clearDraft();

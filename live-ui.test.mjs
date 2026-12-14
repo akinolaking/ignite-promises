@@ -254,3 +254,54 @@ test('plans unmount on navigation, unavailable access prevents checkout, suspens
   await click('voice');
   assert.equal(app.dataset.screen,'gate');
 });
+
+test('the guest waits, enters automatically, reports and gives up the same anonymous seat',async t=>{
+  const {app,window,find,click,submit,calls,mock}=await openApp(t,{signed:true,hash:'#live='+room.code});
+  let full=true;
+  const lobby={...room,admissionRequired:true,moodId:null,counts:{},total:0};
+  mock.live=body=>{
+    if(!body)return Response.json(lobby);
+    if(body.action==='join')return Response.json(full?{...lobby,waiting:true,position:2}:
+      {...room,admissionRequired:true,admitted:true,visitor:'b14c32dc-3b9c-4010-a3dc-f2e3d9650b91'});
+    return Response.json({code:room.code,ok:true});
+  };
+  await submit();
+  assert.match(app.textContent,/number 2/);
+  assert.equal(find('[data-act=liveListen]'),null);
+  assert.equal(find('[data-act=liveShare]'),null);
+  full=false;
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  await wait(0);
+  assert.ok(find('[data-act=liveListen]'));
+  assert.match(app.textContent,/Guest b14c32/);
+  find('[data-reason]').value='safety';
+  await click('liveReport');
+  assert.match(app.textContent,/team for review/);
+  await click('today');
+  const commands=calls.filter(c=>c.data);
+  assert.deepEqual(commands.map(c=>c.data.action),['join','join','report','depart']);
+  assert.equal(new Set(commands.map(c=>c.data.token)).size,1);
+  assert.equal(commands[2].data.reason,'safety');
+  assert.ok(commands.every(c=>!c.options.headers.Authorization));
+  assert.equal(commands.at(-1).options.keepalive,true);
+});
+
+test('a scheduled host can copy an invite and cancel before opening the microphone',async t=>{
+  const {app,find,click,submit,calls,mock}=await openApp(t,{signed:true});
+  await click('live');
+  await click('liveHost');
+  find('#live-title').value='Afternoon worship';
+  const start=new Date(Date.now()+86400000);
+  start.setMinutes(start.getMinutes()-start.getTimezoneOffset());
+  find('#live-start').value=start.toISOString().slice(0,16);
+  mock.live=body=>Response.json({...room,admissionRequired:true,scheduled:true,startsAt:body.startsAt,ended:body.action==='end'});
+  await submit();
+  assert.equal(calls[0].data.action,'create');
+  assert.ok(Date.parse(calls[0].data.startsAt)>Date.now());
+  assert.ok(find('[data-act=liveCopy]'));
+  assert.equal(find('[data-act=liveMic]'),null);
+  assert.match(app.textContent,/Waiting room/);
+  await click('liveEnd');
+  await click('liveClose');
+  assert.equal(app.dataset.screen,'live-ended');
+});

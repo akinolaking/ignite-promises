@@ -20,6 +20,10 @@ illness immigration interview job kids lecturer manager marriage maths medical m
 mourning mum neighbour neighbours nurse office overdraft parent pay payment prayer prayers project
 promotion recovery redundant relocate rent residency revise rota salary scan scholarship school
 scripture shift sick sister son study surgery treatment university visa wife work workplace worship
+internship supervisor recruiter factory revision thesis coursework tutor toddler spouse teenager
+parents landlord utility arrears budget memorial grieve bereaved biopsy operation symptoms pharmacy
+teammates companion friendships acquaintance fellowship hymns beliefs sermon relocation removals
+emigrating passport
 """.split())
 
 def build():
@@ -48,7 +52,10 @@ def build():
 const labels = {json.dumps(labels)};
 const weights = {packed};
 export function prayerTopic(value) {{
-  const text = typeof value === 'string' ? value.slice(0, 500).normalize('NFKC').toLowerCase() : '';
+  const raw = typeof value === 'string' ? value.slice(0, 500).normalize('NFKC').toLowerCase() : '';
+  const text = raw.split(/[,.;!?]|\\b(?:but|rather|instead|however)\\b/).filter(part =>
+    !/\\b(?:nothing to do with|not about|no problem with|no trouble with|no longer about)\\b/.test(part)
+  ).join(' ');
   const scores = labels.map(() => 0);
   for (const word of new Set(text.match(/[a-z]{{3,}}/g))) {{
     if (Object.hasOwn(weights, word)) for (const [index, weight] of weights[word]) scores[index] += weight;

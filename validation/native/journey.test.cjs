@@ -12,15 +12,15 @@ function backend() {
     if (state.paused && headers.authorization) {
       return Response.json({ code: 'account_paused' }, { status: 403 });
     }
-    if (url === '/api/me' || url === '/api/me?access=1') {
+    if (url === '/v1/me' || url === '/v1/me?access=1') {
       assert.equal(headers.authorization, 'Bearer test-token');
       const access = { adFree: state.access === 'subscription', access: state.access };
-      return Response.json(url === '/api/me' ? {
+      return Response.json(url === '/v1/me' ? {
         ...access, profile: { name: 'Sarah' }, history: [], sync: true,
       } : access);
     }
-    if (url.startsWith('/api/media?id=')) return Response.json({}, { status: 503 });
-    assert.ok(url.startsWith('/api/live'));
+    if (url.startsWith('/v1/media?id=')) return Response.json({}, { status: 503 });
+    assert.ok(url.startsWith('/v1/live'));
     if (state.fail) return Response.json({}, { status: 503 });
     if (body?.action === 'end') room.ended = true;
     return Response.json(room);
@@ -45,13 +45,13 @@ test('guest check-ins rank words locally, accept manual choices and avoid loadin
   await tap('Worried');
   await tap('See my Promise');
   has('Make a card');
-  assert.match(calls[0].url, /^\/api\/media\?id=worried(-2)?$/);
+  assert.match(calls[0].url, /^\/v1\/media\?id=worried(-2)?$/);
   await tap('Back');
   await tap('Check in');
   await tap('Grateful');
   await tap('Continue');
   has('Make a card');
-  assert.match(calls[1].url, /^\/api\/media\?id=grateful(-2)?$/);
+  assert.match(calls[1].url, /^\/v1\/media\?id=grateful(-2)?$/);
   assert.equal(calls.length, 2);
   assert.ok(!JSON.stringify(calls).includes(draft));
   assert.ok(calls.every(r => !r.body && !r.headers.authorization));
@@ -84,13 +84,13 @@ test('a guest can save a reflection, update preferences and delete local history
   await tap('Clear Journey');
   await tap('journey');
   has('Save a Promise to see it here.');
-  assert.ok(calls.every(call => call.url.startsWith('/api/media?id=') && !call.body));
+  assert.ok(calls.every(call => call.url.startsWith('/v1/media?id=') && !call.body));
 });
 
 test('authenticated Journey saves and clearing use the active account and only confirmed fields', async t => {
   const { respond } = backend();
   const account = await mount(t, { signedIn: true, respond: req => {
-    if (req.url === '/api/entries' || req.method === 'PUT') {
+    if (req.url === '/v1/entries' || req.method === 'PUT') {
       assert.equal(req.headers.authorization, 'Bearer test-token');
       return Response.json(req.body || { deleted: true });
     }
@@ -104,19 +104,19 @@ test('authenticated Journey saves and clearing use the active account and only c
   await tap('See my Promise');
   await tap('Save to Journey');
   has('Your days.');
-  assert.equal(calls.at(-1).url, '/api/entries');
+  assert.equal(calls.at(-1).url, '/v1/entries');
   assert.equal(calls.at(-1).method, 'POST');
   assert.deepEqual(Object.keys(calls.at(-1).body).sort(), ['day','moodId','ref']);
   await tap('you');
   await input('Hannah');
   await tap('Save settings');
   has('Hannah');
-  assert.equal(calls.at(-1).url, '/api/me');
+  assert.equal(calls.at(-1).url, '/v1/me');
   assert.equal(calls.at(-1).method, 'PUT');
   assert.equal(calls.at(-1).body.profile.name, 'Hannah');
   await tap('you');
   await tap('Clear Journey');
-  assert.equal(calls.at(-1).url, '/api/entries');
+  assert.equal(calls.at(-1).url, '/v1/entries');
   assert.equal(calls.at(-1).method, 'DELETE');
   await tap('journey');
   has('Save a Promise to see it here.');
@@ -129,7 +129,7 @@ test('guest can change or withdraw a theme after a personal check-in detour', as
   await input('ab 1234');
   await tap('Join session');
   has('Sunday gathering');
-  assert.equal(calls.at(-1).url, '/api/live?code=AB1234');
+  assert.equal(calls.at(-1).url, '/v1/live?code=AB1234');
   assert.equal(calls.at(-1).body, undefined);
   await tap('Comfort');
   await tap('Share theme');
@@ -160,7 +160,7 @@ test('refresh restores access, missing speech falls back to text, suspension cle
   state.access = 'subscription';
   await tap('Refresh access');
   has('Active subscription');
-  assert.equal(calls.at(-1).url, '/api/me?access=1');
+  assert.equal(calls.at(-1).url, '/v1/me?access=1');
   await tap('today');
   await tap('Use voice');
   await tap('Tap to speak');
@@ -181,7 +181,7 @@ test('refresh restores access, missing speech falls back to text, suspension cle
   assert.ok(!screen().includes('Sarah'));
   state.paused = false;
   await tap('Refresh access');
-  assert.equal(calls.at(-1).url, '/api/me');
+  assert.equal(calls.at(-1).url, '/v1/me');
   has('Sarah');
 });
 
@@ -250,7 +250,7 @@ test('a live deep link takes priority, requires a tap and sends only the room co
   app.has('Join session');
   assert.equal(app.calls.length,0);
   await app.tap('Join session');
-  assert.equal(app.calls[0].url,'/api/live?code=AB1234');
+  assert.equal(app.calls[0].url,'/v1/live?code=AB1234');
   assert.equal(app.calls[0].headers.authorization,undefined);
   app.has('Sunday gathering');
   await app.tap('Leave session');
@@ -283,14 +283,14 @@ function memberBackend({paid=false,accepted=true,history=[],nextBefore=null}={})
   return req=>{
     const {url,headers,body,method}=req;
     const auth={adFree:paid,access:paid?'subscription':'free'};
-    if(url==='/api/me'||url.startsWith('/api/me?')||url==='/api/operations'||url==='/api/entries') {
+    if(url==='/v1/me'||url.startsWith('/v1/me?')||url==='/v1/operations'||url==='/v1/entries') {
       assert.equal(headers.authorization,'Bearer test-token');
-      if(url!=='/api/operations')assert.ok(headers['x-time-zone']);
-      if(url==='/api/entries')return Response.json(body);
-      if(url==='/api/me?access=1')return Response.json(auth);
-      if(url==='/api/me'&&method==='PUT')return Response.json(body);
-      if(url==='/api/me')return Response.json({...auth,sync:true,profile:{translation:'KJV'},history,nextBefore,journalLimit:paid?2000:140});
-      if(url==='/api/operations') {
+      if(url!=='/v1/operations')assert.ok(headers['x-time-zone']);
+      if(url==='/v1/entries')return Response.json(body);
+      if(url==='/v1/me?access=1')return Response.json(auth);
+      if(url==='/v1/me'&&method==='PUT')return Response.json(body);
+      if(url==='/v1/me')return Response.json({...auth,sync:true,profile:{translation:'KJV'},history,nextBefore,journalLimit:paid?2000:140});
+      if(url==='/v1/operations') {
         if(method==='GET')return Response.json(state);
         if(body.action==='consent'){
           assert.equal(body.privacy,true);assert.equal(body.accepted,true);
@@ -385,7 +385,7 @@ test('Ghost Mode and sharing require confirmation and only send the selected act
   const fallback=memberBackend({paid:true});
   const link={owner:true,pending:false,name:'Ava',ghost:false};
   const app=await mount(t,{signedIn:true,respond:req=>{
-    if(req.url!=='/api/partners')return fallback(req);
+    if(req.url!=='/v1/partners')return fallback(req);
     assert.equal(req.headers.authorization,'Bearer test-token');
     if(req.method==='GET')return Response.json({links:[link]});
     link.ghost=req.body.action==='ghost';
@@ -417,7 +417,7 @@ test('self suspension hides personal data until the service confirms resumption'
   const fallback=memberBackend({paid:true});
   let paused=false;
   const app=await mount(t,{signedIn:true,respond:req=>{
-    if(req.url==='/api/account'){
+    if(req.url==='/v1/account'){
       assert.equal(req.headers.authorization,'Bearer test-token');
       paused=req.body.action==='pause';
       return Response.json({paused});
@@ -431,4 +431,109 @@ test('self suspension hides personal data until the service confirms resumption'
   await app.tap('Resume account');
   assert.equal(paused,false);
   app.has('How is your heart');
+});
+
+test('mobile confirms mixed feelings and restores edited prayer and reader across a failed save and retry',async t=>{
+  let offline=true;
+  const member=memberBackend({paid:true});
+  const app=await mount(t,{signedIn:true,respond:req=>{
+    if(req.url==='/v1/entries'&&offline){offline=false;return Response.json({}, {status:503});}
+    return member(req);
+  }});
+  const raw='I am worried about tomorrow. Do not transmit this check-in.';
+  await app.tap('Describe how I feel');await app.input(raw);await app.tap('Find my feeling');
+  await app.tap('None of these fit');await app.input('Homesick');
+  await app.tap('Tired');await app.tap('Worried');await app.tap('See my Promise');
+  app.has('Homesick · Worried · Tired');
+  await app.tap('Edit prayer');await app.input('Lord, help me today. Amen.');await app.tap('Use my words');
+  await app.tap('Back');app.has('Homesick · Worried · Tired');await app.tap('See my Promise');
+  app.has('Lord, help me today. Amen.');
+  await app.tap('NIV');
+  await app.tap('Save to Journey');
+  app.has('Lord, help me today. Amen.');
+  await app.tap('Save to Journey');
+  const saved=app.calls.at(-1).body;
+  assert.deepEqual(saved.context,{moodIds:['worried','tired'],translation:'NIV',ownFeeling:'Homesick',
+    prayer:'Lord, help me today. Amen.',source:'Your own words'});
+  assert.ok(!JSON.stringify(app.calls).includes('transmit'));
+  app.has('1 day saved');await app.tap('Homesick');
+  app.has('Open NIV');app.has('Lord, help me today. Amen.');
+  await app.tap('Edit prayer');await app.input('Lord, thank you. Amen.');await app.tap('Use my words');
+  await app.tap('Save changes');
+  assert.equal(app.calls.at(-1).body.context.prayer,'Lord, thank you. Amen.');
+  await app.tap('today');await app.tap('Today’s Promise');app.has('Lord, thank you. Amen.');
+});
+
+test('native Pro uses authenticated chapter access and filters earlier years locally',async t=>{
+  const history=[{day:'2025-01-20',moodId:'worried',ref:'Psalm 46:1',reflection:'Guidance'},
+    {day:'2024-03-01',moodId:'grateful',ref:'Psalm 107:1',reflection:'Quiet garden'}];
+  const member=memberBackend({paid:true,history});
+  const app=await mount(t,{signedIn:true,respond:req=>{
+    if(req.url==='/v1/media?id=worried&chapter=WEB'){
+      assert.equal(req.headers.authorization,'Bearer test-token');
+      return Response.json({title:'Psalm 46',ref:'Psalm 46:1',text:'1 Sample reading for this test',
+        version:'WEB',attribution:'World English Bible'});
+    }
+    return member(req);
+  }});
+  await app.tap('journey');
+  await app.tap('2025');app.has('1 entry');assert.ok(!app.screen().includes('Psalm 107:1'));
+  await app.tap('Worried');await app.tap('Read chapter · WEB');app.has('Sample reading for this test');
+  await app.tap('Close chapter');assert.ok(!app.screen().includes('Sample reading for this test'));
+  await app.tap('Back');app.has('1 entry');await app.tap('Clear filters');
+  const count=app.calls.length;
+  await app.input('garden');app.has('1 entry');app.has('Psalm 107:1');assert.ok(!app.screen().includes('Psalm 46:1'));
+  assert.equal(app.calls.length,count);
+});
+
+test('deletion from first-use notices requires a fresh ticket, exact confirmation and a final destructive tap',async t=>{
+  const fallback=memberBackend({accepted:false});
+  const challenge='a'.repeat(64);
+  const app=await mount(t,{signedIn:true,respond:req=>{
+    if(req.url!=='/v1/account')return fallback(req);
+    assert.equal(req.headers.authorization,'Bearer test-token');
+    if(req.body.action==='deleteRequest')return Response.json({challenge});
+    assert.deepEqual(req.body,{action:'deleteConfirm',challenge,confirmation:'DELETE'});
+    return Response.json({deleted:true});
+  }});
+  app.has('Before you begin');
+  await app.tap('Delete account');
+  assert.ok(app.disabled('Delete permanently'));
+  await app.input('delete');assert.ok(app.disabled('Delete permanently'));
+  await app.tap('Keep account');
+  assert.ok(!app.calls.some(c=>c.body?.action==='deleteConfirm'));
+  await app.tap('Delete account');
+  await app.input('DELETE');
+  await app.tap('Delete permanently');
+  assert.ok(app.alerts.some(a=>a.title==='Delete permanently?'));
+  assert.equal(app.calls.filter(c=>c.body?.action==='deleteConfirm').length,1);
+  assert.ok(!app.calls.some(c=>c.body?.action==='consent'));
+});
+
+test('reviewed resources and handover require a fresh message and new consent for a different minister',async t=>{
+  const fallback=memberBackend();
+  const version='2026-12-14';
+  const state={version,consent:{version,training:false},resources:[{id:'guide',title:'Prayer guide',content:'Sample resource'}],
+    requests:[{id:'first-case',kind:'care',status:'accepted',recipientKey:'first',minister:'Mary'}],
+    ministers:[{key:'first',name:'Mary',ministry:'Grace'},{key:'new',name:'Simon',ministry:'Hope'}]};
+  const app=await mount(t,{signedIn:true,respond:req=>{
+    if(req.url!=='/v1/operations')return fallback(req);
+    if(req.method==='GET')return Response.json(state);
+    assert.equal(req.body.id,'first-case');assert.equal(req.body.action,'reroute');
+    assert.equal(req.body.minister,'new');assert.equal(req.body.message,'A different message');
+    assert.equal(req.body.consent,true);assert.ok(req.body.requestId);
+    state.requests=[{id:'new-case',kind:'care',status:'open',recipientKey:'new',minister:'Simon'}];
+    return Response.json({id:'new-case'});
+  }});
+  await app.tap('you');await app.tap('Your requests');
+  app.has('Sample resource');
+  await app.tap('Choose another minister');
+  assert.doesNotMatch(app.screen(),/Mary/);
+  await app.tap('Simon');await app.input('A new message');
+  assert.ok(app.disabled('Withdraw and send new request'));
+  await app.tap('Send this message');await app.input('A different message');
+  assert.ok(app.disabled('Withdraw and send new request'));
+  await app.tap('Send this message');await app.tap('Withdraw and send new request');
+  app.has('Simon');
+  assert.equal(app.calls.filter(c=>c.body?.action==='reroute').length,1);
 });

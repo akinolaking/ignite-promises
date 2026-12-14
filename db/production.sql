@@ -71,8 +71,8 @@ GRANT EXECUTE ON FUNCTION public.promises_set_context(text, text, text) TO promi
 
 GRANT SELECT (owner_id, profile), INSERT (owner_id, profile), UPDATE (profile)
   ON public.promises_profiles TO promises_runtime;
-GRANT SELECT (id, owner_id, day, mood_id, ref, reflection, created_at),
-  INSERT (owner_id, day, mood_id, ref, reflection), UPDATE (mood_id, ref, reflection), DELETE
+GRANT SELECT (id, owner_id, day, mood_id, ref, reflection, context, created_at),
+  INSERT (owner_id, day, mood_id, ref, reflection, context), UPDATE (mood_id, ref, reflection, context), DELETE
   ON public.promises_entries TO promises_runtime;
 
 CREATE POLICY promises_profile_owner ON public.promises_profiles TO promises_runtime
@@ -82,10 +82,15 @@ CREATE POLICY promises_entry_owner ON public.promises_entries TO promises_runtim
   USING (owner_id = nullif(current_setting('app.user_id', true), ''))
   WITH CHECK (owner_id = nullif(current_setting('app.user_id', true), ''));
 
-GRANT SELECT (code, owner_id, request_key, title, mood_id, expires_at, ended_at),
-  INSERT (code, owner_id, request_key, title, mood_id), UPDATE (ended_at), DELETE
+REVOKE ALL ON public.promises_live_reports, public.promises_live_visits FROM PUBLIC, promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_live_relay(text,uuid) TO promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_live_visit(text,text) TO promises_runtime;
+GRANT SELECT (code, owner_id, request_key, title, mood_id, expires_at, ended_at, starts_at, guest_limit, locked, relay_stream),
+  INSERT (code, owner_id, request_key, title, mood_id, starts_at, guest_limit, expires_at), UPDATE (ended_at), DELETE
   ON public.promises_live_sessions TO promises_runtime;
-GRANT SELECT (code, token_hash, theme), INSERT (code, token_hash, theme), UPDATE (theme), DELETE
+-- The security-definer visit function alone admits shares after locking
+-- and checking the room. The runtime cannot insert a direct response.
+GRANT SELECT (code, theme), DELETE
   ON public.promises_live_themes TO promises_runtime;
 
 -- Host creation, retry and its summary have a verified user but no code yet.
@@ -95,7 +100,9 @@ CREATE POLICY promises_room_view ON public.promises_live_sessions FOR SELECT TO 
              AND owner_id = nullif(current_setting('app.user_id', true), '')));
 CREATE POLICY promises_room_create ON public.promises_live_sessions FOR INSERT TO promises_runtime
   WITH CHECK (owner_id = nullif(current_setting('app.user_id', true), '')
-              AND current_setting('app.room_code', true) = '');
+              AND current_setting('app.room_code', true) = ''
+              AND (starts_at IS NULL OR starts_at BETWEEN now()-interval '5 minutes' AND now()+interval '90 days')
+              AND expires_at <= coalesce(starts_at,now())+interval '3 hours');
 
 -- A voter needs FOR SHARE to serialize against closing. Only the host can
 -- write ended_at, and no participant can reopen or rename a room.
@@ -113,18 +120,6 @@ CREATE POLICY promises_room_expire ON public.promises_live_sessions FOR DELETE T
 CREATE POLICY promises_theme_view ON public.promises_live_themes FOR SELECT TO promises_runtime
   USING (EXISTS (SELECT 1 FROM public.promises_live_sessions s
                  WHERE s.code = promises_live_themes.code));
-CREATE POLICY promises_theme_insert ON public.promises_live_themes FOR INSERT TO promises_runtime
-  WITH CHECK (code = current_setting('app.room_code', true)
-              AND token_hash = current_setting('app.token_hash', true)
-              AND EXISTS (SELECT 1 FROM public.promises_live_sessions s
-                          WHERE s.code = promises_live_themes.code
-                            AND s.ended_at IS NULL AND s.expires_at > now()));
-CREATE POLICY promises_theme_update ON public.promises_live_themes FOR UPDATE TO promises_runtime
-  USING (code = current_setting('app.room_code', true)
-         AND token_hash = current_setting('app.token_hash', true)
-         AND EXISTS (SELECT 1 FROM public.promises_live_sessions s
-                     WHERE s.code = promises_live_themes.code
-                       AND s.ended_at IS NULL AND s.expires_at > now()));
 CREATE POLICY promises_theme_remove ON public.promises_live_themes FOR DELETE TO promises_runtime
   USING (code = current_setting('app.room_code', true)
          AND (token_hash = current_setting('app.token_hash', true)

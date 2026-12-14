@@ -19,7 +19,10 @@ export function billingRoutes({ service, authenticate, restricted = false }) {
       if (req.params?.size) bad();
       const principal = await authenticate(req.headers, true);
       if (req.method === 'GET') return service.summary(principal);
-      const { provider, action } = readBody(req, ['provider','action']);
+      const { provider, action, purchaseToken } = readBody(req, ['provider','action','purchaseToken']);
+      if (action === 'playVerify' && provider === undefined) return service.playVerify(principal,purchaseToken);
+      if (purchaseToken !== undefined) bad();
+      if (action === 'playIntent' && provider === undefined) return service.playIntent(principal);
       if (action === 'manage' && provider === undefined) return service.manage(principal);
       if (action !== undefined) bad();
       return service.start(principal, provider);

@@ -4,7 +4,7 @@ import { isRunningInExpoGo } from 'expo';
 import { ClerkProvider, useAuth, useSession, useUser } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import { tokenCache } from '@clerk/expo/token-cache';
-import { mobileConfig } from './release.mjs';
+import { versionedRequest, mobileConfig } from './release.mjs';
 import { journeyRequest } from './journeyPages.mjs';
 
 const { key, base, production } = mobileConfig({
@@ -43,13 +43,14 @@ async function request(path, method = 'GET', data, session, signal, operation) {
     throw new Error('Cloud services are not configured.');
   }
   const media = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+$/.test(path);
+  const chapter = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+&chapter=WEB$/.test(path);
   const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
   const live = path === '/api/live' && method === 'POST';
-  const anonymous = media || room || (live && data?.action === 'share');
+  const anonymous = media || room || (live && ['share','join','depart','report'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
   const operations = ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
-  const status = path === '/api/account' && method === 'POST' && ['pause','resume'].includes(data?.action);
-  if (!anonymous && !status && !operations && !journey &&
+  const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
+  if (!anonymous && !chapter && !status && !operations && !journey &&
       !(live && ['create', 'resume', 'end'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
@@ -70,13 +71,14 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   operation?.addEventListener('abort', cancel);
   const timer = setTimeout(cancel, media ? 8000 : 15000);
   try {
-    const response = await fetch(base + path, {
+    const response = await fetch(base + versionedRequest(path), {
       method, headers, signal: controller.signal, credentials: 'omit', redirect: 'error',
       cache: 'no-store', body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const detail = response.status === 403 ? await response.json().catch(() => null) : null;
+      const detail = status || response.status === 403 ? await response.json().catch(() => null) : null;
       throw Object.assign(new Error('Request failed.'), {
+        ...(status ? {code: detail?.code} : {}),
         status: response.status, paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
         selfPaused: !anonymous && detail?.code === 'self_paused',
       });

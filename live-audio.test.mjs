@@ -152,3 +152,47 @@ test('leaving while microphone consent is pending releases the late stream',asyn
   assert.equal(stopped,true);
   assert.equal(calls,0);
 });
+
+test('licensed worship set requires consent, keeps one stream and releases every local file URL',async t=>{
+  const {build,window}=setup(t,()=>{throw Error('no microphone');},()=>{});
+  let stopped=false,monitor=false,closed=false;
+  const calls=[],revoked=[];
+  class Context {
+    createMediaStreamDestination(){
+      return {stream:{getTracks:()=>[{stop(){stopped=true;}}]}};
+    }
+    createMediaElementSource(){return {connect(){}};}
+    createGain(){return {connect(){monitor=true;},disconnect(){monitor=false;}};}
+    async resume(){}
+    async close(){closed=true;}
+  }
+  const before=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
+  Object.defineProperty(globalThis,'AudioContext',{value:Context,configurable:true});
+  t.after(()=>before?Object.defineProperty(globalThis,'AudioContext',before):delete globalThis.AudioContext);
+  t.mock.method(URL,'createObjectURL',file=>'blob:'+file.name);
+  t.mock.method(URL,'revokeObjectURL',url=>revoked.push(url));
+  const host=build('host',async(_path,_method,data)=>{
+    calls.push(data);
+    if(data.action==='broadcast')return {stream:data.stream,limit:5,rtc:{iceServers:[]}};
+    return {listeners:[]};
+  });
+  const files=['Faith.mp3','<img>.mp3'].map(name=>new window.File(['recording'],name,{type:'audio/mpeg'}));
+  Object.defineProperty(host.app.querySelector('[data-recording]'),'files',{value:files});
+  await host.a.liveFile();
+  assert.match(host.app.textContent,/Confirm you have permission/);
+  assert.deepEqual(calls,[]);
+  host.app.querySelector('[data-rights]').checked=true;
+  host.app.querySelector('[data-monitor]').checked=true;
+  await host.a.liveFile();
+  assert.equal(monitor,true);
+  assert.match(host.app.textContent,/1 of 2 · Faith/);
+  await host.a.liveNext();
+  assert.match(host.app.textContent,/2 of 2 · <img>/);
+  assert.equal(host.app.querySelector('img'),null);
+  host.a.liveAudioStop();
+  assert.deepEqual(calls.map(c=>c.action),['broadcast','audience','stopAudio']);
+  assert.ok(calls.every(c=>c.stream===calls[0].stream));
+  assert.ok(!JSON.stringify(calls).includes('mp3'));
+  assert.deepEqual(revoked,['blob:Faith.mp3','blob:<img>.mp3']);
+  assert.ok(stopped&&closed&&!monitor);
+});

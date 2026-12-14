@@ -93,6 +93,21 @@ test('a contradictory semantic match cannot flip unhappy to happy', async () => 
   assert.equal(ids(result)[0], 'sad');
 });
 
+test('a loved one’s reported feelings stay separate from the speaker’s own check-in', async () => {
+  for (const [text,expected,other] of [
+    ['My husband is sad. I am grateful.','grateful',['sad']],
+    ['I am tired but she is lonely and worried.','tired',['lonely','worried']],
+    ['My parents are anxious but I feel peaceful.','peaceful',['worried']],
+    ['My brother is worried. So am I. I feel worried.','worried',[]],
+    ['My mother died and I am grieving.','sad',[]]
+  ]) {
+    for (const result of [fallback(text), await suggest(text,{embed:async batch=>batch.map(()=>[1,0])})]) {
+      assert.equal(ids(result)[0],expected,text);
+      assert.ok(other.every(id=>!ids(result).includes(id)),text);
+    }
+  }
+});
+
 test('failure and malformed embeddings use local suggestions', async () => {
   for (const embed of [async () => { throw Error('offline'); }, async () => [[]]]) {
     assert.deepEqual(await suggest('worried', { embed }), fallback('worried'));
@@ -133,10 +148,10 @@ test('superseded worker terminates and download timeout uses local results', asy
   assert.equal(stopped, 2);
 });
 
-test('only original situation descriptions are embedded for both pairings', async () => {
-  assert.equal(readings.length,24);
-  assert.equal(new Set(readings.map(x=>x.ref)).size,24);
-  assert.equal(new Set(readings.map(x=>x.song)).size,24);
+test('only original situation descriptions are embedded, never any pairing content', async () => {
+  assert.equal(readings.length,36);
+  assert.equal(new Set(readings.map(x=>x.ref)).size,36);
+  assert.equal(new Set(readings.map(x=>x.song)).size,36);
   const result=await suggest('I am worried and replaying a conversation', {
     embed:async batch=>{
       for(const item of readings){

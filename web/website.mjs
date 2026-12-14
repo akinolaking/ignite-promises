@@ -22,10 +22,17 @@ sample.addEventListener('click', event => {
 });
 sample.hidden = false;
 
+const published=['mypromises.xyz','www.mypromises.xyz'].includes(window.location.hostname);
+if (published) {
+  for(const link of document.querySelectorAll('a[href="/Promises.html"],a[href="/Auth.html"]'))
+    link.href='https://app.mypromises.xyz'+link.getAttribute('href');
+  for(const link of document.querySelectorAll('a[href="/Console.html"]'))
+    link.href='https://console.mypromises.xyz/';
+}
 const form = document.getElementById('join');
 form.addEventListener('submit', event => {
   event.preventDefault();
   const code = form.querySelector('input').value.toUpperCase();
-  if (/^[A-Z0-9]{6}$/.test(code)) window.location.assign('/Promises.html#live=' + code);
+  if (/^[A-Z0-9]{6}$/.test(code)) window.location.assign((published?'https://live.mypromises.xyz':'') + '/j/' + code);
 });
 form.hidden = false;

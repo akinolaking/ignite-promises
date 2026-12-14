@@ -1,8 +1,8 @@
 import { Buffer } from 'buffer';
 
-const origin = 'https://mypromises.xyz';
+const origin = 'https://api.mypromises.xyz';
 const testOrigin = 'https://ignite-promises-testing.vercel.app';
-const invitePrefix = origin + '/Promises.html#live=';
+const invitePrefix = 'https://live.mypromises.xyz/j/';
 const liveKey = 'pk_live_' + Buffer.from('clerk.mypromises.xyz$').toString('base64');
 
 // The EAS hook checks the build environment. Repeat the check at runtime
@@ -28,8 +28,8 @@ export function webInvite(production, code) {
 export function inviteCode(text, production) {
   if (typeof text !== 'string') return '';
   const prefixes = ['ignitepromises://live/'];
-  if (production) prefixes.push(invitePrefix, 'https://app.mypromises.xyz/Promises.html#live=', 'https://live.mypromises.xyz/j/');
-  else prefixes.push(testOrigin + '/Promises.html#live=');
+  if (production) prefixes.push(invitePrefix, 'https://mypromises.xyz/Promises.html#live=', 'https://app.mypromises.xyz/Promises.html#live=');
+  else prefixes.push(testOrigin + '/Promises.html#live=',testOrigin+'/j/');
   for (const prefix of prefixes) {
     if (text.startsWith(prefix)) {
       const code = text.slice(prefix.length);
@@ -46,12 +46,29 @@ export function sessionCode(text, production) {
   return /^[A-Z0-9]{0,6}$/.test(code) ? code : '';
 }
 
-export function webRoom(base, code) {
+export function sessionInvite(base, code) {
   if (![origin,testOrigin].includes(base) || !/^[A-Z0-9]{6}$/.test(code)) return null;
-  return base + '/Promises.html#live=' + code;
+  return base === origin ? webInvite(true,code) : testOrigin + '/j/' + code;
+}
+
+// Explicit browser listening must bypass an installed app's verified /j/ link.
+export function webRoom(base, code) {
+  if(!sessionInvite(base, code))return null;
+  return (base===origin?'https://app.mypromises.xyz':testOrigin)+'/Promises.html#live='+code;
 }
 
 export function publicPage(base, path) {
   if (![origin,testOrigin].includes(base) || !/^\/(?:Console\.html|Promises\.html#partners|web\/operations-notices\.html#(?:terms|privacy|ai|providers))$/.test(path)) return null;
-  return base + path;
+  if(base === testOrigin) return base + path;
+  if(path === '/Console.html') return 'https://console.mypromises.xyz/';
+  return 'https://app.mypromises.xyz' + path;
+}
+
+// Validate the operation in Account before mapping it to the public wire path.
+// Query strings remain byte-for-byte identical for pagination and room links.
+export function versionedRequest(path) {
+  const matched=typeof path==='string'&&/^\/api\/(config|me|entries|live|media|partners|operations|account|billing)(\?[^#\s]*)?$/.exec(path);
+  if(!matched)throw new Error('Unknown account endpoint.');
+  const [,endpoint,query='']=matched;
+  return '/v1/'+(endpoint==='billing'?'billing/checkout':endpoint)+query;
 }

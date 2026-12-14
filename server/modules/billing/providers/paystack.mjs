@@ -155,6 +155,8 @@ export function paystackProvider({ env, fetcher, store }) {
         return;
       }
       if (current.status !== 'success') {
+        // Never acknowledge an early renewal while its new reference is unresolved.
+        if (event?.paid) throw new Problem(503,'Payment confirmation is still processing.');
         if (row.payment_id) return;
         return {state:current.status === 'failed' ? 'expired' : 'open'};
       }
@@ -170,6 +172,9 @@ export function paystackProvider({ env, fetcher, store }) {
       return {state:Date.parse(until) > Date.now() ? 'active':'paused',
         customer:current.customer.customer_code, payment:ref, until};
     },
+    confirms(_row,status,event) {
+      return event?.paid === true && event.reference === status.payment;
+    },
     webhook(raw, headers) {
       const {event, data} = signedJSON(raw, headers, 'paystack', env.PAYSTACK_WEBHOOK_SECRET, key);
       if (data?.domain !== 'test' || !['charge.success','refund.processed'].includes(event)) return;
@@ -178,7 +183,7 @@ export function paystackProvider({ env, fetcher, store }) {
       if (!validRef(ref)) return;
       const id = /^promises-([a-f0-9-]{36})$/.exec(ref)?.[1] ||
         (refund ? ref : data.customer?.customer_code);
-      if (id) return { id, event:event + ':' + ref, reference:ref, refund };
+      if (id) return { id, event:event + ':' + ref, reference:ref, refund, paid:!refund };
     }
   };
 }

@@ -8,7 +8,7 @@ const config = mobileConfig({
   publishableKey: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
 });
 if (profile === 'production' && !config.production) {
-  throw new Error('Production builds require the production channel, https://mypromises.xyz and a live Clerk publishable key for clerk.mypromises.xyz.');
+  throw new Error('Production builds require the production channel, https://api.mypromises.xyz and a live Clerk publishable key for clerk.mypromises.xyz.');
 }
 if (profile === 'device' && (channel !== 'testing' || !config.key?.startsWith('pk_test_') || !config.base)) {
   throw new Error('Signed internal builds require the test API and a Clerk test publishable key from the Expo preview environment.');

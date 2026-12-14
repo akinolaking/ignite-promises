@@ -36,7 +36,9 @@ export function recap(entries, period, today) {
   let count = 0, recent;
   for (const entry of entries) {
     if (entry.day < from || entry.day > today) continue;
-    grouped.set(entry.moodId, (grouped.get(entry.moodId) || 0) + 1);
+    for (const id of new Set(entry.context?.moodIds || [entry.moodId])) {
+      grouped.set(id, (grouped.get(id) || 0) + 1);
+    }
     if (!recent || entry.day > recent.day) recent = entry;
     count++;
   }

@@ -35,6 +35,70 @@
       "destination": "/Console.html"
     },
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.mypromises.xyz"
+        }
+      ],
+      "destination": "/Website.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "api.mypromises.xyz"
+        }
+      ],
+      "destination": "/openapi.json"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "app.mypromises.xyz"
+        }
+      ],
+      "destination": "/Promises.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "live.mypromises.xyz"
+        }
+      ],
+      "destination": "/Invite.html"
+    },
+    {
+      "source": "/j/:code([a-zA-Z0-9]{6})",
+      "destination": "/Invite.html"
+    },
+    {
+      "source": "/v1/config",
+      "destination": "/api?__action=config"
+    },
+    {
+      "source": "/v1/me",
+      "destination": "/api?__action=me"
+    },
+    {
+      "source": "/v1/entries",
+      "destination": "/api?__action=entries"
+    },
+    {
+      "source": "/v1/live",
+      "destination": "/api?__action=live"
+    },
+    {
+      "source": "/v1/media",
+      "destination": "/api?__action=media"
+    },
+    {
       "source": "/v1/billing/checkout",
       "destination": "/api?__action=billing"
     },
@@ -47,11 +111,44 @@
       "destination": "/api?__action=paystackWebhook"
     },
     {
+      "source": "/v1/partners",
+      "destination": "/api?__action=partners"
+    },
+    {
+      "source": "/v1/account",
+      "destination": "/api?__action=account"
+    },
+    {
+      "source": "/v1/operations",
+      "destination": "/api?__action=operations"
+    },
+    {
+      "source": "/v1/cockpit",
+      "destination": "/api?__action=cockpit"
+    },
+    {
+      "source": "/v1/ministry",
+      "destination": "/api?__action=ministry"
+    },
+    {
       "source": "/",
       "destination": "/Promises.html"
     }
   ],
   "headers": [
+    {
+      "source": "/j/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
     {
       "source": "/sw.js",
       "headers": [
@@ -79,6 +176,10 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(), geolocation=(), microphone=(self)"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; media-src 'self' blob: https://media.mypromises.xyz https://p.scdn.co https://*.scdn.co"
         }
       ]
     }

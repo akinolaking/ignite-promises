@@ -23,7 +23,7 @@ export function journeyRoutes({ service, authenticate }) {
     entries: endpoint(['POST', 'DELETE'], async req => {
       const principal = await authenticate(req.headers, req.method === 'POST');
       if (req.method === 'DELETE') return service.clear(principal.userId);
-      const body = readBody(req, ['moodId', 'day', 'ref', 'reflection']);
+      const body = readBody(req, ['moodId', 'day', 'ref', 'reflection', 'context']);
       return service.save(principal, body, req.headers['x-time-zone']);
     })
   };

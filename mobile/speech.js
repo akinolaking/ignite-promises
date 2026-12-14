@@ -1,13 +1,12 @@
 import { AppState } from 'react-native';
 import { AudioModule, requestRecordingPermissionsAsync } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
+import { sha256 } from '@noble/hashes/sha256';
+import { voicePack, voiceFiles, verifyModel } from './modelPack.mjs';
 import { initWhisper, installJsi } from 'whisper.rn/index';
 
-const REVISION = '5359861c739e955e79d9a303bcbc70fb988958b1';
-const MODEL = 'ggml-tiny.en-q5_1.bin';
-const SIZE = 32166155;
-const SHA256 = 'c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b';
+const {revision:REVISION,name:MODEL,modelBytes:SIZE}=voicePack;
+const hasher=()=>sha256.create();
 const RATE = 16000;
 const LIMIT = 60;
 const NO_SPEECH = 'No clear speech detected. Try again or type your check-in.';
@@ -16,9 +15,18 @@ let busy = false;
 // The only network operation is a fixed model download, before the mic opens.
 /** @param {AbortSignal} signal @param {(message: string) => void} progress */
 async function modelPath(signal, progress) {
-  const saved = new File(Paths.document, `${REVISION}-${MODEL}`);
-  if (saved.exists && saved.size === SIZE) return saved.uri;
-  const partial = new File(Paths.cache, MODEL + '.part');
+  const {installed:saved, partial} = voiceFiles({File,Paths});
+  if (saved.exists) {
+    progress('Checking the voice model…');
+    try {
+      await verifyModel(saved,voicePack,hasher,signal);
+      return saved.uri;
+    } catch(error) {
+      if (signal.aborted) throw error;
+      if (error.message !== 'integrity') throw Error('Couldn’t read the voice model. Try again or type instead.');
+      saved.delete();
+    }
+  }
   try {
     progress('Downloading English voice model · 32 MB');
     let last = 0;
@@ -35,9 +43,7 @@ async function modelPath(signal, progress) {
     );
     if (signal.aborted || partial.size !== SIZE) throw Error('Incomplete model');
     progress('Checking the voice model…');
-    const hash = await digest(CryptoDigestAlgorithm.SHA256, await partial.bytes());
-    const hex = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
-    if (signal.aborted || hex !== SHA256) throw Error('Invalid model');
+    await verifyModel(partial,voicePack,hasher,signal);
     await partial.move(saved, { overwrite: true });
     return saved.uri;
   } catch {

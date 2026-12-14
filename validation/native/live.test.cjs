@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -36,11 +37,11 @@ function backend(db) {
   const shares = [];
   let room;
   async function respond(req) {
-    if (req.url === '/api/me' || req.url === '/api/me?access=1') {
+    if (req.url === '/v1/me' || req.url === '/v1/me?access=1') {
       return Response.json({ profile: {}, history: [], sync: true, adFree: false, access: 'free' });
     }
-    assert.ok(req.url.startsWith('/api/live'));
-    if (req.method === 'GET' || req.body?.action === 'share') {
+    assert.ok(req.url.startsWith('/v1/live'));
+    if (req.method === 'GET' || ['share','join','report','depart'].includes(req.body?.action)) {
       assert.equal(req.headers.authorization, undefined);
     }
     let status, result;
@@ -49,6 +50,7 @@ function backend(db) {
       status(code) { status = code; return this; },
       json(value) { result = value; },
     });
+    if (status===410 && req.body?.action==='join') return Response.json(result,{status});
     assert.equal(status, 200, JSON.stringify(result));
     if (req.body?.action === 'create') room = result;
     if (req.body?.action === 'share') shares.push(result);
@@ -113,4 +115,27 @@ test('a host and three participants share, change, withdraw and end a Live sessi
   } finally {
     await db.close();
   }
+});
+
+test('a relay guest starts the approved player explicitly, then releases it and their seat',async t=>{
+  const room={code:'AB1234',title:'Outdoor worship',counts:{},total:0,ended:false,admissionRequired:true};
+  const playback='https://media.mypromises.xyz/v1/AB1234/'+randomUUID()+'.mp3?ticket=sample';
+  const guest=await mount(t,{respond:async req=>{
+    if(req.url==='/v1/me')return Response.json({});
+    assert.equal(req.headers.authorization,undefined);
+    if(req.method==='GET')return Response.json(room);
+    if(req.body.action==='depart')return Response.json({code:room.code,ok:true});
+    assert.equal(req.body.action,'join');
+    return Response.json({...room,admitted:true,playback});
+  }});
+  await guest.tap('Join a live session');
+  await guest.input(room.code);
+  await guest.tap('Join session');
+  assert.deepEqual(guest.liveAudio,[]);
+  await guest.tap('Listen to worship audio');
+  guest.has('Listening to worship audio');
+  assert.deepEqual(guest.liveAudio,[{play:playback}]);
+  await guest.tap('Leave session');
+  assert.deepEqual(guest.liveAudio,[{play:playback},{release:playback}]);
+  assert.equal(guest.calls.at(-1).body.action,'depart');
 });

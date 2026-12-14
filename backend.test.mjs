@@ -245,7 +245,7 @@ test('only verified user identity can reach a journey store and only validated f
   assert.deepEqual(contexts, []);
   assert.deepEqual((await post(entry)).body, { id: 'saved' });
   assert.deepEqual(contexts, [{ userId: 'verified' }]);
-  assert.deepEqual(calls, [['verified', new Date().toISOString().slice(0,10), 'worried', 'Psalm 46:1', 'Sample']]);
+  assert.deepEqual(calls, [['verified', new Date().toISOString().slice(0,10), 'worried', 'Psalm 46:1', 'Sample', null]]);
 });
 
 test('provider contracts cannot receive a check-in or serialize provider errors', async t => {

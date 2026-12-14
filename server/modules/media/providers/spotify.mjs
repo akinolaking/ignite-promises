@@ -38,8 +38,8 @@ export async function track(mood) {
   const matching = (direct ? [data] : data.tracks.items).find(t =>
     t.is_playable !== false && t.explicit !== true &&
     /^https:\/\/open\.spotify\.com\/track\/[a-zA-Z0-9]{22}$/.test(t.external_urls?.spotify) &&
-    lower(t.name.split(' - ')[0]) === lower(mood.song) &&
-    t.artists.some(a => lower(a.name) === lower(artist)));
+    (lower(t.name) === lower(mood.song) || lower(t.name.split(' - ')[0]) === lower(mood.song)) &&
+    t.artists.some(a => lower(a.name) === lower(mood.artist) || lower(a.name) === lower(artist)));
   if (!matching) return null;
   return { song: matching.name, artist: matching.artists.map(a => a.name).join(', '), spotifyUrl: matching.external_urls.spotify };
 }

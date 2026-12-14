@@ -12,6 +12,25 @@ export function localMedia(reading) {
   };
 }
 
+// Full chapter access is evaluated by the server. No entitlement flag or
+// arbitrary reference from the client is accepted as a substitute.
+export async function loadChapter(selection, version, request) {
+  const reading = readings.find(row => row.id === selection?.id && row.ref === selection?.ref);
+  if (!reading || version !== 'WEB' || typeof request !== 'function') return null;
+  try {
+    const chapter = await request('/api/media?id=' + reading.key + '&chapter=WEB');
+    if (chapter?.version !== 'WEB' || chapter.ref !== reading.ref ||
+        chapter.title !== reading.ref.split(':')[0] ||
+        typeof chapter.attribution !== 'string' || !chapter.attribution.trim() ||
+        typeof chapter.text !== 'string' || !chapter.text.startsWith('1 ') ||
+        chapter.text.length > 60000) return null;
+    return chapter;
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    return null;
+  }
+}
+
 // Accept only an authored pairing. Never construct a provider query from a
 // journal, prompt, profile or transcript. The transport only receives its ID.
 export async function resolveMedia(selection, request) {

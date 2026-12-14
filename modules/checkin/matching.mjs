@@ -50,6 +50,10 @@ const request = /\b(?:need|want|wish for|wish i (?:could|felt|were|was)|long(?:i
 const formerly = /\b(?:used to (?:be|feel)|was|felt) (?:really |so |very )?$/;
 const contrast = /\b(?:but|yet|now|instead|these days)\b/;
 const current = /\b(?:i am|im|i feel|i dey|im feeling|feel|feeling)(?: (?:so|really|very|deeply|still|just|a bit|quite)){0,2} $/;
+// Someone else's reported emotion can be a reason for checking in.
+// It is not a first-person assertion. Preserve events such as bereavement.
+const otherSpeaker = /\b(?:(?:he|she|they|(?:my|our) (?:partner|spouse|father|mother|mum|mom|dad|brother|sister|son|daughter|friend|neighbour|pastor|wife|husband|parents|children)) (?:is|are|feel|feels|was|were|seems?|felt)|(?:hes|shes|theyre))(?: (?:feeling|so|really|very|deeply|still|just|a bit|quite)){0,3} $/;
+const reportedFeeling = /\b(?:sad|lonely|alone|isolated|angry|worried|scared|afraid|anxious|grieving|upset|tired|uncertain|hopeful|grateful|peaceful|overwhelmed|lost|happy|excited)\b/;
 
 function lexical(text) {
   const explicit = new Map(), excluded = new Set();
@@ -63,11 +67,18 @@ function lexical(text) {
     }
   }
   // Resolve "not angry or worried" and later corrections in spoken order.
-  let skipUntil = -1;
+  let skipUntil = -1, otherUntil = -1;
   for (const { id, token, index } of hits.sort((a,b) => a.index - b.index)) {
     const prefix = text.slice(Math.max(0, index - 100), index);
     const end = index + token.length;
     const next = text.slice(end);
+    const another = otherSpeaker.test(prefix) ||
+      (otherUntil >= 0 && /^,? (?:or|and|nor)(?: even| really)? $/.test(text.slice(otherUntil,index)));
+    if (another && reportedFeeling.test(token)) {
+      if (!explicit.has(id)) excluded.add(id);
+      otherUntil = end;
+      continue;
+    }
     const wish = ['peaceful', 'hopeful', 'grateful'].includes(id) && request.test(prefix);
     const past = formerly.test(prefix) && contrast.test(next);
     const linked = skipUntil >= 0 && /^,? (?:or|and|nor)(?: even| really)? $/.test(text.slice(skipUntil, index));

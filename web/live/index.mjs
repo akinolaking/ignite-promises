@@ -3,7 +3,7 @@ import { inviteQR } from './qr.mjs';
 import { apiCredentials } from '../shared/request.mjs';
 // A Live room receives only a broad theme on a deliberate tap. The participant
 // path never takes a Clerk token, journal, check-in, transcript or recording.
-import { moods } from '../../modules/recommendations/index.mjs';
+import { moods, songSuggestions } from '../../modules/recommendations/index.mjs';
 
 const themes = {peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance'};
 const cleanCode = value => String(value || '').trim().toUpperCase();
@@ -11,19 +11,19 @@ const validCode = code => /^[A-Z0-9]{6}$/.test(code);
 const freshKey = () => crypto.randomUUID();
 const refreshInterval = 8000;
 
-async function participant(code, signal, share) {
-  const response = await fetch(share ? '/api/live' : '/api/live?code='+code, {
-    method: share ? 'POST' : 'GET',
+async function participant(code, signal, command) {
+  const response = await fetch(command ? '/api/live' : '/api/live?code='+code, {
+    method: command ? 'POST' : 'GET', keepalive:command?.action==='depart',
     credentials:apiCredentials(), cache:'no-store', redirect:'error',
     signal:AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-    ...(share ? {
+    ...(command ? {
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'share',code,token:share.token,theme:share.theme})
+      body:JSON.stringify({code,...command})
     } : {})
   });
   if (!response.ok) throw Object.assign(new Error('Room unavailable'), {status:response.status});
   const room = await response.json();
-  if (room?.code !== code || typeof room.title !== 'string') throw Error('Unexpected session');
+  if (room?.code !== code || (typeof room.title !== 'string' && !room.ok)) throw Error('Unexpected session');
   return room;
 }
 
@@ -32,12 +32,26 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   const audio = worshipAudio({app,api,button});
   const consolePage=window.location.pathname.endsWith('/Console.html')||window.location.hostname==='console.mypromises.xyz';
   const inviteUrl=code=>{
-    const url=new URL('/Promises.html',window.location.origin);
-    if (consolePage && window.location.hostname==='console.mypromises.xyz') url.hostname='app.mypromises.xyz';
+    const {hostname,origin}=window.location;
+    if (['mypromises.xyz','app.mypromises.xyz','console.mypromises.xyz','live.mypromises.xyz'].includes(hostname)) {
+      return 'https://live.mypromises.xyz/j/'+code;
+    }
+    const preview=apiCredentials(hostname)==='same-origin' && !window.Clerk?.publishableKey?.startsWith('pk_live_');
+    if (preview || hostname==='ignite-promises-testing.vercel.app') return 'https://ignite-promises-testing.vercel.app/j/'+code;
+    const url=new URL('/Promises.html',origin);
     url.hash='live='+code;
     return url.href;
   };
   const votes = new Map();
+  function visitor(code) {
+    if (!votes.has(code)) votes.set(code,{token:freshKey(),theme:null});
+    return votes.get(code);
+  }
+  function renew(code,signal) {
+    return participant(code,signal,{action:'join',token:visitor(code).token});
+  }
+  const startTime=data=>new Date(data.startsAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+  const pending=data=>data.scheduled || (!host() && data.admissionRequired && !data.admitted);
   let timer, task, room, hostCode, selection, pendingCreate;
   let invite = cleanCode(new URLSearchParams(window.location.hash.slice(1)).get('live'));
   if (validCode(invite)) {
@@ -54,9 +68,21 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     task?.abort();
     task=null;
   }
+  function stopPlayer(){
+    const player=app.querySelector('[data-broadcast-player]');
+    if (player?.hasAttribute('src')) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+  }
   function leave(){
+    stopPlayer();
     pause();
     audio.stop();
+    if (room?.admissionRequired && !room.ended && !host() && votes.has(room.code)) {
+      participant(room.code,new AbortController().signal,{action:'depart',token:visitor(room.code).token}).catch(()=>{});
+    }
     room=null;
     selection=null;
   }
@@ -111,9 +137,15 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
           ${moods.map(m=>`<option value="${m.id}">${esc(m.ref)}</option>`).join('')}
         </select></label>
         <div data-passage></div>
+        <label>Start later · optional<input type="datetime-local" id="live-start"></label>
+        <em>Sessions run for up to three hours. Times are shown in your local time.</em>
         <button class="primary" type="submit">Start session</button>
       </form>${status}`);
     const form=app.querySelector('form');
+    const start=form.querySelector('#live-start');
+    start.addEventListener('input',()=>{
+      form.querySelector('[type=submit]').textContent=start.value?'Schedule session':'Start session';
+    });
     const passage=app.querySelector('#live-passage');
     passage.addEventListener('change',()=>{
       const item=moods.find(m=>m.id===passage.value);
@@ -124,8 +156,12 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       const title=app.querySelector('#live-title').value.trim(), moodId=passage.value||null;
       if(!title)return message('Give your session a name.');
       if(/[\p{Cc}\p{Cf}<>]/u.test(title))return message('Use a plain session name without special symbols.');
-      if(pendingCreate?.title!==title || pendingCreate?.moodId!==moodId){
-        pendingCreate={action:'create',title,moodId,requestId:freshKey()};
+      const startsAt=start.value?new Date(start.value).toISOString():undefined;
+      if (startsAt && (Date.parse(startsAt)<Date.now() || Date.parse(startsAt)>Date.now()+90*86400000)) {
+        return message('Choose a future time within the next 90 days.');
+      }
+      if(pendingCreate?.title!==title || pendingCreate?.moodId!==moodId || pendingCreate?.startsAt!==startsAt){
+        pendingCreate={action:'create',title,moodId,requestId:freshKey(),...(startsAt?{startsAt}:{})};
       }
       run(()=>api('/api/live','POST',pendingCreate),data=>{
         pendingCreate=null;
@@ -137,7 +173,11 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   function join(input){
     const code=cleanCode(input);
     if(!validCode(code))return message('Enter the six letters or numbers from your host.');
-    run(signal=>participant(code,signal),enter,'Couldn’t join this session. Check the code or try again.');
+    if (canHost() && code===hostCode) return resume(code);
+    run(async signal=>{
+      const lobby=await participant(code,signal);
+      return lobby.admissionRequired && !lobby.ended ? renew(code,signal) : lobby;
+    },enter,'Couldn’t join this session. Check the code or try again.');
   }
   function resume(input){
     if(!canHost())return home();
@@ -190,9 +230,20 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     if(!inRoom()||document.hidden||task)return;
     const work=task=new AbortController();
     try{
-      const data=await participant(room.code,work.signal);
+      const data=room.admissionRequired
+        ? (host()?await api('/api/live','POST',{action:'resume',code:room.code}):await renew(room.code,work.signal))
+        : await participant(room.code,work.signal);
       if(task!==work)return;
       if(data.ended)return ended();
+      if (data.code!==room.code) throw Error('Unexpected session');
+      if (!!pending(room)!==!!pending(data) || room.position!==data.position || (!host() && room.locked!==data.locked)) {
+        if (pending(data)) audio.stop();
+        return enter(data);
+      }
+      if (room.playback?.split('?')[0]!==data.playback?.split('?')[0] || room.relayActive!==data.relayActive){
+        stopPlayer();
+        return enter(data);
+      }
       room=data;
       const counts=app.querySelector('[data-live-counts]');
       if(counts)counts.innerHTML=summary();
@@ -201,6 +252,10 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }catch(error){
       if(task!==work)return;
       if([404,410].includes(error.status))return ended();
+      if(error.status===403){
+        home();
+        return message('You no longer have access to this session.');
+      }
       const node=app.querySelector('[data-live-connection]');
       if(node)node.textContent='Reconnecting…';
     }finally{
@@ -228,6 +283,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   }
   function enter(data){
     pause();
+    stopPlayer();
     room=data;
     if(room.ended)return ended();
     selection=enteredVote()||null;
@@ -240,7 +296,30 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
         button('liveSelect',title,'secondary',key,`aria-pressed="${selection===key}"`)).join('')}</div>
       ${button('liveShare',enteredVote()?'Update theme':'Share theme','primary','','disabled')}
       ${enteredVote()?button('liveWithdraw','Remove my response','link'):''}
-    </section>`;
+    </section>
+    ${room.admitted?`<details style="margin-top:16px">
+      <summary style="min-height:44px;cursor:pointer">Report this session</summary>
+      <label>What happened?<select data-reason style="display:block;width:100%;min-height:44px;margin:8px 0">
+        <option value="content">Inappropriate content</option><option value="safety">Safety concern</option>
+        <option value="sound">Audio problem</option></select></label>
+      ${button('liveReport','Send report','secondary')}
+      <p data-report-result role="status"></p>
+    </details>`:''}`;
+  }
+  async function report(){
+    if(!room?.admitted || host())return;
+    const control=app.querySelector('[data-act=liveReport]');
+    if (!control || control.disabled)return;
+    const result=app.querySelector('[data-report-result]');
+    const reason=app.querySelector('[data-reason]').value;
+    control.disabled=true;
+    try {
+      await participant(room.code,new AbortController().signal,{action:'report',token:visitor(room.code).token,reason});
+      result.textContent='Sent to the Promises team for review.';
+    } catch {
+      result.textContent='Couldn’t send this report. Try again.';
+      control.disabled=false;
+    }
   }
   function roles(){
     if (!canHost()) return account().configured ? button('liveSignIn','Sign in as a co-host','link') : '';
@@ -268,7 +347,9 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       body.mayEnd=panel.querySelector('[data-end-permission]').checked;
     }
     if(action==='acceptRole') body.token=panel.querySelector('[data-role-code]').value.trim();
-    if(action==='removeListener') body.listener=listener;
+    if(!host())body.seat=visitor(room.code).token;
+    if(action==='removeListener'||action==='removeGuest') body.listener=listener;
+    if(action==='removeGuest'&&!window.confirm('Remove this guest and their response?'))return;
     if(action==='delegateEnd'&&!window.confirm('End this session for everyone?'))return;
     panel.dataset.pending='true';
     target.textContent='Checking access…';
@@ -291,7 +372,11 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       if(action==='acceptRole')panel.querySelector('[data-role-code]').value='';
       if(data.accepted&&invite)invite.textContent='';
       const listeners=data.listeners.filter(id=>/^[\da-f-]{36}$/i.test(id));
-      target.innerHTML=`<p>${data.accepted?'Co-host active. ':'No active co-host. '}${listeners.length} listening.</p>
+      const guests=(data.guests||[]).filter(id=>/^[\da-f-]{36}$/i.test(id));
+      target.innerHTML=`<p>${data.accepted?'Co-host active. ':'No active co-host. '}${listeners.length} listening · ${Number(data.waiting)||0} waiting</p>
+        ${host()?button(data.locked?'liveUnlock':'liveLock',data.locked?'Reopen to guests':'Lock new admissions','secondary'):''}
+        ${guests.length?`<details><summary style="min-height:44px;cursor:pointer">Recent guests</summary>
+        ${guests.map(id=>button('liveRemoveGuest','Remove guest '+id.slice(0,6),'secondary',id)).join('')}</details>`:''}
         ${listeners.map(id=>button('liveRemove','Disconnect listener '+id.slice(0,6),'secondary',id)).join('')}
         ${data.onAir?button('liveHalt','Stop audio for everyone','link danger'):''}
         ${!host()&&data.mayEnd?button('liveDelegateEnd','End session for everyone','link danger'):''}`;
@@ -300,9 +385,95 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }finally{delete panel.dataset.pending;}
   }
 
+  function devicePanel(){
+    if(host() && (room.relayAvailable || room.relayActive)){
+      return `<details style="margin-top:16px" data-device>
+        <summary style="min-height:44px;cursor:pointer">Broadcast from an external encoder</summary>
+        <p>Use an Icecast 2 encoder with HTTPS PUT and MP3. Anyone admitted to this room can listen.</p>
+        ${room.relayActive?button('liveRelayStop','Stop device relay','secondary'):''}
+        ${room.relayAvailable?`<label><input type="checkbox" data-licensed> I have permission to broadcast this audio.</label>
+        ${button('liveRelayStart',room.relayActive?'Replace encoder key':'Prepare device','secondary')}`:''}
+        <div data-encoder role="status"></div>
+      </details>`;
+    }
+    if(room.playback && !host()){
+      return `<section><h2>Device broadcast</h2>${button('liveRelayListen','Listen to broadcast','primary')}
+        <audio hidden controls data-broadcast-player style="width:100%"></audio><span data-broadcast-result role="status"></span></section>`;
+    }
+    return '';
+  }
+  function playRelay(){
+    const player=app.querySelector('[data-broadcast-player]');
+    if(!player || !room?.admitted || !room.playback?.startsWith('https://media.mypromises.xyz/v1/'))return;
+    audio.stop();
+    const result=app.querySelector('[data-broadcast-result]');
+    result.textContent='Connecting…';
+    const retry=()=>{result.textContent='Waiting for the encoder. Tap Listen to try again.';};
+    player.onplaying=()=>{result.textContent='Connected to worship audio.';};
+    player.onerror=player.onended=retry;
+    player.hidden=false;
+    player.src=room.playback;
+    player.play().catch(retry);
+  }
+  async function relay(open){
+    const panel=app.querySelector('[data-device]');
+    if(!host() || !panel || panel.dataset.pending)return;
+    const result=panel.querySelector('[data-encoder]');
+    if(open && !panel.querySelector('[data-licensed]')?.checked) {
+      result.textContent='Confirm you have permission to broadcast first.';
+      return;
+    }
+    if(open && room.relayActive && !window.confirm('Disconnect this encoder and issue a new key?'))return;
+    panel.dataset.pending='true';
+    result.textContent='Connecting…';
+    try {
+      const data=await api('/api/live','POST',{action:open?'openRelay':'closeRelay',code:room.code,...(open?{licensed:true}:{})});
+      if (!panel.isConnected || !host())return;
+      room.relayActive=open;
+      if(!open){show();return;}
+      if(!data.url?.startsWith('https://media.mypromises.xyz/v1/'))throw Error('Unexpected device');
+      const stop=panel.querySelector('[data-act=liveRelayStop]')?'':button('liveRelayStop','Stop device relay','secondary');
+      result.innerHTML=`<p>Connect within 10 minutes. Keep the password private.</p>
+        <label>Stream URL<input readonly value="${esc(data.url)}"></label>
+        <label>Username<input readonly value="source"></label>
+        <label>Password<input readonly autocomplete="off" type="password" data-device-key></label>
+        ${button('liveCopyDevice','Copy password','secondary')}${stop}`;
+      const key=result.querySelector('[data-device-key]');
+      key.value=data.password;
+      setTimeout(()=>{key.value='';},600000);
+    } catch {result.textContent='This encoder could not be configured. Check your plan and try again.';}
+    finally {delete panel.dataset.pending;}
+  }
+  async function copyDevice(){
+    const key=app.querySelector('[data-device-key]');
+    if(!key?.value || !host())return message('Prepare a new encoder password.');
+    try {await navigator.clipboard.writeText(key.value);notice('Password copied');}
+    catch {key.type='text';key.select();message('Copy this privately.');}
+  }
+  function inspiration(reading){
+    if(!host() || !reading)return '';
+    const songs=songSuggestions(reading);
+    if(!songs.length)return '';
+    return `<details style="margin-top:14px"><summary style="min-height:44px;cursor:pointer">Set ideas for ${esc(reading.ref)}</summary>
+      <p>Choose your own licensed performances of these songs.</p>
+      <ul>${songs.map(song=>`<li>${esc(song.song)} · ${esc(song.artist)}</li>`).join('')}</ul></details>`;
+  }
+
   function show(display=false){
     if(!room)return home();
     pause();
+    if(pending(room)) {
+      const heading=room.scheduled?'Starting '+esc(startTime(room)):room.locked?'Admissions paused':'You’re in the queue';
+      const note=room.scheduled?'This room will open automatically.':room.locked?'Stay here to rejoin when the host opens the room.':
+        'You’re number '+Number(room.position)+'. Stay here and we’ll let you in as soon as a place opens.';
+      render('live-room',`${bar('Ignite Live','live')}<small>Waiting room</small><h1>${esc(room.title)}</h1>
+        <h2>${heading}</h2><p role="status">${note}</p><span role="status" data-live-connection></span>
+        ${host()?`<div class="between live-key"><strong>${room.code}</strong>${button('liveCopy','Copy invite','inline')}</div>
+          ${inviteQR(inviteUrl(room.code))}${button('liveEnd','Cancel session','link danger')}` : ''}
+        <footer>${button('live','Leave waiting room','secondary')}</footer>${status}`);
+      schedule();
+      return;
+    }
     const reading=moods.find(m=>m.id===room.moodId);
     const passage=reading?`<blockquote class="live-verse">${esc(reading.verse)}<cite>${esc(reading.ref)} · WEB</cite></blockquote>`:'';
     const sound=`<section data-live-audio="${host()?'host':'guest'}">${audio.panel(host())}</section>`;
@@ -315,10 +486,11 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
         </div>${tally}</div>`,true);
     }else{
       render('live-room',`${bar('Ignite Live','live')}
-        <small>In session</small><h1>${esc(room.title)}</h1>
+        <small>${host()&&room.admissionRequired?(room.guestLimit===5?'Free · 5 guests':'Pro · Open room'):'In session'}</small><h1>${esc(room.title)}</h1>
         <div class="between live-key"><strong>${room.code}</strong>${button('liveCopy','Copy invite','inline')}</div>
         ${host()?`<details style="margin:12px 0;text-align:center"><summary style="min-height:44px;cursor:pointer;padding-top:8px">Show invite QR code</summary>${inviteQR(inviteUrl(room.code))}</details>`:''}
-        ${sound}${passage}${tally}
+        ${room.visitor?`<p>Guest ${esc(room.visitor.slice(0,6))}</p>`:''}
+        ${devicePanel()}${sound}${inspiration(reading)}${passage}${tally}
         ${host()?`<section class="live-controls">${button('livePresent','Show on screen')}${button('liveEnd','End session','link danger')}</section>`:guestControls()}
         ${roles()}${status}
         <footer>${host()?'':button('liveSupport','I’d like to follow Jesus','link')}
@@ -338,7 +510,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     const code=room.code;
     if(!votes.has(code))votes.set(code,{token:freshKey(),theme:null});
     const vote=votes.get(code);
-    return run(signal=>participant(code,signal,{token:vote.token,theme}),data=>{
+    return run(signal=>participant(code,signal,{action:'share',token:vote.token,theme}),data=>{
       vote.theme=theme;
       enter(data);
       if(!data.ended)notice(theme?'Theme shared':'Response removed');
@@ -378,7 +550,10 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       liveRole:()=>moderate('roleInfo'),liveAccept:()=>moderate('acceptRole'),
       liveRemove:id=>moderate('removeListener',id),liveHalt:()=>moderate('haltAudio'),
       liveDelegateEnd:()=>moderate('delegateEnd'),
-      ...audio.actions(()=>room?.code,host),
+      liveRelayStart:()=>relay(true),liveRelayStop:()=>relay(false),liveRelayListen:playRelay,liveCopyDevice:copyDevice,
+      liveReport:report,liveLock:()=>moderate('lock'),liveUnlock:()=>moderate('unlock'),
+      liveRemoveGuest:id=>moderate('removeGuest',id),
+      ...audio.actions(()=>room?.code,host,()=>visitor(room.code).token),
       live:()=>home(), liveHost:create, liveSignIn:signIn, liveResume:resume, liveEnd:confirmEnd, liveClose:close,
       liveCopy:copy, liveSelect:choose, liveShare:()=>share(selection),liveWithdraw:()=>share(null),
       livePersonal:check, liveRoom:()=>show(),livePresent:()=>show(true)

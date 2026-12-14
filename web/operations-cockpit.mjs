@@ -5,6 +5,12 @@ const time=value=>new Date(value).toLocaleString('en-GB',{dateStyle:'medium',tim
 const actions={
   'room.stopped':'Stopped a Live session','reports.read':'Viewed report queue','reports.resolved':'Resolved a report','reports.flagged':'Flagged a report',
   'reviewer.granted':'Granted review access','reviewer.revoked':'Revoked review access',
+  'staff.invited':'Created a staff invitation','staff.accepted':'Accepted a role','staff.declined':'Declined a role','staff.revoked':'Revoked a role',
+  'health.read':'Viewed service health','safeguarding.read':'Viewed follow-up alerts',
+  'care.prompted':'Asked member to choose again','care.claimed':'Took a follow-up','care.escalated':'Alerted safeguarding','care.rerouted':'Requested another minister',
+  'live.resolved':'Reviewed a listener report','provider.enabled':'Enabled a provider','provider.paused':'Paused a provider',
+  'incident.opened':'Opened an incident','incident.claimed':'Took an incident','incident.resolved':'Resolved an incident',
+  'resource.submitted':'Submitted a resource','resource.published':'Published a resource','resource.rejected':'Rejected a resource','resource.retired':'Unpublished a resource',
   'care.read':'Viewed assigned requests','care.accepted':'Accepted assignment','care.responded':'Sent an in-app reply','care.closed':'Closed assignment'
 };
 let account,epoch=0,timer,paused=false,busy=false,network=[];
@@ -24,6 +30,35 @@ function action(label,data,cls) {
   });
   return button;
 }
+// Layouts are constant. All remote values are appended as text nodes.
+const healthPanel=`
+  <section class="panel"><div class="row"><h2>Service health</h2><span class="badge">Last 15 minutes</span></div>
+    <p>Recorded API calls, server errors, rate limits and 95th percentile response time.</p>
+    <ul id="health"></ul>
+  </section>
+  <details><summary>System and network log</summary>
+    <p>Latest 60 requests. Identifiers are random. Payloads, addresses and query strings are excluded.</p><ul id="events"></ul>
+    <h3>Round trips from this browser</h3><ul id="network"></ul>
+  </details>
+  <details><summary>Incidents</summary>
+    <form id="incident">
+      <label>Service<select name="category"><option value="audio">Live audio</option><option value="accounts">Accounts</option>
+        <option value="sync">Sync</option><option value="ai">AI</option><option value="billing">Billing</option><option value="security">Security</option></select></label>
+      <label>Priority<select name="priority"><option value="standard">Standard</option><option value="urgent">Urgent</option></select></label>
+      <button class="accent">Open incident</button>
+    </form><ul id="incidents"></ul>
+  </details>`;
+const carePanel=`<details open><summary>Follow-up alerts</summary>
+    <p>Escalated requests and those waiting over 24 hours. Only the chosen minister sees the message. A member can choose a new minister in Prayer and follow-up.</p>
+    <ul id="alerts"></ul></details>`;
+function bindIncident(){
+  $('incident').onsubmit=e=>{
+    e.preventDefault();
+    const {category,priority}=e.currentTarget.elements;
+    if(confirm('Open an incident for '+category.value+'?'))
+      refresh({action:'incident',category:category.value,priority:priority.value});
+  };
+}
 function adminFrame(){
   $('workspace').innerHTML=`
   <div class="metrics">
@@ -34,34 +69,121 @@ function adminFrame(){
   </div>
   <section class="panel"><h2>Live now</h2>
     <p>Latest 100 sessions. Audio counts reflect active connections.</p><ul id="streams"></ul>
+    <h3>Listener reports</h3><ul id="liveReports"></ul>
   </section>
-  <details><summary>Reviewer access</summary>
-    <p>Grant a verified staff account access to submitted prayer reports for 30 days. Reviewers need a recent second factor. They cannot view journals.</p>
-    <form id="grant"><label>Staff Clerk user ID<input required autocomplete="off" name="reviewer" pattern="user_[a-zA-Z0-9]{2,100}" placeholder="user_…" maxlength="105"></label><button class="accent">Grant review access</button></form>
-    <h3>Temporary grants</h3><ul id="staff"></ul>
+  ${healthPanel}
+  <details><summary>Content and providers</summary>
+    <p id="trends"></p><h3>Prayer sources and readings · 7 days</h3>
+    <p>Counts reflect saved entries only. Groups with fewer than five members are hidden.</p>
+    <ul id="drafts"></ul><ul id="readings"></ul><h3>Open prayer reports by source</h3><ul id="models"></ul>
+    <h3>Provider access</h3><p>Pause new provider requests across the service. Manage credentials in the deployment vault.</p>
+    <ul id="controls"></ul>
   </details>
-  <details><summary>Connection history</summary><p>API round trips from this browser. These samples describe the connection to Cockpit.</p><ul id="network"></ul></details>
+  ${carePanel}
+  <details><summary>Ministry resources</summary>
+    <p>Check the teaching, source and permissions before publishing to Prayer and follow-up.</p><ul id="resources"></ul>
+  </details>
+  <details><summary>Staff and ministers</summary>
+    <p>Invite a verified member. Ask them to open Console for ministry or Cockpit for staff and sign in with two-step verification within 48 hours. Access lasts 30 days.</p>
+    <form id="invite" autocomplete="off">
+      <label>Clerk user ID<input required name="user" pattern="user_[a-zA-Z0-9]{2,100}" placeholder="user_…" maxlength="105"></label>
+      <label>Display name<input required name="displayName" maxlength="80"></label>
+      <label>Role<select name="scope"><option value="reviewer">Prayer reviewer</option><option value="technical">Technical support</option>
+        <option value="minister">Minister</option><option value="safeguarding">Safeguarding</option></select></label>
+      <label id="organisation" hidden>Ministry name<input name="ministry" maxlength="100"></label>
+      <label class="check"><input type="checkbox" name="verified" required>I verified this member’s identity and role.</label>
+      <label class="check" id="vetting" hidden><input type="checkbox" name="checked">I verified their affiliation and completed safeguarding checks.</label>
+      <button class="accent">Create invitation</button>
+    </form>
+    <h3>Invitations and assignments</h3><ul id="assignments"></ul>
+    <div id="legacy"><h3>Previous reviewer grants</h3><ul id="staff"></ul></div>
+  </details>
   <section class="panel"><div class="row"><h2>Staff activity</h2><span class="badge">Latest 80 actions</span></div>
     <ul id="history"></ul></section>`;
-  $('grant').addEventListener('submit',e=>{
+  bindIncident();
+  const form=$('invite');
+  form.oninput=e=>{
+    const fields=form.elements;
+    if(e.target.type!=='checkbox') fields.checked.checked=fields.verified.checked=false;
+    const minister=fields.scope.value==='minister',vetting=minister||fields.scope.value==='safeguarding';
+    $('organisation').hidden=!minister;fields.ministry.required=minister;
+    $('vetting').hidden=!vetting;fields.checked.required=vetting;
+  };
+  form.onsubmit=e=>{
     e.preventDefault();
-    const reviewer=e.currentTarget.elements.reviewer.value.trim();
-    if(confirm('Grant review access to '+reviewer+' for 30 days?'))refresh({action:'grant',reviewer});
-  });
+    const {user,scope,displayName,ministry,checked,verified}=form.elements;
+    if(confirm('Invite '+user.value+' as '+scope.value+'?'))refresh({
+      action:'invite',user:user.value.trim(),scope:scope.value,name:displayName.value.trim(),
+      ministry:scope.value==='minister'?ministry.value.trim():null,verified:verified.checked,checked:checked.checked
+    });
+  };
+}
+function list(id,rows,empty='Nothing waiting.'){
+  if(!$(id).contains(document.activeElement))$(id).replaceChildren(...(rows.length?rows:[node('li',empty)]));
+}
+function item(title,detail,...buttons){
+  const li=node('li','','row'),label=node('div',title);
+  if(detail)label.append(node('small',detail));
+  li.append(label,...buttons);return li;
+}
+function showHealth(data){
+  list('health',(data.health||[]).map(x=>item(x.route+' · '+x.total+' calls',
+    x.failures+' server errors · '+x.throttled+' limited',node('span',x.p95+' ms p95','badge'))),'No recorded calls in this window.');
+  list('events',(data.events||[]).map(x=>item(x.method+' '+x.route+' · '+x.status+' · '+x.ms+' ms',
+    time(x.at)+' · '+x.id)),'No recorded requests.');
+  list('incidents',(data.incidents||[]).map(x=>item(x.category+' · '+x.priority,time(x.opened)+' · '+x.id.slice(0,8),
+    !x.claimed?action('Take incident',{action:'claimIncident',id:x.id}):
+      x.mine||data.role==='admin'?action('Resolve incident',{action:'resolveIncident',id:x.id}):node('span','Assigned','badge'))),'No open incidents.');
+  list('network',network.map(x=>node('li',x)));
+}
+function showAlerts(data){
+  list('alerts',(data.alerts||[]).map(x=>item('Request '+x.id.slice(0,8)+' · '+x.status,time(x.opened)+' · '+(x.escalated?'Escalated':'Waiting'),
+    x.prompted?node('span','Member prompted','badge'):
+      !x.claimed||Date.now()-new Date(x.claimed)>=86400000?action('Take follow-up',{action:'claimAlert',id:x.id}):
+      x.mine?action('Ask member to choose another minister',{action:'promptHandover',id:x.id}):node('span','Assigned','badge'))),'No requests need follow-up.');
+}
+function showAdmin(data){
+  showHealth(data);showAlerts(data);
+  const t=data.trends;
+  $('trends').textContent=t?t.consents+' new members with consent in 24 hours · '+t.waiting+' care requests awaiting reply · '+t.flagged+' flagged reports':'';
+  for(const key of ['drafts','readings'])list(key,Object.entries(t?.[key]||{}).sort((a,b)=>b[1]-a[1])
+    .map(([label,count])=>item(label+' · '+count)),key==='drafts'?'No eligible prayer sources.':'No eligible readings.');
+  list('models',Object.entries(t?.models||{}).map(([model,count])=>item(model+' · '+count)),'No open reports.');
+  const names={generated:'AI prayer drafting',scripture:'Scripture service',music:'Music service'};
+  list('controls',(data.controls||[]).map(x=>item(names[x.provider],(x.enabled?'Enabled':'Paused')+' · '+time(x.changed),
+    action((x.enabled?'Pause ':'Enable ')+names[x.provider],{action:'control',provider:x.provider,enabled:!x.enabled}))));
+  list('assignments',(data.assignments||[]).map(x=>item(x.name+' · '+x.scope+' · '+x.user,
+    (x.accepted?'Active':'Pending')+' until '+time(x.expires)+' · Approved by '+x.approver,
+    action((x.accepted?'Revoke access for ':'Cancel invitation for ')+x.name,{action:'offboard',id:x.id}))));
+  list('liveReports',(data.liveReports||[]).map(x=>item((x.title||'Ended session')+' · '+x.reason,time(x.at),
+    action('Mark reviewed',{action:'reviewLive',id:x.id}))));
+  list('resources',(data.resources||[]).map(x=>{
+    const li=item(x.title+' · '+x.status,time(x.submitted));
+    li.append(node('p',x.content,'reading'));
+    const review=(name,status)=>action(name,{action:'reviewResource',id:x.id,status});
+    if(x.status==='pending')li.append(review('Publish','published'),review('Reject','rejected'));
+    else li.append(review('Unpublish','retired'));
+    return li;
+  }));
 }
 function paint(data){
   $('tools').hidden=false;
-  $('pause').hidden=data.role!=='admin';
+  $('pause').hidden=!['admin','technical','safeguarding'].includes(data.role);
+  if($('workspace').dataset.role!==data.role){
+    $('workspace').replaceChildren();
+    $('workspace').dataset.role=data.role;
+  }
   if(data.role==='admin'){
     $('title').textContent='Operations';
     if(!$('history'))adminFrame();
     for(const key of ['members','entries','rooms','reports'])$(key).textContent=data.metrics[key].toLocaleString('en-GB');
     if(!$('streams').contains(document.activeElement)){
-      const streams=data.rooms.map(({handle,host,title,started,audio})=>{
+      const streams=data.rooms.map(({handle,host,title,started,audio,audience,relay})=>{
         const li=node('li','','row');
         const label=node('div',title);
         label.append(node('small','Host '+host+' · '+time(started)),
-          node('small',audio?audio.connected+' of '+audio.limit+' audio seats connected':'No active audio feed'));
+          node('small',audio?audio.connected+' of '+audio.limit+' audio seats connected':relay?'External broadcast configured':'No active audio feed'));
+        if(audience)label.append(node('small',audience.admitted+' participants · '+audience.waiting+' waiting'));
         const controls=node('div','','row');
         const reason=node('select','');
         reason.setAttribute('aria-label','Reason to end '+title);
@@ -93,16 +215,35 @@ function paint(data){
       return row;
     });
     $('history').replaceChildren(...(logs.length?logs:[node('li','No staff actions recorded yet.')]));
-    $('network').replaceChildren(...network.map(x=>node('li',x)));
+    $('legacy').hidden=!data.staff.length;
+    showAdmin(data);
     showStatus('Updated '+time(data.metrics.observed)+(paused?' · Updates paused':' · Refreshes every 15 seconds'));
-  }else{
+  }else if(data.role==='technical'||data.role==='safeguarding'){
+    const support=data.role==='technical';
+    $('title').textContent=support?'Technical support':'Safeguarding';
+    if(!$('workspace').childElementCount){
+      $('workspace').innerHTML=support?healthPanel:carePanel;
+      if(support)bindIncident();
+    }
+    if(support)showHealth(data);else showAlerts(data);
+    showStatus('Updated '+time(Date.now())+(paused?' · Updates paused':' · Refreshes every 15 seconds'));
+  }else if(data.role==='invited'){
+    const {id,name,scope,ministry,expires}=data.invitation;
+    $('workspace').dataset.scope=scope;
+    $('title').textContent='Staff invitation';
+    const panel=node('article','');
+    panel.append(node('h2',name+' · '+(ministry||scope)),node('p','Invitation expires '+time(expires)+'. Access lasts 30 days.'),
+      action('Accept invitation',{action:'acceptInvite',id},'accent'),action('Decline invitation',{action:'declineInvite',id}));
+    $('workspace').replaceChildren(panel);
+    showStatus('Accept only if this assignment matches your role.');
+  }else if(data.role==='reviewer'){
     $('title').textContent='Prayer reports';
     $('workspace').replaceChildren();
     showStatus('Showing submitted prayers only. Refresh to check for new reports.');
     if(!data.cases.length)$('workspace').append(node('article','No reports awaiting review.'));
     for(const {id,status,createdAt,payload} of data.cases){
       const article=node('article','');
-      article.append(node('h2',payload.ref),node('p',time(createdAt)+' · '+payload.reason+' · '+payload.model+' · '+status),
+      article.append(node('h2',payload.ref),node('p',time(createdAt)+' · '+payload.reason+' · '+(payload.revision||payload.model)+' · '+status),
         node('p',payload.prayer,'prayer'));
       const controls=node('div','','row');
       if(status==='open')controls.append(action('Flag for review',{id,action:'flag'}));
@@ -121,16 +262,27 @@ async function refresh(command){
     if(command){
       await api('/api/cockpit','POST',command);
       if(current!==epoch)return;
-      document.activeElement?.blur?.();$('grant')?.reset();
+      document.activeElement?.blur?.();
+      if(command.action==='invite'){$('invite').reset();$('invite').oninput({target:{}})}
+      if(command.action==='declineInvite'||(command.action==='acceptInvite'&&$('workspace').dataset.role==='invited'&&
+        $('workspace').dataset.scope==='minister')){
+        $('workspace').replaceChildren();
+        showStatus(command.action==='declineInvite'?'Invitation declined.':'Invitation accepted. Open Console for your assignments.');
+        return;
+      }
     }
     const start=performance.now();
     const data=await api('/api/cockpit');
     if(current!==epoch)return;
     network=[new Date().toLocaleTimeString('en-GB')+' · Cockpit API · '+Math.round(performance.now()-start)+' ms',...network].slice(0,20);
     paint(data);
-    if(data.role==='admin'&&!paused&&!document.hidden)timer=setTimeout(()=>refresh(),15000);
+    if(!$('pause').hidden&&!paused&&!document.hidden)timer=setTimeout(()=>refresh(),15000);
   }catch(error){
     if(current!==epoch)return;
+    if(command&&[400,409,429].includes(error?.status)){
+      showStatus('Could not save this change. Check the fields or refresh to see any updates.',true);
+      return;
+    }
     $('workspace').replaceChildren();$('tools').hidden=false;$('pause').hidden=true;
     showStatus(error?.code==='staff_required'?'This account has no current staff assignment.':
       'Could not verify staff access. Sign in again using two-step verification or contact your administrator.',true);

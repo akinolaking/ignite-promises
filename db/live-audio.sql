@@ -32,8 +32,12 @@ CREATE TABLE IF NOT EXISTS public.promises_live_delegate (
 );
 REVOKE ALL ON public.promises_live_delegate FROM PUBLIC, promises_runtime;
 ALTER TABLE public.promises_live_delegate ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promises_live_delegate ADD COLUMN IF NOT EXISTS guest_hash text;
+-- Explicitly remove the old signature. There is no alternate entry point
+-- through which an invitation can bypass admission.
+DROP FUNCTION IF EXISTS public.promises_live_moderate(text,text,boolean,uuid);
 CREATE OR REPLACE FUNCTION public.promises_live_moderate(
-  op text, hashed text, allow_end boolean, target uuid
+  op text, hashed text, allow_end boolean, target uuid, guest_key text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $role$
 DECLARE
   room text := current_setting('app.room_code', true);
@@ -41,6 +45,9 @@ DECLARE
   host_id text;
   linked public.promises_live_delegate%ROWTYPE;
   audience jsonb;
+  participants jsonb;
+  waiting_count int;
+  secured boolean;
 BEGIN
   IF uid IS NULL THEN RETURN '{"error":"forbidden"}'; END IF;
   SELECT owner_id INTO host_id FROM public.promises_live_sessions
@@ -55,16 +62,28 @@ BEGIN
     END IF;
     RETURN '{"ok":true}';
   END IF;
+  IF uid<>host_id AND NOT EXISTS (
+    SELECT 1 FROM public.promises_live_visits WHERE code=room AND token_hash=guest_key
+      AND NOT waiting AND NOT blocked AND seen_at>clock_timestamp()-interval '45 seconds'
+  ) THEN RETURN '{"error":"forbidden"}'; END IF;
   IF op='acceptRole' THEN
-    UPDATE public.promises_live_delegate SET invitation=NULL, member=uid
+    UPDATE public.promises_live_delegate SET invitation=NULL, member=uid, guest_hash=guest_key
       WHERE code=room AND invitation=hashed AND expires_at>clock_timestamp() AND uid<>host_id;
     IF NOT FOUND THEN RETURN '{"error":"forbidden"}'; END IF;
   END IF;
   SELECT * INTO linked FROM public.promises_live_delegate WHERE code=room;
-  IF uid<>host_id AND uid IS DISTINCT FROM linked.member THEN RETURN '{"error":"forbidden"}'; END IF;
-  IF op='removeListener' THEN
+  IF uid<>host_id AND (uid IS DISTINCT FROM linked.member OR guest_key IS DISTINCT FROM linked.guest_hash)
+    THEN RETURN '{"error":"forbidden"}'; END IF;
+  IF op IN ('lock','unlock') THEN
+    IF uid<>host_id THEN RETURN '{"error":"forbidden"}'; END IF;
+    UPDATE public.promises_live_sessions SET locked=(op='lock') WHERE code=room;
+  ELSIF op='removeGuest' THEN
+    UPDATE public.promises_live_visits SET blocked=true WHERE code=room AND visitor=target AND NOT blocked;
+    IF NOT FOUND THEN RETURN '{"error":"forbidden"}'; END IF;
+  ELSIF op='removeListener' THEN
     DELETE FROM public.promises_live_seats WHERE code=room AND listener=target;
   ELSIF op='haltAudio' THEN
+    UPDATE public.promises_live_sessions SET relay_stream=NULL WHERE code=room;
     DELETE FROM public.promises_live_audio WHERE code=room;
   ELSIF op='delegateEnd' THEN
     IF uid IS DISTINCT FROM linked.member OR linked.may_end IS NOT TRUE THEN RETURN '{"error":"forbidden"}'; END IF;
@@ -74,13 +93,46 @@ BEGIN
   END IF;
   SELECT coalesce(jsonb_agg(listener ORDER BY listener), '[]'::jsonb) INTO audience
     FROM public.promises_live_seats WHERE code=room AND seen_at>clock_timestamp()-interval '25 seconds';
-  RETURN jsonb_build_object('code',room,'listeners',audience,'mayEnd',coalesce(linked.may_end,false),
-    'accepted',linked.member IS NOT NULL,'onAir',EXISTS (SELECT 1 FROM public.promises_live_audio
+  SELECT locked INTO secured FROM public.promises_live_sessions WHERE code=room;
+  SELECT count(*) INTO waiting_count FROM public.promises_live_visits
+    WHERE code=room AND waiting AND NOT blocked AND seen_at>clock_timestamp()-interval '45 seconds';
+  SELECT coalesce(jsonb_agg(visitor ORDER BY ticket), '[]'::jsonb) INTO participants
+    FROM (SELECT visitor,ticket FROM public.promises_live_visits WHERE code=room AND NOT waiting AND NOT blocked
+      AND seen_at>clock_timestamp()-interval '45 seconds' ORDER BY ticket DESC LIMIT 100) v;
+  RETURN jsonb_build_object('code',room,'listeners',audience,'guests',participants,
+    'waiting',waiting_count,'locked',secured,'mayEnd',coalesce(linked.may_end,false),
+    'accepted',linked.member IS NOT NULL,'onAir',EXISTS (SELECT 1 FROM public.promises_live_sessions WHERE code=room AND relay_stream IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM public.promises_live_audio
       WHERE code=room AND seen_at>clock_timestamp()-interval '25 seconds'));
 END
 $role$;
-REVOKE ALL ON FUNCTION public.promises_live_moderate(text,text,boolean,uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.promises_live_moderate(text,text,boolean,uuid) TO promises_runtime;
+REVOKE ALL ON FUNCTION public.promises_live_moderate(text,text,boolean,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.promises_live_moderate(text,text,boolean,uuid,text) TO promises_runtime;
+
+-- A departed or removed participant must also lose their signalling
+-- capability. Removing an audio-only peer releases its room slot.
+CREATE OR REPLACE FUNCTION public.promises_live_disconnect() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $disconnect$
+BEGIN
+  IF TG_TABLE_NAME='promises_live_seats' THEN
+    DELETE FROM public.promises_live_visits WHERE code=old.code AND token_hash=old.token_hash AND audio_only AND NOT blocked;
+  ELSE
+    DELETE FROM public.promises_live_seats WHERE code=old.code AND token_hash=old.token_hash;
+    DELETE FROM public.promises_live_delegate WHERE code=old.code AND guest_hash=old.token_hash;
+    IF TG_OP='UPDATE' THEN
+      DELETE FROM public.promises_live_themes WHERE code=old.code AND token_hash=old.token_hash;
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$disconnect$;
+REVOKE ALL ON FUNCTION public.promises_live_disconnect() FROM PUBLIC;
+DROP TRIGGER IF EXISTS promises_disconnect_guest ON public.promises_live_visits;
+CREATE TRIGGER promises_disconnect_guest AFTER DELETE OR UPDATE OF blocked ON public.promises_live_visits
+FOR EACH ROW EXECUTE FUNCTION public.promises_live_disconnect();
+DROP TRIGGER IF EXISTS promises_disconnect_peer ON public.promises_live_seats;
+CREATE TRIGGER promises_disconnect_peer AFTER DELETE ON public.promises_live_seats
+FOR EACH ROW EXECUTE FUNCTION public.promises_live_disconnect();
 
 -- Deleting the stage erases pending network descriptions and releases all seats.
 CREATE OR REPLACE FUNCTION public.promises_close_audio() RETURNS trigger
@@ -109,12 +161,15 @@ DECLARE
   stage public.promises_live_audio%ROWTYPE;
   seat public.promises_live_seats%ROWTYPE;
   audience jsonb;
+  admission jsonb;
 BEGIN
   -- Serialise admission, host stop and end-of-session against one row. A
   -- retained listener may re-poll even while every seat is occupied.
   SELECT owner_id INTO host_id FROM public.promises_live_sessions
     WHERE code = room AND ended_at IS NULL AND expires_at > clock_timestamp() FOR UPDATE;
   IF NOT FOUND THEN RETURN '{"error":"ended"}'; END IF;
+  IF EXISTS(SELECT 1 FROM public.promises_live_sessions WHERE code=room AND starts_at>clock_timestamp())
+    THEN RETURN '{"error":"offline"}'; END IF;
   IF p_action IN ('broadcast', 'audience', 'offer', 'stopAudio') THEN
     IF uid IS DISTINCT FROM host_id OR digest IS NOT NULL THEN RETURN '{"error":"forbidden"}'; END IF;
   ELSIF p_action IN ('listen', 'answer', 'connected', 'leaveAudio') THEN
@@ -127,6 +182,9 @@ BEGIN
     IF p_limit IS NULL OR p_limit NOT IN (5,12) OR p_stream IS NULL THEN RETURN '{"error":"forbidden"}'; END IF;
     INSERT INTO public.promises_live_audio(code, stream, listener_limit)
       VALUES (room, p_stream, p_limit) ON CONFLICT DO NOTHING;
+    IF FOUND THEN
+      UPDATE public.promises_live_sessions SET guest_limit=CASE WHEN p_limit=5 THEN 5 ELSE NULL END WHERE code=room;
+    END IF;
   END IF;
   SELECT * INTO stage FROM public.promises_live_audio WHERE code = room;
   IF NOT FOUND THEN RETURN '{"error":"offline"}'; END IF;
@@ -153,11 +211,13 @@ BEGIN
     IF NOT FOUND THEN RETURN '{"error":"expired"}'; END IF;
   ELSIF p_action = 'listen' THEN
     SELECT * INTO seat FROM public.promises_live_seats WHERE code = room AND token_hash = digest;
-    IF NOT FOUND THEN
-      IF p_listener IS NOT NULL THEN RETURN '{"error":"expired"}'; END IF;
-      IF (SELECT count(*) FROM public.promises_live_seats WHERE code = room) >= stage.listener_limit THEN
-        RETURN '{"error":"full"}';
-      END IF;
+    IF NOT FOUND AND p_listener IS NOT NULL THEN RETURN '{"error":"expired"}'; END IF;
+    IF seat.listener IS NULL AND (SELECT count(*) FROM public.promises_live_seats WHERE code = room) >= stage.listener_limit
+      THEN RETURN '{"error":"full"}'; END IF;
+    admission := public.promises_live_visit('listen',NULL);
+    IF admission->>'error'='blocked' THEN RETURN '{"error":"forbidden"}'; END IF;
+    IF admission->>'admitted' IS DISTINCT FROM 'true' THEN RETURN '{"error":"full"}'; END IF;
+    IF seat.listener IS NULL THEN
       INSERT INTO public.promises_live_seats(code,token_hash) VALUES (room,digest) RETURNING * INTO seat;
     ELSE
       IF p_listener IS NOT NULL AND p_listener IS DISTINCT FROM seat.listener THEN RETURN '{"error":"expired"}'; END IF;

@@ -1,3 +1,4 @@
+import { transport, versions } from './transport.mjs';
 import { Problem, bad } from './errors.mjs';
 
 export function endpoint(methods, run) {
@@ -44,7 +45,8 @@ function reject(res, status, message) {
 // Accept the original path, or Vercel's internal /api?__action=... rewrite.
 // Remove transport metadata only. The application never grants access based
 // on hosting share links. Modules still validate every application parameter.
-export function router(groups) {
+export function router(groups,options={env:process.env}) {
+  const guarded=transport(options);
   const handlers = new Map();
   for (const group of groups) {
     for (const [name, handler] of Object.entries(group)) {
@@ -54,7 +56,7 @@ export function router(groups) {
   }
   return async (req, res) => {
     const [path] = req.url.split('?', 1);
-    const direct = /^\/api\/([a-z][a-zA-Z]*)$/.exec(path)?.[1];
+    const direct = (path.startsWith('/v1/') && Object.hasOwn(versions,path.slice(4)) ? versions[path.slice(4)] : null) ?? /^\/api\/([a-z][a-zA-Z]*)$/.exec(path)?.[1];
     const rewritten = ['/api', '/api/', '/api/index'].includes(path);
     if (!direct && !rewritten) return reject(res, 404, 'Not found');
     const params = new URLSearchParams(req.url.slice(path.length));
@@ -100,12 +102,6 @@ export function router(groups) {
         throw new Problem(400,'Original event required');
       }
     };
-    const start = Date.now();
-    try { return await handler(input, res); }
-    finally {
-      if (process.env.VERCEL === '1') console.info(JSON.stringify({
-        event: 'api.request', route: name, status: res.statusCode, elapsedMs: Date.now()-start
-      }));
-    }
+    return guarded(name,handler,input,req,res);
   };
 }

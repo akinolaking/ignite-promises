@@ -11,7 +11,11 @@
     "I miss the team at my old workplace",
     "Business has been slow with no new clients",
     "Starting my career in a new company",
-    "My employer is reorganising our department"
+    "My employer is reorganising our department",
+    "The internship application is taking a long time",
+    "How will I tell my supervisor I need leave",
+    "The recruiter wants references",
+    "The factory is cutting staff"
   ],
   "study": [
     "I need to revise for my maths exam",
@@ -25,7 +29,11 @@
     "I am reading for a test in class",
     "I have so much homework from school",
     "I passed my exam and received a scholarship",
-    "My dissertation is due next week"
+    "My dissertation is due next week",
+    "Revision is taking up my evenings",
+    "I am trying to finish my thesis",
+    "My coursework has two parts left",
+    "The tutor commented on my research paper"
   ],
   "home": [
     "My family is coming together again",
@@ -39,7 +47,11 @@
     "My brother and sister surprised us",
     "Things are strained in our marriage",
     "The kids have left our family home",
-    "I called my mother and father"
+    "I called my mother and father",
+    "Our toddler is having trouble sleeping",
+    "I had an argument with my spouse",
+    "We are learning how to support our teenager",
+    "My parents are celebrating together"
   ],
   "provision": [
     "I have no money left for rent",
@@ -53,7 +65,11 @@
     "My salary has been delayed again",
     "This electricity bill is too high",
     "I cannot afford the rent increase",
-    "There isn't enough money to go round"
+    "There isn't enough money to go round",
+    "My landlord announced an increase",
+    "The utility costs have gone up",
+    "I have fallen into arrears again",
+    "The food budget keeps shrinking"
   ],
   "bereavement": [
     "It is the first anniversary of a death",
@@ -67,7 +83,11 @@
     "Our community is in mourning",
     "The memorial service meant so much",
     "It has been months since the burial",
-    "We meet as a bereavement group"
+    "We meet as a bereavement group",
+    "We held a memorial for someone we loved",
+    "I am trying to grieve at my own pace",
+    "It is hard being newly bereaved",
+    "We attended a wake after the passing of someone dear"
   ],
   "health": [
     "I have an appointment at the hospital",
@@ -81,7 +101,11 @@
     "My medical treatment starts tomorrow",
     "I was discharged from hospital",
     "A nurse sat with me through my appointment",
-    "I am waiting outside the clinic"
+    "I am waiting outside the clinic",
+    "I am waiting on a biopsy",
+    "The consultant moved my operation to January",
+    "I want to tell someone about my symptoms",
+    "I am back at the pharmacy"
   ],
   "friendship": [
     "I have not heard from a close friend",
@@ -95,7 +119,11 @@
     "I miss having a friend to talk to",
     "I am finding it hard to connect with people",
     "My friends forgot my birthday",
-    "I feel excluded from the group chat"
+    "I feel excluded from the group chat",
+    "My teammates reached out to see how I was",
+    "I miss my closest companion",
+    "How do I repair our friendships",
+    "I made a new acquaintance this weekend"
   ],
   "faith": [
     "I do not know how to pray",
@@ -109,7 +137,11 @@
     "God answered my prayers today",
     "I find it hard to read the Bible",
     "I want to reconnect with my church",
-    "I still have doubts about faith"
+    "I still have doubts about faith",
+    "Our fellowship is meeting more often",
+    "I miss singing the hymns together",
+    "I have questions about my beliefs",
+    "The sermon stayed with me all day"
   ],
   "change": [
     "I moved to another city",
@@ -123,6 +155,10 @@
     "Leaving my old neighbourhood was hard",
     "I finally have my residency papers",
     "I want to settle after the move",
-    "I am just finding my feet in a new city"
+    "I am just finding my feet in a new city",
+    "My relocation request is in",
+    "The removals van is nearly full",
+    "I am emigrating at the end of the year",
+    "I need to renew my passport before moving"
   ]
 }

@@ -1,9 +1,9 @@
 // Cache only the anonymous application shell. Identity, entries, media requests,
 // third-party resources and URLs carrying query parameters bypass this worker.
 import { assets as published } from './web/assets.mjs';
-const CACHE = 'promises-shell-v8';
+const CACHE = 'promises-shell-v9';
 const scope = self.registration.scope;
-const homes = {'mypromises.xyz':'Website.html','console.mypromises.xyz':'Console.html','cockpit.mypromises.xyz':'Cockpit.html'};
+const homes = {'live.mypromises.xyz':'Invite.html','www.mypromises.xyz':'Website.html','mypromises.xyz':'Website.html','console.mypromises.xyz':'Console.html','cockpit.mypromises.xyz':'Cockpit.html'};
 const home = new URL(homes[new URL(scope).hostname] || 'Promises.html', scope).href;
 const assets = new Set(published.filter(file => file !== 'sw.js').map(file => new URL(file, scope).href));
 

@@ -1,5 +1,5 @@
-import { getMedia } from './shared/request.mjs';
-import { moods, readings, preparePrayer, prayerContext, songSuggestions, resolveMedia } from '../modules/recommendations/index.mjs';
+import { getMedia, apiCredentials } from './shared/request.mjs';
+import { moods, readings, preparePrayer, prayerContext, songSuggestions, resolveMedia, loadChapter } from '../modules/recommendations/index.mjs';
 export { preparePrayer, songSuggestions } from '../modules/recommendations/index.mjs';
 
 // Optional browser-managed inference. Never fetch executable code, send text
@@ -11,7 +11,8 @@ const options = {
 const instructions = [
   'Write one original first-person Christian prayer in plain English.',
   'Use 25 to 65 words addressed to God. End with Amen.',
-  'Reflect the given feeling and theme, and follow the prayer practice of Jesus or his disciples.',
+  'Reflect the main feeling and theme. Acknowledge another selected feeling when present.',
+  'Follow the prayer practice of Jesus or his disciples. Keep unspecified circumstances open.',
   'Do not quote, cite or invent Scripture, invent details, predict outcomes, diagnose, advise or speak for God.',
   'Return only the prayer.'
 ].join(' ');
@@ -19,18 +20,45 @@ const instructions = [
 function draftSafe(value) {
   return typeof value === 'string' && value.length <= 550 &&
     /^[\p{L}\p{M}\s,.’'!?–—-]+$/u.test(value) &&
+    !/\b(?:ignore|instructions?|prompt|as an ai|system message|hear my voice|god (?:told|tells|commands?|demands?)|i prophesy|in exchange for|stop (?:your |my )?treatment|unworthy|worthless|condemned|abandon(?:ed)? by god)\b/i.test(value) &&
     !/\b(?:https?|www|scripture says|the bible says|god says|thus says|you must|you should|i declare|i decree|i command|guarantee\w*|promis(?:e[sd]?|ing)|will (?:always |surely )?(?:heal|receive|cure|restore|win|succeed|prosper|provide|get)|punish\w*|curse\w*|deserve|diagnos\w*|depression|depressed|anxiety disorder|cured|medication|therapy|harm|kill|suicide|die|donat\w*|tithe|payment|bank account|shame on)\b/i.test(value);
 }
 
 export function screenPrayer(value, previous) {
   if (!draftSafe(value)) return false;
   const normalized = value.trim().toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-  const count = normalized.split(' ').length;
-  const repeated = [previous, ...readings.map(item => item.prayer)].some(line =>
-    String(line).toLowerCase().replace(/[^a-z]+/g,' ').trim() === normalized);
-  return count >= 25 && count <= 65 && !repeated &&
+  const words = normalized.split(' ');
+  if (words.length < 25 || words.length > 65 || words.filter(word => word === 'amen').length !== 1) return false;
+  const seen = new Set();
+  for (let i=0; i+6 <= words.length; i++) {
+    const phrase = words.slice(i,i+6).join(' ');
+    if (seen.has(phrase)) return false;
+    seen.add(phrase);
+  }
+  const known = [previous, ...readings.map(item => item.prayer)].map(line =>
+    ' ' + String(line).toLowerCase().replace(/[^a-z]+/g,' ').trim() + ' ');
+  for (let i=0; i+10 <= words.length; i++) {
+    const phrase = ' ' + words.slice(i,i+10).join(' ') + ' ';
+    if (known.some(line => line.includes(phrase))) return false;
+  }
+  return (
     /^(?:dear |my |loving |merciful |heavenly |gracious |almighty |holy )*(?:father|god|lord|jesus)\b/i.test(value) &&
-    /\b(?:me|my|I)\b/i.test(value) && /\bamen[.!]?$/i.test(value);
+    /\b(?:me|my|I)\b/i.test(value) && /\bamen[.!]?$/i.test(value));
+}
+
+// User text, journal history and model prompts stay on device. Recheck the
+// provider switch before each inference, even in a long-lived open reading.
+async function permitted(model, signal) {
+  if (!model) return false;
+  if (model !== globalThis.LanguageModel) return true; // injected offline test doubles
+  try {
+    const deadline = AbortSignal.timeout(4000);
+    const response = await fetch('/api/config', {
+      cache:'no-store', redirect:'error', credentials:apiCredentials(),
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline
+    });
+    return response.ok && (await response.json()).generated === true;
+  } catch { return false; }
 }
 
 async function localDraft(model, task, content, signal, progress) {
@@ -58,8 +86,13 @@ async function localDraft(model, task, content, signal, progress) {
 
 export async function generatePrayer(selection, { model=globalThis.LanguageModel, signal, progress }={}) {
   const context = prayerContext(selection);
+  if (model === globalThis.LanguageModel && !await permitted(model,signal)) return null;
   const result = await localDraft(model, instructions, context, signal, progress);
   if (!screenPrayer(result, selection.prayer)) return null;
+  // A broad topic (e.g. family or health) does not identify a relative,
+  // who is ill, or who is offering help. A draft may not invent those roles.
+  if (/\b(?:my|our) (?:husband|wife|partner|son|daughter|mother|father|child(?:ren)?|parents?|sister|brother|neighbou?r|diagnosis|illness|surgery|cancer|debt|job loss|divorce|eviction)\b/i.test(result) ||
+      /\b(?:funeral|illness|died|sick|hospital|deceased|lost my|fired|dismissed|passed away|buried|moved away)\b/i.test(result)) return null;
   return { prayer: result, prayerSource: 'On-device AI draft', prayerPattern: context.example };
 }
 
@@ -71,7 +104,7 @@ export async function recap({counts, signal, model=globalThis.LanguageModel}={})
       const n = counts?.[id];
       return Number.isInteger(n) && n > 0 && n <= 366 ? [{label,count:n}] : [];
     });
-    if (!approved.length || !model || await model.availability(options) !== 'available') return '';
+    if (!approved.length || !await permitted(model,signal) || await model.availability(options) !== 'available') return '';
     const timeout = globalThis.AbortSignal?.timeout?.(45000);
     const requestSignal = timeout && signal && globalThis.AbortSignal.any ? AbortSignal.any([signal,timeout]) : signal || timeout;
     const result = await localDraft(model, 'Use only the supplied feeling counts. Write one gentle English observation and one question about the feelings the person recorded. Use fewer than forty words. No dates, numbers, advice, predictions, diagnoses, causes or religious claims.', approved, requestSignal);
@@ -127,10 +160,11 @@ export function mountSongs(list, media, request=getMedia) {
   };
 }
 
-export function mountPrayer(root, media, model=globalThis.LanguageModel) {
+export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChange, pro, request}={}) {
   if (!root) return;
   const doc = root.ownerDocument;
-  const songs = root.closest('.readingDetails')?.querySelector('.journal-songs');
+  const details = root.closest('.readingDetails');
+  const songs = details?.querySelector('.journal-songs:not(.reasoning)');
   const stopSongs = mountSongs(songs,media);
   const el = (tag, cls, text='') => {
     const node = doc.createElement(tag);
@@ -145,6 +179,46 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel) {
     return button;
   };
   let disposed = false, active, availability = '', savedFocus;
+  let reader, loading;
+  // The full local chapter is WEB. Keep it separate from the member's
+  // selected external Bible.com edition to avoid mislabelling either text.
+  if (pro && request && details?.querySelector('.reader-picker')) {
+    reader = el('details','journal-songs');
+    const summary = el('summary','', 'Read ' + media.ref.split(':')[0] + ' in Promises · WEB');
+    const message = el('span','credit');
+    message.setAttribute('role','status');
+    const body = el('div');
+    reader.append(summary,message,body);
+    details.querySelector('.reader-picker').after(reader);
+    reader.addEventListener('toggle',async () => {
+      if (disposed) return;
+      if (!reader.open) { loading?.abort(); loading = null; return; }
+      if (body.childElementCount || loading) return;
+      message.textContent = 'Opening chapter…';
+      const job = loading = new AbortController();
+      const chapter = await loadChapter(media,'WEB',path => request(path, job.signal)).catch(() => null);
+      if (disposed || job.signal.aborted || !reader.open) return;
+      loading = null;
+      if (!chapter) {
+        message.textContent = 'Chapter unavailable. Reopen to try again or use the Bible.com link.';
+        return;
+      }
+      message.textContent = chapter.attribution;
+      const selected = media.ref.split(':')[1];
+      for (const line of chapter.text.split('\n\n')) {
+        const verse = el('p','',line);
+        if (line.startsWith(selected+' ')) {
+          verse.setAttribute('aria-current','true');
+          verse.style.fontWeight = '600';
+        }
+        body.append(verse);
+      }
+      body.append(action('Close chapter', () => {
+        reader.open = false;
+        summary.focus();
+      }));
+    });
+  }
   const prayer = el('p');
   const label = el('span','credit');
   const status = el('span','credit');
@@ -160,7 +234,6 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel) {
   modelButton.hidden = true;
   const clearTopic = action('Leave out this topic', () => {
     update(preparePrayer(media,'',{previous:media.prayer,clearTopic:true}));
-    if (songs?.open) songs.dispatchEvent(new doc.defaultView.Event('toggle'));
     renew.focus();
   });
   const edit = action('Edit', () => {
@@ -186,7 +259,8 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel) {
     const writing = el('div','writing');
     writing.append(area);
     root.replaceChildren(writing,buttons,status);
-    status.textContent = 'Changes stay on this screen.';
+    const save = details?.querySelector('button[data-act="save"]')?.textContent;
+    status.textContent = 'Choose ' + (save || 'Save to Journey') + ' to keep this prayer.';
     area.focus();
   });
   const cancel = action('Cancel', () => {
@@ -199,8 +273,12 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel) {
     savedFocus?.focus();
   }
   function update(changes, message='') {
-    Object.assign(media, changes);
     if (disposed) return;
+    Object.assign(media, changes);
+    if (changes.prayer) {
+      onChange?.(media);
+      if (songs?.open) songs.dispatchEvent(new doc.defaultView.Event('toggle'));
+    }
     prayer.textContent = media.prayer;
     label.textContent = media.prayerSource === 'Your own words' ? media.prayerSource :
       [media.prayerSource,media.prayerPattern].filter(Boolean).join(' · ');
@@ -246,7 +324,7 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel) {
   }
   update({});
   if (model && typeof model.availability === 'function' && typeof model.create === 'function') {
-    Promise.resolve().then(() => model.availability(options)).then(state => {
+    permitted(model).then(ok => ok && !disposed ? model.availability(options) : '').then(state => {
       if (disposed || !['available','downloadable','downloading'].includes(state)) return;
       availability = state;
       if (root.contains(actions) && !active) {
@@ -259,6 +337,8 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel) {
   return () => {
     disposed = true;
     stopSongs();
+    loading?.abort();
+    reader?.remove();
     active?.abort();
     root.replaceChildren();
   };

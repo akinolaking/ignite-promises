@@ -51,7 +51,8 @@ function allowed(file, target) {
   if (file === 'api/index.mjs') return target === 'server/app.mjs';
   if (file === 'server/app.mjs') return [...server, http, database].includes(target);
   if (file === database) return [driver, errors].includes(target);
-  if (file === http) return target === errors;
+  if (file === 'server/modules/identity/providers/clerk.mjs' && target === 'server/shared/transport.mjs') return true;
+  if (file === http) return target === errors || target === 'server/shared/transport.mjs';
   if (file === errors || file === driver) return false;
   if (file.startsWith('server/modules/')) {
     const dir = file.split('/').slice(0, 3).join('/') + '/';

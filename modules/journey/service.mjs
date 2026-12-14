@@ -12,9 +12,38 @@ export function mergeEntry(entries, entry) {
     .sort((a, b) => b.day.localeCompare(a.day));
 }
 
-export async function saveEntry(entries, { moodId, day, ref, reflection }, api) {
-  // Only an explicitly saved note can accompany the confirmed reading.
+// The newest selection becomes the anchor for the reading. The earlier
+// feelings still guide the prayer and count once each in a recap.
+export function toggleFeeling(ids, id) {
+  if (ids.includes(id)) return ids.filter(value => value !== id);
+  return ids.length >= 4 ? ids : [id, ...ids];
+}
+
+export function feelingNames(entry, label) {
+  const names = (entry.context?.moodIds || [entry.moodId]).map(label);
+  return [...new Set([entry.context?.ownFeeling, ...names].filter(Boolean))].join(' · ');
+}
+
+export function filterJourney(entries, search, year, label) {
+  const q = search.trim().toLocaleLowerCase();
+  return entries.filter(e => (!year || e.day.slice(0, 4) === year) &&
+    (!q || [e.ref, e.reflection, feelingNames(e,label), e.day, e.context?.prayer, e.context?.translation]
+      .some(t => t?.toLocaleLowerCase().includes(q))));
+}
+
+export function snapshot(media, translation) {
+  return {
+    moodIds: media.moodIds || [media.id], ownFeeling: media.ownFeeling || '',
+    translation, prayer: media.prayer.trim(), source: media.prayerSource
+  };
+}
+
+export async function saveEntry(entries, { moodId, day, ref, reflection, context }, api) {
   const data = { moodId, day, ref };
+  if (context) {
+    const {moodIds, ownFeeling = '', translation, prayer, source} = context;
+    data.context = {moodIds, ownFeeling:ownFeeling.trim(), translation, prayer:prayer.trim(), source};
+  }
   if (reflection?.trim()) {
     data.reflection = reflection.trim();
     if (data.reflection.length > 32000 || characterCount(data.reflection) > journalLimit(Boolean(api))) {
@@ -22,7 +51,10 @@ export async function saveEntry(entries, { moodId, day, ref, reflection }, api) 
     }
   }
   const entry = api ? await api(entriesPath, 'POST', data) : data;
-  if (entry?.day !== day || entry.moodId !== moodId || entry.ref !== ref) {
+  if (entry?.day !== day || entry.moodId !== moodId || entry.ref !== ref ||
+      (data.reflection && entry.reflection !== data.reflection) ||
+      (data.context && Object.entries(data.context).some(([key,value]) =>
+        JSON.stringify(entry.context?.[key]) !== JSON.stringify(value)))) {
     throw new Error('Could not verify the saved entry.');
   }
   return mergeEntry(entries, entry);

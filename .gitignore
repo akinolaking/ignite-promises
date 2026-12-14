@@ -22,3 +22,4 @@ synthetic-review.json
 *.mobileprovision
 *.p8
 credentials.json
+validation/browser/results/
