@@ -69,6 +69,11 @@ try{
     await action('suggest').click();await action('pick').first().waitFor();
     assert.equal(await action('pick').count(),4);
     await action('pick').first().click();await inspect('confirm');
+    // Full-page screenshots exposed the bottom CTA covering the fourth card.
+    assert.ok(await page.evaluate(()=>{
+      const footer=document.querySelector('[data-act=show]').getBoundingClientRect();
+      return [...document.querySelectorAll('.choices button,[data-act=all],[data-act=type]')].every(el=>el.getBoundingClientRect().bottom<=footer.top);
+    }),'Every choice and correction must precede the reading button without overlap');
     await action('show').click();await action('save').waitFor();await inspect('prayer');
     await action('save').click();
     await page.close();
