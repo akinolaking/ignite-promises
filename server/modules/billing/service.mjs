@@ -13,7 +13,7 @@ function destination(provider, url) {
   }
   return parsed.href;
 }
-export function billingService({ store, providers, price, origin }) {
+export function billingService({ store, providers, price, origin, reader = false }) {
   const available = Object.keys(providers);
   async function reconcile(row, event) {
     if (!row || !providers[row.provider] || ['starting','expired'].includes(row.state)) return row;
@@ -25,8 +25,9 @@ export function billingService({ store, providers, price, origin }) {
   }
   return {
     async access(principal) {
-      if (!principal?.userId || principal.adFree || !available.length) return principal;
+      if (!principal?.userId || principal.adFree || (!available.length && !reader)) return principal;
       try {
+        if (reader) return await store.hasTestAccess(principal.userId) ? grant(principal) : principal;
         const row = await store.get(principal.userId);
         return providers[row?.provider] && current(row) ? grant(principal) : principal;
       } catch {

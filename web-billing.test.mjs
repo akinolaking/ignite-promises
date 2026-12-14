@@ -90,3 +90,37 @@ test('a subscriber manages the original provider without exposing account or cus
   assert.deepEqual(sent,[{action:'manage'}]);
   assert.match(picker.textContent,/settings couldn’t open/);
 });
+
+test('Paystack USD rejection offers Stripe by choice and never starts a second checkout automatically', async t => {
+  for (const code of ['paystack_usd_unsupported','paystack_unavailable']) {
+    const attempts = [];
+    const {picker} = render(t,async (_path,method,body) => {
+      if (method === 'GET') return ready;
+      attempts.push(body.provider);
+      throw Object.assign(new Error('sensitive provider error'),{code});
+    });
+    await flush();
+    const [stripe,paystack] = picker.querySelectorAll('button');
+    paystack.click();
+    await flush();
+    assert.deepEqual(attempts,['paystack']);
+    assert.equal(stripe.disabled,false);
+    assert.equal(stripe.ownerDocument.activeElement,stripe);
+    assert.match(picker.textContent,/continue with Stripe/);
+    assert.doesNotMatch(picker.textContent,/sensitive/);
+    assert.match(picker.textContent,code === 'paystack_usd_unsupported' ? /US dollars/ : /temporarily unavailable/);
+    assert.equal(paystack.isConnected,code !== 'paystack_usd_unsupported');
+  }
+});
+
+test('no alternate gateway is offered when only Paystack was eligible', async t => {
+  const {picker} = render(t,async (_path,method) => {
+    if (method === 'GET') return {...ready,providers:['paystack']};
+    throw Object.assign(new Error('provider error'),{code:'paystack_usd_unsupported'});
+  });
+  await flush();
+  picker.querySelector('button').click();
+  await flush();
+  assert.doesNotMatch(picker.textContent,/Stripe/);
+  assert.match(picker.textContent,/Refresh access/);
+});

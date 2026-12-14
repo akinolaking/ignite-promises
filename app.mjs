@@ -1,5 +1,6 @@
 import { apiCredentials, getMedia } from './web/shared/request.mjs';
 import { saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
+import { mountListening } from './web/listen/index.mjs';
 import { journalUI } from './web/journal/index.mjs';
 import { mountPrayer, preparePrayer, songSuggestions, recap } from './web/prayer.mjs';
 import { moods, chooseReading, localMedia, resolveMedia, readerUrl, translations } from './modules/recommendations/index.mjs';
@@ -49,7 +50,7 @@ let account = {userId:null, configured:false, adFree:false, sync:false};
 let profile=defaults(), entries=[], page, draft='', proposed=[], choice='', transcript=false;
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
-let cleanupPlans, cleanupPrayer, stopWelcome;
+let cleanupPlans, cleanupPrayer, stopWelcome, stopListening;
 const workspace=location.pathname.endsWith('/Console.html')||location.hostname==='console.mypromises.xyz';
 const returning=['return','cancel'].includes(new URLSearchParams(location.search).get('checkout'));
 if(returning)window.history.replaceState(null,'',location.pathname);
@@ -65,6 +66,7 @@ function notice(text) {
 
 function render(id, html, dark=false) {
   if(page?.startsWith('live')&&!id.startsWith('live'))live.leave();
+  stopListening?.(); stopListening=undefined;
   cleanupPrayer?.();
   cleanupPrayer=undefined;
   stopWelcome?.();stopWelcome=undefined;
@@ -75,6 +77,7 @@ function render(id, html, dark=false) {
   app.className=(dark?'dark ':'')+(id==='today'?'home':'');
   app.dataset.screen=id;
   app.innerHTML=html;
+  if(!workspace && (id==='reading'||id==='listen')) stopListening=mountListening(app);
   if(changed){
     const heading=app.querySelector('h1');
     if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
@@ -257,6 +260,7 @@ window.addEventListener('pagehide',()=>{
   live.reset();
   clearSupport();partners.reset();
   journal.reset();
+  stopListening?.(); stopListening=undefined;
   cleanupPrayer?.();
   cleanupPrayer=undefined;
   stopWelcome?.();stopWelcome=undefined;

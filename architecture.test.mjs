@@ -13,7 +13,7 @@ const code = file => /\.[cm]?[jt]sx?$/.test(file) && !file.includes('.test.');
 const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations'];
 const shared = ['recommendations', 'checkin', 'cards', 'journey'].map(name => `modules/${name}/index.mjs`);
 const server = domains.map(name => `server/modules/${name}/index.mjs`);
-const browser = ['identity', 'live', 'voice', 'billing', 'journal', 'welcome', 'partners'].map(name => `web/${name}/index.mjs`);
+const browser = ['identity', 'live', 'voice', 'billing', 'journal', 'listen', 'welcome', 'partners'].map(name => `web/${name}/index.mjs`);
 browser.push('web/prayer.mjs','web/operations.mjs','web/operations-ministry.mjs','web/operations-cockpit.mjs');
 const http = 'server/shared/http.mjs';
 const errors = 'server/shared/errors.mjs';

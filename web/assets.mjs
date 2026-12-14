@@ -4,7 +4,7 @@ export const assets = Object.freeze([
   'Website.html','web/website.mjs','website.css',
   'Promises.html', 'Auth.html', 'Landing.html', 'promises.css', 'manifest.json',
   'brand.svg', 'sw.js', 'app.mjs', 'engine.mjs', 'web/assets.mjs',
-  'web/journal/index.mjs', 'journal.css', 'web/partners/index.mjs', 'web/billing/index.mjs',
+  'web/journal/index.mjs', 'journal.css', 'web/listen/index.mjs', 'web/partners/index.mjs', 'web/billing/index.mjs',
   'web/welcome/index.mjs', 'web/operations.mjs', 'web/operations-cockpit.mjs',
   'web/operations-ministry.mjs', 'web/operations-notices.html', 'Cockpit.html', 'Console.html',
   'web/live/audio.mjs','web/live/qr.mjs','web/prayer.mjs', 'modules/journey/limits.mjs',

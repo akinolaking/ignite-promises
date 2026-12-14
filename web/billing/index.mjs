@@ -48,11 +48,26 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
       const url = safeCheckout(provider,result?.url,manage);
       if (!url) throw new Error('Invalid destination');
       view.location.assign(url);
-    } catch {
+    } catch (error) {
       if (!active() || request !== sequence) return;
       busy = false;
       actions.setAttribute('aria-busy','false');
       for (const item of actions.children) item.disabled = false;
+      if (!manage && provider === 'paystack' &&
+          ['paystack_usd_unsupported','paystack_unavailable'].includes(error?.code)) {
+        const unsupported = error.code === 'paystack_usd_unsupported';
+        const stripe = actions.querySelector('.primary');
+        const alternative = actions.childElementCount === 2 && stripe;
+        const message = unsupported ? 'Paystack can’t accept US dollars for this subscription.'
+          : 'Paystack is temporarily unavailable.';
+        status.textContent = message + (alternative ? ' You can continue with Stripe.'
+          : ' Refresh access to try again later.');
+        if (alternative) {
+          if (unsupported) actions.lastElementChild.remove();
+          stripe.focus();
+        }
+        return;
+      }
       status.textContent = manage ? 'Subscription settings couldn’t open. Please try again.'
         : 'Checkout couldn’t open. Refresh access before trying again.';
       notice?.('Try again or refresh access.');
@@ -86,6 +101,10 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
           actions.append(item);
         }
         if (data.plan === 'pro' && !account.adFree && account.access === 'free') await refresh?.();
+        return;
+      }
+      if (data.readOnly === true && data.plan === 'free') {
+        status.textContent = 'You’re on Free. Refresh access here after upgrading in the web preview.';
         return;
       }
       if (account.adFree || data.plan !== 'free' || data.mode !== 'test' ||

@@ -53,3 +53,104 @@ test('isolated preview migrates twice and uses restricted scoping across context
  assert.equal((await post(owner)).data.links.length,0);
  assert.equal((await db.query("SELECT to_regclass('public.promises_entries') AS id")).rows[0].id,null);
 });
+
+test('the exact Expo target reads current sandbox access only, with terms and account isolation', async t => {
+  const db = new PGlite();
+  const previous = neonConfig.fetchFunction;
+  t.after(async () => { neonConfig.fetchFunction = previous; await db.close(); });
+  await db.exec(await previewSQL());
+  const env = {
+    VERCEL_ENV:'production',
+    VERCEL_PROJECT_ID:'prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',
+    VERCEL_PROJECT_PRODUCTION_URL:'ignite-promises-testing.vercel.app',
+    NEON_PROJECT_ID:'rough-queen-87958143',
+    CLERK_PUBLISHABLE_KEY:'pk_test_' + btoa('preview.clerk.accounts.dev$'),
+    CLERK_SECRET_KEY:'sk_test_' + crypto.randomUUID(),
+    DATABASE_URL:'postgresql://owner@local.invalid/test'
+  };
+  const parsers = Object.fromEntries([16,20,23,25,114,1184,3802].map(id => [id,x => x]));
+  const statements = [];
+  neonConfig.fetchFunction = async (_,{body}) => {
+    const {queries} = JSON.parse(body);
+    statements.push(...queries.map(x => x.query));
+    return Response.json(await db.transaction(async tx => {
+      const results = [];
+      for (const {query,params} of queries) results.push(await tx.query(query,params,{rowMode:'array',parsers}));
+      return {results};
+    }));
+  };
+  const raw = neon(env.DATABASE_URL);
+  const owner = 'user_webtest', stranger = 'user_other';
+  const web = scopedNeon(raw,{userId:owner},{
+    ...env, VERCEL_ENV:'preview', VERCEL_PROJECT_ID:'web',
+    VERCEL_PROJECT_PRODUCTION_URL:'ignite-promises.vercel.app',
+    VERCEL_GIT_COMMIT_REF:'feature/promises-edge-checkin'
+  });
+  await web`INSERT INTO promises_test_checkouts(owner_id,provider,attempt_id,state,paid_until,payment_id)
+    VALUES(${owner},'stripe',gen_random_uuid(),'active',now()+interval '20 days','test_only')`;
+  let providerCalls = 0;
+  function requester(settings) {
+    const app = createApp({
+      env:settings, connect:ctx => scopedNeon(raw,ctx,settings), hasDatabase:() => true,
+      fetcher:async () => { providerCalls++; throw new Error('No gateway access'); },
+      clerk:{
+        billingEnabled:() => true,
+        verify:async ({authorization:id}) => ({
+          userId:id, user:{}, subscription:async () => {
+            providerCalls++;
+            return {status:'inactive',subscriptionItems:[]};
+          }
+        })
+      }
+    });
+    return async (uid,path,body) => {
+      const res = {setHeader(){},status(n){this.code=n; return this;},json(data){return {code:this.code,data};}};
+      return app({method:body?'POST':'GET',headers:{authorization:uid,'content-type':'application/json'},
+        url:'/api/'+path,body},res);
+    };
+  }
+  const run = requester(env);
+  statements.length = 0;
+  assert.deepEqual(await run(owner,'me?access=1'), {
+    code:200, data:{billingEnabled:false,access:'subscription',adFree:true}
+  });
+  assert.deepEqual(await run(owner,'billing'),{code:200,data:{plan:'pro',readOnly:true}});
+  assert.deepEqual(await run(stranger,'billing'),{code:200,data:{plan:'free',readOnly:true}});
+  assert.equal((await run(stranger,'me?access=1')).data.adFree,false);
+  const checks = statements.filter(sql => sql.includes('promises_test_checkouts'));
+  assert.equal(checks.length,4);
+  assert.ok(checks.every(sql => /^SELECT EXISTS\(/.test(sql) && !sql.includes('customer_id')));
+  const record = {moodId:'worried',day:new Date().toISOString().slice(0,10),ref:'Psalm 46:1',reflection:'a'.repeat(250)};
+  assert.equal((await run(owner,'entries',record)).data.code,'consent_required');
+  for (const uid of [owner,stranger]) {
+    const {data:{version}} = await run(uid,'operations');
+    assert.equal((await run(uid,'operations',{action:'consent',accepted:true,training:false,privacy:true,version})).code,200);
+  }
+  assert.equal((await run(owner,'entries',record)).code,200);
+  assert.equal((await run(stranger,'entries',record)).code,400);
+  assert.equal((await run(owner,'billing',{provider:'stripe'})).code,405);
+  assert.equal((await run(owner,'billing',{action:'manage'})).code,405);
+  assert.equal((await run(owner,'stripeWebhook',{})).code,404);
+  assert.equal((await run(owner,'paystackWebhook',{})).code,404);
+  assert.equal((await run(owner,'billing?owner='+stranger)).code,400);
+  const accidental = requester({...env,STRIPE_SECRET_KEY:'sk_test_'+crypto.randomUUID()});
+  assert.equal((await accidental(owner,'billing',{provider:'stripe'})).code,405);
+  assert.equal(providerCalls,0);
+  for (const override of [
+    {VERCEL_ENV:'preview'}, {VERCEL_PROJECT_ID:'another-project'},
+    {VERCEL_PROJECT_PRODUCTION_URL:'another-project.vercel.app'},
+    {NEON_PROJECT_ID:'other'}, {NEON_PROJECT_ID:undefined},
+    {CLERK_PUBLISHABLE_KEY:'pk_live_example'}, {CLERK_SECRET_KEY:'sk_live_fixture'},
+    {APP_ORIGIN:'https://mypromises.xyz'},
+    {VERCEL_PROJECT_ID:'real-production',VERCEL_PROJECT_PRODUCTION_URL:'mypromises.xyz',APP_ORIGIN:'https://mypromises.xyz'}
+  ]) {
+    statements.length = 0;
+    const other = requester({...env,...override});
+    assert.equal((await other(owner,'me?access=1')).data.adFree,false);
+    assert.ok(!statements.some(query => query.includes('promises_test_checkouts')));
+  }
+  await web`UPDATE promises_test_checkouts SET paid_until=now() - interval '1 day' WHERE owner_id=${owner}`;
+  assert.equal((await run(owner,'me?access=1')).data.adFree,false);
+  await web`UPDATE promises_test_checkouts SET state='revoked',paid_until=now()+interval '1 day' WHERE owner_id=${owner}`;
+  assert.equal((await run(owner,'me?access=1')).data.adFree,false);
+});

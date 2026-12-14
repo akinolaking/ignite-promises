@@ -1,3 +1,4 @@
+import { Problem } from '../../../shared/errors.mjs';
 import { price, request, signedJSON, verify } from './shared.mjs';
 
 const product = 'Promises Pro (test USD monthly)';
@@ -18,35 +19,70 @@ function periodEnd(date) {
 
 export function paystackProvider({ env, fetcher, store }) {
   const key = env.PAYSTACK_SECRET_KEY;
+  // Only fixed enums reach logs and callers. Never log a URL, payment
+  // reference, upstream message, API credential or request/response body.
+  function unavailable(stage, reason) {
+    const code = 'paystack_' + reason;
+    if (env.VERCEL === '1') console.warn(JSON.stringify({
+      event:'billing.test_failure', provider:'paystack', stage, code
+    }));
+    const message = reason === 'usd_unsupported'
+      ? 'Paystack cannot accept US dollars for this checkout.'
+      : 'Paystack test checkout is unavailable.';
+    throw new Problem(503, message, code);
+  }
   async function api(path, body) {
-    const result = await request(fetcher, 'paystack', key, path, body ? {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(body)
-    } : {});
-    verify(result.status === true && result.data != null);
-    return result;
+    const stage = path === '/plan' ? 'plan_create' : path.startsWith('/plan?') ? 'plan_list'
+      : path.startsWith('/plan/') ? 'plan_read' : path === '/transaction/initialize' ? 'initialize'
+      : path.startsWith('/transaction/verify/') ? 'verify' : 'account';
+    function reject(status, payload) {
+      // Paystack can return either a non-2xx HTTP response or status:false.
+      const reasons = [payload?.code, payload?.message, payload?.data?.message]
+        .filter(v => typeof v === 'string').map(v => v.slice(0,512).replace(/[_-]+/g,' '));
+      if (reasons.some(value =>
+        /(?:currency|\bUSD\b).{0,70}(?:not (?:available|enabled|allowed|supported|activated)|unsupported|disabled)|(?:unsupported|not support|not enabled|cannot (?:accept|process)).{0,70}(?:currency|\bUSD\b)|\bE5015\b/i.test(value))) {
+        unavailable(stage,'usd_unsupported');
+      }
+      if (status === 401 || status === 403) unavailable(stage,'access_denied');
+      if (status === 429) unavailable(stage,'rate_limited');
+      if (status >= 500) unavailable(stage,'unavailable');
+      unavailable(stage,stage + '_rejected');
+    }
+    try {
+      const result = await request(fetcher, 'paystack', key, path, body ? {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      } : {}, reject);
+      if (result?.status !== true || result.data == null) reject(200,result);
+      return result;
+    } catch (error) {
+      if (error instanceof Problem) throw error;
+      unavailable(stage, error?.name === 'TimeoutError' ? 'timeout' : 'unavailable');
+    }
   }
   async function findOrCreate() {
     let page = 1;
     while (true) {
       const {data, meta} = await api('/plan?interval=monthly&amount=' + price + '&perPage=100&page=' + page);
-      verify(Array.isArray(data));
+      if (!Array.isArray(data)) unavailable('plan_list','invalid_plan_list');
       const existing = data.find(p => p.name === product && validPlan(p));
       if (existing) return existing.plan_code;
       if (!(page < Number(meta?.pageCount))) break;
-      verify(++page <= 10);
+      if (++page > 10) unavailable('plan_list','plan_list_limit');
     }
     const {data} = await api('/plan', {
       name:product, amount:price, interval:'monthly', currency:'USD', send_invoices:false, send_sms:false
     });
-    verify(validPlan(data));
+    if (!validPlan(data)) unavailable('plan_create',data?.currency && data.currency !== 'USD'
+      ? 'usd_unsupported' : 'invalid_plan');
     return data.plan_code;
   }
   async function validatePlan(code) {
-    verify(planCode(code));
+    if (!planCode(code)) unavailable('plan_read','invalid_plan_code');
     const {data} = await api('/plan/' + code);
-    verify(data.plan_code === code && validPlan(data));
+    if (data.plan_code !== code || !validPlan(data)) unavailable('plan_read',
+      data?.currency && data.currency !== 'USD' ? 'plan_currency_mismatch' : 'invalid_plan');
     return data;
   }
   async function transaction(row, ref) {
@@ -71,7 +107,14 @@ export function paystackProvider({ env, fetcher, store }) {
   }
   return {
     async start(row, origin) {
-      const code = env.PAYSTACK_PLAN_CODE || await store.plan(row.attempt_id, findOrCreate);
+      let code = env.PAYSTACK_PLAN_CODE;
+      if (!code) {
+        try { code = await store.plan(row.attempt_id, findOrCreate); }
+        catch (error) {
+          if (error instanceof Problem) throw error;
+          unavailable('plan_reserve', error?.code === 'plan_busy' ? 'plan_busy' : 'plan_storage');
+        }
+      }
       await validatePlan(code);
       const ref = reference(row.attempt_id);
       const {data} = await api('/transaction/initialize', {
@@ -79,7 +122,9 @@ export function paystackProvider({ env, fetcher, store }) {
         callback_url:origin + '/Promises.html?checkout=return', channels:['card'],
         metadata:JSON.stringify({cancel_action:origin + '/Promises.html?checkout=cancel'})
       });
-      verify(data.reference === ref);
+      if (data.reference !== ref || URL.parse(data.authorization_url)?.origin !== 'https://checkout.paystack.com') {
+        unavailable('initialize','invalid_checkout');
+      }
       return {id:ref, plan:code, url:data.authorization_url};
     },
     async manage(row) {

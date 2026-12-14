@@ -107,6 +107,8 @@ test('isolated PostgreSQL checkouts and signed provider events', {
       starts++;
       const id = options.body.get('client_reference_id');
       assert.equal(options.body.get('line_items[0][price_data][unit_amount]'),'299');
+      assert.equal(options.body.get('adaptive_pricing[enabled]'),'false');
+      assert.equal(options.headers['Stripe-Version'],'2025-02-24.acacia');
       assert.equal(options.body.get('success_url'),'https://promises.preview.test/Promises.html?checkout=return');
       assert.equal(options.headers['Idempotency-Key'],'promises-'+id);
       stripeSession = {
@@ -209,10 +211,39 @@ test('isolated PostgreSQL checkouts and signed provider events', {
     assert.equal((await connect({userId:user})`SELECT event_id FROM promises_test_billing_events WHERE event_id='evt_refund'`).length,1);
     assert.equal((await connect({userId:'other'})`SELECT * FROM promises_test_billing_events`).length,0);
   });
+  await t.test('Paystack errors use fixed diagnostics and never leak upstream data into logs or JSON', async () => {
+    const privateText = 'personal@example.com / gateway-reference-sensitive';
+    const warnings = [];
+    const warn = t.mock.method(console,'warn',line => warnings.push(JSON.parse(line)));
+    try {
+      for (const [http,reply,code] of [
+        [400,{message:'Currency not supported by merchant '+privateText},'paystack_usd_unsupported'],
+        [200,{status:false,code:'currency_not_enabled',message:privateText},'paystack_usd_unsupported'],
+        [400,{message:'Merchant '+privateText+' does not support currency [USD]'},'paystack_usd_unsupported'],
+        [401,{message:privateText},'paystack_access_denied'],
+        [429,{message:privateText},'paystack_rate_limited'],
+        [400,{message:privateText},'paystack_plan_create_rejected'],
+        [502,{message:privateText},'paystack_unavailable']
+      ]) {
+        const fake = async url => url.includes('/plan?') ? pay([]) : Response.json(reply,{status:http});
+        const request = call(createBilling({env:{...env,VERCEL:'1'},authenticate,connect,fetcher:fake}));
+        const attempt = await request('billing','POST',paystack,'plan-check');
+        assert.equal(attempt.code,503);
+        assert.equal(attempt.data.code,code);
+        assert.deepEqual(warnings.at(-1),{event:'billing.test_failure',provider:'paystack',stage:'plan_create',code});
+        assert.equal(JSON.stringify(attempt).includes(privateText),false);
+        assert.equal((await read('plan-check')).pending,false);
+      }
+    } finally {
+      warn.mock.restore();
+    }
+  });
   await t.test('Paystack verifies the exact plan, test payer and charge, with replay-safe refunds', async () => {
     const who = 'user_b';
     blocked = true;
-    assert.equal((await start(who,paystack)).code,503);
+    const failed = await start(who,paystack);
+    assert.equal(failed.code,503);
+    assert.equal(failed.data.code,'paystack_plan_currency_mismatch');
     blocked = false;
     assert.equal((await start(who,paystack)).code,200);
     assert.equal(plans,1);

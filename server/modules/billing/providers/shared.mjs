@@ -10,7 +10,7 @@ export function verify(condition) {
   if (!condition) throw new Problem(503, 'Could not verify this test payment.', 'unverified_payment');
 }
 
-export async function request(fetcher, provider, key, path, options = {}) {
+export async function request(fetcher, provider, key, path, options = {}, rejectResponse) {
   verify(sandbox(key));
   const host = provider === 'stripe' ? 'https://api.stripe.com/v1' : 'https://api.paystack.co';
   const response = await fetcher(host + path, {
@@ -20,6 +20,7 @@ export async function request(fetcher, provider, key, path, options = {}) {
     headers: { ...options.headers, Authorization: 'Bearer ' + key }
   });
   if (!response.ok) {
+    if (rejectResponse) rejectResponse(response.status, await response.json().catch(() => null));
     throw new Problem(503, 'This test payment provider is unavailable.', 'provider_unavailable');
   }
   return response.json();

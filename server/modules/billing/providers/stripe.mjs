@@ -6,7 +6,7 @@ export function stripeProvider({ env, fetcher }) {
     method: body ? 'POST' : 'GET',
     body: body ? new URLSearchParams(body) : undefined,
     headers: {
-      'Stripe-Version': '2024-06-20',
+      'Stripe-Version': '2025-02-24.acacia',
       ...(attempt && { 'Idempotency-Key': 'promises-' + attempt })
     }
   });
@@ -15,6 +15,8 @@ export function stripeProvider({ env, fetcher }) {
       const id = row.attempt_id;
       const result = await api('/checkout/sessions', {
         mode: 'subscription',
+        // A localised price can differ from the amount the entitlement verifies.
+        'adaptive_pricing[enabled]': 'false',
         success_url: origin + '/Promises.html?checkout=return',
         cancel_url: origin + '/Promises.html?checkout=cancel',
         client_reference_id: id,

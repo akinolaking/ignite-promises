@@ -74,6 +74,14 @@ export async function api(path, method = 'GET', data) {
       throw new Error('Account access is paused.');
     }
   }
+  if (reply.status === 503 && path === '/api/billing' && data?.provider === 'paystack') {
+    const result = await reply.json().catch(() => null);
+    if (!current(account)) throw new Error('Your session changed');
+    // Never forward a server message, provider text or unknown error code.
+    const code = result?.code === 'paystack_usd_unsupported'
+      ? 'paystack_usd_unsupported' : 'paystack_unavailable';
+    throw Object.assign(new Error('Paystack checkout unavailable.'),{code});
+  }
   if (!reply.ok) throw new Error(reply.status === 401 ? 'Sign in again to continue' : 'Could not sync your account');
   const result = await reply.json();
   if (!current(account)) throw new Error('Your session changed');

@@ -2,7 +2,7 @@ import { createIdentity } from './modules/identity/index.mjs';
 import { createJourney } from './modules/journey/index.mjs';
 import { liveHandler } from './modules/live/index.mjs';
 import { createMedia } from './modules/media/index.mjs';
-import { createBilling } from './modules/billing/index.mjs';
+import { createBilling, isolatedTestProject } from './modules/billing/index.mjs';
 import { createPartners } from './modules/partners/index.mjs';
 import { createOperations } from './modules/operations/index.mjs';
 import { database, configured } from './shared/database.mjs';
@@ -10,7 +10,8 @@ import { router } from './shared/http.mjs';
 
 export function createApp({connect=database, hasDatabase=configured, clerk, providers,
   env=process.env, fetcher}={}) {
-  const identity=createIdentity(clerk);
+  const readOnlyTest = isolatedTestProject(env);
+  const identity=createIdentity(clerk,{readOnlyTest});
   const operations=createOperations({connect,authenticate:identity.authenticate,env});
   const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher});
   async function authenticate(headers,withBilling=false) {
@@ -26,7 +27,7 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
   const partners=createPartners({connect,authenticate});
   const media=createMedia(providers);
   // First-use acceptance is independent from optional participation in training.
-  const requireTerms=env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
+  const requireTerms=readOnlyTest||env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
   const protect=routes=>Object.fromEntries(Object.entries(routes).map(([name,run])=>[name,async(req,res)=>{
     if(requireTerms && ['POST','PUT'].includes(req.method) && name!=='stripeWebhook' && name!=='paystackWebhook'){
       try {

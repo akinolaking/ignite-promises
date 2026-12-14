@@ -9,6 +9,15 @@ export function billingRepository(connect) {
   }
   return {
     get,
+    async hasTestAccess(owner) {
+      const sql = await byUser(owner);
+      const [row] = await sql`SELECT EXISTS(
+        SELECT 1 FROM promises_test_checkouts
+        WHERE owner_id=${owner} AND state='active' AND paid_until>now()
+          AND payment_id IS NOT NULL AND provider IN ('stripe','paystack')
+      ) AS entitled`;
+      return row?.entitled === true;
+    },
     async locate(provider, id) {
       const sql = await byUser('hook:' + provider + ':' + id);
       const [row] = await sql`SELECT * FROM promises_test_checkouts WHERE provider=${provider}
@@ -72,11 +81,19 @@ export function billingRepository(connect) {
         WHERE promises_test_plan.plan_code IS NULL AND promises_test_plan.claimed_at < now()-interval '2 minutes'
         RETURNING claim`;
       if (lock) {
-        const code = await provision();
+        let code;
+        try { code = await provision(); }
+        catch (error) {
+          // An explicit retry can recheck the gateway after a failed request.
+          // Do not clear another request's active lease.
+          await sql`UPDATE promises_test_plan SET claimed_at=now()-interval '3 minutes'
+            WHERE claim=${claim}::uuid AND plan_code IS NULL`;
+          throw error;
+        }
         await sql`UPDATE promises_test_plan SET plan_code=${code} WHERE claim=${claim}::uuid`;
       }
       const [current] = await sql`SELECT plan_code FROM promises_test_plan WHERE singleton`;
-      if (!current?.plan_code) throw new Error('Waiting for plan');
+      if (!current?.plan_code) throw Object.assign(new Error('Waiting for plan'), { code:'plan_busy' });
       return current.plan_code;
     }
   };
