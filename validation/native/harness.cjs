@@ -29,13 +29,13 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
-    if (['./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./Welcome','./Journal','./MemberCare','./MinisterConsole','./Partners'].includes(id)) return loadScreen(id, mocks, fetch,config);
+    if (['./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./MinisterConsole','./Partners'].includes(id)) return loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
 }
 
-async function mount(t, { testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, width=390, height=844, fontScale=1 }) {
+async function mount(t, { testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
   const config=testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env;
   const stateListeners = new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
@@ -81,7 +81,7 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     Linking:{
       getInitialURL:async()=>initialURL,
       addEventListener(event,fn){assert.equal(event,'url');urlListeners.add(fn);return {remove:()=>urlListeners.delete(fn)};},
-      openURL:async url=>links.push(url)
+      openURL:async url=>links.push(url),openSettings:async()=>links.push('settings')
     },
     StyleSheet: { absoluteFill: {position:'absolute',top:0,right:0,bottom:0,left:0}, create: obj => obj },
     useWindowDimensions: () => ({ width,height,fontScale }),
@@ -102,6 +102,17 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     '@clerk/expo/token-cache': { tokenCache: {} },
     'expo-crypto': { randomUUID },
     'expo-audio': {
+      requestRecordingPermissionsAsync:()=>audioCapture?.permission()??{granted:false},
+      useAudioStream(options){
+        assert.ok(audioCapture,'Unexpected microphone capture');
+        const [isStreaming,report]=React.useState(false);
+        audioCapture.onBuffer=options.onBuffer;
+        const stream=React.useMemo(()=>({
+          async start(){audioCapture.started++;report(true);},
+          stop(){audioCapture.stopped++;report(false);},
+        }),[]);
+        return {stream,isStreaming};
+      },
       useAudioPlayer(url) {
         const player=React.useMemo(()=>({play(){liveAudio.push({play:url});}}),[url]);
         React.useEffect(()=>()=>{liveAudio.push({release:url});},[url]);

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Action, grey, styles } from './LiveControls';
+import { PhoneBroadcast } from './PhoneBroadcast';
 
 const roomCode=/^[A-Z0-9]{6}$/;
 const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -89,18 +90,28 @@ function confirm(title,details,label,action){
 }
 const roster = items => Array.isArray(items)?items.filter(id=>typeof id==='string'&&uuid.test(id)):[];
 
-export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close}) {
+export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwnerAccess,close}) {
   const [role,setRole]=useState(null),[message,notify]=useState(''),[busy,pending]=useState(false);
   const [input,setInput]=useState(''),[recipient,selectRecipient]=useState(null);
   const [mayCue,setMayCue]=useState(false),[mayEnd,setMayEnd]=useState(false);
   const [cohost,setCohost]=useState(null),[encoder,setEncoder]=useState(null),[licensed,setLicensed]=useState(false);
   const [passVisible,setPassVisible]=useState(false),[showSecrets,setShowSecrets]=useState(false);
   const taskRef=useRef(null), commandRef=useRef(null), confirmedRole=useRef(false);
+  const [phone,setPhone]=useState('idle'),[phoneStop,setPhoneStop]=useState(0);
+  const phoneMode=useRef('idle');
   const code=room.code;
   const {api}=account;
 
   function updateRoom(changes) {
     setSession(before=>before?.room.code===code?{...before,room:{...before.room,...changes}}:before);
+  }
+  function phoneStatus(value){phoneMode.current=value;setPhone(value);}
+  async function phoneReleased(result){
+    if(result?.cleared===true){updateRoom({relayActive:false});return;}
+    try{
+      const current=await api('/api/live','POST',{action:'resume',code});
+      if(current?.code===code)updateRoom({relayActive:current.relayActive===true});
+    }catch{/* Live refresh will check the room again. */}
   }
   function stopCommand(task){
     if(task&&commandRef.current===task){commandRef.current=null;onBusy(false);}
@@ -109,8 +120,18 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
     const task=taskRef.current;
     task?.abort();taskRef.current=null;stopCommand(task);
   }
+  function loseAccess(quiet=false){
+    confirmedRole.current=false;setRole(null);setCohost(null);setEncoder(null);
+    setInput('');setPassVisible(false);setShowSecrets(false);selectRecipient(null);
+    setMayCue(false);setMayEnd(false);setLicensed(false);
+    if(host){
+      if(keys.current.access?.code===code)keys.current.access=null;
+      onOwnerAccess(false);
+    }
+    notify(!host&&quiet?'Co-host access has ended. You can still listen.':'Access changed. Check your account, invitation or gathering.');
+  }
   async function act(action, values={}, quiet=false) {
-    if(taskRef.current)return;
+    if(taskRef.current||host&&action!=='roleInfo'&&!confirmedRole.current)return;
     const task=taskRef.current=new AbortController();
     if(action!=='roleInfo'){commandRef.current=task;onBusy(true);}
     if(!quiet){pending(true);notify('');}
@@ -138,18 +159,17 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
         setEncoder(null);updateRoom({relayActive:false});notify('Device relay stopped.');
       }else{
         if(action==='acceptRole')setInput('');
-        if(action==='haltAudio'){setEncoder(null);setShowSecrets(false);updateRoom({relayActive:false});}
+        if(action==='haltAudio'){setEncoder(null);setShowSecrets(false);setPhoneStop(n=>n+1);updateRoom({relayActive:false});}
         if(response.accepted)setCohost(null);
+        if(host&&action==='roleInfo'){confirmedRole.current=true;onOwnerAccess(true);}
         if(!host)confirmedRole.current=response.accepted===true;
         setRole(response);
       }
     }catch(error){
       if(task.signal.aborted)return;
       if([404,410].includes(error.status))updateRoom({ended:true});
-      else if(error.status===401||error.status===403&&!(host&&action==='openRelay')){
-        confirmedRole.current=false;setRole(null);setCohost(null);setEncoder(null);setInput('');setPassVisible(false);
-        notify(!host&&quiet?'Co-host access has ended. You can still listen.':'Access changed. Check your account, invitation or gathering.');
-      }else notify(action==='openRelay'?'Couldn’t prepare the encoder. Check your plan and broadcast permissions.':'Couldn’t update the gathering. Try again.');
+      else if([401,403].includes(error.status))loseAccess(quiet);
+      else notify(action==='openRelay'?'Couldn’t prepare the encoder. Check your plan and broadcast permissions.':'Couldn’t update the gathering. Try again.');
     }finally{
       if(taskRef.current===task){taskRef.current=null;pending(false);stopCommand(task);}
     }
@@ -160,9 +180,12 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
   },[api,code,host,seat]);
   useEffect(()=>{
     const sub=AppState.addEventListener('change',state=>{
+      if(state==='inactive'&&phoneMode.current==='permission')return;
       if(state!=='active'){
+        if(['permission','starting','live'].includes(phoneMode.current))notify('Microphone stopped while the app was away.');
         cancelActive();pending(false);
         setRole(null);selectRecipient(null);setMayCue(false);setMayEnd(false);setLicensed(false);
+        if(host)confirmedRole.current=false;
         setCohost(null);setEncoder(null);setInput('');setPassVisible(false);setShowSecrets(false);
       }else if(host||confirmedRole.current)void act('roleInfo',{},true);
     });
@@ -184,7 +207,10 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
   },[encoder]);
 
   const guests=roster(role?.guests),listenerIds=roster(role?.listeners),requests=roster(role?.pending);
-  const canManage=host||role?.accepted===true;
+  const ownControls=host&&role!==null;
+  const canManage=ownControls||!host&&role?.accepted===true;
+  const phoneActive=['permission','starting','live'].includes(phone);
+  const phoneAvailable=room.phoneRelayAvailable===true&&['android','ios'].includes(Platform.OS);
   const knownPass=keys.current.access?.code===code&&Date.parse(room.passUntil)>Date.now();
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.title}>{host?'Manage gathering':'Co-host access'}</Text>
@@ -197,7 +223,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
     </>}
     <Action label={host?'Refresh guest list':'Refresh co-host controls'} onPress={()=>act('roleInfo')} disabled={busy} subtle/>
     {!!message&&<Text style={styles.note} accessibilityLiveRegion="polite">{message}</Text>}
-    {host&&room.restricted&&<>
+    {ownControls&&room.restricted&&<>
       <Text style={styles.bold}>Private gathering</Text>
       {knownPass&&<Action label={passVisible?'Hide pass':'Show private pass'} onPress={()=>setPassVisible(!passVisible)} subtle/>}
       {knownPass&&passVisible&&<Text selectable style={styles.bold}>{keys.current.access.pass}</Text>}
@@ -222,8 +248,8 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
       {!host&&role.mayEnd&&<Action disabled={busy} label="End session for everyone" subtle
         onPress={()=>confirm('End session?','Everyone will leave this session.','End session',()=>act('delegateEnd'))}/>}
     </>}
-    {(host||role?.mayCue&&canManage)&&<Cue room={room} submit={act} busy={busy}/>}
-    {host&&<>
+    {(ownControls||role?.mayCue&&canManage)&&<Cue room={room} submit={act} busy={busy}/>}
+    {ownControls&&<>
       <Text accessibilityRole="header" style={styles.bold}>Invite a co-host</Text>
       <Text style={styles.note}>{role?.accepted?'A co-host is active. A new invitation replaces their access.':'Choose an admitted, signed-in guest. The invitation expires in 10 minutes.'}</Text>
       {guests.map(visitor=><Choice key={visitor} label={'Guest '+visitor.slice(0,6)} value={recipient===visitor} disabled={busy}
@@ -241,17 +267,21 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,close
       {role&&<Action disabled={busy} label="Revoke co-host access" subtle
         onPress={()=>confirm('Revoke co-host access?','This invalidates the invitation and withdraws the role.','Revoke',()=>act('revokeRole'))}/>}
     </>}
-    {host&&(room.relayAvailable||room.relayActive)&&<>
+    {ownControls&&(room.relayAvailable||room.relayActive||phoneAvailable)&&<>
       <Text accessibilityRole="header" style={styles.bold}>Audio outputs</Text>
-      <Text style={styles.note}>Broadcast online with a compatible external Icecast 2 encoder using HTTPS PUT and MP3.</Text>
+      <Text style={styles.note}>{phoneAvailable?'Broadcast from the phone microphone or connect an external Icecast 2 encoder.':
+        'Broadcast online with a compatible external Icecast 2 encoder using HTTPS PUT and MP3.'}</Text>
+      {(room.relayAvailable||phoneAvailable)&&<Choice label="I have permission to broadcast this audio" value={licensed}
+        disabled={busy||phoneActive} onPress={()=>setLicensed(!licensed)}/>}
+      {phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} disabled={busy||room.relayActive&&!phoneActive}
+        stopVersion={phoneStop} onStatus={phoneStatus} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
       {room.relayAvailable&&<>
-        <Choice label="I have permission to broadcast this audio" value={licensed} disabled={busy} onPress={()=>setLicensed(!licensed)}/>
-        <Action label={room.relayActive?'Replace encoder key':'Prepare device'} disabled={busy||!licensed} onPress={()=>{
+        <Action label={room.relayActive?'Replace encoder key':phoneAvailable?'Prepare external encoder':'Prepare device'} disabled={busy||!licensed||phoneActive} onPress={()=>{
           const open=()=>act('openRelay',{licensed:true});
           return room.relayActive?confirm('Replace encoder key?','This disconnects the current encoder.','Replace',open):open();
         }}/>
       </>}
-      {room.relayActive&&<Action disabled={busy} label="Stop device relay" subtle onPress={()=>confirm('Stop the device relay?','People can stay in the gathering.','Stop relay',()=>act('closeRelay'))}/>}
+      {room.relayActive&&!phoneActive&&<Action disabled={busy} label="Stop device relay" subtle onPress={()=>confirm('Stop the device relay?','People can stay in the gathering.','Stop relay',()=>act('closeRelay'))}/>}
       {!!encoder&&<>
         <Text selectable style={styles.note}>{encoder.url}</Text>
         <Text style={styles.note}>Username · source</Text>

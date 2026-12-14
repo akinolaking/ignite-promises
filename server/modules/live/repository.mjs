@@ -37,7 +37,9 @@ async function summary(sql, code, owner, canRead) {
   // and counts above the small-group threshold. No participant list is exposed.
   const [row] = await sql`
     SELECT s.code, s.title, s.mood_id AS "moodId", s.caption, s.host_label AS "hostLabel", s.pass_until AS "passUntil", s.expires_at AS "expiresAt",
-           s.relay_stream IS NOT NULL AS "relayActive", s.starts_at AS "startsAt", s.guest_limit AS "guestLimit", s.locked,
+           s.relay_stream IS NOT NULL AND
+             (s.relay_phone_until IS NULL OR s.relay_phone_until>clock_timestamp()) AS "relayActive",
+           s.starts_at AS "startsAt", s.guest_limit AS "guestLimit", s.locked,
            coalesce(s.starts_at > now(), false) AS scheduled,
            (s.ended_at IS NOT NULL OR s.expires_at <= now()) AS ended,
            s.owner_id = ${owner} AS owns,

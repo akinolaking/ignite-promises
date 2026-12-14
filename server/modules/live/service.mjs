@@ -246,10 +246,13 @@ export function liveService({ repository, moods, relay }) {
     const code=codeFor(body.code);
     const probe=action==='relayProbe';
     const open=action==='openRelay';
-    const fields=['action','code',...(probe?['stream','token']:open?['licensed']:[])];
-    if (Object.keys(body).some(k=>!fields.includes(k)) || (open && body.licensed!==true)) bad();
+    const phone=open&&body.mode==='phone';
+    const fields=['action','code',...(probe?['stream','token']:open?['licensed','mode']:['stream'])];
+    if (Object.keys(body).some(k=>!fields.includes(k)) ||
+        (open && (body.licensed!==true || Object.hasOwn(body,'mode')&&!phone))) bad();
     if (!relay && action!=='closeRelay') throw new Problem(503, 'The device relay is unavailable.');
-    const stream=open?randomUUID():probe?uuid(body.stream):null;
+    if(phone&&!relay.phonePublisher)throw new Problem(503,'The phone microphone relay is unavailable.');
+    const stream=open?randomUUID():probe||Object.hasOwn(body,'stream')?uuid(body.stream):null;
     let userId=null;
     if (probe) {
       if (!relay.probe(code,stream,body.token)) throw new Problem(403,'Access denied.');
@@ -260,10 +263,11 @@ export function liveService({ repository, moods, relay }) {
       if(open && principal.adFree!==true)throw new Problem(403,'A Pro subscription is required.');
     }
     const store=await repository({roomCode:code,userId});
-    const result=await store.relay(action,stream);
+    const result=await store.relay(phone?'openPhoneRelay':action,stream);
     if(result.error==='ended')throw new Problem(410,'The room is unavailable.');
+    if(result.error==='busy')throw new Problem(409,'This session is already broadcasting.','relay_busy');
     if(result.error)throw new Problem(403,'Access denied.');
-    return open?relay.publisher(code,stream):result;
+    return open?(phone?relay.phonePublisher:relay.publisher)(code,stream):result;
   }
 
   async function execute(input, owner) {
@@ -285,6 +289,7 @@ export function liveService({ repository, moods, relay }) {
     const room = summary(row, owner, grant);
     if (!room.ended && owner && (relay || row.relayActive)) {
       room.relayAvailable=!!relay && row.guestLimit===null;
+      room.phoneRelayAvailable=!!relay?.phonePublisher && row.guestLimit===null;
       room.relayActive=!!row.relayActive;
     }
     if(!room.ended && grant?.admitted && stream && row.relayActive && relay) {

@@ -25,7 +25,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow Promises to transcribe a voice check-in on this device.",
+          "microphonePermission": "Allow Promises to use the microphone for voice check-ins and Live broadcasts.",
           "recordAudioAndroid": true,
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false

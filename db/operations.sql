@@ -151,7 +151,8 @@ BEGIN
     RAISE EXCEPTION 'Staff access required' USING ERRCODE='42501';
   END IF;
   FOR item IN
-    SELECT code, title,seats_released,plays_released,coalesce(starts_at,created_at) AS started_at, expires_at, relay_stream IS NOT NULL AS relay,
+    SELECT code, title,seats_released,plays_released,coalesce(starts_at,created_at) AS started_at, expires_at,
+      relay_stream IS NOT NULL AND (relay_phone_until IS NULL OR relay_phone_until>clock_timestamp()) AS relay,
       encode(sha256(convert_to(owner_id || ':' || request_key, 'UTF8')), 'hex') AS handle,
       left(encode(sha256(convert_to(owner_id, 'UTF8')), 'hex'),10) AS host
     FROM public.promises_live_sessions WHERE ended_at IS NULL AND expires_at > now()

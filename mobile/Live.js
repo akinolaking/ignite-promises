@@ -112,6 +112,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   const [creating,setCreating] = useState(false);
   const [studio,setStudio]=useState(initialConsole?'gatherings':null);
   const [cohost,setCohost]=useState(false);
+  const [deniedOwner,denyOwner]=useState(null);
   const [scheduled,setScheduled]=useState(false);
   const [day,setDay]=useState(''),[time,setTime]=useState('');
   const studioBack=useRef(null);
@@ -372,16 +373,16 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     {!host && browser && !room.playback && <Action label="Listen in browser" disabled={busy} onPress={openAudio}/>}
     {!host && onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
     {host ? <>
-      {studio==='room'?<ConsoleDesk key={room.code} host account={account} room={room} keys={identifiers} setSession={setSession} onBusy={deskBusy} close={closeStudio}/>:<Action label="Manage gathering" subtle disabled={busy} onPress={()=>{studioBack.current=null;setStudio('room');}}/>}
+      {studio==='room'?<ConsoleDesk key={room.code} host account={account} room={room} keys={identifiers} setSession={setSession} onBusy={deskBusy} onOwnerAccess={allowed=>denyOwner(allowed?null:room.code)} close={closeStudio}/>:<Action label="Manage gathering" subtle disabled={busy} onPress={()=>{studioBack.current=null;setStudio('room');}}/>}
       {invite&&<Action label={qr?'Hide QR code':'Show QR code'} subtle onPress={()=>showQR(!qr)}/>}
       {invite&&qr&&<RoomQR invite={invite}/>}
       {invite && <Action label="Share invite"  disabled={busy} onPress={async ()=>{
         try { await Share.share({message:invite}); }
         catch { Alert.alert('Couldn’t share the link.', 'Share the session code instead.'); }
       }}/>}
-      <Action label="End session" disabled={busy} onPress={()=>Alert.alert('End session?','Everyone will leave this session.',[
+      {deniedOwner!==room.code&&<Action label="End session" disabled={busy} onPress={()=>Alert.alert('End session?','Everyone will leave this session.',[
         {text:'Cancel',style:'cancel'},{text:'End session',style:'destructive',onPress:()=>send('end')}
-      ])}/>
+      ])}/>}
       <Action subtle label={exitLabel} disabled={busy} onPress={onExit}/>
     </> : <>
       {room.admitted&&!account.userId&&account.configured&&<Action label="Sign in as a co-host" subtle disabled={busy} onPress={()=>account.signIn(room.code)}/>}
