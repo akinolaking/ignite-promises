@@ -42,3 +42,7 @@ node training/evaluate.mjs
 - The model ranks feelings. The [catalogue](catalogue.mjs) and [alternatives](alternatives.mjs) contain two public-domain WEB passages, prayers and songs per feeling. On the web, MiniLM compares each original check-in to authored situations. If neither fits clearly, the app varies the pairing based on saved history. YouVersion resolves the verse and Spotify searches the catalogue. Provider outages fall back to the local passage and a Spotify track or search link. A wider rotation and a pastoral review are still needed.
 - Ignite Live uses a separate pair of Neon tables and requires a reachable backend. Clerk Billing is opt-in on web. Real payment processing, store purchases, ads, reminder delivery, guest-history migration and full Figma parity remain outside this branch.
 - Prior to launch, validate the real sign-in and sign-out cycle, database access, Spotify access and Bible attribution. Test microphone permissions, cancellation, first-download latency, low-memory mobile devices, PNG downloads, offline fallback and diverse accents with consenting testers.
+
+## Test evidence
+
+[Open the build links, verification results and remaining device checks](validation/TESTING.md).

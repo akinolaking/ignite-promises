@@ -113,3 +113,29 @@ test('alternate pairings resolve the intended passage and cannot be saved agains
     assert.throws(()=>confirmedEntry({...row,moodId:item.id==='tired'?'sad':'tired'},readings),{status:400});
   }
 });
+
+test('Spotify denial keeps the curated song, then restores a direct link when search succeeds', async t => {
+  env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: 'search-test', SPOTIFY_CLIENT_SECRET: 'example' });
+  const song = moods.find(m => m.id === 'grateful');
+  const link = 'https://open.spotify.com/track/' + 'a'.repeat(22);
+  let searches = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.endsWith('/api/token')) return Response.json({ access_token: 'test-token', expires_in: 3600 });
+    const search = new URL(url);
+    assert.equal(search.pathname, '/v1/search');
+    assert.equal(search.searchParams.get('q'), 'track:' + song.song + ' artist:' + song.artist);
+    if (++searches === 1) return new Response('Premium required', { status: 403 });
+    const match = { name: song.song, artists: [{ name: song.artist }], external_urls: { spotify: link } };
+    return Response.json({ tracks: { items: [
+      { ...match, explicit: true, external_urls: { spotify: link.replace(/a+$/, 'b'.repeat(22)) } },
+      match
+    ] } });
+  });
+  const first = await handle(media, '/api/media?id=grateful');
+  assert.equal(first.status, 200);
+  assert.equal(first.body.song, song.song);
+  assert.equal(first.body.spotifyUrl, 'https://open.spotify.com/search/' + encodeURIComponent(song.song+' '+song.artist));
+  const second = await handle(media, '/api/media?id=grateful');
+  assert.equal(searches, 2);
+  assert.equal(second.body.spotifyUrl, link);
+});

@@ -8,7 +8,7 @@ Use current Node 24, npm, and the iOS or Android toolchain. In mobile, run `npm 
 
 1. Sign in to the shared Expo workspace and pull the development environment with `npx eas-cli@latest env:pull --environment development`. Use a local environment file and keep it out of Git. Without the public key, the app runs as a guest.
 2. Run `npm run android` with an Android SDK or `npm run ios` on a Mac with Xcode. Alternatively, use EAS Build with the development profile and the platform’s signing credentials. When the development build is installed, use `npm start` to run Metro.
-3. Open You and sign in with a Clerk test user. For a voice-enabled test, set the boolean `adFree` in the test user’s Clerk public metadata. The app reads it from Clerk when running without a server. When a backend URL is provided, the verified server response controls voice access.
+3. Open You and sign in with a Clerk test user. For a voice-enabled test with the testing backend, use the same test identity in the [protected web preview](https://ignite-promises-ktl4g1kmw-akinolakings-projects.vercel.app/Promises.html) and complete the Promises Plus test checkout under You and Subscription. Refresh access in the native app. An administrator can also grant access using the boolean `adFree` in Clerk public metadata. The app reads it from Clerk when running without a server. When a backend URL is provided, the verified server response controls voice access.
 4. To test cloud sync and provider lookup, set `EXPO_PUBLIC_API_URL` to the HTTPS origin of the matching backend. Do not point a development app at production. Check [the server configuration](../db/README.md). Only the API base and Clerk publishable key belong in the mobile configuration.
 
 ## Internal testing
@@ -28,4 +28,4 @@ The first voice request downloads a 32 MB quantized English [Whisper model](http
 - The Clerk development callback is `ignitepromises://auth-callback`, used by the hosted flow with PKCE. The Expo development and preview environments use `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. Only a Clerk publishable key is appropriate here.
 - The proposed iOS bundle identifier and Android package are `com.onenetservers.ignitepromises`. Confirm both before reserving store identities. Use the actual Apple Team ID and signing certificate fingerprints when registering release builds in Clerk.
 - Verify sign-in, return to app, account isolation, cold-start downloads, permission denial, silent input, background cancellation, voice on multiple accents, native PNG sharing and guest fallback on real iOS and Android devices. Review the model licence, translated verse attribution and music permissions before launch.
-- EAS project creation and JavaScript bundle checks do not produce an installable signed build. No store upload or paid build is scheduled by this branch.
+- The [test report](../validation/TESTING.md) links to the native builds. Neither target has been submitted to an app store.
