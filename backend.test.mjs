@@ -25,6 +25,14 @@ function env(t, fields) {
   }
 }
 
+function providerEvents(t, level = 'info') {
+  const log = t.mock.method(console, level, () => {});
+  return () => log.mock.calls.map(call => {
+    assert.equal(call.arguments.length, 1);
+    return JSON.parse(call.arguments[0]);
+  });
+}
+
 test('guest mode exposes no credentials, accidental cookies do not authorise writes', async t => {
   env(t, { CLERK_PUBLISHABLE_KEY: null, CLERK_SECRET_KEY: 'not-exposed' });
   assert.deepEqual((await handle(api, '/api/config')).body, { clerkPublishableKey: null });
@@ -52,6 +60,7 @@ test('only confirmed catalogue references, local dates and intentional reflectio
 });
 
 test('unconfigured media works without fetching or accepting private input', async t => {
+  const events = providerEvents(t);
   env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: null });
   const mockFetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('unexpected'); });
   for (const mood of moods) {
@@ -59,14 +68,19 @@ test('unconfigured media works without fetching or accepting private input', asy
     assert.equal(body.verse, mood.verse);
     assert.equal(body.ref, mood.ref);
     assert.equal(body.artist, mood.artist);
+    assert.deepEqual(body.sources, { scripture: 'catalogue', music: 'catalogue' });
     assert.match(body.spotifyUrl, /^https:\/\/open\.spotify\.com\//);
   }
   assert.equal((await handle(api, '/api/media?id=worried&transcript=private')).status, 400);
   assert.equal((await handle(api, '/api/media?id=unknown')).status, 400);
   assert.equal(mockFetch.mock.callCount(), 0);
+  assert.deepEqual(events(), moods.map(() => ({
+    event: 'media.providers', youversion: 'missing_config', spotify: 'missing_config'
+  })));
 });
 
 test('YouVersion and Spotify lookup only send the approved reference and track', async t => {
+  const events = providerEvents(t);
   env(t, { YVP_APP_KEY: 'test', SPOTIFY_CLIENT_ID: 'sample', SPOTIFY_CLIENT_SECRET: 'private' });
   const track = moods.find(m => m.id === 'worried');
   const urls = [];
@@ -84,6 +98,8 @@ test('YouVersion and Spotify lookup only send the approved reference and track',
   const { body } = await handle(api, '/api/media?id=worried');
   assert.equal(body.version, 'WEBUS');
   assert.equal(body.song, 'Still - Live');
+  assert.deepEqual(body.sources, { scripture: 'youversion', music: 'spotify' });
+  assert.deepEqual(events(), [{ event: 'media.providers', youversion: 'ok', spotify: 'ok' }]);
   assert.ok(urls.some(u => u.endsWith('PSA.46.1?format=text')));
   assert.ok(urls.some(u => u.includes('/tracks/' + track.trackId)));
   assert.doesNotMatch(urls.join(' '), /worried|private/);
@@ -130,6 +146,7 @@ test('production requires the explicit apex origin and its live Clerk instance',
 });
 
 test('alternate pairings resolve the intended passage and cannot be saved against another theme', async t => {
+  providerEvents(t);
   env(t,{YVP_APP_KEY:null,SPOTIFY_CLIENT_ID:null});
   for(const item of readings){
     const { body }=await handle(api,'/api/media?id='+item.key);
@@ -142,6 +159,8 @@ test('alternate pairings resolve the intended passage and cannot be saved agains
 });
 
 test('Spotify denial keeps the curated song, then restores a direct link when search succeeds', async t => {
+  const events = providerEvents(t);
+  const warnings = providerEvents(t, 'warn');
   env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: 'search-test', SPOTIFY_CLIENT_SECRET: 'example' });
   const song = moods.find(m => m.id === 'grateful');
   const link = 'https://open.spotify.com/track/' + 'a'.repeat(22);
@@ -160,14 +179,22 @@ test('Spotify denial keeps the curated song, then restores a direct link when se
   });
   const first = await handle(api, '/api/media?id=grateful');
   assert.equal(first.status, 200);
+  assert.deepEqual(first.body.sources, { scripture: 'catalogue', music: 'catalogue' });
   assert.equal(first.body.song, song.song);
   assert.equal(first.body.spotifyUrl, 'https://open.spotify.com/search/' + encodeURIComponent(song.song+' '+song.artist));
   const second = await handle(api, '/api/media?id=grateful');
   assert.equal(searches, 2);
+  assert.deepEqual(warnings(), [{ event: 'media.request_failed', stage: 'spotify.search', status: 403 }]);
   assert.equal(second.body.spotifyUrl, link);
+  assert.deepEqual(second.body.sources, { scripture: 'catalogue', music: 'spotify' });
+  assert.deepEqual(events(), [
+    { event: 'media.providers', youversion: 'missing_config', spotify: 'unavailable' },
+    { event: 'media.providers', youversion: 'missing_config', spotify: 'ok' }
+  ]);
 });
 
 test('single Node router preserves parameter checks, methods and authentication after rewrites', async t => {
+  providerEvents(t);
   env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: null, CLERK_PUBLISHABLE_KEY: null });
   for (const [route, query, expected] of [
     ['config', '', 200], ['me', '&access=1', 401], ['entries', '', 405],
@@ -221,7 +248,8 @@ test('only verified user identity can reach a journey store and only validated f
   assert.deepEqual(calls, [['verified', '2026-12-13', 'worried', 'Psalm 46:1', 'Sample']]);
 });
 
-test('provider contracts cannot receive a check-in or serialize provider errors', async () => {
+test('provider contracts cannot receive a check-in or serialize provider errors', async t => {
+  const events = providerEvents(t);
   const calls = [];
   const app = createApp({ providers: {
     passage: (...args) => { calls.push(args); throw Error('secret'); },
@@ -236,5 +264,89 @@ test('provider contracts cannot receive a check-in or serialize provider errors'
   assert.deepEqual(calls, [['PSA.46.1'], [{ song: item.song, artist: item.artist, trackId: item.trackId }]]);
   assert.equal(body.verse, item.verse);
   assert.equal(body.version, 'WEB');
+  assert.deepEqual(body.sources, { scripture: 'catalogue', music: 'catalogue' });
+  assert.deepEqual(events(), [{ event: 'media.providers', youversion: 'unavailable', spotify: 'no_match' }]);
   assert.doesNotMatch(JSON.stringify(body), /secret|prompt|debug|token/);
+});
+
+test('parallel media lookups distinguish each source without logging the selected content', async t => {
+  const events = providerEvents(t);
+  const pending = Promise.withResolvers();
+  let started = false;
+  const app = createApp({ providers: {
+    passage: () => pending.promise,
+    track: async () => { started = true; return null; }
+  } });
+  const response = handle(app, '/api/media?id=worried', 'GET', { authorization: 'Bearer secret' });
+  assert.equal(started, true, 'track lookup must start while the passage is pending');
+  pending.resolve({ verse: 'Sample text', version: 'WEBUS', attribution: 'YouVersion', debug: 'secret' });
+  const { body } = await response;
+  assert.equal(body.verse, 'Sample text');
+  assert.deepEqual(body.sources, { scripture: 'youversion', music: 'catalogue' });
+  assert.doesNotMatch(JSON.stringify(body), /secret|debug/);
+  assert.deepEqual(events(), [{ event: 'media.providers', youversion: 'ok', spotify: 'no_match' }]);
+});
+
+test('Vercel link metadata never grants account access or changes a media selection', async t => {
+  providerEvents(t);
+  const app = createApp({ providers: { passage: () => null, track: () => null } });
+  const shared = '_vercel_share=example';
+  const regular = await handle(app, '/api/media?id=grateful');
+  assert.equal(regular.status, 200);
+  assert.deepEqual(await handle(app, '/api?__action=media&id=grateful&' + shared), regular);
+  assert.equal((await handle(app, '/api/me?' + shared)).status, 401);
+  assert.equal((await handle(app, '/api/media?id=grateful&' + shared + '&' + shared)).status, 400);
+  assert.equal((await handle(app, '/api/media?id=grateful&' + shared + '&entry=private')).status, 400);
+});
+
+test('Vercel named captures preserve media and room query parameters without route overrides', async t => {
+  providerEvents(t);
+  const app = createApp({ providers: { passage: () => null, track: () => null }, connect: async () => {
+    throw new Error('No live database in this test');
+  } });
+  const media = await handle(app, '/api/media?id=grateful');
+  assert.equal(media.status, 200);
+  assert.deepEqual(await handle(app, '/api?__action=media&id=grateful&action=media'), media);
+  assert.deepEqual(await handle(app, '/api/media?id=grateful&action=media'), media);
+  assert.deepEqual(await handle(app, '/api?__action=live&code=ABC234&action=live'),
+    await handle(app, '/api/live?code=ABC234'));
+  assert.equal((await handle(app, '/api/media?id=grateful&action=me')).status, 400);
+  assert.equal((await handle(app, '/api/media?id=grateful&action=media&action=media')).status, 400);
+  assert.equal((await handle(app, '/api?action=media&id=grateful')).status, 404);
+});
+
+test('provider diagnostics emit only fixed stages and statuses, including timeout and HTTP failure', async t => {
+  providerEvents(t);
+  const warnings = providerEvents(t, 'warn');
+  env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: 'oauth-failure', SPOTIFY_CLIENT_SECRET: 'fixture-secret' });
+  let attempt = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    switch (++attempt) {
+      case 1: return new Response('fixture-secret', { status: 401 });
+      case 2: return Response.json({ access_token: 'fixture-secret', expires_in: 3600 });
+      case 3: return new Response('fixture-secret', { status: 429 });
+      case 4: throw new DOMException('fixture-secret', 'TimeoutError');
+      case 5: throw Error('fixture-secret');
+    }
+    throw Error('Unexpected request');
+  });
+  const probe = async () => {
+    const { status, body } = await handle(api, '/api/media?id=worried', 'GET', { authorization: 'Bearer fixture-secret' });
+    assert.equal(status, 200);
+    assert.deepEqual(body.sources, { scripture: 'catalogue', music: 'catalogue' });
+    assert.doesNotMatch(JSON.stringify(body), /fixture-secret|request_failed|oauth|timeout/);
+  };
+  await probe(); // OAuth rejected.
+  await probe(); // Token issued, then track request rate limited.
+  delete process.env.SPOTIFY_CLIENT_ID;
+  process.env.YVP_APP_KEY = 'fixture-secret';
+  await probe(); // Timeout.
+  await probe(); // No response.
+  assert.equal(attempt, 5);
+  assert.deepEqual(warnings(), [
+    { event: 'media.request_failed', stage: 'spotify.oauth', status: 401 },
+    { event: 'media.request_failed', stage: 'spotify.track', status: 429 },
+    { event: 'media.request_failed', stage: 'youversion.passage', status: 'timeout' },
+    { event: 'media.request_failed', stage: 'youversion.passage', status: 0 }
+  ]);
 });

@@ -5,6 +5,11 @@ import { track } from './providers/spotify.mjs';
 import { passage } from './providers/youversion.mjs';
 
 export function createMedia(providers = { track, passage }) {
-  const service = mediaService({ readings, localMedia, providers });
+  // The event contains only fixed outcome labels. Never pass requests,
+  // catalogue data, provider responses or caught exceptions to the logger.
+  const report = (youversion, spotify) => {
+    console.info(JSON.stringify({ event: 'media.providers', youversion, spotify }));
+  };
+  const service = mediaService({ readings, localMedia, providers, report });
   return { routes: mediaRoutes(service) };
 }

@@ -42,8 +42,8 @@ function reject(res, status, message) {
 }
 
 // Accept the original path, or Vercel's internal /api?__action=... rewrite.
-// Only the routing parameter is removed. Repeated and unknown query fields
-// must still reach the module for validation.
+// Remove transport metadata only. The application never grants access based
+// on hosting share links. Modules still validate every application parameter.
 export function router(groups) {
   const handlers = new Map();
   for (const group of groups) {
@@ -66,6 +66,17 @@ export function router(groups) {
     const handler = handlers.get(name);
     if (!handler) return reject(res, 404, 'Not found');
     params.delete('__action');
+    // The Vercel matcher also appends its named :action capture. It may
+    // confirm the selected path, never choose or override that path.
+    const captures = params.getAll('action');
+    if (captures.length > 1 || (captures.length && captures[0] !== name)) {
+      return reject(res, 400, 'Invalid route');
+    }
+    params.delete('action');
+    // A Vercel share URL carries this extra platform parameter. Do not
+    // forward its value to domain logic, external providers or telemetry.
+    if (params.getAll('_vercel_share').length > 1) return reject(res, 400, 'Invalid route');
+    params.delete('_vercel_share');
     // Keep access to the Node request's lazy body parser without modifying it.
     const input = { method: req.method, headers: req.headers, params, get body() { return req.body; } };
     return handler(input, res);

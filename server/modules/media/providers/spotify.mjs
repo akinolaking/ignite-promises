@@ -5,7 +5,7 @@ const trackPattern = /^[a-zA-Z0-9]{22}$/;
 let token;
 async function spotifyToken(id, secret) {
   if (token && token.client === id && token.until > Date.now()) return token.value;
-  const payload = await request('https://accounts.spotify.com/api/token', {
+  const payload = await request('spotify.oauth', 'https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: {
       Authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64'),
@@ -20,7 +20,7 @@ async function spotifyToken(id, secret) {
 
 export async function track(mood) {
   const { SPOTIFY_CLIENT_ID: id, SPOTIFY_CLIENT_SECRET: secret, SPOTIFY_MARKET: market = 'GB' } = process.env;
-  if (!id || !secret) return null;
+  if (!id || !secret) return 'missing_config';
   const direct = trackPattern.test(mood.trackId || '');
   const artist = mood.artist.split(' & ')[0];
   const query = new URLSearchParams({ market });
@@ -30,7 +30,8 @@ export async function track(mood) {
     query.set('q', 'track:' + mood.song + ' artist:' + artist);
   }
   const path = direct ? 'tracks/' + mood.trackId : 'search';
-  const data = await request('https://api.spotify.com/v1/' + path + '?' + query, {
+  const stage = direct ? 'spotify.track' : 'spotify.search';
+  const data = await request(stage, 'https://api.spotify.com/v1/' + path + '?' + query, {
     headers: { Authorization: 'Bearer ' + await spotifyToken(id, secret) }
   });
   const lower = text => text.trim().toLowerCase();
