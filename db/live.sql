@@ -1,4 +1,4 @@
--- Run with the same Neon role used by the application. Reapplying is safe.
+-- Run as the schema owner before production.sql. Reapplying is safe.
 BEGIN;
 CREATE TABLE IF NOT EXISTS promises_live_sessions (
   code text PRIMARY KEY CHECK (code ~ '^[A-Z0-9]{6}$'),
@@ -24,5 +24,5 @@ ALTER TABLE promises_live_themes ENABLE ROW LEVEL SECURITY;
 COMMIT;
 
 -- The application clears responses at host close, denies reads on expiry and
--- purges expired sessions on creation. A scheduled maintenance task may also run
+-- purges the host’s own expired sessions on creation. Schedule as owner for all hosts
 -- DELETE FROM promises_live_sessions WHERE expires_at <= now();

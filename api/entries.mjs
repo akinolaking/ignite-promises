@@ -3,7 +3,7 @@ import { confirmedEntry, database, endpoint, session, readBody } from './_lib/se
 
 export default endpoint(['POST', 'DELETE'], async req => {
   const { userId } = await session(req);
-  const sql = await database();
+  const sql = await database({ userId });
   if (req.method === 'DELETE') {
     await sql`DELETE FROM promises_entries WHERE owner_id = ${userId}`;
     return { deleted: true };

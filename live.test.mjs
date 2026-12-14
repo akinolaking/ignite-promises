@@ -51,19 +51,24 @@ test('only a verified host can create, resume or end a session', async () => {
   for (const action of [creation, { action: 'resume', code }, { action: 'end', code }]) {
     assert.equal((await request(live, action)).status, 401);
   }
-  const connect = async () => async () => [{ ...room, owns: false }];
+  let scope;
+  const connect = async context => {
+    scope = context;
+    return async () => [{ ...room, owns: false }];
+  };
   const otherHost = liveHandler({ connect, authenticate: async () => ({ userId: 'other' }) });
   assert.equal((await request(otherHost, { action: 'resume', code })).status, 403);
+  assert.deepEqual(scope, { userId: 'other', roomCode: code, tokenHash: undefined });
 });
 
 test('guest reads and contributions never require an account or return identifiers', async () => {
-  const args = [];
+  const args = [], scopes = [];
   const sql = async (parts, ...values) => {
     args.push(...values);
     return [{ ...room, owns: null, owner_id: 'hidden', token_hash: 'hidden' }];
   };
   const handler = liveHandler({
-    connect: async () => sql,
+    connect: async context => { scopes.push(context); return sql; },
     authenticate: async () => { throw Error('guests do not authenticate'); },
   });
   assert.deepEqual((await request(handler, 'code=' + code.toLowerCase())).data, room);
@@ -75,6 +80,9 @@ test('guest reads and contributions never require an account or return identifie
   assert.ok(!args.includes(cleanToken) && !args.includes(valid.token));
   const expected = createHash('sha256').update(code + '/' + cleanToken).digest('hex');
   assert.equal(args.filter(x => x === expected).length, 2);
+  assert.deepEqual(scopes, [undefined, expected, expected].map(tokenHash => ({
+    userId: null, roomCode: code, tokenHash
+  })));
 });
 
 test('ended rooms are redacted and unknown rooms do not accept contributions', async () => {

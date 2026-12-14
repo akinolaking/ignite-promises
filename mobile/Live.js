@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../catalogue.mjs';
 import { Landscape } from './Art';
+import { sessionCode, webInvite } from './release.mjs';
 
 const themes = { peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance' };
 const blue='#414FE7', ink='#121A34', grey='#576580', mist='#F3F6FC';
@@ -52,6 +53,7 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const {room,host,shared} = session || {};
+  const invite = host && !room?.ended && webInvite(account.production, room?.code);
   const post = useRef(null), poll = useRef(null), alive = useRef(true);
   const {api} = account;
 
@@ -174,6 +176,10 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
     <Display room={room}/>
     {error}
     {host ? <>
+      {invite && <Action label="Share invite" disabled={busy} onPress={async ()=>{
+        try { await Share.share({message:invite}); }
+        catch { Alert.alert('Couldn’t share the link.', 'Share the session code instead.'); }
+      }}/>}
       <Action label="End session" disabled={busy} onPress={()=>Alert.alert('End session?','Everyone will leave this session.',[
         {text:'Cancel',style:'cancel'},{text:'End session',style:'destructive',onPress:()=>send('end')}
       ])}/>
@@ -216,8 +222,8 @@ export function Live({ account, session, setSession, identifiers, onBusy, onChec
     </> : <>
       <Text style={styles.bold}>Session code</Text>
       <TextInput accessibilityLabel="Session code" autoCapitalize="characters" keyboardType="default"
-        spellCheck={false} autoCorrect={false} value={code} placeholder="Enter six characters" placeholderTextColor={grey}
-        style={styles.input} editable={!busy} onChangeText={text=>setCode(text.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6))}
+        spellCheck={false} autoCorrect={false} value={code} placeholder={account.production?'Enter code or paste invite':'Enter six characters'} placeholderTextColor={grey}
+        style={styles.input} editable={!busy} onChangeText={text=>setCode(sessionCode(text,account.production))}
         returnKeyType="go" onSubmitEditing={()=>{if(valid)send('join');}}/>
       {error}
       <Action label="Join session" disabled={busy || !valid} onPress={()=>send('join')}/>

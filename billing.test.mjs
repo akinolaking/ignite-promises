@@ -108,9 +108,9 @@ test('missing plans resolve only by current personal plan IDs across catalog pag
 
 test('signed access refresh uses Clerk only, then rejects the same session on suspension', async t => {
   billing(t);
-  const origin = 'https://example.app', domain = 'example.clerk.accounts.dev';
+  const origin = 'https://mypromises.xyz', domain = 'clerk.mypromises.xyz';
   for (const [key, value] of Object.entries({
-    CLERK_PUBLISHABLE_KEY: 'pk_test_' + btoa(domain + '$'), CLERK_SECRET_KEY: 'sk_test_example',
+    VERCEL_ENV: 'production', CLERK_PUBLISHABLE_KEY: 'pk_live_' + btoa(domain + '$'), CLERK_SECRET_KEY: 'sk_live_fixture',
     APP_ORIGIN: origin, DATABASE_URL: 'unused', CLERK_TELEMETRY_DISABLED: '1'
   })) {
     const old = process.env[key];
@@ -120,14 +120,17 @@ test('signed access refresh uses Clerk only, then rejects the same session on su
   // Use an ephemeral test key and a local fixture for the Clerk session format.
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const now = Math.floor(Date.now() / 1000);
-  const input = [
-    { alg: 'RS256', typ: 'JWT', kid: 'test', cat: 'cl_B7d4PD111AAA' },
-    { sub: 'user_123', sid: 'sess_123', azp: origin, iss: 'https://' + domain, iat: now, nbf: now, exp: now + 60 }
-  ].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
-  const authorization = 'Bearer ' + input + '.' + sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
-  async function request() {
+  function bearer(azp) {
+    const input = [
+      { alg: 'RS256', typ: 'JWT', kid: 'test', cat: 'cl_B7d4PD111AAA' },
+      { sub: 'user_123', sid: 'sess_123', azp, iss: 'https://' + domain, iat: now, nbf: now, exp: now + 60 }
+    ].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
+    return 'Bearer ' + input + '.' + sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
+  }
+  const authorization = bearer(origin);
+  async function request(headers = { authorization, origin }) {
     const output = {};
-    await me({ url: '/api/me?access=1', method: 'GET', headers: { authorization, origin } }, {
+    await me({ url: '/api/me?access=1', method: 'GET', headers }, {
       setHeader() {},
       status(status) { output.status = status; return this; },
       json(body) { output.body = body; }
@@ -163,8 +166,12 @@ test('signed access refresh uses Clerk only, then rejects the same session on su
     });
   });
   assert.deepEqual(await request(), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
+  // Even with no Origin header, the signed party cannot refer to another site.
+  const other = bearer('https://other.example');
+  assert.equal((await request({ authorization: other })).status, 401);
+  assert.equal((await request({ authorization: other, origin })).status, 401);
   embedded = false;
-  assert.deepEqual(await request(), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
+  assert.deepEqual(await request({ authorization: bearer() }), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
   suspended = true;
   assert.deepEqual(await request(), { status: 403, body: { code: 'account_paused', error: 'Account access is paused.' } });
   assert.deepEqual(requests, [

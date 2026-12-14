@@ -4,9 +4,13 @@ import { isRunningInExpoGo } from 'expo';
 import { ClerkProvider, useAuth, useSession, useUser } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import { tokenCache } from '@clerk/expo/token-cache';
+import { mobileConfig } from './release.mjs';
 
-const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim();
-const base = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+const { key, base, production } = mobileConfig({
+  channel: process.env.EXPO_PUBLIC_BUILD_CHANNEL,
+  apiUrl: process.env.EXPO_PUBLIC_API_URL,
+  publishableKey: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+});
 const disabled = async () => false;
 const empty = { profile: {}, history: [], sync: false, adFree: false, access: 'unavailable' };
 const paused = { ...empty, paused: true, error: 'Account access is paused.' };
@@ -78,7 +82,7 @@ async function request(path, method = 'GET', data, session, signal, operation) {
 
 const guest = {
   ...empty, userId: null, name: '', configured: false, ready: true, error: '',
-  connected: !!base,
+  connected: !!base, production,
   api: (path, method, data, operation) => request(path, method, data, null, null, operation),
   signIn: disabled, signUp: disabled, signOut: disabled, refreshAccess: disabled,
 };

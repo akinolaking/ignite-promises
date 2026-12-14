@@ -17,6 +17,12 @@ In [Expo Builds](https://expo.dev/accounts/onenet-servers/projects/promises/buil
 
 Expo Go supports the guest experience. In a native build, sign in and refresh subscription status under You. Voice requires an eligible account. A reachable API is required for Ignite Live and cloud sync. The web and mobile Live clients use the same room codes and themes.
 
+## Production
+
+The production EAS profile uses `https://mypromises.xyz`. Set `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Expo production environment to the publishable key for `clerk.mypromises.xyz`. Keep server credentials out of Expo. The production EAS pre-install hook stops the build if the channel, API or key is wrong. The app also disables account and cloud access when the production configuration fails validation. Run `npm test` to exercise these checks.
+
+The host can share a browser invite from a running production session. The URL format is `https://mypromises.xyz/Promises.html#live=ABC123`. A participant can also paste the link into the app’s session code field and tap Join session. Universal Links and Android App Links are not configured. Verify the website, live Clerk callback, room creation and guest joining before distributing builds.
+
 ## Behaviour
 
 The app uses the shared, trained lexical classifier and negation handling in matching.mjs. It can suggest three feelings offline. The larger MiniLM reranker is currently web-only. After a choice, the app varies the verse, prayer and song using saved history. Each check-in can be saved separately from a typed reflection. Without sync, entries and settings live only in the current session. The app never sends audio or a draft transcript to the server.

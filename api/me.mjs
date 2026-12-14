@@ -9,7 +9,7 @@ export default endpoint(['GET', 'PUT'], async req => {
   if (req.method === 'GET' && !process.env.DATABASE_URL) {
     return { ...access, sync: false, profile: {}, history: [] };
   }
-  const sql = await database();
+  const sql = await database({ userId });
   if (req.method === 'PUT') {
     const profile = preferences(readBody(req, ['profile']).profile);
     const [row] = await sql`

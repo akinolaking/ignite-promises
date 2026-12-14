@@ -93,12 +93,41 @@ test('YouVersion and Spotify lookup only send the approved reference and track',
 test('configured accounts reject untrusted origins and invalid bearer tokens', async t => {
   const origin = 'https://example.com';
   const key = 'pk_test_' + Buffer.from('test.clerk.accounts.dev$').toString('base64');
-  env(t, { CLERK_SECRET_KEY: 'fake', CLERK_PUBLISHABLE_KEY: key, APP_ORIGIN: origin });
+  env(t, { VERCEL_ENV: 'preview', CLERK_SECRET_KEY: 'fake', CLERK_PUBLISHABLE_KEY: key, APP_ORIGIN: origin });
   t.mock.method(globalThis, 'fetch', async () => { throw Error('No network in tests'); });
   assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: key });
   const authorization = 'Bearer not-a-session';
   assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin: 'https://other.example' })).status, 401);
   assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin })).status, 401);
+});
+
+test('production requires the explicit apex origin and its live Clerk instance', async t => {
+  const origin = 'https://mypromises.xyz';
+  const key = 'pk_live_' + btoa('clerk.mypromises.xyz$');
+  const live = {
+    VERCEL_ENV: 'production', VERCEL_URL: 'generated.vercel.app', APP_ORIGIN: origin,
+    CLERK_PUBLISHABLE_KEY: key, CLERK_SECRET_KEY: 'sk_live_fixture'
+  };
+  env(t, live);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('Unexpected network'); });
+  const authorization = 'Bearer example';
+  assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: key });
+  for (const untrusted of ['https://www.mypromises.xyz', origin + '.example.org', 'https://generated.vercel.app', 'null', '']) {
+    assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin: untrusted })).status, 401);
+  }
+  for (const invalid of [
+    { APP_ORIGIN: '' }, { APP_ORIGIN: 'invalid' }, { APP_ORIGIN: origin + '/' },
+    { APP_ORIGIN: 'http://mypromises.xyz' }, { APP_ORIGIN: origin + ',https://generated.vercel.app' },
+    { CLERK_SECRET_KEY: 'sk_test_fixture' }, { CLERK_SECRET_KEY: 'sk_live_' },
+    { CLERK_PUBLISHABLE_KEY: key.replace('pk_live_', 'pk_test_') },
+    { CLERK_PUBLISHABLE_KEY: 'pk_live_' + btoa('clerk.other.example$') },
+    { VERCEL_ENV: 'preview', CLERK_SECRET_KEY: 'sk_test_fixture' }
+  ]) {
+    Object.assign(process.env, live, invalid);
+    assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: null });
+    assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin })).status, 503);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('alternate pairings resolve the intended passage and cannot be saved against another theme', async t => {

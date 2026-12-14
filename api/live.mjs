@@ -130,7 +130,7 @@ export function liveHandler({ connect = database, authenticate = session } = {})
     const input = parse(req);
     const guest = input.action === 'view' || input.action === 'share';
     const owner = guest ? null : (await authenticate(req)).userId;
-    const sql = await connect();
+    const sql = await connect({ userId: owner, roomCode: input.code, tokenHash: input.digest });
     const code = input.action === 'create' ? await createRoom(sql, owner, input) : input.code;
     if (input.action === 'share') await share(sql, input);
     if (input.action === 'end') await closeRoom(sql, owner, code);

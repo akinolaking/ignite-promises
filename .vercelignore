@@ -1,6 +1,8 @@
 *.test.mjs
 training/
-db/
+db/*.sql
+db/*.md
+.env*
 README.md
 tweaks-panel.jsx
 

@@ -14,7 +14,11 @@
     },
     "production": {
       "autoIncrement": true,
-      "environment": "production"
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_BUILD_CHANNEL": "production",
+        "EXPO_PUBLIC_API_URL": "https://mypromises.xyz"
+      }
     },
     "testing": {
       "extends": "preview",

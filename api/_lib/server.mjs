@@ -1,4 +1,9 @@
 /** Vercel Node handlers. All private queries bind their owner to a verified Clerk session. */
+import { scopedNeon } from '../../db/scoped-neon.mjs';
+
+const productionOrigin = 'https://mypromises.xyz';
+const productionKey = 'pk_live_' + Buffer.from('clerk.mypromises.xyz$').toString('base64');
+
 export class Problem extends Error {
   constructor(status, message, code) {
     super(message);
@@ -36,12 +41,20 @@ function origins() {
   const { APP_ORIGIN, VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL } = process.env;
   const list = APP_ORIGIN ? APP_ORIGIN.split(',') :
     [VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL].filter(Boolean).map(host => 'https://' + host);
-  return list.map(v => new URL(v.trim()).origin);
+  const parsed = list.map(v => URL.parse(v.trim()));
+  if (parsed.some(url => !url || !['https:', 'http:'].includes(url.protocol))) return [];
+  return parsed.map(url => url.origin);
 }
 
 export function publicKey() {
-  const { CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY } = process.env;
-  if (!CLERK_SECRET_KEY || !/^pk_(test|live)_/.test(CLERK_PUBLISHABLE_KEY || '') || !origins().length) return null;
+  const { APP_ORIGIN, VERCEL_ENV, NODE_ENV, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY } = process.env;
+  const allowed = origins();
+  if (!CLERK_SECRET_KEY || !/^pk_(test|live)_/.test(CLERK_PUBLISHABLE_KEY || '') || !allowed.length) return null;
+  // Never trust a generated deployment hostname or a development Clerk instance on the public app.
+  if ((VERCEL_ENV ?? NODE_ENV) === 'production' || allowed.includes(productionOrigin)) {
+    if (APP_ORIGIN !== productionOrigin || CLERK_PUBLISHABLE_KEY !== productionKey ||
+        !/^sk_live_\S+$/.test(CLERK_SECRET_KEY)) return null;
+  }
   return CLERK_PUBLISHABLE_KEY;
 }
 
@@ -114,7 +127,7 @@ export async function session(req, withBilling = false) {
   const publishableKey = publicKey();
   if (!publishableKey) throw new Problem(503, 'Accounts are not configured');
   const allowed = origins();
-  const origin = req.headers.origin || allowed[0];
+  const origin = req.headers.origin ?? allowed[0];
   if (!allowed.includes(origin)) return denied();
   const { createClerkClient } = await import('@clerk/backend');
   const clerk = createClerkClient({ publishableKey, secretKey: process.env.CLERK_SECRET_KEY });
@@ -129,10 +142,10 @@ export async function session(req, withBilling = false) {
   return accountAccess(clerk, userId, withBilling);
 }
 
-export async function database() {
+export async function database(context) {
   if (!process.env.DATABASE_URL) throw new Problem(503, 'Cloud sync is not configured');
   const { neon } = await import('@neondatabase/serverless');
-  return neon(process.env.DATABASE_URL);
+  return scopedNeon(neon(process.env.DATABASE_URL), context);
 }
 
 export function readBody(req, fields) {
