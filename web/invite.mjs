@@ -1,3 +1,4 @@
+import { installForTesting } from './shared/request.mjs';
 // Codes identify rooms. The server issues a separate capability on admission.
 // Never transfer an incoming URL, token or host-supplied title to the app.
 export function destination(location,value){
@@ -31,10 +32,6 @@ export function mountInvite(doc,location) {
   });
   form.hidden=false;
   update();
-  if(location.origin==='https://ignite-promises-testing.vercel.app'){
-    const install=doc.querySelector('#install');
-    install.href='https://expo.dev/accounts/onenet-servers/projects/promises/builds/53b41165-7c8c-41d9-870a-5b89249364f4';
-    install.hidden=false;
-  }
+  installForTesting(doc.querySelector('#install'),location.origin);
 }
 if(typeof document!=='undefined')mountInvite(document,window.location);

@@ -1,3 +1,4 @@
+import { installForTesting } from './shared/request.mjs';
 import { landscape } from '../modules/cards/index.mjs';
 import { moods } from '../modules/recommendations/index.mjs';
 
@@ -36,3 +37,5 @@ form.addEventListener('submit', event => {
   if (/^[A-Z0-9]{6}$/.test(code)) window.location.assign((published?'https://live.mypromises.xyz':'') + '/j/' + code);
 });
 form.hidden = false;
+
+installForTesting(document.getElementById('download-test'));

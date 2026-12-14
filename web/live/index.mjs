@@ -1,6 +1,6 @@
 import { worshipAudio } from './audio.mjs';
 import { inviteQR } from './qr.mjs';
-import { apiCredentials } from '../shared/request.mjs';
+import { apiCredentials, apiPath } from '../shared/request.mjs';
 // A Live room receives only a broad theme on a deliberate tap. The participant
 // path never takes a Clerk token, journal, check-in, transcript or recording.
 import { moods, songSuggestions } from '../../modules/recommendations/index.mjs';
@@ -12,7 +12,7 @@ const freshKey = () => crypto.randomUUID();
 const refreshInterval = 8000;
 
 async function participant(code, signal, command) {
-  const response = await fetch(command ? '/api/live' : '/api/live?code='+code, {
+  const response = await fetch(apiPath(command ? '/api/live' : '/api/live?code='+code), {
     method: command ? 'POST' : 'GET', keepalive:command?.action==='depart',
     credentials:apiCredentials(), cache:'no-store', redirect:'error',
     signal:AbortSignal.any([signal, AbortSignal.timeout(12000)]),

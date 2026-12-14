@@ -1,4 +1,4 @@
-import { apiCredentials } from '../shared/request.mjs';
+import { apiCredentials, apiPath } from '../shared/request.mjs';
 
 // One sender, one receive-only connection per listener. The API transports
 // bounded connection descriptions and seat leases, never the user's audio.
@@ -9,7 +9,7 @@ const guestErrors = {
   audio_expired:'The connection expired. Tap Listen to rejoin.'
 };
 async function guest(body) {
-  const response = await fetch('/api/live', {
+  const response = await fetch(apiPath('/api/live'), {
     method:'POST', credentials:apiCredentials(), cache:'no-store', redirect:'error',
     headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(10000),
     body:JSON.stringify(body)

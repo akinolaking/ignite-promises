@@ -1,4 +1,4 @@
-import { getMedia, apiCredentials } from './shared/request.mjs';
+import { getMedia, apiCredentials, apiPath } from './shared/request.mjs';
 import { moods, readings, preparePrayer, prayerContext, songSuggestions, resolveMedia, loadChapter } from '../modules/recommendations/index.mjs';
 export { preparePrayer, songSuggestions } from '../modules/recommendations/index.mjs';
 
@@ -53,7 +53,7 @@ async function permitted(model, signal) {
   if (model !== globalThis.LanguageModel) return true; // injected offline test doubles
   try {
     const deadline = AbortSignal.timeout(4000);
-    const response = await fetch('/api/config', {
+    const response = await fetch(apiPath('/api/config'), {
       cache:'no-store', redirect:'error', credentials:apiCredentials(),
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline
     });

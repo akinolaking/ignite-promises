@@ -1,4 +1,4 @@
-import { apiCredentials } from '../shared/request.mjs';
+import { apiCredentials, apiPath } from '../shared/request.mjs';
 // Clerk's browser bundles are hosted by the Frontend API encoded in its publishable key.
 // https://clerk.com/docs/js-frontend/getting-started/quickstart
 let clerk, unsubscribe, active, loading;
@@ -57,7 +57,7 @@ export async function api(path, method = 'GET', data, signal) {
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
   if (path.startsWith('/api/me') || path === '/api/entries') headers['X-Time-Zone'] = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   if (data !== undefined) headers['Content-Type'] = 'application/json';
-  const reply = await fetch(new URL(path, window.location.origin), {
+  const reply = await fetch(new URL(apiPath(path), window.location.origin), {
     method, headers, body: JSON.stringify(data), credentials: apiCredentials(), cache: 'no-store',
     redirect: 'error', signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(15000), signal].filter(Boolean))
   });
@@ -143,7 +143,7 @@ export async function initAccount(callback) {
   active = clerk = undefined;
   let instance;
   try {
-    const response = await fetch('/api/config', {
+    const response = await fetch(apiPath('/api/config'), {
       cache: 'no-store', credentials: apiCredentials(), redirect: 'error', signal: AbortSignal.timeout(6000)
     });
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {

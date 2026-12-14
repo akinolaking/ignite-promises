@@ -81,3 +81,13 @@ test('a QR code never sends a credential or admits someone without a choice',()=
   assert.equal(sandbox.length,1);
   assert.throws(()=>links({...env,ANDROID_APP_LINK_SHA256:sandbox[0].target.sha256_cert_fingerprints[0]}));
 });
+
+test('deployed web clients call the versioned API, keeping preview tokens on their host',async()=>{
+  const {apiPath}=await import('./web/shared/request.mjs');
+  assert.equal(apiPath('/api/live?code=ABC123','console.mypromises.xyz'),'https://api.mypromises.xyz/v1/live?code=ABC123');
+  assert.equal(apiPath('/api/cockpit','cockpit.mypromises.xyz'),'https://api.mypromises.xyz/v1/cockpit');
+  assert.equal(apiPath('/api/me','ignite-promises-testing.vercel.app'),'/v1/me');
+  assert.equal(apiPath('/api/billing','ignite-promises-preview-akinolakings-projects.vercel.app'),'/v1/billing/checkout');
+  assert.throws(()=>apiPath('/api/stripeWebhook','app.mypromises.xyz'));
+  assert.throws(()=>apiPath('https://example.com/api/me','app.mypromises.xyz'));
+});

@@ -155,3 +155,12 @@ footer nav{font-size:.92rem;flex-wrap:wrap;gap:4px 28px}
   .tiers article{padding:22px}
   .card{aspect-ratio:.78}
 }
+
+.help{padding-block:clamp(54px,7vw,104px);border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(36px,8vw,114px)}
+.help .button{background:var(--blue);color:white;text-align:center}
+.answers details{border-bottom:1px solid var(--line)}
+.answers summary{padding:20px 0;font-size:1.06rem;font-weight:500;cursor:pointer}
+.answers summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.answers p{margin-bottom:25px;color:var(--muted)}
+.answers a{display:inline;color:var(--blue);text-decoration:underline}
+@media(max-width:760px){.help{grid-template-columns:minmax(0,1fr);gap:16px}}
