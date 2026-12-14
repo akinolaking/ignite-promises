@@ -1,0 +1,144 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { transformSync } = require('esbuild');
+const React = require('react');
+const { act, create } = require('react-test-renderer');
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+const mobile = path.resolve(__dirname, '../../mobile');
+const env = {
+  EXPO_PUBLIC_API_URL: 'https://promises.invalid',
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_fake',
+};
+const compiled = new Map();
+
+// Each mount gets its own Expo, Clerk, network and app-state boundaries. Import
+// the original JSX, shared ranking code and catalogue from the same checkout.
+function loadScreen(name, mocks, fetch) {
+  if (!compiled.has(name)) {
+    const sourcefile = path.join(mobile, name + '.js');
+    const { code } = transformSync(readFileSync(sourcefile, 'utf8'), {
+      loader: 'jsx', format: 'cjs', sourcefile, sourcemap: 'inline',
+    });
+    compiled.set(name, new Function('require', 'module', 'fetch', 'process', code));
+  }
+  const mod = {};
+  compiled.get(name)(id => {
+    if (id.startsWith('@expo-google-fonts/')) return {};
+    if (Object.hasOwn(mocks, id)) return mocks[id];
+    if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
+    if (['./Account', './Today', './Live'].includes(id)) return loadScreen(id, mocks, fetch);
+    throw Error('Unhandled mobile import: ' + id);
+  }, mod, fetch, { env });
+  return mod.exports;
+}
+
+async function mount(t, { signedIn = false, platform = 'ios', respond }) {
+  const stateListeners = new Set();
+  const alerts = [];
+  const calls = [];
+  const failures = [];
+  let speechLoads = 0;
+  const appState = {
+    currentState: 'active',
+    addEventListener(event, callback) {
+      assert.equal(event, 'change');
+      stateListeners.add(callback);
+      return { remove: () => stateListeners.delete(callback) };
+    },
+  };
+  const rn = {
+    View: 'View', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput',
+    Switch: 'Switch', KeyboardAvoidingView: 'KeyboardAvoidingView',
+    Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
+    Platform: { OS: platform },
+    Alert: {
+      alert(title, message, buttons) {
+        alerts.push({ title, message });
+        // Confirm the host's destructive end-session dialog.
+        return buttons?.find(b => b.style === 'destructive')?.onPress();
+      },
+    },
+    BackHandler: { addEventListener: () => ({ remove() {} }) },
+    AppState: appState,
+    StyleSheet: { create: obj => obj },
+    useWindowDimensions: () => ({ width: 390, fontScale: 1 }),
+  };
+  const session = { id: 'test-session', getToken: async () => 'test-token' };
+  const user = { id: 'test-user', firstName: 'Ella' };
+  const mocks = {
+    react: React,
+    'react-native': rn,
+    expo: { isRunningInExpoGo: () => !signedIn },
+    '@clerk/expo': {
+      ClerkProvider: ({ children }) => children,
+      useAuth: () => ({ isLoaded: true, isSignedIn: signedIn, userId: user.id, sessionId: session.id }),
+      useSession: () => ({ session: signedIn ? session : null }),
+      useUser: () => ({ user: signedIn ? user : null }),
+    },
+    '@clerk/expo/hosted-auth': { useHostedAuth: () => ({}) },
+    '@clerk/expo/token-cache': { tokenCache: {} },
+    'expo-crypto': { randomUUID },
+    'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
+    'react-native-svg': { __esModule: true, default: 'Svg', G: 'g', Path: 'path' },
+    '@expo/vector-icons/Feather': 'Icon',
+    'expo-font': { useFonts: () => [true, null] },
+    'expo-status-bar': { StatusBar: 'StatusBar' },
+    './Art': { Landscape: 'Landscape', CardStudio: 'CardStudio' },
+    get './speech'() {
+      speechLoads++;
+      throw Error('Native speech is absent in this test.');
+    },
+  };
+
+  async function fetch(url, options) {
+    try {
+      const { origin, pathname, search } = new URL(url);
+      assert.equal(origin, env.EXPO_PUBLIC_API_URL);
+      const request = {
+        url: pathname + search, method: options.method,
+        headers: Object.fromEntries(new Headers(options.headers)),
+        body: options.body ? JSON.parse(options.body) : undefined,
+      };
+      calls.push(request);
+      return await respond(request);
+    } catch (error) {
+      // The app can recover from network failures. Assertion errors from a
+      // mock backend must still fail the test after the screen unmounts.
+      failures.push(error);
+      throw error;
+    }
+  }
+
+  const App = loadScreen('App', mocks, fetch).default;
+  let tree;
+  await act(async () => { tree = create(React.createElement(App)); });
+  t.after(async () => {
+    await act(async () => tree.unmount());
+    assert.equal(stateListeners.size, 0, 'AppState observers leaked after unmount');
+    if (failures.length) throw failures[0];
+  });
+
+  const text = node => node.findAllByType('Text').map(t => t.children.join('')).join(' ');
+  const screen = () => text(tree.root);
+  const has = value => assert.ok(screen().includes(value), 'Missing ' + value + ' on ' + screen());
+  async function tap(label) {
+    const button = tree.root.findAllByType('Pressable').find(n =>
+      n.props.accessibilityLabel === label || text(n).trim().startsWith(label));
+    assert.ok(button, 'Missing button ' + label + ' on ' + screen());
+    assert.ok(!button.props.disabled, 'Disabled button ' + label);
+    await act(async () => { await button.props.onPress(); });
+  }
+  async function input(value) {
+    await act(async () => tree.root.findByType('TextInput').props.onChangeText(value));
+  }
+  async function setAppState(state) {
+    appState.currentState = state;
+    await act(async () => { for (const fn of stateListeners) fn(state); });
+  }
+  return { tap, input, has, screen, setAppState, calls, alerts, speechLoads: () => speechLoads };
+}
+
+module.exports = { mount };

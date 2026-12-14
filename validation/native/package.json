@@ -1,0 +1,17 @@
+{
+  "name": "ignite-promises-native-validation",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test journey.test.cjs live.test.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "esbuild": "0.27.7",
+    "react": "19.3.0",
+    "react-test-renderer": "19.3.0"
+  }
+}
