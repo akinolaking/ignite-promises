@@ -36,7 +36,7 @@ const pageSource=`<!doctype html><html lang="en"><title>Audio fixture</title>
 const server=createServer(async(req,res)=>{
   try{
     if(req.url==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end(pageSource);
-    if(['/web/live/audio.mjs','/web/shared/request.mjs'].includes(req.url))
+    if(['/web/live/audio.mjs','/web/shared/request.mjs','/web/shared/invite.mjs'].includes(req.url))
       return res.writeHead(200,{'Content-Type':'text/javascript'}).end(await readFile('public'+req.url));
     if(!['/api/live','/v1/live'].includes(req.url)||req.method!=='POST')return res.writeHead(404).end();
     const chunks=[];
