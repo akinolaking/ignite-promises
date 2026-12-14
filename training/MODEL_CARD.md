@@ -12,7 +12,7 @@ tags:
 
 # Ignite Promises · Feeling suggestions
 
-Ignite Promises offers up to three feeling cards after a person types or dictates a check-in. The person chooses what fits. A separate catalogue uses that choice to offer a Bible passage, a prayer and music. The models predict card labels. They do not generate Scripture or prayers, play music, assess spiritual health or diagnose distress.
+Ignite Promises offers up to four feeling cards after a person types or dictates a check-in. The person chooses what fits or opens all 12 cards. A separate catalogue uses that choice to offer a Bible passage, a prayer and music. The models predict card labels. They do not generate Scripture or prayers, play music, assess spiritual health or diagnose distress.
 
 ## Running the models
 
@@ -30,7 +30,7 @@ Expo and the web fallback use a supervised lexical classifier in `faith-head.mjs
 
 The web app can additionally run [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) in a worker. It uses the frozen q8 encoder at revision `751bff37182d3f1213fa05d7196b954e230abad9` with normalized mean pooling. Only the classifier above its 384-dimensional embeddings was trained, with 4,620 fitted parameters in `semantic-head.mjs` (23,605 bytes). The web app needs to download the encoder and runtime on first use. If this fails or times out, it uses the same lexical classifier as Expo.
 
-Both paths prioritize explicit feelings and exclude some negated, past and requested feelings. The web ranker adds 60% of each semantic classifier score and 40% of its example similarity to the local signals. Related cards can move up in positions two and three. Weak matches and filler words may put **Uncertain** first. These ranking values are uncalibrated. Choosing an alternative is always appropriate.
+Both paths prioritize explicit feelings and exclude some negated, past and requested feelings. The web ranker adds 60% of each semantic classifier score and 40% of its example similarity to the local signals. Related cards can move up in positions two and three. For a single explicit feeling, a related fourth card may replace a weak match. Exclusions can leave fewer than four choices. Weak matches and filler words may put **Uncertain** first. These ranking values are uncalibrated. Choosing an alternative is always appropriate.
 
 ## Training data
 
@@ -40,14 +40,14 @@ The labels are angry, financial, grateful, hopeful, lonely, lost, overwhelmed, p
 
 ## Evaluation
 
-Counts show how often the intended card came first or appeared anywhere among the three suggestions. The two app paths were exercised in Node with the exported JavaScript modules. The combined path used real pinned q8 MiniLM embeddings computed locally on CPU. This measures ranking after transcription. It does not measure microphone accuracy, browser downloads, mobile performance, music relevance or how helpful the passages felt to people.
+Counts show how often the intended card came first or appeared among the four suggestions. The top-three columns preserve the historical comparison. The four-card update keeps the trained classifiers and the first three ranks unchanged. The two app paths were exercised in Node with the exported JavaScript modules. The combined path used real pinned q8 MiniLM embeddings computed locally on CPU. This measures ranking after transcription. It does not measure microphone accuracy, browser downloads, mobile performance, music relevance or how helpful the passages felt to people.
 
 ### Existing holdout · 60 check-ins
 
-| App path | Earlier first | Updated first | Earlier among three | Updated among three |
-| --- | ---: | ---: | ---: | ---: |
-| Expo and web fallback | 52 | 54 | 55 | 58 |
-| Web with MiniLM | 55 | 56 | 57 | 59 |
+| App path | Earlier first | Current first | Earlier top three | Historical top three | Current top four |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Expo and web fallback | 52 | 54 | 55 | 58 | 58 |
+| Web with MiniLM | 55 | 56 | 57 | 59 | 59 |
 
 For the classifier heads alone, the lexical model retained 52 first-choice matches with one abstention, down from two. Its macro F1 fell from 0.882 to 0.871. MiniLM's fitted classifier improved from 50 to 53 first-choice matches and its macro F1 rose from 0.831 to 0.882. The app tables include the additional ranking logic. The existing holdout is a regression check used in previous versions.
 
@@ -55,10 +55,10 @@ For the classifier heads alone, the lexical model retained 52 first-choice match
 
 A separate evaluator authored seven fresh synthetic cases per label without sharing them with the model developer. The candidate was frozen before scoring. The evaluation found no normalized exact matches or shared six-word sequences with the training set. No examples were removed.
 
-| App path | Earlier first | Updated first | Earlier among three | Updated among three |
-| --- | ---: | ---: | ---: | ---: |
-| Expo and web fallback | 60 | 71 | 66 | 75 |
-| Web with MiniLM | 72 | 78 | 78 | 81 |
+| App path | Earlier first | Current first | Earlier top three | Historical top three | Current top four |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Expo and web fallback | 60 | 71 | 66 | 75 | 80 |
+| Web with MiniLM | 72 | 78 | 78 | 81 | 82 |
 
 The ranking gains on this second set support retaining the larger classifiers. Both sets are small, balanced and synthetic. They cannot establish real-world accuracy or performance for a particular dialect, church or community.
 

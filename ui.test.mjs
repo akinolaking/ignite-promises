@@ -140,8 +140,12 @@ test('guest confirms a suggestion before provider lookup, saves and revisits the
   await type('I am worried about my appointment tomorrow, private123');
   await click('suggest');
   await find('[data-act="pick"]');
-  assert.equal(app.querySelectorAll('[data-act="pick"]').length, 3);
+  assert.equal(app.querySelectorAll('[data-act="pick"]').length, 4);
   assert.equal(app.querySelector('[data-act="show"]').disabled, true);
+  const fourth = app.querySelectorAll('[data-act="pick"]')[3];
+  await click('pick', fourth.dataset.value);
+  assert.equal(fourth.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(urls(), [config]);
   await click('pick', 'worried');
   assert.deepEqual(urls(), [config]);
   assert.doesNotMatch(app.textContent, /Psalm 46:1/);
@@ -217,6 +221,7 @@ test('ad-free voice starts on request, releases the mic and lets the user correc
   await click('suggest');
   const first = await find('[data-act="pick"]');
   assert.equal(first.dataset.value, 'tired');
+  assert.equal(app.querySelectorAll('[data-act="pick"]').length, 4);
   assert.deepEqual(urls(), [config, origin + '/api/me']);
   await click('pick', 'tired');
   await click('show');

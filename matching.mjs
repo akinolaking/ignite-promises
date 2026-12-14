@@ -94,12 +94,12 @@ function lexical(text) {
 // Keep alternatives relevant when the input is just one word and there is
 // little context for the model. These are invitations to clarify, not labels.
 const nearby = {
-  worried: ['overwhelmed', 'uncertain'], grateful: ['peaceful', 'hopeful'],
-  peaceful: ['grateful', 'hopeful'], lost: ['uncertain', 'lonely'],
-  tired: ['overwhelmed', 'sad'], sad: ['lonely', 'tired'],
-  overwhelmed: ['worried', 'tired'], uncertain: ['worried', 'lost'],
-  financial: ['worried', 'overwhelmed'], lonely: ['sad', 'lost'],
-  hopeful: ['grateful', 'peaceful'], angry: ['overwhelmed', 'sad'],
+  worried: ['overwhelmed', 'uncertain', 'tired'], grateful: ['peaceful', 'hopeful', 'uncertain'],
+  peaceful: ['grateful', 'hopeful', 'uncertain'], lost: ['uncertain', 'lonely', 'worried'],
+  tired: ['overwhelmed', 'sad', 'worried'], sad: ['lonely', 'tired', 'overwhelmed'],
+  overwhelmed: ['worried', 'tired', 'uncertain'], uncertain: ['worried', 'lost', 'overwhelmed'],
+  financial: ['worried', 'overwhelmed', 'uncertain'], lonely: ['sad', 'lost', 'uncertain'],
+  hopeful: ['grateful', 'peaceful', 'uncertain'], angry: ['overwhelmed', 'sad', 'worried'],
 };
 
 export function rank(text, semantic) {
@@ -115,18 +115,27 @@ export function rank(text, semantic) {
   // No clear match or only conversational filler. Invite clarification instead
   // of presenting a weak association as the most likely feeling.
   const filler = /^(?:(?:i(?:m| am| feel)?|just|feeling|um+|uh+|hmm+|er+|hey|hi|hello|fine|ok(?:ay)?|alright|nothing|dunno|meh)\b[\s.,?!]*)+$/.test(text);
-  const weak = choices[0]?.score < (semantic ? 0.24 : 0.17);
+  const threshold = semantic ? 0.24 : 0.17;
+  const weak = choices[0]?.score < threshold;
   if (!explicit.size && (weak || filler || !/[a-z]/.test(text))) {
     const neutral = choices.findIndex(x => x.id === 'uncertain');
     if (neutral > 0) choices.unshift(...choices.splice(neutral, 1));
   }
   const closest = choices.shift();
   if (!closest) return { options: [], source: 'fallback' };
+  const [first, second, extra] = nearby[closest.id];
   for (const choice of choices) {
-    if (nearby[closest.id].includes(choice.id)) choice.score += 0.25;
+    if (choice.id === first || choice.id === second) choice.score += 0.25;
   }
   choices.sort((a, b) => b.score - a.score);
-  const options = [closest, ...choices.slice(0, 2)].map(({ id, label, hint }) => ({ id, label, hint }));
+  const cards = [closest, ...choices].slice(0, 4);
+  // For a single explicit feeling, prefer a related fourth card over a weak
+  // association such as "happy" with debt. Only eligible choices can fill it.
+  if (explicit.size === 1 && cards[3]?.score < threshold) {
+    const alternative = choices.slice(3).find(choice => choice.id === extra);
+    if (alternative) cards[3] = alternative;
+  }
+  const options = cards.map(({ id, label, hint }) => ({ id, label, hint }));
   return { options, source: semantic ? 'model' : 'fallback' };
 }
 

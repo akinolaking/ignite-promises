@@ -59,7 +59,8 @@ for (const [voice,sampleRate] of [['slt',16000],['awb',44100],['rms',48000]]) {
    let transcript,error;
    await listen({onProgress(){},onReady:stop=>stop(),onText:t=>{transcript=t},onError:e=>{error=e.message},signal:new AbortController().signal});
    const ids=fallback(transcript).options.map(option=>option.id);
-   const record={voice,rate,text,transcript,error,target,ids,first:ids[0]===target,top3:ids.includes(target)};
+   const record={voice,rate,text,transcript,error,target,ids,first:ids[0]===target,
+     top3:ids.slice(0,3).includes(target),top4:ids.slice(0,4).includes(target)};
    console.log(JSON.stringify(record));
    results.push(record);
  }
@@ -67,6 +68,7 @@ for (const [voice,sampleRate] of [['slt',16000],['awb',44100],['rms',48000]]) {
 pcm=Buffer.alloc(96000);
 let silence;
 await listen({onProgress(){},onReady:stop=>stop(),onText:t=>{silence=t},onError:e=>{silence=e.message},signal:new AbortController().signal});
-console.log(JSON.stringify({silence,transcriptions:cnt,exactTranscripts:results.filter(r=>r.transcript===r.text).length,top1:results.filter(r=>r.first).length,top3:results.filter(r=>r.top3).length}));
+console.log(JSON.stringify({silence,transcriptions:cnt,exactTranscripts:results.filter(r=>r.transcript===r.text).length,
+  top1:results.filter(r=>r.first).length,top3:results.filter(r=>r.top3).length,top4:results.filter(r=>r.top4).length}));
 assert.match(silence,/No clear speech/);
 assert.equal(cnt,36);

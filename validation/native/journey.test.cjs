@@ -36,6 +36,11 @@ test('guest check-ins rank words locally, accept manual choices and avoid loadin
   await input(draft);
   await tap('Find my feeling');
   has('Worried');
+  has('Overwhelmed');
+  has('Uncertain');
+  has('Tired');
+  has('None of these fit');
+  await tap('Tired');
   assert.equal(calls.length, 0, 'Ranking should be local');
   await tap('Worried');
   await tap('See my Promise');

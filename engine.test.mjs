@@ -25,12 +25,27 @@ test('explicit emotions, not substrings, take precedence over suggestions', () =
   })) {
     const picks = ids(fallback(input));
     assert.equal(picks[0], expected, input);
-    assert.equal(new Set(picks).size, 3);
+    assert.equal(picks.length, 4);
+    assert.equal(new Set(picks).size, 4);
   }
   assert.ok(!ids(fallback('I am not happy')).includes('hopeful'));
   assert.ok(!ids(fallback('I’m no longer worried, I am calm')).includes('worried'));
   assert.ok(!ids(fallback('ungrateful')).includes('grateful'));
   assert.deepEqual(ids(fallback(' ')), []);
+});
+
+test('both paths offer four distinct feelings and leave fewer when exclusions require it', async () => {
+  const mixed = 'I am angry, overwhelmed, lonely and worried.';
+  const excluded = 'I am not angry or anxious or grateful or lonely or hopeful or sad or tired or overwhelmed or peaceful or lost. I am unsure.';
+  const embed = async batch => batch.map(() => [1, 0]);
+  for (const result of [fallback(mixed), await suggest(mixed, { embed })]) {
+    assert.deepEqual(ids(result).sort(), ['angry', 'lonely', 'overwhelmed', 'worried']);
+  }
+  for (const result of [fallback(excluded), await suggest(excluded, { embed })]) {
+    assert.deepEqual(ids(result), ['uncertain', 'financial']);
+  }
+  assert.ok(!ids(fallback('happy')).includes('financial'));
+  assert.ok(!ids(fallback('I am worried but not tired')).includes('tired'));
 });
 
 test('distinguishes the feeling someone reports from what they pray for', async () => {
@@ -40,6 +55,7 @@ test('distinguishes the feeling someone reports from what they pray for', async 
     embed: async batch => batch.map((_, i) => i === 0 || i === 3 ? [1, 0] : [0, 1]),
   });
   for (const choices of [result, fallback(text), fallback('I am worried, praying for God’s peace.')]) {
+    assert.equal(ids(choices).length, 4);
     assert.equal(ids(choices)[0], 'worried');
     assert.ok(!ids(choices).includes('peaceful'));
   }

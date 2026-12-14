@@ -62,7 +62,7 @@ function embeddings(i, [query, ...examples]) {
   return [vectors[anchors.length + i], ...vectors.slice(0, anchors.length)];
 }
 
-const newCounts = () => ({ cases: 0, first: 0, amongThree: 0, noOptions: 0 });
+const newCounts = () => ({ cases: 0, first: 0, amongThree: 0, amongFour: 0, noOptions: 0 });
 const tally = () => ({
   overall: newCounts(),
   context: Object.fromEntries(slots.map(slot => [slot, newCounts()])),
@@ -70,12 +70,13 @@ const tally = () => ({
 });
 function add(result, {label, slot}, {options}) {
   const choices = options.map(x => x.id);
-  assert.ok(choices.length <= 3 && new Set(choices).size === choices.length);
+  assert.ok(choices.length <= 4 && new Set(choices).size === choices.length);
   assert.ok(choices.every(x => labels.includes(x)));
   for (const counts of [result.overall, result.context[slot], result.feeling[label]]) {
     counts.cases++;
     if (choices[0] === label) counts.first++;
-    if (choices.includes(label)) counts.amongThree++;
+    if (choices.slice(0, 3).includes(label)) counts.amongThree++;
+    if (choices.includes(label)) counts.amongFour++;
     if (!choices.length) counts.noOptions++;
   }
 }
