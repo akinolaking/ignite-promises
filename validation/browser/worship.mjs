@@ -76,6 +76,7 @@ try{
       if(!ticket)await call('','POST',{action:'join',code,token});
       const app=document.querySelector('main');
       const audio=worshipAudio({app,api:call,button:(action,label)=>'<button data-act="'+action+'">'+label+'</button>'});
+      app.firstChild.dataset.liveAudio=ticket?"host":"guest";
       app.firstChild.innerHTML=audio.panel(Boolean(ticket));
       const actions=audio.actions(()=>code,()=>Boolean(ticket),()=>token);
       app.addEventListener('click',e=>actions[e.target.dataset.act]?.());
