@@ -1,9 +1,13 @@
 import { database, endpoint, session, readBody, preferences } from './_lib/server.mjs';
 
 export default endpoint(['GET', 'PUT'], async req => {
-  const { userId, adFree } = await session(req, req.method === 'GET');
+  const { userId, ...access } = await session(req, req.method === 'GET');
+  // Refreshing a plan never needs a copy of the user's journal.
+  if (req.method === 'GET' && new URL(req.url, 'https://promises.invalid').searchParams.get('access') === '1') {
+    return access;
+  }
   if (req.method === 'GET' && !process.env.DATABASE_URL) {
-    return { adFree, sync: false, profile: {}, history: [] };
+    return { ...access, sync: false, profile: {}, history: [] };
   }
   const sql = await database();
   if (req.method === 'PUT') {
@@ -21,5 +25,5 @@ export default endpoint(['GET', 'PUT'], async req => {
     sql`SELECT id, mood_id AS "moodId", day::text AS day, ref, reflection, created_at AS "createdAt"
         FROM promises_entries WHERE owner_id = ${userId} ORDER BY day DESC LIMIT 366`
   ]);
-  return { adFree, sync: true, profile: prefs?.profile || {}, history };
+  return { ...access, sync: true, profile: prefs?.profile || {}, history };
 });

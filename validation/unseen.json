@@ -1,0 +1,114 @@
+{
+  "about": "Original synthetic check-ins written separately for testing. The intended label is the speaker's present feeling or need, with several plausible interpretations possible. This file is excluded from training.",
+  "slots": ["direct", "indirect", "faith", "UK", "Nigeria", "negation", "mixed or changing"],
+  "holdout": {
+    "worried": [
+      "I'm anxious about walking into that review meeting.",
+      "I keep checking my phone in case something awful has happened to my sister.",
+      "Lord, my heart is racing ahead of tomorrow's appointment. Help me find some calm.",
+      "I've got my driving test in the morning and my stomach's in knots.",
+      "This interview dey give me serious fear since yesterday.",
+      "I’m not upset with the kids. I'm scared something might happen on the road.",
+      "The evening started well but now my mind's running through every possible disaster."
+    ],
+    "grateful": [
+      "I feel so grateful for how the neighbours rallied round.",
+      "My colleague left supper by the door after my shift. I can't thank her enough.",
+      "Father, all I want to say tonight is thank you for bringing my brother home.",
+      "A stranger handed my purse in at the station with every penny still in it. What a blessing.",
+      "God do am for us o. I just wan give thanks.",
+      "I didn't get the promotion but I'm thankful for the chance to learn from my team.",
+      "I was cross about the delay. Now I appreciate the extra time I had with Dad."
+    ],
+    "peaceful": [
+      "I feel really calm even though the house is busy.",
+      "The tight feeling in my shoulders has gone. I can breathe normally again.",
+      "After worship I sat in the car in silence. My heart was completely at rest.",
+      "The kettle's on, the rain's tapping on the window and I'm quite content here.",
+      "My mind don settle since we talk this afternoon.",
+      "I'm not panicking about next term any more. There's a real stillness in me.",
+      "I was nervous all morning but I feel at ease since we spoke."
+    ],
+    "lost": [
+      "I feel lost in life even with a perfectly good job.",
+      "I ticked off everything on my list and now I have no idea what any of it was for.",
+      "God, I used to know what you were calling me to. I can't see that path any more.",
+      "Since finishing sixth form I've been drifting with no sense of where I'm headed.",
+      "I just dey waka through life and I no know where I dey go.",
+      "I'm not short of options. I'm missing a sense of purpose.",
+      "Everyone is celebrating the new role, but I feel further from my calling than ever."
+    ],
+    "tired": [
+      "I'm exhausted after helping with the weekend conference.",
+      "My eyes keep closing halfway through the same paragraph. I need a proper night's sleep.",
+      "Jesus, I've got nothing left in me after serving all week. Please let me rest.",
+      "I've done three nights on the trot and I'm absolutely shattered.",
+      "Body don tire me after this Lagos traffic. Na sleep I need.",
+      "I'm not unhappy with the work. I'm just worn out by the long hours.",
+      "The visit was lovely but I'm completely drained now that everyone has gone."
+    ],
+    "sad": [
+      "I'm sad about the way our friendship ended.",
+      "I keep reaching for the phone to ring Mum, then remembering the funeral.",
+      "Lord, today would have been my little boy's birthday. I miss him so much.",
+      "I'm gutted that the adoption fell through. I had already made up the spare room.",
+      "Since we bury my auntie, I just dey cry for small small things.",
+      "I don't feel angry with him. I'm heartbroken that he left.",
+      "I managed to laugh at lunch, then the grief hit me again on the bus."
+    ],
+    "overwhelmed": [
+      "I feel overwhelmed by all these requests for help.",
+      "There are five people asking for different things and I can't work out what to tackle first.",
+      "Lord, between choir practice, caring for Nan and work, it's more than I can carry.",
+      "I'm snowed under with coursework, school runs and sorting out the move.",
+      "Everything just pile up at once. I no fit handle all this wahala.",
+      "I'm not sleepy. There's just too much happening for me to think straight.",
+      "Last week felt manageable. Today every little task feels like the final straw."
+    ],
+    "uncertain": [
+      "I'm undecided about whether to renew the contract.",
+      "Both courses look good and I keep going back and forth between them.",
+      "Father, I can't tell whether to take this opportunity or wait for another one.",
+      "The letting agent still hasn't confirmed anything. I'm in limbo until they ring back.",
+      "I never decide whether make I stay for Abuja or move go Ibadan.",
+      "I'm not afraid of moving. I'm just unsure which offer to accept.",
+      "I was convinced yesterday, but this morning I'm having second thoughts about saying yes."
+    ],
+    "financial": [
+      "I'm under financial pressure since my shifts were cut.",
+      "The fridge is empty and I've got four pounds to last until Friday.",
+      "Lord, help me cover my daughter's school fees this term. I don't have enough.",
+      "My council tax is overdue and I've hit my overdraft limit.",
+      "Salary never enter and my landlord don start to ask for rent.",
+      "It's not the workload that's getting to me. I can't pay my bills this month.",
+      "I'm glad we got the flat, but the deposit has left us with nothing for food."
+    ],
+    "lonely": [
+      "I've felt lonely since the flatmates moved out.",
+      "I went a whole weekend without anybody to talk to except the cashier.",
+      "I pray with people every Sunday, yet nobody at church really knows me.",
+      "All my mates have gone back to uni and I miss having someone to pop round for a cuppa.",
+      "Plenty people dey around me but nobody wey I fit gist with.",
+      "I'm not looking for a relationship. I just wish I had a friend to call.",
+      "Dinner with the group was fun but coming back to an empty flat has made me feel so alone."
+    ],
+    "hopeful": [
+      "I'm hopeful that this second attempt will go better.",
+      "For the first time in months I can picture a future I'm excited about.",
+      "God, I believe there's still a way forward for our family after all this.",
+      "I've got a place on the apprenticeship and I can't wait to get stuck in.",
+      "I believe say things go better for us. Tomorrow go make sense.",
+      "I'm not dreading Monday any more. I'm actually looking forward to starting again.",
+      "The last knockback really hurt, but I feel optimistic about trying a different route."
+    ],
+    "angry": [
+      "I'm furious that they took credit for what I made.",
+      "I'm still boiling inside. I had to walk away before I said something nasty.",
+      "Lord, help me hold my tongue. I'm so cross about the way they treated her.",
+      "I'm properly fuming that the manager's blamed the whole mess on me.",
+      "The way dem talk to my mama today really vex me.",
+      "I'm not scared of them. I'm angry that they keep getting away with this.",
+      "I was disappointed at first. Now I'm livid after hearing the full story."
+    ]
+  }
+}

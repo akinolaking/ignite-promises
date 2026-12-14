@@ -1,8 +1,9 @@
 /** Vercel Node handlers. All private queries bind their owner to a verified Clerk session. */
 export class Problem extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -21,7 +22,11 @@ export function endpoint(methods, run) {
       return res.status(200).json(result);
     } catch (err) {
       // No tokens, journal text, provider errors or account details in logs or responses.
-      if (err instanceof Problem) return res.status(err.status).json({ error: err.message });
+      if (err instanceof Problem) {
+        const body = { error: err.message };
+        if (err.code) body.code = err.code;
+        return res.status(err.status).json(body);
+      }
       return res.status(503).json({ error: 'Service currently unavailable. Please try again.' });
     }
   };
@@ -40,7 +45,45 @@ export function publicKey() {
   return CLERK_PUBLISHABLE_KEY;
 }
 
-export async function session(req, withUser = false) {
+// A canceled item can still cover the remainder of a paid period.
+function coversVoice(item, now) {
+  const { status, periodStart, periodEnd, endedAt, plan } = item;
+  if (!['active', 'canceled'].includes(status) || endedAt != null ||
+      !Number.isFinite(periodStart) || periodStart > now) return false;
+  if (!(status === 'active' && periodEnd === null) &&
+      !(Number.isFinite(periodEnd) && periodEnd > now)) return false;
+  return plan?.forPayerType === 'user' && plan.isDefault === false &&
+    (plan.slug === 'ad_free' || plan.features?.some(feature => feature.slug === 'voice_checkins'));
+}
+
+export async function accountAccess(clerk, userId, withBilling) {
+  // Read the user on every authenticated route, even with an unexpired session token.
+  const user = await clerk.users.getUser(userId);
+  if (user.banned || user.locked || user.deprovisioned || user.privateMetadata?.suspended === true) {
+    throw new Problem(403, 'Account access is paused.', 'account_paused');
+  }
+  if (!withBilling) return { userId };
+  const billingEnabled = process.env.CLERK_BILLING_ENABLED === 'true';
+  const result = access => ({
+    userId, billingEnabled, access, adFree: access === 'subscription' || access === 'included'
+  });
+  if (user.publicMetadata?.adFree === true) return result('included');
+  if (!billingEnabled) return result('free');
+  try {
+    const subscription = await clerk.billing.getUserBillingSubscription(userId);
+    const { status, subscriptionItems } = subscription;
+    if (!Array.isArray(subscriptionItems)) return result('unavailable');
+    const now = Date.now();
+    const covered = ['active', 'canceled'].includes(status) &&
+      subscriptionItems.some(item => coversVoice(item, now));
+    return result(covered ? 'subscription' : 'free');
+  } catch {
+    // Keep journal sync available if Clerk Billing alone is unreachable.
+    return result('unavailable');
+  }
+}
+
+export async function session(req, withBilling = false) {
   const authorization = req.headers.authorization;
   const denied = () => { throw new Problem(401, 'Sign in again to continue'); };
   if (!/^Bearer [^\s]+$/.test(authorization || '')) return denied();
@@ -59,8 +102,7 @@ export async function session(req, withUser = false) {
   const { userId, sessionId, sessionClaims } = state.toAuth();
   if (sessionClaims?.azp != null && !allowed.includes(sessionClaims.azp)) return denied();
   if (!userId || !sessionId) return denied();
-  const user = withUser ? await clerk.users.getUser(userId) : null;
-  return { userId, adFree: user?.publicMetadata?.adFree === true };
+  return accountAccess(clerk, userId, withBilling);
 }
 
 export async function database() {

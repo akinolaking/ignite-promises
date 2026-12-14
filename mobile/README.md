@@ -11,6 +11,12 @@ Use current Node 24, npm, and the iOS or Android toolchain. In mobile, run `npm 
 3. Open You and sign in with a Clerk test user. For a voice-enabled test, set the boolean `adFree` in the test user’s Clerk public metadata. The app reads it from Clerk when running without a server. When a backend URL is provided, the verified server response controls voice access.
 4. To test cloud sync and provider lookup, set `EXPO_PUBLIC_API_URL` to the HTTPS origin of the matching backend. Do not point a development app at production. Check [the server configuration](../db/README.md). Only the API base and Clerk publishable key belong in the mobile configuration.
 
+## Internal testing
+
+In [Expo Builds](https://expo.dev/accounts/onenet-servers/projects/promises/builds), choose Build from GitHub, base directory `mobile`, ref `feature/promises-edge-checkin`, profile `testing`, and the Preview environment. Leave store submission off. The Android target uses an internal APK with local debug signing. The iOS target runs on an Apple simulator. A physical iPhone needs a separately signed build.
+
+Expo Go supports the guest experience. In a native build, sign in and refresh subscription status under You. Voice requires an eligible account. A reachable API is required for Ignite Live and cloud sync. The web and mobile Live clients use the same room codes and themes.
+
 ## Behaviour
 
 The app uses the shared, trained lexical classifier and negation handling in matching.mjs. It can suggest three feelings offline. The larger MiniLM reranker is currently web-only. After a choice, the app varies the verse, prayer and song using saved history. Each check-in can be saved separately from a typed reflection. Without sync, entries and settings live only in the current session. The app never sends audio or a draft transcript to the server.

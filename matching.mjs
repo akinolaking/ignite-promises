@@ -19,18 +19,18 @@ export const examples = {
 };
 
 const words = {
-  worried: /\b(worried|worrying|worry|anxious|anxiety|terrified|scared|afraid|fearful|fear|panic|nervous|uneasy|stressed)\b/g,
-  grateful: /\b(grateful|thankful|gratitude|blessed|appreciative|answered prayer)\b/g,
-  peaceful: /\b(peaceful|peace|calm|settled|content|relaxed|relieved|at ease|stillness)\b/g,
-  lost: /\b(lost(?! (my|a|our|his|her|the) )|directionless|confused|stuck|purpose|no direction)\b/g,
-  tired: /\b(tired|exhausted|drained|fatigue|burn(?:t|ed)? out|burnout|worn out|weary|sleepy|exhaustion)\b/g,
-  sad: /\b(sad|unhappy|hopeless|grief|grieving|loss|mourning|crying|miserable|heartbroken|heartbreak|broke (?:my|his|her|their) heart|broke up|bereaved|depressed|depression|down|broken|disappointed|died|passed away|lost (?:my|our|a) (?:child|partner|baby|husband|wife|friend|brother|sister|mother|father|mum|mom|dad|grandmother|grandfather))\b/g,
-  overwhelmed: /\b(overwhelmed|overwhelming|too much|overloaded|swamped|drowning|under pressure)\b/g,
-  uncertain: /\b(uncertain|unsure|undecided|hesitant|waiting|doubt|uncertainty|ungrateful)\b/g,
-  financial: /\b(financial|finances|financially|money|poverty|broke(?! (?:my|our|the|a|up|his|her|their|your)\b)|debt|debts|rent|mortgage|bills|lost (?:my|our) (?:job|income)|cannot afford|cant afford|bankrupt|unemployed|eviction)\b/g,
-  lonely: /\b(alone|lonely|loneliness|isolated|abandoned|left out|unloved|invisible|disconnected|rejected)\b/g,
-  hopeful: /\b(hope|hopeful|joy|joyful|happy|delighted|excited|optimistic|glad|overjoyed)\b/g,
-  angry: /\b(angry|anger|furious|unfair|frustrated|frustration|enraged|irritated|annoyed|mad|resentful)\b/g,
+  worried: /\b(worried|worrying|worry|anxious|anxiety|terrified|scared|afraid|fearful|fear|frightened|panic(?:king|ky)?|nervous|uneasy|stressed|dread(?:ing)?|on edge|jittery|racing thoughts|fretting)\b/g,
+  grateful: /\b(grateful|thankful|gratitude|blessed|appreciative|answered prayers?|give thanks|counting my blessings|thank (?:god|you (?:god|lord|jesus)))\b/g,
+  peaceful: /\b(peaceful|peace|calm|settled|content|relaxed|relieved|at ease|stillness|serene|at rest)\b/g,
+  lost: /\b(lost(?! (?:my|a|an|our|his|her|the|your|their|someone|everything|hope|faith)\b)|directionless|confused|stuck|no purpose|no direction|adrift|drifting|far from god|(?:god|jesus) (?:feels (?:far|distant)|(?:doesnt|does not) hear me))\b/g,
+  tired: /\b(tired|exhausted|drained|fatigue|burn(?:t|ed)? out|burnout|worn out|weary|sleepy|exhaustion|knackered|shattered|wiped out|running on (?:empty|fumes)|don tire)\b/g,
+  sad: /\b(sad|unhappy|hopeless|grief|grieving|loss|mourning|crying|sorrow|gutted|devastated|in tears|miscarriage|funeral|bereavement|weep(?:ing)?|miserable|heartbroken|heartbreak|broke (?:my|his|her|their) heart|broke up|bereaved|depressed|depression|disappointed|died|death|passed (?:away|on)|lost (?:my|our|a) (?:best |close |little |big )?(?:child|son|daughter|partner|baby|husband|wife|friend|brother|sister|mother|father|mum|mom|dad|grandmother|grandfather|gran|grandma|grandad|grandpa|papa|mama))\b/g,
+  overwhelmed: /\b(overwhelmed|overwhelming|too much|overloaded|swamped|drowning|under pressure|breaking point|stretched (?:thin|too far))\b/g,
+  uncertain: /\b(uncertain|unsure|undecided|hesitant|waiting|doubts?|uncertainty|in limbo|on the fence|torn between|cant decide|cannot decide|ungrateful)\b/g,
+  financial: /\b(financial|finances|financially|(?:no (?:more |spare )?|not enough |out of )?money|poverty|broke(?! (?:my|our|the|a|up|his|her|their|your)\b)|debt|debts|rent|mortgage|bills|lost (?:my|our) (?:job|income)|cannot afford|cant afford|bankrupt|unemployed|eviction|overdraft|arrears|school fees|made redundant|make ends meet|no (?:get )?shishi)\b/g,
+  lonely: /\b(alone|lonely|loneliness|isolated|abandoned|left out|unloved|invisible|disconnected|rejected|homesick|unseen|like an outsider)\b/g,
+  hopeful: /\b(hope|hopeful|joy|joyful|happy|delighted|excited|optimistic|glad|overjoyed|looking forward|expectant|better days)\b/g,
+  angry: /\b(angry|anger|furious|unfair|frustrated|frustration|enraged|irritated|annoyed|mad|resentful|resentment|livid|seething|fuming|rage|raging|vex(?:ed)?|fed up|lost my temper|blood is boiling)\b/g,
 };
 
 export const normalize = text => String(text ?? '').normalize('NFKC').toLowerCase()
@@ -38,34 +38,54 @@ export const normalize = text => String(text ?? '').normalize('NFKC').toLowerCas
 
 // Precautionary route to private human-support options, never a diagnosis.
 // This English-language check cannot identify every situation.
-export const needsSupport = text =>
-  /\b(suicid(?:e|al)|self harm(?:ing)?|(?:kill|cut|hurt|harm)(?:ing)? myself|end(?:ing)? my life|take my own life|want to die|wish i (?:was|were) dead|(?:dont|do not) want to (?:live|be alive|wake up|exist)|(?:cant|cannot) go on(?: anymore| any more| like this)?|tired of (?:living|life)|better off (?:dead|without me)|wish i (?:wouldnt|didnt) wake up|not safe|in immediate danger)\b/.test(text);
+const distress = [
+  /\b(suicid(?:e|al)|self harm(?:ing)?|(?:(?:kill|hurt|harm)(?:ing)?|cut(?:ting)?) myself|end(?:ing)? my life|tak(?:e|ing) my (?:own )?life|end(?:ing)? it all|want to die|wanna die|wan die|wish i (?:was|were) dead|(?:dont|do not|no longer) want to (?:live|be alive|wake up|exist|be here any ?more)|(?:cant|cannot) go on(?: anymore| any more| like this)?|tired of (?:living|life)|better off (?:dead|without me)|wish i (?:wouldnt|didnt|would not|could just never|couldnt) wake up)\b/,
+  /\b(?:not safe|in immediate danger|(?:dont|do not) feel safe|(?:cant|cannot) (?:keep myself|stay) safe|unsafe at home)\b/,
+  /\b(?:no (?:reason|point) (?:to live|in living)|(?:dont|do not) see (?:a|any) reason to live|wish i (?:could )?go to sleep and (?:never|not) wake up)\b/,
+];
+export const needsSupport = text => distress.some(pattern => pattern.test(text));
 
-const negate = /\b(?:not|never|arent|isnt|wasnt|dont|didnt|cannot|cant|no longer|without)(?: (?:feel|feeling|that|very|at all|really|so|too|quite|as|be|even|any|a bit)){0,3} $/;
-const request = /\b(?:need|want|wish for|long(?:ing)? for|looking for|ask(?:ing)? for|pray(?:ing)? for|seek(?:ing)?|give me)(?: (?:some|a little|a bit of|more|inner|your|gods|to feel|to be)){0,2} $/;
+const negate = /\b(?:not|never|arent|isnt|wasnt|werent|dont|didnt|cannot|cant|no longer|no more|no|without)(?: (?:feel|feeling|felt|being|that|very|at all|really|so|too|quite|as|be|even|any|a bit|particularly|at|dey|have|seem|much|longer|to)){0,4} $/;
+const request = /\b(?:need|want|wish for|wish i (?:could|felt|were|was)|long(?:ing)? for|looking for|ask(?:ing)? for|pray(?:ing)? for|seek(?:ing)?|(?:bring|give|grant|send|show) (?:me|us)|fill me with|help me)(?: (?:some|a little|a bit of|more|inner|your|gods|his|the|to|find|feel|be|have|stay|my|perfect|true)){0,4} $/;
+const formerly = /\b(?:used to (?:be|feel)|was|felt) (?:really |so |very )?$/;
+const contrast = /\b(?:but|yet|now|instead|these days)\b/;
+const current = /\b(?:i am|im|i feel|i dey|im feeling|feel|feeling)(?: (?:so|really|very|deeply|still|just|a bit|quite)){0,2} $/;
+
 function lexical(text) {
   const explicit = new Map(), excluded = new Set();
-  for (const [id, pattern] of Object.entries(words)) {
-    for (const hit of text.matchAll(pattern)) {
-      const prefix = text.slice(Math.max(0, hit.index - 64), hit.index);
-      const next = text.slice(hit.index + hit[0].length);
-      // "I need peace" describes a wish. Keep any separate statement of how they feel.
-      if (['peaceful', 'hopeful', 'grateful'].includes(id) && request.test(prefix)) {
-        if (!explicit.has(id)) excluded.add(id);
-        continue;
-      }
-      if (negate.test(prefix) || /^ (anymore|no longer)\b/.test(next)) {
-        excluded.add(id);
-        if (hit[0] === 'happy') explicit.set('sad', 3);
-      } else {
-        excluded.delete(id);
-        // Prefer specific phrases and the latest feeling after a contrast.
-        explicit.set(id, (text === hit[0] ? 5 : 2) + hit.index / Math.max(1, text.length));
-      }
+  const hits = Object.entries(words).flatMap(([id, pattern]) =>
+    [...text.matchAll(pattern)].map(hit => ({ id, token: hit[0], index: hit.index })));
+  // Match common shorthand without interpreting "calm down" or "low battery" as sadness.
+  for (const { index, 0: token } of text.matchAll(/\b(?:down|low|broken|blue)\b/g)) {
+    const before = text.slice(0, index);
+    if (token === text || current.test(before) || /\b(?:not|feel|feeling) $/.test(before)) {
+      hits.push({ id: 'sad', token, index });
+    }
+  }
+  // Resolve "not angry or worried" and later corrections in spoken order.
+  let skipUntil = -1;
+  for (const { id, token, index } of hits.sort((a,b) => a.index - b.index)) {
+    const prefix = text.slice(Math.max(0, index - 100), index);
+    const end = index + token.length;
+    const next = text.slice(end);
+    const wish = ['peaceful', 'hopeful', 'grateful'].includes(id) && request.test(prefix);
+    const past = formerly.test(prefix) && contrast.test(next);
+    const linked = skipUntil >= 0 && /^,? (?:or|and|nor)(?: even| really)? $/.test(text.slice(skipUntil, index));
+    const denied = negate.test(prefix) || /^ (?:any ?more|no longer|(?:has |is )?gone|has passed)\b/.test(next);
+    if (wish || past || linked || denied) {
+      // A prayer for more of an already reported feeling does not cancel it.
+      if (denied) explicit.delete(id);
+      if (!explicit.has(id)) excluded.add(id);
+      if (denied && token === 'happy') explicit.set('sad', 3);
+      skipUntil = end;
+    } else {
+      excluded.delete(id);
+      const emphasis = Number(current.test(prefix)) + Number(/\b(?:but|now|instead|yet) (?:im |i am |i feel )?$/.test(prefix));
+      explicit.set(id, 2 + emphasis + index / text.length);
+      skipUntil = -1;
     }
   }
   if (/\bnot (?:so |quite )?sure\b/.test(text)) explicit.set('uncertain', 3);
-  if (/\bnot (?:at )?peace\b/.test(text)) excluded.add('peaceful');
   if (/\bungrateful\b/.test(text)) excluded.add('grateful');
   if (/\bhopeless\b/.test(text)) excluded.add('hopeful');
   return { explicit, excluded };
@@ -91,11 +111,15 @@ export function rank(text, semantic) {
     id, label, hint,
     score: (explicit.get(id) ?? 0) + (semantic?.[id] ?? 0) + (faith.get(id) ?? 0),
   }));
-  if (!scored.some(x => x.score > 0)) {
-    // Offer a neutral clarification first when neither local model has a signal.
-    scored.find(x => x.id === 'uncertain').score = 0.01;
-  }
   const choices = scored.filter(x => !excluded.has(x.id)).sort((a, b) => b.score - a.score);
+  // No clear match or only conversational filler. Invite clarification instead
+  // of presenting a weak association as the most likely feeling.
+  const filler = /^(?:(?:i(?:m| am| feel)?|just|feeling|um+|uh+|hmm+|er+|hey|hi|hello|fine|ok(?:ay)?|alright|nothing|dunno|meh)\b[\s.,?!]*)+$/.test(text);
+  const weak = choices[0]?.score < (semantic ? 0.24 : 0.17);
+  if (!explicit.size && (weak || filler || !/[a-z]/.test(text))) {
+    const neutral = choices.findIndex(x => x.id === 'uncertain');
+    if (neutral > 0) choices.unshift(...choices.splice(neutral, 1));
+  }
   const closest = choices.shift();
   if (!closest) return { options: [], source: 'fallback' };
   for (const choice of choices) {

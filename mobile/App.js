@@ -11,13 +11,14 @@ import Feather from '@expo/vector-icons/Feather';
 import {Accounts} from './Account';
 import {Today} from './Today';
 import {Landscape,CardStudio} from './Art';
-import {listen} from './speech';
+import {Live} from './Live';
 import {moods} from '../catalogue.mjs';
 import {fallback} from '../matching.mjs';
 import {chooseReading} from '../pairings.mjs';
 
 const blue='#414FE7',ink='#121A34',mist='#F3F6FC',grey='#576580';
 const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
+const plans={subscription:'Active subscription',included:'Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
 const artistLink=m=>m.spotifyUrl||(m.trackId?'https://open.spotify.com/track/'+m.trackId:
@@ -44,6 +45,8 @@ function Screen({account:a}){
   const [options,setOptions]=useState([]), [choice,setChoice]=useState(null), [media,setMedia]=useState(null);
   const [day,setDay]=useState(null),[note,setNote]=useState(''),[prefs,setPrefs]=useState(profile);
   const [status,setStatus]=useState(''), [busy,setBusy]=useState(false);
+  const [live,setLive]=useState(null), [refreshing,setRefreshing]=useState(false);
+  const identifiers=useRef({guests:new Map(), pending:null});
   const mic=useRef(null),stop=useRef(null),generation=useRef(0),previous=useRef('today');
   const saved=entries.find(e=>e.day===day), dark=page==='voice'&&a.adFree;
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
@@ -76,12 +79,32 @@ function Screen({account:a}){
     });
     return ()=>{sub.remove();cancel();generation.current++;};
   },[]);
+  useEffect(()=>{
+    if(page==='voice'&&!a.adFree)go('gate');
+    if(page==='gate'&&a.adFree)go('voice');
+  },[page,a.adFree]);
+  async function refresh(){
+    if(refreshing)return;
+    const version=generation.current;
+    setRefreshing(true);
+    const access=await a.refreshAccess();
+    setRefreshing(false);
+    if(version===generation.current){
+      if(!access||access==='unavailable')Alert.alert('Couldn’t verify your plan. Please try again.');
+      else if(page!=='gate'||access==='free')Alert.alert('Access refreshed',plans[access]);
+    }
+  }
   function record(){
     if(!a.adFree||mic.current)return;
     const work=mic.current=new AbortController();
     setStatus('Getting ready…');
     const current=()=>mic.current===work&&!work.signal.aborted;
     const fail=err=>{if(current()){cancel();setStatus('');Alert.alert('Voice check-in',err?.message||'Please type instead.');}};
+    // The speech module depends on a native build. Text and manual check-ins
+    // can start without loading Whisper in Expo Go.
+    let listen;
+    try{({listen}=require('./speech'));}
+    catch{fail(new Error('Voice is unavailable in this build. Please type instead.'));return;}
     listen({signal:work.signal,
       onProgress:text=>{if(current()){stop.current=null;setStatus(text||'Preparing voice…');}},
       onReady:finish=>{if(current()){stop.current=finish;setStatus('Listening…');}},
@@ -124,7 +147,7 @@ function Screen({account:a}){
   async function write(task){
     if(busy)return;
     setBusy(true);
-    try{await task();}catch{Alert.alert('Couldn’t save your changes. Please try again.');}
+    try{await task();}catch(err){if(!err.paused)Alert.alert('Couldn’t save your changes. Please try again.');}
     finally{setBusy(false);}
   }
   function save(){
@@ -143,7 +166,9 @@ function Screen({account:a}){
   }
   function content(){
     switch(page){
-      case 'today':return <Today {...profile} entries={entries} go={go}/>;
+      case 'today':return <Today {...profile} entries={entries} go={go} live={!!live}/>;
+      case 'live':return <Live account={a} session={live} setSession={setLive} identifiers={identifiers}
+        onBusy={setBusy} onExit={()=>go('today')} onCheck={()=>go('check')}/>;
       case 'check':return <>
         <Heading>How is your heart today?</Heading>
         <View style={s.grid}>{moods.slice(0,6).map((m,i)=>
@@ -171,6 +196,7 @@ function Screen({account:a}){
       case 'gate':return <>
         <Heading>{!a.userId&&a.configured?'Sign in to use voice.':'Voice isn’t available on this account.'}</Heading>
         {!a.userId&&a.configured&&<Btn text="Sign in" press={()=>a.signIn()}/>}
+        {!!a.userId&&<Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         <Btn text="Type instead" light press={()=>go('type')}/>
       </>;
@@ -232,6 +258,10 @@ function Screen({account:a}){
       case 'you':return <>
         <Heading>{profile.name||'Your space'}</Heading>
         {!a.userId&&a.configured&&<><Btn text="Sign in" press={()=>a.signIn()}/><Btn text="Sign up" light press={()=>a.signUp()}/></>}
+        {!!a.userId&&<>
+          <Text style={s.bold}>{plans[a.access]}</Text>
+          <Btn text={refreshing?'Checking…':'Refresh access'} icon="refresh-cw" light disabled={busy||refreshing} press={refresh}/>
+        </>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} accessibilityLabel="First name" maxLength={80} value={prefs.name}
@@ -257,6 +287,13 @@ function Screen({account:a}){
       </>;
     }
   }
+  if(a.paused)return <SafeAreaView style={s.loading}>
+    <View style={s.main}>
+      <Heading>Account access is paused.</Heading>
+      <Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>
+      <Btn text="Sign out" flat press={()=>a.signOut()}/>
+    </View>
+  </SafeAreaView>;
   return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':'white'}]}>
     <StatusBar style={dark?'light':'dark'}/>
     {page==='studio'?<CardStudio media={media} scene={profile.scene} name={profile.name} onBack={back}/>:

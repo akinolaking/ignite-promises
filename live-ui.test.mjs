@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+
+const html=readFileSync(new URL('./Promises.html', import.meta.url),'utf8');
+const origin='https://promises.test';
+const room={code:'F7H43Q',title:'<img src="bad">',moodId:'worried',ended:false,total:5,counts:{hope:3,peace:2}};
+
+// initAccount caches the Clerk SDK as a singleton, like the real browser.
+const clerk={
+  async load(){},
+  addListener(fn){this.notify=fn;return ()=>{};},
+  mountPricingTable(node){node.textContent='Choose a plan';this.picker=node;},
+  unmountPricingTable(node){this.removed=node;},
+  openUserProfile(){this.managed=true;}
+};
+async function openApp(t,{signed=false,hash=''}={}){
+  const {window}=new JSDOM(html,{url:origin+'/Promises.html'+hash,pretendToBeVisual:true});
+  const {document}=window;
+  const app=document.querySelector('#app');
+  const calls=[];
+  const mock={
+    me:()=>Response.json({adFree:false,billingEnabled:true,access:'free',sync:true}),
+    live:()=>Response.json(room)
+  };
+  if(signed){
+    window.Clerk=clerk;
+    clerk.user={id:'user_one',firstName:'Ruth'};
+    clerk.session={id:'session_one',getToken:async()=>'host-token'};
+    t.mock.method(document.head,'appendChild',el=>{queueMicrotask(()=>el.onload());return el;});
+  }
+  window.fetch=async(input,options={})=>{
+    const url=new URL(input,origin);
+    if(url.pathname==='/api/config')return Response.json({
+      clerkPublishableKey:signed?'pk_test_'+btoa('example.clerk.accounts.dev$'):null
+    });
+    if(url.pathname==='/api/me')return mock.me();
+    const data=options.body&&JSON.parse(options.body);
+    calls.push({path:url.pathname+url.search,options,data});
+    return url.pathname==='/api/live'?mock.live(data):Response.json({},{status:404});
+  };
+  t.after(()=>{
+    window.dispatchEvent(new window.Event('pagehide'));
+    window.close();
+  });
+  for(const key of ['window','document','navigator','location','fetch']){
+    const saved=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value:window[key]});
+    t.after(()=>saved?Object.defineProperty(globalThis,key,saved):delete globalThis[key]);
+  }
+  await import('./app.mjs?live-ui='+encodeURIComponent(t.name));
+  await wait(0);
+  const find=selector=>app.querySelector(selector);
+  async function click(action,value=''){
+    const node=find('[data-act="'+action+'"]'+(value?'[data-value="'+value+'"]':''));
+    assert.ok(node&&!node.disabled,action+' unavailable on '+app.dataset.screen);
+    node.click();
+    await wait(0);
+  }
+  async function submit(){
+    find('form').requestSubmit();
+    await wait(0);
+  }
+  return {mock,app,window,find,click,calls,submit};
+}
+
+test('a guest follows an invite, shares just one theme, withdraws and continues alone',async t=>{
+  const {app,window,find,click,calls,submit}=await openApp(t,{hash:'#live=f7h43q'});
+  assert.equal(window.location.hash,'');
+  assert.equal(find('#live-code').value,room.code);
+  assert.equal(calls.length,0);
+  await submit();
+  assert.equal(calls[0].path,'/api/live?code='+room.code);
+  assert.equal(find('h1').textContent,room.title);
+  assert.equal(find('h1 img'),null);
+  assert.match(find('.live-verse').textContent,/Psalm 46:1/);
+  assert.match(find('[data-live-counts]').textContent,/Hope/);
+  assert.doesNotMatch(find('[data-live-counts]').textContent,/Peace/);
+  assert.equal(find('[data-act=liveShare]').disabled,true);
+  await click('liveSelect','guidance');
+  assert.equal(calls.length,1);
+  await click('liveShare');
+  const {token}=calls[1].data;
+  assert.match(token,/^[0-9a-f-]{36}$/);
+  assert.deepEqual(calls[1].data,{action:'share',code:room.code,token,theme:'guidance'});
+  await click('liveSelect','comfort');
+  await click('liveShare');
+  assert.deepEqual(calls[2].data,{action:'share',code:room.code,token,theme:'comfort'});
+  await click('liveWithdraw');
+  assert.deepEqual(calls[3].data,{action:'share',code:room.code,token,theme:null});
+  assert.ok(calls.every(({options})=>options.credentials==='omit'&&!options.headers?.Authorization));
+  assert.equal(window.localStorage.length+window.sessionStorage.length,0);
+  await click('livePersonal');
+  assert.equal(app.dataset.screen,'check');
+  assert.equal(find('[data-act=manual][aria-pressed=true]'),null);
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  assert.equal(calls.length,4);
+});
+
+test('leaving cancels a pending join, and a room closed by the host stops polling',async t=>{
+  const {app,window,find,click,submit,calls,mock}=await openApp(t);
+  await click('live');
+  find('#live-code').value='XX--';
+  await submit();
+  assert.equal(calls.length,0);
+  const deferred=Promise.withResolvers();
+  mock.live=()=>deferred.promise;
+  find('#live-code').value=room.code;
+  await submit();
+  await click('today');
+  assert.equal(calls[0].options.signal.aborted,true);
+  deferred.resolve(Response.json(room));
+  await wait(0);
+  assert.equal(app.dataset.screen,'today');
+  await click('live');
+  find('#live-code').value=room.code;
+  mock.live=()=>Response.json(room);
+  await submit();
+  assert.equal(app.dataset.screen,'live-room');
+  mock.live=()=>Response.json({...room,ended:true});
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  await wait(0);
+  assert.equal(app.dataset.screen,'live-ended');
+  assert.equal(find('[data-act=liveShare]'),null);
+});
+
+test('signed host retries safely, presents a passage, resumes by code and confirms the end',async t=>{
+  const {app,find,click,submit,calls,mock,window}=await openApp(t,{signed:true});
+  const clipboard=[];
+  window.navigator.clipboard={writeText:async url=>clipboard.push(url)};
+  await click('live');
+  await click('liveHost');
+  find('#live-title').value=' Sunday service ';
+  find('#live-passage').value='worried';
+  mock.live=()=>Response.json({},{status:503});
+  await submit();
+  assert.equal(app.dataset.screen,'live-host');
+  mock.live=data=>Response.json({...room,ended:data?.action==='end'});
+  await submit();
+  assert.deepEqual(calls[0].data,calls[1].data);
+  const {requestId}=calls[1].data;
+  assert.match(requestId,/^[0-9a-f-]{36}$/);
+  assert.deepEqual(calls[1].data,{action:'create',title:'Sunday service',moodId:'worried',requestId});
+  await click('liveCopy');
+  assert.deepEqual(clipboard,[origin+'/Promises.html#live='+room.code]);
+  await click('livePresent');
+  assert.equal(find('.live-invite strong').textContent,room.code);
+  assert.equal(find('[data-act=liveShare]'),null);
+  await click('liveRoom');
+  await click('today');
+  await click('live');
+  find('#live-code').value=room.code;
+  await click('liveResume');
+  assert.deepEqual(calls[2].data,{action:'resume',code:room.code});
+  await click('liveEnd');
+  assert.equal(calls.length,3);
+  await click('liveClose');
+  assert.deepEqual(calls[3].data,{action:'end',code:room.code});
+  assert.ok(calls.every(({options})=>options.headers.Authorization==='Bearer host-token'));
+  assert.equal(app.dataset.screen,'live-ended');
+});
+
+test('a changed identity cannot reopen an old host session',async t=>{
+  const {app,find,click,mock}=await openApp(t,{signed:true});
+  const pending=Promise.withResolvers();
+  mock.live=()=>pending.promise;
+  await click('live');
+  find('#live-code').value=room.code;
+  await click('liveResume');
+  clerk.session=null;
+  clerk.user=null;
+  await clerk.notify(clerk);
+  pending.resolve(Response.json(room));
+  await wait(0);
+  assert.equal(app.dataset.screen,'today');
+  await click('live');
+  assert.equal(find('[data-act=liveResume]'),null);
+  assert.ok(find('[data-act=liveSignIn]'));
+});
+
+test('a signed-in guest can join without revealing their account, even on a failed share',async t=>{
+  const {find,click,submit,calls,mock,app}=await openApp(t,{signed:true});
+  await click('live');
+  find('#live-code').value=room.code;
+  await submit();
+  await click('liveSelect','hope');
+  mock.live=()=>Response.json({},{status:410});
+  await click('liveShare');
+  assert.equal(app.dataset.screen,'live-ended');
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(({options})=>options.credentials==='omit'&&!options.headers?.Authorization));
+  assert.doesNotMatch(JSON.stringify(calls),/Ruth|user_one|session_one|host-token/);
+});
+
+test('a subscription refresh after sign-out cannot restore paid access',async t=>{
+  const {click,app,mock}=await openApp(t,{signed:true});
+  await click('you');
+  await click('subscription');
+  const pending=Promise.withResolvers();
+  mock.me=()=>pending.promise;
+  await click('syncAccess');
+  clerk.session=null;
+  clerk.user=null;
+  await clerk.notify(clerk);
+  pending.resolve(Response.json({adFree:true,billingEnabled:true,access:'subscription'}));
+  await wait(0);
+  assert.equal(app.dataset.screen,'today');
+  assert.equal(clerk.removed,clerk.picker);
+  await click('voice');
+  assert.equal(app.dataset.screen,'gate');
+});
+
+test('plans unmount on navigation, unavailable access prevents checkout, suspension revokes voice',async t=>{
+  const {app,find,click,mock}=await openApp(t,{signed:true});
+  await click('you');
+  await click('subscription');
+  assert.match(find('#plan-picker').textContent,/Choose a plan/);
+  await click('you');
+  assert.equal(clerk.removed,clerk.picker);
+  await click('subscription');
+  mock.me=()=>Response.json({adFree:false,billingEnabled:true,access:'unavailable'});
+  await click('syncAccess');
+  assert.equal(find('#plan-picker'),null);
+  assert.equal(clerk.removed,clerk.picker);
+  mock.me=()=>Response.json({adFree:true,billingEnabled:true,access:'subscription'});
+  await click('syncAccess');
+  await click('account');
+  assert.equal(clerk.managed,true);
+  await click('you');
+  await click('today');
+  await click('voice');
+  assert.equal(app.dataset.screen,'voice');
+  await click('check');
+  await click('today');
+  await click('you');
+  await click('subscription');
+  mock.me=()=>Response.json({code:'account_paused',error:'Account access is paused.'},{status:403});
+  await click('syncAccess');
+  assert.equal(app.dataset.screen,'you');
+  assert.match(app.textContent,/Account access is paused/);
+  assert.ok(find('[data-act=out]'));
+  assert.equal(find('[data-act=subscription]'),null);
+  await click('today');
+  await click('voice');
+  assert.equal(app.dataset.screen,'gate');
+});

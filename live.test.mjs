@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import test from 'node:test';
+import live, { liveHandler } from './api/live.mjs';
+
+async function request(handler, payload) {
+  const get = typeof payload === 'string';
+  const out = {};
+  const req = {
+    url: '/api/live' + (get ? '?' + payload : ''), method: get ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json' }, body: get ? undefined : payload,
+  };
+  await handler(req, {
+    setHeader(key, value) { out[key] = value; },
+    status(code) { out.status = code; return this; },
+    json(data) { out.data = data; },
+  });
+  assert.equal(out['Cache-Control'], 'private, no-store');
+  return out;
+}
+
+const code = 'AB23CD';
+const valid = { action: 'share', code, token: randomUUID(), theme: 'hope' };
+const creation = { action: 'create', title: 'Sunday service', moodId: 'peaceful', requestId: randomUUID() };
+const room = {
+  code, title: creation.title, moodId: creation.moodId, expiresAt: '2027-01-03T15:00:00.000Z',
+  ended: false, total: 4, counts: { hope: 3 },
+};
+
+test('live rejects unknown actions, private fields and invalid requests before reaching Neon', async () => {
+  let calls = 0;
+  const fail = () => { calls++; throw Error('unexpected call'); };
+  const handler = liveHandler({ connect: fail, authenticate: fail });
+  for (const body of [
+    'code=' + code + '&token=abc', 'code=ABCDEF&code=ABCDEF', 'code=', 'code=123',
+    { action: 'view', code }, { action: 'host', code },
+    { ...valid, code: ['AB23CD'] }, { ...valid, userId: 'clerk-user' },
+    { ...valid, theme: 'lonely' }, { ...valid, token: 'guessable' },
+    { ...valid, transcript: 'my draft' }, { ...valid, reflection: 'my note' },
+    { ...creation, title: '  ' }, { ...creation, title: 'a'.repeat(81) },
+    { ...creation, title: '<iframe>' }, { ...creation, moodId: 'not-listed' },
+    { ...creation, requestId: 'short' }, { ...creation, token: valid.token },
+    { action: 'end', code, owner: 'someone else' },
+  ]) {
+    assert.equal((await request(handler, body)).status, 400);
+  }
+  assert.equal(calls, 0);
+});
+
+test('only a verified host can create, resume or end a session', async () => {
+  for (const action of [creation, { action: 'resume', code }, { action: 'end', code }]) {
+    assert.equal((await request(live, action)).status, 401);
+  }
+  const connect = async () => async () => [{ ...room, owns: false }];
+  const otherHost = liveHandler({ connect, authenticate: async () => ({ userId: 'other' }) });
+  assert.equal((await request(otherHost, { action: 'resume', code })).status, 403);
+});
+
+test('guest reads and contributions never require an account or return identifiers', async () => {
+  const args = [];
+  const sql = async (parts, ...values) => {
+    args.push(...values);
+    return [{ ...room, owns: null, owner_id: 'hidden', token_hash: 'hidden' }];
+  };
+  const handler = liveHandler({
+    connect: async () => sql,
+    authenticate: async () => { throw Error('guests do not authenticate'); },
+  });
+  assert.deepEqual((await request(handler, 'code=' + code.toLowerCase())).data, room);
+  assert.deepEqual((await request(handler, valid)).data, room);
+  assert.deepEqual((await request(handler, { ...valid, theme: null })).data, room);
+  assert.ok(args.includes(code));
+  assert.ok(args.includes('hope'));
+  const cleanToken = valid.token.replaceAll('-', '');
+  assert.ok(!args.includes(cleanToken) && !args.includes(valid.token));
+  const expected = createHash('sha256').update(code + '/' + cleanToken).digest('hex');
+  assert.equal(args.filter(x => x === expected).length, 2);
+});
+
+test('ended rooms are redacted and unknown rooms do not accept contributions', async () => {
+  const handler = liveHandler({ connect: async () => async () => [{ ...room, ended: true }] });
+  const result = await request(handler, 'code=' + code);
+  assert.deepEqual(result.data, { ...room, ended: true, title: '', moodId: null, total: 0, counts: {} });
+  assert.equal((await request(handler, valid)).status, 410);
+  const missing = liveHandler({ connect: async () => async () => [] });
+  assert.equal((await request(missing, valid)).status, 404);
+});

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { isRunningInExpoGo } from 'expo';
 import { ClerkProvider, useAuth, useSession, useUser } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import { tokenCache } from '@clerk/expo/token-cache';
@@ -6,49 +8,79 @@ import { tokenCache } from '@clerk/expo/token-cache';
 const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim();
 const base = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 const disabled = async () => false;
-const empty = { profile: {}, history: [], sync: false, adFree: false };
+const empty = { profile: {}, history: [], sync: false, adFree: false, access: 'unavailable' };
+const paused = { ...empty, paused: true, error: 'Account access is paused.' };
 const changed = () => new Error('Your account changed. Please try again.');
 
-async function request(path, method = 'GET', data, session, signal) {
+function plan(result) {
+  if (result?.access === 'unavailable') return { access: 'unavailable', adFree: false };
+  if (result?.adFree === true) {
+    return { adFree: true, access: result.access === 'subscription' ? 'subscription' : 'included' };
+  }
+  return { adFree: false, access: 'free' };
+}
+
+function loadedAccount(result) {
+  if (typeof result?.sync !== 'boolean') throw new Error('Invalid account response.');
+  return {
+    sync: result.sync, ...plan(result), profile: result.profile || {},
+    history: Array.isArray(result.history) ? result.history : [],
+  };
+}
+
+async function request(path, method = 'GET', data, session, signal, operation) {
   // Only the explicitly configured deployment receives requests. Public lookups
   // never carry a token, even if someone has signed in on this device.
   if (!base || !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9_-]+)*$/i.test(base)) {
     throw new Error('Cloud services are not configured.');
   }
   const media = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+$/.test(path);
-  if (!media && path !== '/api/me' && path !== '/api/entries') throw new Error('Unknown account endpoint.');
-  if (signal?.aborted) throw changed();
+  const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
+  const live = path === '/api/live' && method === 'POST';
+  const anonymous = media || room || (live && data?.action === 'share');
+  const access = method === 'GET' && data === undefined && path === '/api/me?access=1';
+  if (!anonymous && !access && path !== '/api/me' && path !== '/api/entries' &&
+      !(live && ['create', 'resume', 'end'].includes(data?.action))) throw new Error('Unknown account endpoint.');
+  if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
-  if (!media) {
+  if (!anonymous) {
     if (!session) throw new Error('Sign in to continue.');
     const token = await session.getToken();
-    if (!token || signal.aborted) throw changed();
+    if (!token || signal?.aborted || operation?.aborted) throw changed();
     headers.Authorization = 'Bearer ' + token;
-    if (data !== undefined) headers['Content-Type'] = 'application/json';
   }
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel);
+  operation?.addEventListener('abort', cancel);
   const timer = setTimeout(cancel, media ? 8000 : 15000);
   try {
     const response = await fetch(base + path, {
       method, headers, signal: controller.signal, credentials: 'omit', redirect: 'error',
       cache: 'no-store', body: JSON.stringify(data),
     });
-    if (!response.ok) throw new Error('Request failed.');
+    if (!response.ok) {
+      const detail = response.status === 403 ? await response.json().catch(() => null) : null;
+      throw Object.assign(new Error('Request failed.'), {
+        status: response.status, paused: !anonymous && detail?.code === 'account_paused',
+      });
+    }
     const value = await response.json();
     if (signal?.aborted || controller.signal.aborted) throw changed();
     return value;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
+    operation?.removeEventListener('abort', cancel);
   }
 }
 
 const guest = {
   ...empty, userId: null, name: '', configured: false, ready: true, error: '',
-  api: (path, method, data) => request(path, method, data),
-  signIn: disabled, signUp: disabled, signOut: disabled,
+  connected: !!base,
+  api: (path, method, data, operation) => request(path, method, data, null, null, operation),
+  signIn: disabled, signUp: disabled, signOut: disabled, refreshAccess: disabled,
 };
 
 // This subtree is keyed by the Clerk session. Signing out or switching accounts
@@ -66,10 +98,13 @@ function AccountSession({ children, session, user, signOut }) {
     return () => controller.abort();
   }, [session?.id]);
 
-  const api = useCallback((path, method, data) => {
+  const api = useCallback((path, method, data, operation) => {
     const current = owner.current;
     if (!current || current.signal.aborted) return Promise.reject(changed());
-    return request(path, method, data, current.session, current.signal);
+    return request(path, method, data, current.session, current.signal, operation).catch(err => {
+      if (!current.signal.aborted && err.paused) setCloud(paused);
+      throw err;
+    });
   }, []);
 
   useEffect(() => {
@@ -77,16 +112,48 @@ function AccountSession({ children, session, user, signOut }) {
     let mounted = true;
     api('/api/me').then(result => {
       if (!mounted) return;
-      if (!result || typeof result.sync !== 'boolean') throw new Error('Invalid account response.');
-      setCloud({
-        sync: result.sync, adFree: result.adFree === true, profile: result.profile || {},
-        history: Array.isArray(result.history) ? result.history : [],
-      });
-    }).catch(() => {
-      if (mounted) setCloud({ ...empty, error: 'Could not load your account. Changes will stay in this session.' });
+      setCloud(loadedAccount(result));
+    }).catch(err => {
+      if (mounted) setCloud(err.paused ? paused : { ...empty, error: err.status === 403
+        ? 'Account access is restricted.' : 'Could not load your account. Changes will stay in this session.' });
     });
     return () => { mounted = false; };
   }, [api, session?.id]);
+
+  // Recheck the signed account after renewal or cancellation. Never grant a
+  // plan locally or replace the person's current journal when refreshing.
+  const refreshing = useRef(null);
+  const refreshAccess = useCallback(() => {
+    if (refreshing.current) return refreshing.current;
+    const current = owner.current;
+    if (!current?.session || !user) return Promise.resolve(false);
+    refreshing.current = (async () => {
+      try {
+        const result = base ? await api(cloud?.paused ? '/api/me' : '/api/me?access=1')
+          : (await user.reload()).publicMetadata;
+        if (current.signal.aborted) return false;
+        const next = plan(result);
+        if (base && typeof result?.adFree !== 'boolean') throw changed();
+        if (cloud?.paused) setCloud(loadedAccount(result));
+        else setCloud(old => old?.paused ? old : { ...old, ...next });
+        return next.access;
+      } catch (err) {
+        if (!current.signal.aborted && base && !err.paused && [401,403].includes(err.status)) {
+          setCloud(old => old?.paused ? old : { ...old, access:'unavailable', adFree:false });
+        }
+        return false;
+      }
+    })().finally(() => { refreshing.current = null; });
+    return refreshing.current;
+  }, [api,user,cloud?.paused]);
+
+  useEffect(() => {
+    if (!session || (base && !cloud)) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshAccess();
+    });
+    return () => subscription.remove();
+  }, [refreshAccess, session?.id, !!cloud]);
 
   async function authenticate(mode) {
     if (busy.current || !!session !== (mode === 'sign-out')) return false;
@@ -109,14 +176,14 @@ function AccountSession({ children, session, user, signOut }) {
 
   const ready = !session || !base || !!cloud;
   const account = {
-    ...guest, ...cloud, configured: true, ready, api,
+    ...guest, ...cloud, configured: true, ready, api, refreshAccess,
     userId: user?.id || null, name: user?.firstName || user?.fullName || '',
-    adFree: base ? cloud?.adFree === true : user?.publicMetadata?.adFree === true,
+    ...(!base && !cloud ? plan(user?.publicMetadata) : {}),
     error: error || cloud?.error || '',
     signIn: () => authenticate('sign-in'), signUp: () => authenticate('sign-up'),
     signOut: () => authenticate('sign-out'),
   };
-  return <React.Fragment key={ready ? 'ready' : 'loading'}>{children(account)}</React.Fragment>;
+  return <React.Fragment key={cloud?.paused ? 'paused' : ready ? 'ready' : 'loading'}>{children(account)}</React.Fragment>;
 }
 
 function HostedAccounts({ children }) {
@@ -135,7 +202,8 @@ function HostedAccounts({ children }) {
 }
 
 export function Accounts({ children }) {
-  if (!key) return children(guest);
+  // Expo Go does not own the installed app's custom authentication scheme.
+  if (!key || isRunningInExpoGo()) return children(guest);
   return (
     <ClerkProvider publishableKey={key} tokenCache={tokenCache}>
       <HostedAccounts>{children}</HostedAccounts>

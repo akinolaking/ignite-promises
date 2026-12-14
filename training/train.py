@@ -25,10 +25,14 @@ dey don now again very how when just still out up will all only need""".split()
 NEG = "not never no cannot".split()
 CONTRACTIONS = {"can't":"cannot", "don't":"do not", "won't":"will not",
                 "isn't":"is not", "aren't":"are not", "haven't":"have not",
-                "couldn't":"could not", "wasn't":"was not", "i'm":"i am", "i've":"i have"}
+                "couldn't":"could not", "wasn't":"was not", "i'm":"i am", "i've":"i have",
+                "didn't":"did not", "hasn't":"has not", "weren't":"were not"}
+# Check-ins pass through normalize() before inference. Recognise the same
+# spellings here, whether the keyboard or speech recogniser adds apostrophes.
+CONTRACTIONS.update({k.replace("'", ""): v for k,v in CONTRACTIONS.items()})
 
 def words(text):
-    tokens = re.findall("[a-z']+", text.lower().replace("’", "'"))
+    tokens = re.findall("[a-z]+", text.lower().replace("’", "").replace("'", ""))
     return [w for t in tokens for w in CONTRACTIONS.get(t,t).split()]
 
 def features(text):
@@ -83,7 +87,7 @@ export function rankFaith(text) {
   if (typeof text !== 'string') return [];
   const terms = new Map();
   let prev = '', negated = false;
-  const words = text.toLowerCase().replace(/’/g,"'").match(/[a-z']+/g) || [];
+  const words = text.toLowerCase().replace(/['’]/g,"").match(/[a-z]+/g) || [];
   for (const token of words.flatMap(t => (contractions.get(t) || t).split(' '))) {
     if (['but','yet','though'].includes(token)) { prev = ''; negated = false; continue; }
     if (neg.has(token)) { negated = true; prev = ''; continue; }

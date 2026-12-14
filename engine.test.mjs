@@ -138,3 +138,66 @@ test('only original situation descriptions are embedded for both pairings', asyn
   assert.equal(chooseReading('worried',[],true).ref,'Psalm 94:19');
   assert.equal(chooseReading('worried',history,undefined,first.ref).ref,first.ref);
 });
+
+test('current feelings survive corrections, coordinated negation and prayer requests', async () => {
+  const cases = [
+    ["I’m not angry or anxious, I’m feeling knackered", 'tired', ['angry', 'worried']],
+    ["I don't feel low any more. I'm glad today", 'hopeful', ['sad']],
+    ['I no dey vex. I dey fear for my family', 'worried', ['angry']],
+    ['I used to be lonely but now I am at peace', 'peaceful', ['lonely']],
+    ['Lord, grant me joy and peace. I feel so isolated', 'lonely', ['hopeful', 'peaceful']],
+    ['I feel scared, please help me to be calm', 'worried', ['peaceful']],
+    ['I was anxious but I am grateful', 'grateful', ['worried']],
+    ['I am not angry. Actually, I am really angry', 'angry', []],
+  ];
+  // High equal cosine scores simulate a model unable to resolve the context.
+  const embed = async items => items.map(() => [1, 0]);
+  for (const [input, primary, rejected] of cases) {
+    for (const result of [fallback(input), await suggest(input, { embed })]) {
+      assert.equal(ids(result)[0], primary, input);
+      for (const id of rejected) assert.ok(!ids(result).includes(id), input + ' excluded ' + id);
+    }
+  }
+});
+
+test('life events, uncertainty and common idioms are distinguished locally', () => {
+  for (const [input, expected] of [
+    ['I lost my little brother this spring', 'sad'],
+    ['I lost my temper this morning', 'angry'],
+    ['I feel lost in my faith just now', 'lost'],
+    ['I have no money left for groceries', 'financial'],
+    ['I am on the fence about moving in with him', 'uncertain'],
+    ['I felt gutted today', 'sad'],
+    ['I’ve been running on empty since the school run', 'tired'],
+    ['I feel so homesick at uni', 'lonely'],
+    ['I’m still waiting for the offer', 'uncertain'],
+    ['Thank God for bringing my sister back', 'grateful'],
+    ['I managed to calm down', 'peaceful'],
+  ]) assert.equal(ids(fallback(input))[0], expected, input);
+});
+
+test('no signal and spoken fillers invite clarification', async () => {
+  for (const input of ['um, hmm', 'hello', '🧡', '...', 'I feel okay', 'uh']) {
+    assert.equal(ids(fallback(input))[0], 'uncertain', input);
+    const result = await suggest(input, { embed: async batch => batch.map(() => [1, 0]) });
+    assert.equal(ids(result)[0], 'uncertain', input);
+  }
+});
+
+test('additional urgent phrases bypass both models without echoing text', async () => {
+  let embeddings = 0;
+  for (const input of [
+    'I don’t feel safe right now', "I can't keep myself safe",
+    'I am thinking about ending it all', 'I no longer want to live',
+    "I don't see a reason to live", 'I want to take my life',
+    'I have been cutting myself', 'I wish I would not wake up',
+  ]) {
+    const expected = { source: 'support', options: [] };
+    assert.deepEqual(fallback(input), expected);
+    assert.deepEqual(await suggest(input, { embed: () => { embeddings++; } }), expected);
+  }
+  assert.equal(embeddings, 0);
+  for (const input of ['His words hurt me', 'I feel safe here', 'I am cutting costs']) {
+    assert.notEqual(fallback(input).source, 'support', input);
+  }
+});

@@ -36,7 +36,7 @@ function weekDays(now, entries) {
   });
 }
 
-export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go }) {
+export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go, live = false }) {
   const { width, fontScale } = useWindowDimensions();
   const now = new Date();
   const greeting = now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening';
@@ -107,6 +107,12 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
       style={({ pressed }) => [s.line, pressed && s.pressed]}>
       <Feather name="edit-3" size={20} color={iris} />
       <Text style={[s.label, s.flex]}>Describe how I feel</Text>
+      <Feather name="chevron-right" size={20} color={muted} />
+    </Pressable>
+    <Pressable accessibilityRole="button" onPress={() => go('live')}
+      style={({ pressed }) => [s.line, pressed && s.pressed]}>
+      <Feather name="radio" size={20} color={iris} />
+      <Text style={[s.label, s.flex]}>{live ? 'Return to Ignite Live' : 'Join a live session'}</Text>
       <Feather name="chevron-right" size={20} color={muted} />
     </Pressable>
   </>;

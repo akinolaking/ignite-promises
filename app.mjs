@@ -3,13 +3,15 @@ import { moods } from './catalogue.mjs';
 import { suggest, fallback } from './engine.mjs';
 import { startVoice, transcribe } from './voice.mjs';
 import { landscape, downloadCard } from './artwork.mjs';
-import { initAccount, api, signIn, signUp, manageAccount, signOut } from './auth.mjs';
+import { initAccount, api, signIn, signUp, manageAccount, signOut, mountPlans, refreshAccess } from './auth.mjs';
+import { liveSession } from './live.mjs';
 
 const app = document.querySelector('#app');
 const toast = document.querySelector('#toast');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch]);
 const paths = {
+  live: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 6a7 7 0 0 0 0 12m8 0a7 7 0 0 0 0-12M5 3a11.4 11.4 0 0 0 0 18m14 0a11.4 11.4 0 0 0 0-18',
   today: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
   journey: 'M4 4a2 2 0 0 1 2-2h13v20H6a2 2 0 0 1-2-2zm0 16a2 2 0 0 1 2-2h13M10 2v9l3-2 3 2V2',
   listen: 'M9 17V5l12-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0m12-2a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0',
@@ -39,6 +41,7 @@ let account = {userId:null, configured:false, adFree:false, sync:false};
 let profile=defaults(), entries=[], page, draft='', proposed=[], choice='', transcript=false;
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
+let cleanupPlans;
 const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
   location.pathname.endsWith('/Landing.html') ? 'welcome' : 'today';
 
@@ -49,6 +52,9 @@ function notice(text) {
 }
 
 function render(id, html, dark=false) {
+  if(page?.startsWith('live')&&!id.startsWith('live'))live.leave();
+  cleanupPlans?.();
+  cleanupPlans=undefined;
   const changed=page!==id;
   page=id;
   app.className=(dark?'dark ':'')+(id==='today'?'home':'');
@@ -97,7 +103,8 @@ function today(){
     <section class="hero">${art(profile.scene)}<h2>How is your heart<br> today?</h2>
     <div class="pair">${button('check','Check in','white')}${button('voice','Use voice','navy')}</div></section>
     <div class="summary">${week()}
-    ${saved?button('read',icon('journey')+'Today’s Promise'+icon('next'),'line',saved.day):button('type',icon('edit')+'Describe how I feel'+icon('next'),'line')}</div></div>
+    ${saved?button('read',icon('journey')+'Today’s Promise'+icon('next'),'line',saved.day):button('type',icon('edit')+'Describe how I feel'+icon('next'),'line')}
+    ${button('live',icon('live')+'Ignite Live'+icon('next'),'line')}</div></div>
     ${nav('today')}`);
 }
 function welcome(){
@@ -170,7 +177,9 @@ function voice(){
   if(!ready || !account.adFree){
     render('gate',`${bar('Voice check-in','check')}<div class="centre"><div class="round big">${icon('mic')}</div>
     <h1>${!ready?'Checking your account…':account.userId?'Voice isn’t available on this account.':account.configured?'Sign in to use voice.':'Voice isn’t available here yet.'}</h1></div>
-    <footer>${account.configured&&!account.userId?button('in','Sign in'):''}${button('type','Type instead','secondary')}</footer>`);
+    <footer>${account.configured&&!account.userId?button('in','Sign in'):''}
+    ${account.userId&&account.billingEnabled?button('subscription',account.access==='unavailable'?'Check subscription':'View plans') : ''}
+    ${button('type','Type instead','secondary')}</footer>`);
     return;
   }
   render('voice',`${art('night')}${bar('Voice check-in','check')}<div class="centre"><h1>Take a breath.<br>I’m here.</h1>
@@ -229,6 +238,10 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&['permission','recording','transcribing'].includes(page))voice();
 });
 window.addEventListener('pagehide',()=>{
+  live.reset();
+  cleanupPlans?.();
+  cleanupPlans=undefined;
+  page=undefined;
   clearDraft();
   entries=[]; profile=defaults();
   app.replaceChildren();
@@ -342,6 +355,7 @@ function you(){
   ${!ready?'<p>Loading account…</p>':account.userId?button('account','Manage account','secondary'):
     account.configured?`<div class="pair">${button('in','Sign in')}${button('up','Sign up','secondary')}</div>`:
     '<p>Guest session</p>'}
+  ${account.userId&&!account.suspended?button('subscription','Subscription'+icon('next'),'line plan-link'):''}
   <section class="fields"><label>Your first name<input id="name" maxlength="80" value="${esc(profile.name)}" autocomplete="given-name"></label>
   <label>Weekly goal<select id="goal">${[1,2,3,4,5,6,7].map(i=>`<option value="${i}" ${profile.goal===i?'selected':''}>${i} day${i>1?'s':''}</option>`).join('')}</select></label>
   <label class="between">Show weekly score<input type="checkbox" id="score" ${profile.showScore?'checked':''}></label>
@@ -349,6 +363,45 @@ function you(){
   ${button('prefs',account.sync?'Save settings':'Apply for this session')}
   ${entries.length?button('clear','Clear Journey','link danger'):''}
   ${account.userId?button('out','Sign out','link'):''}</section>${nav('you')}`);
+}
+function subscription(back=page==='gate'?'voice':'you'){
+  if(!account.userId||account.suspended)return you();
+  const {access,billingEnabled}=account;
+  const offer=billingEnabled && access==='free';
+  const heading={
+    subscription:'Your subscription is active.',
+    included:'Access included.',
+    free:'Free plan.'
+  }[access]||'We couldn’t check your plan.';
+  render('subscription',`${bar('Subscription',back)}<h1>${heading}</h1>
+    ${offer?'<div id="plan-picker"></div>':''}
+    ${access==='free'&&!billingEnabled?'<p>Paid plans aren’t available yet.</p>':''}
+    ${access==='included'?'<p>Voice check-ins are included with your account.</p>':''}
+    <footer>
+      ${access==='subscription'?button('account','Manage subscription'):''}
+      ${offer?'<em>After checkout, refresh access to update your plan.</em>':''}
+      ${button('syncAccess','Refresh access','secondary',back)}
+    </footer>`);
+  if(offer){
+    const picker=app.querySelector('#plan-picker');
+    try{cleanupPlans=mountPlans(picker);}
+    catch{picker.textContent='Couldn’t load plans. Refresh access to try again.';}
+  }
+}
+async function syncAccess(back){
+  const owner=account, refresh=app.querySelector('[data-act=syncAccess]');
+  refresh.disabled=true;
+  try{
+    const access=await refreshAccess();
+    if(account!==owner)return;
+    account={...account,...access};
+    if(refresh.isConnected)subscription(back);
+    else if(page==='gate')voice();
+  }catch{
+    if(owner===account&&refresh.isConnected)notice('Couldn’t refresh access. Try again.');
+  }finally{
+    refresh.disabled=false;
+  }
 }
 async function prefs(){
   const data={name:app.querySelector('#name').value.trim(),goal:Number(app.querySelector('#goal').value),
@@ -374,7 +427,9 @@ function select(act,id){
     if(act==='manual')confirm.textContent='Continue with “'+match(id).label.toLowerCase()+'”';
   }
 }
+const live=liveSession({app,render,bar,button,icon,esc,art,api,notice,account:()=>account,signIn,check});
 const actions={
+  ...live.actions, subscription:()=>subscription(),syncAccess,
   today, welcome, check, journey, listen, you, type, voice, record, stop:finishVoice,
   suggest:find, quick:()=>results(fallback(draft)), all:()=>{choice='';candidates(true);},
   manual:id=>select('manual',id), pick:id=>select('pick',id),
@@ -411,18 +466,26 @@ app.addEventListener('click',async e=>{
   }
 });
 
-actions[initial]();
+if(live.invite)live.home(live.invite);
+else actions[initial]();
 initAccount(next=>{
+  if(!page)return;
+  const first=!ready;
   const changed=account.userId!==next.userId;
   account=next; ready=true;
-  if(changed){
+  if(changed||next.suspended){
+    if(!first||next.suspended)live.reset();
     clearDraft();
     entries=next.history;
     profile={...defaults(),name:next.name,...next.profile};
     toast.textContent='';
-    if(page==='gate'&&account.userId)voice();
+    if(next.suspended)you();
+    else if(first&&page?.startsWith('live'))live.updateHostOptions();
+    else if(page==='live'&&account.userId)live.create();
+    else if(page==='gate'&&account.userId)voice();
     else today();
   }else if(page==='gate')voice();
+  else if(page==='live')live.updateHostOptions();
   else if(page==='you')you();
 });
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});

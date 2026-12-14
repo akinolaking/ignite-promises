@@ -15,4 +15,6 @@ CREATE TABLE IF NOT EXISTS promises_entries (
   UNIQUE (owner_id, day)
 );
 REVOKE ALL ON promises_profiles, promises_entries FROM PUBLIC;
+ALTER TABLE promises_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE promises_entries ENABLE ROW LEVEL SECURITY;
 COMMIT;

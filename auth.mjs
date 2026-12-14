@@ -40,9 +40,13 @@ function current(account) {
 
 export async function api(path, method = 'GET', data) {
   // Never send a session token to provider URLs or follow redirects with it.
-  if (path !== '/api/me' && path !== '/api/entries') throw new Error('Unknown account endpoint');
+  if (path !== '/api/me' && path !== '/api/entries' && !(path === '/api/live' && method === 'POST') &&
+      !(path === '/api/me?access=1' && method === 'GET')) {
+    throw new Error('Unknown account endpoint');
+  }
   const account = active;
   if (!current(account)) throw new Error('Sign in to continue');
+  account.controller.signal.throwIfAborted();
   const token = await clerk.session.getToken();
   if (!token || !current(account)) throw new Error('Your session changed');
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
@@ -51,10 +55,54 @@ export async function api(path, method = 'GET', data) {
     method, headers, body: JSON.stringify(data), credentials: 'omit', cache: 'no-store',
     redirect: 'error', signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(15000)])
   });
+  if (reply.status === 403) {
+    const result = await reply.json().catch(() => null);
+    if (current(account) && result?.code === 'account_paused') {
+      account.pause();
+      throw new Error('Account access is paused.');
+    }
+  }
   if (!reply.ok) throw new Error(reply.status === 401 ? 'Sign in again to continue' : 'Could not sync your account');
   const result = await reply.json();
   if (!current(account)) throw new Error('Your session changed');
+  account.controller.signal.throwIfAborted();
   return result;
+}
+
+function readAccess(result) {
+  const billingEnabled = result.billingEnabled === true;
+  if (result.access === 'unavailable' || typeof result.adFree !== 'boolean') {
+    return { adFree: false, billingEnabled, access: 'unavailable' };
+  }
+  const access = result.adFree ? (result.access === 'subscription' ? 'subscription' : 'included') : 'free';
+  return { adFree: result.adFree, billingEnabled, access };
+}
+
+export async function refreshAccess() {
+  const account = active;
+  const result = await api('/api/me?access=1');
+  if (!current(account)) throw new Error('Your session changed');
+  account.plan = readAccess(result);
+  return account.plan;
+}
+
+export function mountPlans(element) {
+  if (!current(active) || !active.plan?.billingEnabled || active.plan.access !== 'free') {
+    throw new Error('Plans are unavailable');
+  }
+  const client = clerk;
+  const { signal } = active.controller;
+  signal.throwIfAborted();
+  client.mountPricingTable(element, { for: 'user' });
+  let mounted = true;
+  function cleanup() {
+    if (!mounted) return;
+    mounted = false;
+    signal.removeEventListener('abort', cleanup);
+    client.unmountPricingTable(element);
+  }
+  signal.addEventListener('abort', cleanup, { once: true });
+  return cleanup;
 }
 
 export async function initAccount(callback) {
@@ -101,19 +149,29 @@ export async function initAccount(callback) {
     if (!userId || !sessionId) { callback(empty(true)); return; }
     if (previous) callback(empty(true));
 
-    const account = { userId, sessionId, controller: new AbortController() };
+    const account = {
+      userId, sessionId, controller: new AbortController(),
+      pause() {
+        if (this.controller.signal.aborted) return;
+        this.controller.abort();
+        this.plan = readAccess({});
+        callback({ ...empty(true), ...this.plan, userId, suspended: true, error: 'Account access is paused.' });
+      }
+    };
     active = account;
     const state = { ...empty(true), userId, name: user.firstName || user.fullName || '' };
     try {
       const result = await api('/api/me');
-      state.adFree = result.adFree === true;
+      account.plan = readAccess(result);
+      Object.assign(state, account.plan);
       state.sync = result.sync === true;
       state.profile = result.profile || {};
       state.history = Array.isArray(result.history) ? result.history : [];
     } catch {
+      Object.assign(state, readAccess({}));
       state.error = 'Could not load your account. Check your connection and reload.';
     }
-    if (current(account)) callback(state);
+    if (current(account) && !account.controller.signal.aborted) callback(state);
   }
 
   unsubscribe = clerk.addListener(change, { skipInitialEmit: true });
