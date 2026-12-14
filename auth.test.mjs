@@ -81,3 +81,11 @@ test('Clerk browser flow isolates sessions and ignores delayed results after a s
   assert.equal(states.at(-1).adFree, false);
   assert.equal(states.at(-1).userId, null);
 });
+
+test('only protected previews use same-origin authentication for API requests', async () => {
+  const { apiCredentials } = await import('./web-request.mjs');
+  assert.equal(apiCredentials('ignite-promises-123abc-akinolakings-projects.vercel.app'), 'same-origin');
+  assert.equal(apiCredentials('ignite-promises.vercel.app'), 'omit');
+  assert.equal(apiCredentials('ignite-promises-123abc-akinolakings-projects.vercel.app.example.com'), 'omit');
+  assert.equal(apiCredentials('localhost'), 'omit');
+});

@@ -1,3 +1,4 @@
+import { apiCredentials } from './web-request.mjs';
 import { chooseReading } from './pairings.mjs';
 import { moods } from './catalogue.mjs';
 import { suggest, fallback } from './engine.mjs';
@@ -267,7 +268,7 @@ async function openReading(id,day=iso(),from='today',savedRef){
   render('loading',`${bar('Your Promise',previous)}<div class="centre"><h1>One moment…</h1><progress aria-label="Loading your Promise"></progress></div>`);
   try{
     const res=await fetch('/api/media?id='+encodeURIComponent(selection.key),{
-      cache:'no-store', credentials:'omit', redirect:'error',signal:AbortSignal.any([work.signal,AbortSignal.timeout(7000)])
+      cache:'no-store', credentials:apiCredentials(), redirect:'error',signal:AbortSignal.any([work.signal,AbortSignal.timeout(7000)])
     });
     if(res.ok){
       const data=await res.json();
@@ -488,4 +489,4 @@ initAccount(next=>{
   else if(page==='live')live.updateHostOptions();
   else if(page==='you')you();
 });
-if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if(apiCredentials()==='omit' && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});

@@ -1,3 +1,4 @@
+import { apiCredentials } from './web-request.mjs';
 // Clerk's browser bundles are hosted by the Frontend API encoded in its publishable key.
 // https://clerk.com/docs/js-frontend/getting-started/quickstart
 let clerk, unsubscribe, active, loading;
@@ -52,7 +53,7 @@ export async function api(path, method = 'GET', data) {
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   const reply = await fetch(new URL(path, window.location.origin), {
-    method, headers, body: JSON.stringify(data), credentials: 'omit', cache: 'no-store',
+    method, headers, body: JSON.stringify(data), credentials: apiCredentials(), cache: 'no-store',
     redirect: 'error', signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(15000)])
   });
   if (reply.status === 403) {
@@ -114,7 +115,7 @@ export async function initAccount(callback) {
   let instance;
   try {
     const response = await fetch('/api/config', {
-      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(6000)
+      cache: 'no-store', credentials: apiCredentials(), redirect: 'error', signal: AbortSignal.timeout(6000)
     });
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       const { clerkPublishableKey } = await response.json();

@@ -46,14 +46,44 @@ export function publicKey() {
 }
 
 // A canceled item can still cover the remainder of a paid period.
-function coversVoice(item, now) {
-  const { status, periodStart, periodEnd, endedAt, plan } = item;
+function currentItem(item, now) {
+  const { status, periodStart, periodEnd, endedAt } = item;
   if (!['active', 'canceled'].includes(status) || endedAt != null ||
       !Number.isFinite(periodStart) || periodStart > now) return false;
-  if (!(status === 'active' && periodEnd === null) &&
-      !(Number.isFinite(periodEnd) && periodEnd > now)) return false;
-  return plan?.forPayerType === 'user' && plan.isDefault === false &&
+  return (status === 'active' && periodEnd === null) ||
+    (Number.isFinite(periodEnd) && periodEnd > now);
+}
+
+function coversVoice(plan) {
+  return plan.forPayerType === 'user' && plan.isDefault === false &&
     (plan.slug === 'ad_free' || plan.features?.some(feature => feature.slug === 'voice_checkins'));
+}
+
+async function subscriptionAccess(billing, userId) {
+  const { status, subscriptionItems } = await billing.getUserBillingSubscription(userId);
+  if (!Array.isArray(subscriptionItems)) return 'unavailable';
+  if (!['active', 'canceled'].includes(status)) return 'free';
+  const now = Date.now();
+  const missing = new Set();
+  for (const item of subscriptionItems) {
+    if (!currentItem(item, now)) continue;
+    if (!item.plan) missing.add(item.planId);
+    else if (coversVoice(item.plan)) return 'subscription';
+  }
+
+  // Clerk can omit the embedded plan. Match only IDs on this user's current
+  // items and withhold checkout if a plan cannot be identified.
+  if ([...missing].some(id => typeof id !== 'string' || !id)) return 'unavailable';
+  let offset = 0;
+  while (missing.size) {
+    const { data, totalCount } = await billing.getPlanList({ payerType: 'user', limit: 100, offset });
+    for (const plan of data) {
+      if (missing.delete(plan.id) && coversVoice(plan)) return 'subscription';
+    }
+    offset += data.length;
+    if (!data.length || !(offset < totalCount)) break;
+  }
+  return missing.size ? 'unavailable' : 'free';
 }
 
 export async function accountAccess(clerk, userId, withBilling) {
@@ -70,13 +100,7 @@ export async function accountAccess(clerk, userId, withBilling) {
   if (user.publicMetadata?.adFree === true) return result('included');
   if (!billingEnabled) return result('free');
   try {
-    const subscription = await clerk.billing.getUserBillingSubscription(userId);
-    const { status, subscriptionItems } = subscription;
-    if (!Array.isArray(subscriptionItems)) return result('unavailable');
-    const now = Date.now();
-    const covered = ['active', 'canceled'].includes(status) &&
-      subscriptionItems.some(item => coversVoice(item, now));
-    return result(covered ? 'subscription' : 'free');
+    return result(await subscriptionAccess(clerk.billing, userId));
   } catch {
     // Keep journal sync available if Clerk Billing alone is unreachable.
     return result('unavailable');

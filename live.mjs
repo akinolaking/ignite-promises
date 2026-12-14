@@ -1,3 +1,4 @@
+import { apiCredentials } from './web-request.mjs';
 // A Live room receives only a broad theme on a deliberate tap. The participant
 // path never takes a Clerk token, journal, check-in, transcript or recording.
 import { moods } from './catalogue.mjs';
@@ -11,7 +12,7 @@ const refreshInterval = 8000;
 async function participant(code, signal, share) {
   const response = await fetch(share ? '/api/live' : '/api/live?code='+code, {
     method: share ? 'POST' : 'GET',
-    credentials:'omit', cache:'no-store', redirect:'error',
+    credentials:apiCredentials(), cache:'no-store', redirect:'error',
     signal:AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     ...(share ? {
       headers:{'Content-Type':'application/json'},

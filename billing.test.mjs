@@ -71,6 +71,41 @@ test('only current personal plans or features cover voice, including the remaini
   assert.equal((await read({}, 'past_due')).adFree, false);
 });
 
+test('missing plans resolve only by current personal plan IDs across catalog pages', async t => {
+  billing(t);
+  const item = { status: 'active', periodStart: Date.now() - 1000, periodEnd: null, plan: null, planId: 'free' };
+  const personal = { forPayerType: 'user', isDefault: false, slug: 'ad_free' };
+  const plans = [
+    { ...personal, id: 'other' },
+    { ...personal, id: 'free', isDefault: true },
+    { ...personal, id: 'org', forPayerType: 'org' },
+    { ...personal, id: 'paid' }
+  ];
+  const subscription = { status: 'active', subscriptionItems: [item] };
+  const client = clerkWith({}, subscription);
+  const queries = [];
+  client.billing.getPlanList = async params => {
+    queries.push(params);
+    return { data: plans.slice(params.offset, params.offset + 2), totalCount: plans.length };
+  };
+  const read = () => accountAccess(client, 'user_123', true);
+  assert.equal((await read()).access, 'free');
+  assert.deepEqual(queries, [{ payerType: 'user', limit: 100, offset: 0 }]);
+  item.planId = 'paid';
+  assert.equal((await read()).access, 'subscription');
+  assert.equal(queries.at(-1).offset, 2);
+  item.planId = 'org';
+  assert.equal((await read()).adFree, false);
+  item.planId = 'unknown';
+  assert.equal((await read()).access, 'unavailable');
+  client.billing.getPlanList = async () => { throw new Error('provider unavailable'); };
+  assert.equal((await read()).access, 'unavailable');
+  item.planId = null;
+  assert.equal((await read()).access, 'unavailable');
+  item.status = 'ended';
+  assert.equal((await read()).access, 'free');
+});
+
 test('signed access refresh uses Clerk only, then rejects the same session on suspension', async t => {
   billing(t);
   const origin = 'https://example.app', domain = 'example.clerk.accounts.dev';
@@ -99,7 +134,11 @@ test('signed access refresh uses Clerk only, then rejects the same session on su
     });
     return output;
   }
-  let suspended = false;
+  let suspended = false, embedded = true;
+  const plan = {
+    id: 'plan_test', object: 'commerce_plan', is_default: false, slug: 'other',
+    for_payer_type: 'user', features: [{ slug: 'voice_checkins' }]
+  };
   const requests = [];
   t.mock.method(globalThis, 'fetch', async url => {
     const { pathname } = new URL(url);
@@ -110,19 +149,28 @@ test('signed access refresh uses Clerk only, then rejects the same session on su
     if (pathname === '/v1/users/user_123') return Response.json({
       object: 'user', id: 'user_123', private_metadata: { suspended }
     });
+    if (pathname === '/v1/billing/plans') {
+      assert.equal(new URL(url).searchParams.get('payer_type'), 'user');
+      return Response.json({ data: [plan], total_count: 1 });
+    }
     return Response.json({
       object: 'commerce_subscription', status: 'active',
       subscription_items: [{
         object: 'commerce_subscription_item', status: 'active',
         period_start: Date.now() - 1000, period_end: Date.now() + 60000,
-        plan: { object: 'commerce_plan', is_default: false, slug: 'other', for_payer_type: 'user', features: [{ slug: 'voice_checkins' }] }
+        plan_id: plan.id, plan: embedded ? plan : null
       }]
     });
   });
   assert.deepEqual(await request(), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
+  embedded = false;
+  assert.deepEqual(await request(), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
   suspended = true;
   assert.deepEqual(await request(), { status: 403, body: { code: 'account_paused', error: 'Account access is paused.' } });
-  assert.deepEqual(requests, ['/v1/jwks', '/v1/users/user_123', '/v1/users/user_123/billing/subscription', '/v1/users/user_123']);
+  assert.deepEqual(requests, [
+    '/v1/jwks', '/v1/users/user_123', '/v1/users/user_123/billing/subscription',
+    '/v1/users/user_123', '/v1/users/user_123/billing/subscription', '/v1/billing/plans', '/v1/users/user_123'
+  ]);
 });
 
 test('web pricing uses Clerk, refreshes server access and tears down on suspension', async t => {

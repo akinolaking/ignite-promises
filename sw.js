@@ -1,11 +1,11 @@
 // Cache only the anonymous application shell. Identity, entries, media requests,
 // third-party resources and URLs carrying query parameters bypass this worker.
-const CACHE = 'promises-shell-v4';
+const CACHE = 'promises-shell-v5';
 const scope = self.registration.scope;
 const home = new URL('Promises.html', scope).href;
 const assets = new Set([
   'Promises.html', 'Landing.html', 'Auth.html', 'manifest.json', 'brand.svg',
-  'promises.css', 'app.mjs', 'live.mjs', 'artwork.mjs', 'catalogue.mjs', 'alternatives.mjs', 'pairings.mjs', 'engine.mjs', 'matching.mjs',
+  'promises.css', 'app.mjs', 'web-request.mjs', 'live.mjs', 'artwork.mjs', 'catalogue.mjs', 'alternatives.mjs', 'pairings.mjs', 'engine.mjs', 'matching.mjs',
   'faith-head.mjs', 'semantic-head.mjs', 'auth.mjs', 'voice.mjs', 'speech-worker.mjs',
 ].map(file => new URL(file, scope).href));
 
