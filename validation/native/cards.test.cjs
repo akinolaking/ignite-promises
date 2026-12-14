@@ -9,7 +9,8 @@ const media={
   prayer:'Private words',reflection:'Private notes',transcript:'Private recording',mood:'Private mood'
 };
 async function studio(t,{platform='android',available=true,scene='blue',capture}={}){
-  const alerts=[],saved=[],released=[],handedOff=[];
+  const alerts=[],saved=[],released=[],handedOff=[],exits=[];
+  const backRef={current:null};
   const rn={
     Alert:{alert:title=>alerts.push(title)},PixelRatio:{get:()=>3},
     StyleSheet:{absoluteFill:{},create:x=>x},Platform:{OS:platform},
@@ -34,20 +35,24 @@ async function studio(t,{platform='android',available=true,scene='blue',capture}
   });
   let tree;
   await act(async()=>{
-    tree=create(React.createElement(CardStudio,{media,name:'Ada '.repeat(20),scene}),{
+    tree=create(React.createElement(CardStudio,{media,name:'Ada '.repeat(20),scene,backRef,onBack:()=>exits.push('reading')}),{
       createNodeMock:element=>({label:element.props.accessibilityLabel})
     });
   });
   const unmount=async()=>{if(tree){await act(async()=>tree.unmount());tree=null;}};
   t.after(unmount);
   const text=node=>node.findAllByType('Text').flatMap(n=>n.children).join(' ');
+  const findButton=label=>tree.root.findAllByType('Pressable').find(n=>n.props.accessibilityLabel===label||text(n).includes(label));
   const tap=async (label,background=false)=>act(async()=>{
-    const button=tree.root.findAllByType('Pressable').find(n=>text(n).includes(label));
+    const button=findButton(label);
     assert.ok(button,label);
+    assert.ok(!button.props.disabled,'Disabled '+label);
     if(background)void button.props.onPress();else await button.props.onPress();
   });
   const include=()=>act(async()=>tree.root.findByType('Switch').props.onValueChange(true));
-  return {alerts,saved,released,handedOff,tap,include,unmount};
+  return {alerts,saved,released,handedOff,tap,include,unmount,exits,
+    backDisabled:()=>findButton('Back').props.disabled,
+    nativeBack:()=>act(async()=>{assert.equal(typeof backRef.current,'function');backRef.current();})};
 }
 
 test('two formats and four scenes preserve attribution and keep personal inputs out of the share target',async t=>{
@@ -82,4 +87,19 @@ test('leaving Card studio during capture discards the image before opening anoth
   assert.equal(app.saved[0].options.width,360);
   await app.unmount();finish();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(app.released,['file:///card.png']);assert.equal(app.handedOff.length,0);
+});
+test('Card studio header and Android Back both wait for an active capture',async t=>{
+  let finish;
+  const capture=new Promise(resolve=>{finish=resolve;});
+  const app=await studio(t,{capture});
+  await app.tap('Share card',true);
+  assert.equal(app.backDisabled(),true);
+  try{
+    await app.nativeBack();
+    assert.deepEqual(app.exits,[]);
+  }finally{await act(async()=>finish());}
+  assert.equal(app.handedOff.length,1);
+  assert.equal(app.backDisabled(),false);
+  await app.nativeBack();await app.tap('Back');
+  assert.deepEqual(app.exits,['reading','reading']);
 });

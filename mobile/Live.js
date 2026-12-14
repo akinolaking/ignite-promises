@@ -181,7 +181,7 @@ function Display({ room }) {
 
 // Room state lives in Screen so the person can check in and then return.
 // No journal history, actual check-in or recording is available here.
-export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, initialCode, onCare }) {
+export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, exitLabel='Back to Today', initialCode, onCare }) {
   const [creating,setCreating] = useState(false);
   const [code,setCode] = useState(initialCode || '');
   const [title,setTitle] = useState('');
@@ -424,7 +424,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       <Action label="End session" disabled={busy} onPress={()=>Alert.alert('End session?','Everyone will leave this session.',[
         {text:'Cancel',style:'cancel'},{text:'End session',style:'destructive',onPress:()=>send('end')}
       ])}/>
-      <Action subtle label="Back to Today" disabled={busy} onPress={onExit}/>
+      <Action subtle label={exitLabel} disabled={busy} onPress={onExit}/>
     </> : <>
       <Text style={styles.bold}>Choose a theme to share</Text>
       <View style={styles.grid}>{Object.entries(themes).map(([key,label])=>

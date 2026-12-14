@@ -142,7 +142,7 @@ test('guest can change or withdraw a theme after a personal check-in detour', as
   assert.deepEqual(calls.at(-1).body, { ...share, theme: 'guidance' });
   await tap('Check in on my own');
   await tap('Back');
-  await tap('Return to Ignite Live');
+  has('Sunday gathering');
   has('Shared');
   await tap('Withdraw my theme');
   assert.deepEqual(calls.at(-1).body, { ...share, theme: null });
@@ -549,6 +549,63 @@ test('Back follows a nested check-in once, including the manual list and the ori
   assert.equal(app.alerts.at(-1).title,'Discard this check-in?');
 });
 
+test('voice-to-text fallback returns to its entry screen and retains words if Back is declined',async t=>{
+  const app=await mount(t,{respond:backend().respond,confirm:false,platform:'android'});
+  await app.tap('Use voice'); await app.tap('Type instead');
+  await app.back();
+  assert.deepEqual(app.root.findAllByProps({accessibilityRole:'tab'}).map(t=>[t.props.accessibilityLabel,t.props.accessibilityState.selected]),
+    [['Today',true],['Journey',false],['Listen',false],['You',false]]);
+  await app.tap('Use voice'); await app.tap('Type instead'); await app.input('I feel thankful');
+  await app.tap('Back');
+  assert.equal(app.alerts.at(-1).title,'Discard this check-in?');
+  assert.equal(app.field(),'I feel thankful');
+  await app.chooseAlert('Discard');app.has('Good');
+  await app.tap('Check in'); await app.tap('Use voice'); await app.tap('Type instead'); await app.back();
+  app.has('More feelings');
+  assert.equal(app.root.findAllByProps({accessibilityRole:'tab'}).length,0);
+});
+
+test('leaving a Live link restores the prior tab and Back after a check-in does not leave the room',async t=>{
+  const app=await mount(t,{respond:backend().respond,platform:'android'});
+  await app.tap('journey');
+  await app.link('ignitepromises://live/AB1234');
+  await app.tap('Join session');
+  await app.tap('Check in on my own');await app.tap('Worried');await app.back();
+  assert.equal(app.alerts.at(-1).title,'Discard this check-in?');
+  app.has('Sunday gathering');
+  await app.tap('Check in on my own');
+  assert.equal(app.disabled('Continue'),true);
+  await app.tap('Back');
+  app.has('Sunday gathering');
+  await app.tap('Leave session');
+  app.has('Your days.');
+  const selected=app.root.findAllByProps({accessibilityRole:'tab'}).find(t=>t.props.accessibilityState.selected);
+  assert.equal(selected.props.accessibilityLabel,'Journey');
+});
+
+test('Live invitations preserve declined drafts and clear only unsaved work when accepted',async t=>{
+  const app=await mount(t,{respond:backend().respond,confirm:false,platform:'android'});
+  await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');
+  await app.tap('Write a reflection');await app.input('This reflection was saved.');
+  await app.tap('Keep for this session');
+  await app.tap('you');const savedName=app.field();await app.input('A draft settings name');
+  const invite='ignitepromises://live/AB1234';
+  await app.link(invite);
+  assert.match(app.alerts.at(-1).message,/discards unsaved changes/);
+  await app.chooseAlert('Stay here');assert.equal(app.field(),'A draft settings name');
+  await app.link(invite);await app.chooseAlert('Open');await app.back();
+  assert.equal(app.field(),savedName);
+  await app.tap('journey');await app.tap('Worried');await app.tap('Read reflection');
+  assert.equal(app.field(),'This reflection was saved.');
+  await app.input('A draft for this reading');await app.link(invite);
+  assert.match(app.alerts.at(-1).message,/discards unsaved changes/);
+  await app.chooseAlert('Stay here');assert.equal(app.field(),'A draft for this reading');
+  await app.link(invite);await app.chooseAlert('Open');
+  await app.tap('Join session');await app.tap('Check in on my own');
+  assert.equal(app.disabled('Continue'),true);
+  await app.tap('Describe how I feel');assert.equal(app.field(),'');
+});
+
 test('prayer sheet, settings and reflection keep drafts when dismissal is declined',async t=>{
   const app=await mount(t,{respond:backend().respond,confirm:false,platform:'android'});
   await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');
@@ -595,6 +652,23 @@ test('a minister message stays editable on Back until the writer agrees to disca
   await app.input('Please call me');await app.back();
   assert.equal(app.alerts.at(-1).title,'Discard this message?');assert.equal(app.field(),'Please call me');
   assert.equal(app.calls.filter(call=>call.body?.action==='care').length,0);
+});
+
+test('review Back returns to the same care draft and requires consent again on both platforms',async t=>{
+  for(const platform of ['android','ios']){
+    await t.test(platform,async platformTest=>{
+      const app=await mount(platformTest,{signedIn:true,respond:memberBackend(),confirm:false,platform});
+      await app.tap('you');await app.tap('Give my life to Christ');await app.tap('I’m 18 or older');await app.tap('Mary');
+      await app.input('Please pray with me');await app.tap('Review message');await app.tap('Send this message');
+      assert.equal(app.disabled('Send request'),false);
+      if(platform==='android')await app.back();else await app.tap('Back');
+      assert.equal(app.alerts.length,0);
+      assert.equal(app.field(),'Please pray with me');
+      await app.tap('Review message');app.has('Mary');
+      assert.equal(app.disabled('Send request'),true);
+      assert.equal(app.calls.filter(call=>call.body?.action==='care').length,0);
+    });
+  }
 });
 
 test('Android contrast layers cover the art and Today shortcuts share the scroll area', async t => {

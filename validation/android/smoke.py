@@ -55,6 +55,18 @@ def find(screen, label, action=False):
     return None
 
 
+MAIN_SECTIONS = ("Today", "Journey", "Listen", "You")
+
+
+def main_section(screen, label):
+    # Match the native tab's complete accessibility label. Headings and cards
+    # can also contain words such as Today and Journey.
+    for texts, point, attrs in screen:
+        if texts[1] == label and attrs.get("clickable") == "true" and attrs.get("enabled") != "false":
+            return point
+    return None
+
+
 def cards(screen):
     # Android merges the hint and label into the checkbox content description.
     return {label for label in CARDS if any(
@@ -382,6 +394,39 @@ class Smoke:
         self.capture("guest-goal-applied")
         self.alive()
 
+    def run_navigation(self):
+        self.step = "main-menu"
+        screen = self.wait("How is your heart today")
+        for name, heading in (("Journey", "Your days"), ("Listen", "Songs for today"),
+                              ("You", "Your space"), ("Today", "How is your heart today")):
+            if not all(main_section(screen, label) for label in MAIN_SECTIONS):
+                raise Failure("main menu labels changed across sections")
+            point = main_section(screen, name)
+            self.shell("input tap %d %d" % point)
+            screen = self.wait(heading)
+            self.capture("main-menu-" + name.lower())
+
+        for use_system_back in (False, True):
+            self.step = "voice-fallback-system-back" if use_system_back else "voice-fallback-header-back"
+            self.tap(self.reveal(screen, "Use voice"), "Use voice")
+            self.tap(self.reveal(self.wait("Type instead"), "Type instead"), "Type instead")
+            screen = self.wait("Your words")
+            if not any(attrs.get("class") == "android.widget.EditText" for _, _, attrs in screen):
+                raise Failure("voice fallback did not open typing")
+            if any(main_section(screen, label) for label in MAIN_SECTIONS):
+                raise Failure("main menu intruded into the focused editor")
+            if use_system_back:
+                if self.keyboard():
+                    self.shell("input keyevent KEYCODE_BACK")
+                    self.wait("Find my feeling")
+                self.shell("input keyevent KEYCODE_BACK")
+            else:
+                self.tap(screen, "Back")
+            screen = self.wait("How is your heart today")
+            if not main_section(screen, "Today"):
+                raise Failure("voice fallback returned to a check-in instead of Today")
+            self.capture(self.step)
+
 
 def report(test, failure, extended, core_passed, running=False):
     summary = dict(passed=failure is None and not running, stage=test.step,
@@ -400,7 +445,10 @@ def main():
     parser.add_argument("--serial", default=os.getenv("ANDROID_SERIAL", "emulator-5554"))
     parser.add_argument("--output", type=Path, default=Path("artifacts/android-smoke"))
     parser.add_argument("--extended", action="store_true", help="also edit a prayer, save a guest reflection and apply a weekly goal")
+    parser.add_argument("--navigation", action="store_true", help="also check the native menu and both Back controls after the extended guest flow")
     args = parser.parse_args()
+    if args.navigation and not args.extended:
+        parser.error("--navigation requires --extended")
     args.output.mkdir(parents=True, exist_ok=True)
     if any(args.output.iterdir()):
         parser.error("use a new or empty output directory")
@@ -413,6 +461,8 @@ def main():
         if args.extended:
             report(test, None, True, True, running=True)
             test.run_extended()
+        if args.navigation:
+            test.run_navigation()
     except Failure as error:
         failure = str(error)
     except Exception:

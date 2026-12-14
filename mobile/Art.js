@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
   useWindowDimensions, View,
@@ -70,7 +70,7 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
   </View>;
 }
 
-export function CardStudio({media, name='', scene='blue', onBack}) {
+export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
   const { width, height, fontScale } = useWindowDimensions();
   const narrow=width/fontScale<320;
   const [art, setArt] = useState(()=>sceneKey(scene));
@@ -83,6 +83,16 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
   const verse = media?.verse?.trim().replace(/\s+/g,' ') || '';
   const source = [media?.ref,media?.version].filter(Boolean).join('  ·  ');
   const size = Math.floor(Math.min(width-56, story ? Math.min(264,Math.max(188,height*.25)) : 332));
+  const dismiss = useCallback(() => {
+    if (!sharing.current) onBack?.();
+  },[onBack]);
+  useEffect(() => {
+    if (!backRef) return;
+    backRef.current = dismiss;
+    return () => {
+      if (backRef.current === dismiss) backRef.current = null;
+    };
+  },[backRef,dismiss]);
 
   async function shareCard() {
     if (sharing.current || !card.current || !verse || !media?.ref) return;
@@ -100,7 +110,7 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
         result:'tmpfile', format:'png', quality:1,
         width:1080/scale, height:(story ? 1920 : 1080)/scale,
       });
-      // Back or a session switch during capture revokes this handoff.
+      // An unmount during capture revokes this handoff.
       if (!card.current) { releaseCapture(uri); return; }
       await Sharing.shareAsync(uri,{
         mimeType:'image/png', UTI:'public.png', dialogTitle:'Share your Promise',
@@ -115,7 +125,7 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
 
   return <View style={s.page}>
     <View style={s.bar}>
-      <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back"
+      <Pressable onPress={dismiss} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{disabled:busy}}
         style={({pressed})=>[s.back,pressed && s.pressed]}><Icon/></Pressable>
       <Text style={s.title} accessibilityRole="header">Card studio</Text>
       <View style={{width:44}}/>

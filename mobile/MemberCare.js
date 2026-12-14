@@ -1,4 +1,4 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
@@ -188,13 +188,15 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   const [language,setLanguage]=useState('');
   const [period,setPeriod]=useState('');
   const [preferences,setPreferences]=useState(false);
-  useEffect(()=>{
-    if(!guard)return;
-    guard.current={busy,dirty:!!message.trim()};
-    return ()=>{guard.current=null;};
-  },[guard,busy,message]);
   const ministers=(home.ministers||[]).filter(m=>follow?m.key===follow.recipientKey:m.key!==reroute?.recipientKey);
   const selected=ministers.find(m=>m.key===minister);
+  const reviewing=preview&&!!selected;
+  const editMessage=useCallback(()=>{setConsent(false);setPreview(false);},[]);
+  useEffect(()=>{
+    if(!guard)return;
+    guard.current={busy,dirty:!!message.trim(),backToEditor:reviewing?editMessage:null};
+    return ()=>{guard.current=null;};
+  },[guard,busy,message,reviewing,editMessage]);
   function changeRecipient(row=null){
     setReroute(row);setMinister('');setMessage('');setConsent(false);pending.current=null;
     setAdult(null);setPreview(false);setConcern(null);setEvidence(false);setReason('');setFollow(null);
@@ -296,7 +298,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     ]);
     else leave();
   };
-  if(preview&&selected)return <>
+  if(reviewing)return <>
     <Text accessibilityRole="header" style={s.title}>Review your message</Text>
     <Text style={s.label}>{selected.name} · {selected.ministry}</Text>
     <Text style={s.body}>{message.trim()}</Text>
@@ -305,7 +307,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     <Check checked={consent} disabled={busy} toggle={()=>setConsent(!consent)}
       label={'Send this message and selected preferences to '+selected.name+' at '+selected.ministry+'.'}/>
     <Action label={follow?'Send reply':reroute?'Withdraw and send new request':'Send request'} disabled={!ready||busy} onPress={submit}/>
-    <Action label="Edit message" plain disabled={busy} onPress={()=>{setConsent(false);setPreview(false);}}/>
+    <Action label="Edit message" plain disabled={busy} onPress={editMessage}/>
   </>;
   return <>
     <Text accessibilityRole="header" style={s.title}>{follow?'Reply to your minister':reroute?'Choose another minister':'A step of faith'}</Text>

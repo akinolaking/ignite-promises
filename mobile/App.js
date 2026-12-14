@@ -27,6 +27,7 @@ import {feelingNames,toggleFeeling,snapshot,saveEntry,savePreferences,clearEntri
 
 const blue='#3445CC',ink='#121A34',mist='#EFF3FC',grey='#52607A',surface='#F8FAFF';
 const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
+const tabLabels={today:'Today',journey:'Journey',listen:'Listen',you:'You'};
 const moodArt=[
   {icon:'cloud',tone:'#E2E9FF'},{icon:'sun',tone:'#FCE8B6'},{icon:'wind',tone:'#D8F2EA'},
   {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
@@ -138,7 +139,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   const narrow=width/fontScale<315;
   const largeTabs=width/fontScale<310;
   const [editing,setEditing]=useState(false);
-  const liveBack=useRef(null),careGuard=useRef(null),checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
+  const liveBack=useRef(null),studioBack=useRef(null),liveFrom=useRef('today'),careGuard=useRef(null);
+  const checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
   const [page,setPage]=useState(initialPage), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
   const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
@@ -213,6 +215,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   function resetSelection(){
     setChoices([]);setOwnFeeling('');setOptions([]);setMedia(null);setEdit('');setEditing(false);preferences.current={};matchedWords.current=false;
   }
+  function clearCheckIn(){
+    setDraft('');setVoice(false);resetSelection();setNote('');setDay(null);setEditionEdited(false);
+  }
   function choose(id){
     const next=toggleFeeling(choices,id);
     if(next===choices)return Alert.alert('Unselect one feeling before choosing another.');
@@ -269,8 +274,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   },[a.adFree]);
   useEffect(()=>{
     if(!invite||busy||a.paused)return;
-    const accept=()=>{setEditing(false);setLive(null);setInputCode(invite);go('live');};
-    const edits=editing||prefsChanged||draft||media?.edited||editionEdited||note!==(saved?.reflection||'')||careGuard.current?.dirty;
+    const accept=()=>{
+      clearCheckIn();
+      setPrefs(profile);setAccessDraft(display);
+      setLive(null);setInputCode(invite);go('live');
+    };
+    const edits=editing||(page==='you'&&prefsChanged)||draft||choices.length||ownFeeling||media?.edited||editionEdited||
+      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty;
     if(['today','journey','listen'].includes(page)&&!live)accept();
     else Alert.alert('Open this session?', 'You have an invite for '+invite+'.'+(edits?' Opening it discards unsaved changes.':''), [
       {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
@@ -281,12 +291,17 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   function go(next){
     generation.current++;setToday(iso());
     cancel();setStatus('');setSaveError('');
-    if(next==='check'&&tabs[page])checkFrom.current=page;
-    if(next==='type'&&['check','today'].includes(page))typeFrom.current=page;
+    if(next==='live'&&tabs[page])liveFrom.current=page;
+    if(next==='check'&&(tabs[page]||page==='live'))checkFrom.current=page;
+    if(next==='type'){
+      if(['check','today'].includes(page))typeFrom.current=page;
+      // When voice was entered from the existing editor, keep that editor's source.
+      if(['voice','gate'].includes(page)&&voiceFrom.current!=='type')typeFrom.current=voiceFrom.current;
+    }
     if(next==='voice'&&['check','type','today'].includes(page))voiceFrom.current=page;
     if(tabs[next]){
       checkFrom.current='today';typeFrom.current='check';voiceFrom.current='check';
-      setDraft('');setVoice(false);resetSelection();setNote('');
+      clearCheckIn();
       if(next!=='you'||tabs[page]){setPrefs(profile);setAccessDraft(display);}
     }
     if(next==='all'&&['check','options','type'].includes(page))allFrom.current=page;
@@ -300,7 +315,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
     if(editing)return closeEditor();
     if(page==='you')return chooseTab('today');
     if(page==='live'&&liveBack.current)return liveBack.current();
+    if(page==='studio'&&studioBack.current)return studioBack.current();
     if(careGuard.current?.busy)return;
+    if(careGuard.current?.backToEditor)return careGuard.current.backToEditor();
     if(careGuard.current?.dirty){
       Alert.alert('Discard this message?', 'Your message hasn’t been sent.',[
         {text:'Keep writing',style:'cancel'},
@@ -309,7 +326,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
     }
     if((page==='check'||(page==='type'&&typeFrom.current==='today'))&&(choices.length||ownFeeling||draft)){
       Alert.alert('Discard this check-in?', 'Your words and choices are still here.',[
-        {text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>go(checkFrom.current)}
+        {text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>{
+          const destination=page==='type'?typeFrom.current:checkFrom.current;
+          clearCheckIn();go(destination);
+        }}
       ]);return;
     }
     if(page==='reading'&&media.reopened&&(media.edited||editionEdited)){
@@ -481,7 +501,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
       case 'today':return <Today {...profile} entries={entries} go={go} live={!!live} open={show}/>;
       case 'live':return <Live backRef={liveBack} account={liveAccount} session={live} setSession={setLive} identifiers={identifiers}
         key={inputCode} initialCode={inputCode} onBusy={setBusy}
-        onExit={()=>{setInputCode('');go('today');}} onCheck={()=>go('check')} onCare={canCare?()=>care('live'):null}/>;
+        exitLabel={'Back to '+tabLabels[liveFrom.current]}
+        onExit={()=>{setInputCode('');go(liveFrom.current);}}
+        onCheck={()=>{clearCheckIn();go('check');}} onCare={canCare?()=>care('live'):null}/>;
       case 'partners':return <Partners account={a} media={media} onSkip={()=>go('reading')}/>;
       case 'notices':case 'requests':case 'care':case 'report':
         return canCare?<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
@@ -732,7 +754,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
   const choosing=['check','options','all'].includes(page);
   return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':surface}]}>
     <StatusBar style={dark?'light':'dark'}/>
-    {page==='studio'?<CardStudio media={media} scene={profile.scene} name={profile.name} onBack={back}/>:
+    {page==='studio'?<CardStudio media={media} scene={profile.scene} name={profile.name}
+      backRef={studioBack} onBack={()=>go('reading')}/>:
       <KeyboardAvoidingView style={s.grow} behavior={Platform.OS==='ios'?'padding':undefined}>
         {dark&&<><Landscape scene="night"/><View style={s.shade}/></>}
         {!tabs[page]&&<View style={s.topbar}>
@@ -754,11 +777,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPag
         </View>}
         {!!tabs[page]&&<View style={s.tabBar}><View style={s.tabs} accessibilityRole="tablist" accessibilityLabel="Main sections">
           {Object.entries(tabs).map(([id,icon])=>
-            <Pressable accessibilityRole="tab" accessibilityState={{selected:page===id}} onPress={()=>chooseTab(id)}
+            <Pressable accessibilityRole="tab" accessibilityLabel={tabLabels[id]} accessibilityState={{selected:page===id,disabled:busy}}
+              disabled={busy} onPress={()=>chooseTab(id)}
               android_ripple={{color:'#DDE5FD'}} key={id}
               style={({pressed})=>[s.tab,largeTabs&&s.wideTab,page===id&&s.activeTab,pressed&&s.pressed]}>
               <Feather name={icon} size={22} color={id===page?blue:grey}/>
-              <Text style={[s.tabLabel,page===id&&s.activeTabLabel]}>{id}</Text>
+              <Text style={[s.tabLabel,page===id&&s.activeTabLabel]}>{tabLabels[id]}</Text>
             </Pressable>)}
         </View></View>}
       </KeyboardAvoidingView>}

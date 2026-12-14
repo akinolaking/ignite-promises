@@ -157,7 +157,9 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
   const has = value => assert.ok(screen().includes(value), 'Missing ' + value + ' on ' + screen());
   async function tap(label) {
     const button = tree.root.findAllByType('Pressable').find(n =>
-      n.props.accessibilityLabel === label || text(n).trim().startsWith(label));
+      n.props.accessibilityLabel === label ||
+      (n.props.accessibilityRole === 'tab' && n.props.accessibilityLabel?.toLowerCase() === label.toLowerCase()) ||
+      text(n).trim().startsWith(label));
     assert.ok(button, 'Missing button ' + label + ' on ' + screen());
     assert.ok(!button.props.disabled, 'Disabled button ' + label);
     await act(async () => { await button.props.onPress(); });

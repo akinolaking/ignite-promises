@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
-from smoke import Smoke, Failure, PACKAGE, CARDS, SCENES, DRAFT, PRAYER, REFLECTION, main, nodes, find, cards
+from smoke import Smoke, Failure, PACKAGE, CARDS, SCENES, DRAFT, PRAYER, REFLECTION, main, nodes, find, cards, main_section
 
 
 def screen(*labels):
@@ -27,6 +27,29 @@ def field(value, *labels, focused=True):
 
 
 class Checks(unittest.TestCase):
+    @patch("smoke.time.sleep")
+    def test_navigation_uses_only_tabs_and_both_back_controls(self, _):
+        def with_menu(*labels):
+            return screen(*labels) + [(["", name], (80 + 120 * i, 1020),
+                                       {"clickable":"true","enabled":"true"})
+                                       for i, name in enumerate(("Today","Journey","Listen","You"))]
+
+        today = with_menu("How is your heart today?", "Use voice", "Your Journey to date")
+        self.assertEqual(main_section(today,"Journey"),(200,1020))
+        self.assertIsNone(main_section(screen("Journey"),"Journey"))
+        app = Smoke("emulator-5554",Path("."))
+        app.width,app.height=1080,2400
+        app.screen=Mock(side_effect=[today,with_menu("Your days"),with_menu("Songs for today"),
+                                     with_menu("Your space"),today,screen("Type instead"),
+                                     screen("Your words","Back"),today,screen("Type instead"),
+                                     screen("Your words","Back"),today])
+        app.shell=Mock()
+        app.keyboard=Mock(return_value=False)
+        app.capture=Mock()
+        app.run_navigation()
+        self.assertEqual(app.capture.call_count,6)
+        self.assertIn("input keyevent KEYCODE_BACK",[c.args[0] for c in app.shell.call_args_list])
+
     def test_match(self):
         view = screen("How is your heart\ntoday?", "Worried, Something is weighing on my mind.", "Tired")
         self.assertTrue(find(view, "How is your heart today"))
