@@ -27,12 +27,13 @@ jobs:
           "$bt/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/signature"
           echo 'Verified APK cryptographic signatures'
           grep -i 'SHA-256 digest' "$RUNNER_TEMP/signature" || true
-          grep -qi '^Signer #1 certificate SHA-256 digest: 0afd5202928562aaa9d5ce50ede6a1d1f9c0533e02a5dcc5572598e65889fa23$' "$RUNNER_TEMP/signature"
+          grep -Eqi '^(Signer #1|V2 Signer:) certificate SHA-256 digest: 0afd5202928562aaa9d5ce50ede6a1d1f9c0533e02a5dcc5572598e65889fa23$' "$RUNNER_TEMP/signature"
           echo "Certificate matches the registered upload key"
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
           head -1 "$RUNNER_TEMP/info"
-          grep -E "^package: name='com\.onenetservers\.ignitepromises' versionCode='4' versionName='1\.0\.0'" "$RUNNER_TEMP/info"
-          unzip -Z -1 "$apk" | grep -qm1 '^lib/x86_64/.*so$' || grep 'x86_64' "$RUNNER_TEMP/info"
+          grep -E "^package:.*name='com\.onenetservers\.ignitepromises'.*versionCode='4'.*versionName='1\.0\.0'" "$RUNNER_TEMP/info"
+          unzip -Z -1 "$apk" > "$RUNNER_TEMP/apkfiles"
+          grep -qm1 '^lib/x86_64/.*so$' "$RUNNER_TEMP/apkfiles"
           sha256sum "$apk"
       - name: Start clean Android 15 emulator
         run: |
