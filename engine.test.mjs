@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fallback, suggest } from './engine.mjs';
-import { moods } from './catalogue.mjs';
+import { moods, readings, chooseReading } from './modules/recommendations/index.mjs';
 
 const ids = result => result.options.map(mood => mood.id);
 
@@ -134,7 +134,6 @@ test('superseded worker terminates and download timeout uses local results', asy
 });
 
 test('only original situation descriptions are embedded for both pairings', async () => {
-  const { readings, chooseReading } = await import('./pairings.mjs');
   assert.equal(readings.length,24);
   assert.equal(new Set(readings.map(x=>x.ref)).size,24);
   assert.equal(new Set(readings.map(x=>x.song)).size,24);

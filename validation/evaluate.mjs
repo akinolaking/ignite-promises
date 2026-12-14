@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { normalize } from '../modules/checkin/index.mjs';
+import { moods } from '../modules/recommendations/index.mjs';
 
 const options = process.argv.slice(2);
 const paths = options.filter(v => !v.startsWith('--'));
@@ -17,9 +19,9 @@ const json = url => JSON.parse(readFileSync(url, 'utf8'));
 const setURL = new URL('./unseen.json', import.meta.url);
 const { slots, holdout } = json(setURL);
 const dataset = json(new URL('training/examples.json', root));
+// Historical checkouts expose the same engine entry point. Keep the label
+// set and normalisation fixed here while scoring each checkout's own ranker.
 const { suggest, fallback } = await import(new URL('engine.mjs', root));
-const { normalize } = await import(new URL('matching.mjs', root));
-const { moods } = await import(new URL('catalogue.mjs', root));
 const canonical = text => text.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
 const training = Object.values(dataset.train).flat();
 const otherExamples = new Set([...training, ...Object.values(dataset.holdout).flat()].map(canonical));

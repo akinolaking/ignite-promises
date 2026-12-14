@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferences, confirmedEntry, readBody } from './api/_lib/server.mjs';
-import { moods } from './catalogue.mjs';
-import me from './api/me.mjs';
-import entries from './api/entries.mjs';
-import config from './api/config.mjs';
-import media from './api/media.mjs';
+import { preferences, confirmedEntry } from './server/modules/journey/service.mjs';
+import { readBody, router } from './server/shared/http.mjs';
+import { moods, readings } from './modules/recommendations/index.mjs';
+import { createApp } from './server/app.mjs';
+import api from './api/index.mjs';
 
-async function handle(fn, url, method = 'GET', headers = {}) {
+async function handle(fn, url, method = 'GET', headers = {}, body) {
   const out = {};
-  await fn({ method, url, headers }, {
+  await fn({ method, url, headers, body }, {
     setHeader(k, v) { out[k] = v; },
     status(status) { out.status = status; return this; },
     json(value) { out.body = value; }
@@ -28,10 +27,10 @@ function env(t, fields) {
 
 test('guest mode exposes no credentials, accidental cookies do not authorise writes', async t => {
   env(t, { CLERK_PUBLISHABLE_KEY: null, CLERK_SECRET_KEY: 'not-exposed' });
-  assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: null });
-  assert.equal((await handle(me, '/api/me')).status, 401);
-  assert.equal((await handle(entries, '/api/entries', 'DELETE', { cookie: 'a=b' })).status, 401);
-  assert.equal((await handle(entries, '/api/entries')).status, 405);
+  assert.deepEqual((await handle(api, '/api/config')).body, { clerkPublishableKey: null });
+  assert.equal((await handle(api, '/api/me')).status, 401);
+  assert.equal((await handle(api, '/api/entries', 'DELETE', { cookie: 'a=b' })).status, 401);
+  assert.equal((await handle(api, '/api/entries')).status, 405);
 });
 
 test('preferences reject plan changes, unknown fields and invalid goals', () => {
@@ -56,14 +55,14 @@ test('unconfigured media works without fetching or accepting private input', asy
   env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: null });
   const mockFetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('unexpected'); });
   for (const mood of moods) {
-    const { body } = await handle(media, '/api/media?id=' + mood.id);
+    const { body } = await handle(api, '/api/media?id=' + mood.id);
     assert.equal(body.verse, mood.verse);
     assert.equal(body.ref, mood.ref);
     assert.equal(body.artist, mood.artist);
     assert.match(body.spotifyUrl, /^https:\/\/open\.spotify\.com\//);
   }
-  assert.equal((await handle(media, '/api/media?id=worried&transcript=private')).status, 400);
-  assert.equal((await handle(media, '/api/media?id=unknown')).status, 400);
+  assert.equal((await handle(api, '/api/media?id=worried&transcript=private')).status, 400);
+  assert.equal((await handle(api, '/api/media?id=unknown')).status, 400);
   assert.equal(mockFetch.mock.callCount(), 0);
 });
 
@@ -82,7 +81,7 @@ test('YouVersion and Spotify lookup only send the approved reference and track',
     return Response.json({ name: 'Still - Live', artists: [{ name: track.artist }],
       external_urls: { spotify: 'https://open.spotify.com/track/' + track.trackId } });
   });
-  const { body } = await handle(media, '/api/media?id=worried');
+  const { body } = await handle(api, '/api/media?id=worried');
   assert.equal(body.version, 'WEBUS');
   assert.equal(body.song, 'Still - Live');
   assert.ok(urls.some(u => u.endsWith('PSA.46.1?format=text')));
@@ -95,10 +94,10 @@ test('configured accounts reject untrusted origins and invalid bearer tokens', a
   const key = 'pk_test_' + Buffer.from('test.clerk.accounts.dev$').toString('base64');
   env(t, { VERCEL_ENV: 'preview', CLERK_SECRET_KEY: 'fake', CLERK_PUBLISHABLE_KEY: key, APP_ORIGIN: origin });
   t.mock.method(globalThis, 'fetch', async () => { throw Error('No network in tests'); });
-  assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: key });
+  assert.deepEqual((await handle(api, '/api/config')).body, { clerkPublishableKey: key });
   const authorization = 'Bearer not-a-session';
-  assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin: 'https://other.example' })).status, 401);
-  assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin })).status, 401);
+  assert.equal((await handle(api, '/api/me', 'GET', { authorization, origin: 'https://other.example' })).status, 401);
+  assert.equal((await handle(api, '/api/me', 'GET', { authorization, origin })).status, 401);
 });
 
 test('production requires the explicit apex origin and its live Clerk instance', async t => {
@@ -111,9 +110,9 @@ test('production requires the explicit apex origin and its live Clerk instance',
   env(t, live);
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('Unexpected network'); });
   const authorization = 'Bearer example';
-  assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: key });
+  assert.deepEqual((await handle(api, '/api/config')).body, { clerkPublishableKey: key });
   for (const untrusted of ['https://www.mypromises.xyz', origin + '.example.org', 'https://generated.vercel.app', 'null', '']) {
-    assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin: untrusted })).status, 401);
+    assert.equal((await handle(api, '/api/me', 'GET', { authorization, origin: untrusted })).status, 401);
   }
   for (const invalid of [
     { APP_ORIGIN: '' }, { APP_ORIGIN: 'invalid' }, { APP_ORIGIN: origin + '/' },
@@ -124,17 +123,16 @@ test('production requires the explicit apex origin and its live Clerk instance',
     { VERCEL_ENV: 'preview', CLERK_SECRET_KEY: 'sk_test_fixture' }
   ]) {
     Object.assign(process.env, live, invalid);
-    assert.deepEqual((await handle(config, '/api/config')).body, { clerkPublishableKey: null });
-    assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin })).status, 503);
+    assert.deepEqual((await handle(api, '/api/config')).body, { clerkPublishableKey: null });
+    assert.equal((await handle(api, '/api/me', 'GET', { authorization, origin })).status, 503);
   }
   assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('alternate pairings resolve the intended passage and cannot be saved against another theme', async t => {
-  const {readings}=await import('./pairings.mjs');
   env(t,{YVP_APP_KEY:null,SPOTIFY_CLIENT_ID:null});
   for(const item of readings){
-    const { body }=await handle(media,'/api/media?id='+item.key);
+    const { body }=await handle(api,'/api/media?id='+item.key);
     assert.equal(body.ref,item.ref);
     assert.equal(body.song,item.song);
     const row={day:'2026-12-14',moodId:item.id,ref:item.ref};
@@ -160,11 +158,83 @@ test('Spotify denial keeps the curated song, then restores a direct link when se
       match
     ] } });
   });
-  const first = await handle(media, '/api/media?id=grateful');
+  const first = await handle(api, '/api/media?id=grateful');
   assert.equal(first.status, 200);
   assert.equal(first.body.song, song.song);
   assert.equal(first.body.spotifyUrl, 'https://open.spotify.com/search/' + encodeURIComponent(song.song+' '+song.artist));
-  const second = await handle(media, '/api/media?id=grateful');
+  const second = await handle(api, '/api/media?id=grateful');
   assert.equal(searches, 2);
   assert.equal(second.body.spotifyUrl, link);
+});
+
+test('single Node router preserves parameter checks, methods and authentication after rewrites', async t => {
+  env(t, { YVP_APP_KEY: null, SPOTIFY_CLIENT_ID: null, CLERK_PUBLISHABLE_KEY: null });
+  for (const [route, query, expected] of [
+    ['config', '', 200], ['me', '&access=1', 401], ['entries', '', 405],
+    ['live', '&code=bad', 400], ['media', '&id=worried', 200]
+  ]) {
+    const direct = await handle(api, '/api/' + route + query.replace('&', '?'));
+    assert.equal(direct.status, expected);
+    for (const target of ['/api', '/api/', '/api/index']) {
+      assert.deepEqual(await handle(api, target + '?__action=' + route + query), direct);
+    }
+  }
+  for (const path of [
+    '/api?__action=media&id=worried&id=sad', '/api?__action=media&__action=media&id=worried',
+    '/api/me?__action=media&id=worried', '/api?__action=live&code=ABC123&token=invalid',
+    '/api?__action=media&id=worried&transcript=private'
+  ]) assert.equal((await handle(api, path)).status, 400);
+  for (const path of ['/api', '/api/billing', '/api?__action=constructor', '/api/live/nested']) {
+    assert.equal((await handle(api, path)).status, 404);
+  }
+  assert.equal((await handle(api, '/api?__action=entries', 'DELETE')).status, 401);
+  assert.equal((await handle(api, '/api?__action=live', 'POST', { 'content-type': 'application/json' },
+    { action: 'create', title: 'Service' })).status, 401);
+  assert.throws(() => router([{ me() {} }, { me() {} }]), /Invalid route/);
+});
+
+test('only verified user identity can reach a journey store and only validated fields are written', async () => {
+  const contexts = [], calls = [];
+  const app = createApp({
+    clerk: {
+      publicKey: () => null,
+      billingEnabled: () => false,
+      verify: async () => ({ user: {}, userId: 'verified' })
+    },
+    hasDatabase: () => true,
+    connect: async context => {
+      contexts.push(context);
+      return async (_strings, ...values) => { calls.push(values); return [{ id: 'saved' }]; };
+    }
+  });
+  const headers = { 'content-type': 'application/json' };
+  const entry = { moodId: 'worried', day: '2026-12-13', ref: 'Psalm 46:1', reflection: '  Sample  ' };
+  const post = data => handle(app, '/api?__action=entries', 'POST', headers, JSON.stringify(data));
+  for (const patch of [{ userId: 'other' }, { ref: 'unknown' }, { day: '2026-02-30' }, { transcript: 'private' }]) {
+    assert.equal((await post({ ...entry, ...patch })).status, 400);
+  }
+  assert.equal((await handle(app, '/api/me', 'PUT', headers, { profile: { adFree: true } })).status, 400);
+  assert.equal((await handle(app, '/api/me?access=1')).status, 200);
+  assert.deepEqual(contexts, []);
+  assert.deepEqual((await post(entry)).body, { id: 'saved' });
+  assert.deepEqual(contexts, [{ userId: 'verified' }]);
+  assert.deepEqual(calls, [['verified', '2026-12-13', 'worried', 'Psalm 46:1', 'Sample']]);
+});
+
+test('provider contracts cannot receive a check-in or serialize provider errors', async () => {
+  const calls = [];
+  const app = createApp({ providers: {
+    passage: (...args) => { calls.push(args); throw Error('secret'); },
+    track: (...args) => { calls.push(args); return { song: 'Still', artist: 'Hillsong Worship', debug: 'secret' }; }
+  } });
+  const headers = { authorization: 'Bearer secret', cookie: 'prompt=private' };
+  const invalid = await handle(app, '/api/media?id=worried&prompt=secret', 'GET', headers);
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(calls, []);
+  const { body } = await handle(app, '/api/media?id=worried', 'GET', headers);
+  const item = readings.find(row => row.key === 'worried');
+  assert.deepEqual(calls, [['PSA.46.1'], [{ song: item.song, artist: item.artist, trackId: item.trackId }]]);
+  assert.equal(body.verse, item.verse);
+  assert.equal(body.version, 'WEB');
+  assert.doesNotMatch(JSON.stringify(body), /secret|prompt|debug|token/);
 });

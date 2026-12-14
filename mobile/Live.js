@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { randomUUID } from 'expo-crypto';
-import { moods } from '../catalogue.mjs';
+import { moods } from '../modules/recommendations/index.mjs';
 import { Landscape } from './Art';
 import { sessionCode, webInvite } from './release.mjs';
 

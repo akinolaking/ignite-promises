@@ -63,6 +63,65 @@ test('guest check-ins rank words locally, accept manual choices and avoid loadin
   assert.equal(speechLoads(), 0);
 });
 
+test('a guest can save a reflection, update preferences and delete local history', async t => {
+  const { respond } = backend();
+  const { tap, input, has, calls } = await mount(t, { respond });
+  await tap('Check in');
+  await tap('Worried');
+  await tap('Continue');
+  await tap('Write a reflection');
+  await input('Local reflection');
+  await tap('Keep for this session');
+  has('Your days.');
+  await tap('Worried');
+  has('Read reflection');
+  await tap('Back');
+  await tap('you');
+  await input('Naomi');
+  await tap('Apply for this session');
+  has('Naomi');
+  await tap('you');
+  await tap('Clear Journey');
+  await tap('journey');
+  has('Save a Promise to see it here.');
+  assert.ok(calls.every(call => call.url.startsWith('/api/media?id=') && !call.body));
+});
+
+test('authenticated Journey saves and clearing use the active account and only confirmed fields', async t => {
+  const { respond } = backend();
+  const account = await mount(t, { signedIn: true, respond: req => {
+    if (req.url === '/api/entries' || req.method === 'PUT') {
+      assert.equal(req.headers.authorization, 'Bearer test-token');
+      return Response.json(req.body || { deleted: true });
+    }
+    return respond(req);
+  } });
+  const { tap, input, has, calls } = account;
+  await tap('Describe how I feel');
+  await input('I am very worried about tomorrow');
+  await tap('Find my feeling');
+  await tap('Worried');
+  await tap('See my Promise');
+  await tap('Save to Journey');
+  has('Your days.');
+  assert.equal(calls.at(-1).url, '/api/entries');
+  assert.equal(calls.at(-1).method, 'POST');
+  assert.deepEqual(Object.keys(calls.at(-1).body).sort(), ['day','moodId','ref']);
+  await tap('you');
+  await input('Hannah');
+  await tap('Save settings');
+  has('Hannah');
+  assert.equal(calls.at(-1).url, '/api/me');
+  assert.equal(calls.at(-1).method, 'PUT');
+  assert.equal(calls.at(-1).body.profile.name, 'Hannah');
+  await tap('you');
+  await tap('Clear Journey');
+  assert.equal(calls.at(-1).url, '/api/entries');
+  assert.equal(calls.at(-1).method, 'DELETE');
+  await tap('journey');
+  has('Save a Promise to see it here.');
+});
+
 test('guest can change or withdraw a theme after a personal check-in detour', async t => {
   const { respond } = backend();
   const { tap, input, has, calls } = await mount(t, { respond, platform: 'android' });

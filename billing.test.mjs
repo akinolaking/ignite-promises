@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import me from './api/me.mjs';
-import { accountAccess } from './api/_lib/server.mjs';
-import { api, initAccount, mountPlans, refreshAccess, signOut } from './auth.mjs';
+import me from './api/index.mjs';
+import { createIdentity } from './server/modules/identity/index.mjs';
+import { api, initAccount, mountPlans, refreshAccess, signOut } from './web/identity/index.mjs';
 
 function billing(t, enabled = true) {
   const old = process.env.CLERK_BILLING_ENABLED;
@@ -12,6 +12,19 @@ function billing(t, enabled = true) {
     if (old === undefined) delete process.env.CLERK_BILLING_ENABLED;
     else process.env.CLERK_BILLING_ENABLED = old;
   });
+}
+
+function accountAccess(client, userId, withBilling) {
+  const identity = createIdentity({
+    billingEnabled: () => process.env.CLERK_BILLING_ENABLED === 'true',
+    verify: async () => ({
+      userId,
+      user: await client.users.getUser(userId),
+      subscription: () => client.billing.getUserBillingSubscription(userId),
+      plans: offset => client.billing.getPlanList({ payerType: 'user', limit: 100, offset })
+    })
+  });
+  return identity.authenticate({}, withBilling);
 }
 
 function clerkWith(user, subscription) {

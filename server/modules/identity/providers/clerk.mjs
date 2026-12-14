@@ -1,0 +1,55 @@
+import { Problem } from '../../../shared/errors.mjs';
+
+const productionOrigin = 'https://mypromises.xyz';
+const productionKey = 'pk_live_' + Buffer.from('clerk.mypromises.xyz$').toString('base64');
+
+function origins() {
+  const { APP_ORIGIN, VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL } = process.env;
+  const list = APP_ORIGIN ? APP_ORIGIN.split(',') :
+    [VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL].filter(Boolean).map(host => 'https://' + host);
+  const parsed = list.map(v => URL.parse(v.trim()));
+  if (parsed.some(url => !url || !['https:', 'http:'].includes(url.protocol))) return [];
+  return parsed.map(url => url.origin);
+}
+
+export function publicKey() {
+  const { APP_ORIGIN, VERCEL_ENV, NODE_ENV, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY } = process.env;
+  const allowed = origins();
+  if (!CLERK_SECRET_KEY || !/^pk_(test|live)_/.test(CLERK_PUBLISHABLE_KEY || '') || !allowed.length) return null;
+  // Never trust a generated deployment hostname or a development Clerk instance on the public app.
+  if ((VERCEL_ENV ?? NODE_ENV) === 'production' || allowed.includes(productionOrigin)) {
+    if (APP_ORIGIN !== productionOrigin || CLERK_PUBLISHABLE_KEY !== productionKey ||
+        !/^sk_live_\S+$/.test(CLERK_SECRET_KEY)) return null;
+  }
+  return CLERK_PUBLISHABLE_KEY;
+}
+
+export const billingEnabled = () => process.env.CLERK_BILLING_ENABLED === 'true';
+
+export async function verify({ authorization, origin: source }) {
+  const denied = () => { throw new Problem(401, 'Sign in again to continue'); };
+  if (!/^Bearer [^\s]+$/.test(authorization || '')) return denied();
+  const publishableKey = publicKey();
+  if (!publishableKey) throw new Problem(503, 'Accounts are not configured');
+  const allowed = origins();
+  const origin = source ?? allowed[0];
+  if (!allowed.includes(origin)) return denied();
+  const { createClerkClient } = await import('@clerk/backend');
+  const clerk = createClerkClient({ publishableKey, secretKey: process.env.CLERK_SECRET_KEY });
+  const state = await clerk.authenticateRequest(new Request(origin + '/api/', { headers: { authorization, origin } }), {
+    // Mobile sessions may omit azp. Always verify any signed party below.
+    authorizedParties: source ? allowed : undefined, acceptsToken: 'session_token'
+  });
+  if (!state.isAuthenticated) return denied();
+  const { userId, sessionId, sessionClaims } = state.toAuth();
+  if (sessionClaims?.azp != null && !allowed.includes(sessionClaims.azp)) return denied();
+  if (!userId || !sessionId) return denied();
+  // Keep the SDK client and its credentials within the adapter. Every request
+  // rechecks the current user even if the session token has not expired yet.
+  return {
+    userId,
+    user: await clerk.users.getUser(userId),
+    subscription: () => clerk.billing.getUserBillingSubscription(userId),
+    plans: offset => clerk.billing.getPlanList({ payerType: 'user', limit: 100, offset })
+  };
+}

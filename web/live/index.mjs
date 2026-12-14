@@ -1,7 +1,7 @@
-import { apiCredentials } from './web-request.mjs';
+import { apiCredentials } from '../shared/request.mjs';
 // A Live room receives only a broad theme on a deliberate tap. The participant
 // path never takes a Clerk token, journal, check-in, transcript or recording.
-import { moods } from './catalogue.mjs';
+import { moods } from '../../modules/recommendations/index.mjs';
 
 const themes = {peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance'};
 const cleanCode = value => String(value || '').trim().toUpperCase();

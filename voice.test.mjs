@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startVoice, transcribe } from './voice.mjs';
+import { startVoice, transcribe } from './web/voice/index.mjs';
 
 function replace(t, target, key, value) {
   const descriptor = Object.getOwnPropertyDescriptor(target, key);

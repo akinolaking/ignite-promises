@@ -1,0 +1,73 @@
+import { Problem, bad } from './errors.mjs';
+
+export function endpoint(methods, run) {
+  return async function handler(req, res) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!methods.includes(req.method)) {
+      res.setHeader('Allow', methods.join(', '));
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
+    try {
+      const result = await run(req);
+      return res.status(200).json(result);
+    } catch (err) {
+      // No tokens, journal text, provider errors or account details in logs or responses.
+      if (err instanceof Problem) {
+        const body = { error: err.message };
+        if (err.code) body.code = err.code;
+        return res.status(err.status).json(body);
+      }
+      return res.status(503).json({ error: 'Service currently unavailable. Please try again.' });
+    }
+  };
+}
+
+export function readBody(req, fields) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+    throw new Problem(415, 'Expected application/json');
+  }
+  let body;
+  try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; }
+  catch { return bad(); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some(k => !fields.includes(k))) bad();
+  return body;
+}
+
+function reject(res, status, message) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.status(status).json({ error: message });
+}
+
+// Accept the original path, or Vercel's internal /api?__action=... rewrite.
+// Only the routing parameter is removed. Repeated and unknown query fields
+// must still reach the module for validation.
+export function router(groups) {
+  const handlers = new Map();
+  for (const group of groups) {
+    for (const [name, handler] of Object.entries(group)) {
+      if (!/^[a-z]+$/.test(name) || handlers.has(name)) throw new Error('Invalid route: ' + name);
+      handlers.set(name, handler);
+    }
+  }
+  return async (req, res) => {
+    const [path] = req.url.split('?', 1);
+    const direct = /^\/api\/([a-z]+)$/.exec(path)?.[1];
+    const rewritten = ['/api', '/api/', '/api/index'].includes(path);
+    if (!direct && !rewritten) return reject(res, 404, 'Not found');
+    const params = new URLSearchParams(req.url.slice(path.length));
+    const action = params.getAll('__action');
+    if (action.length > 1 || (!rewritten && action.length && action[0] !== direct)) {
+      return reject(res, 400, 'Invalid route');
+    }
+    const name = rewritten ? action[0] : direct;
+    const handler = handlers.get(name);
+    if (!handler) return reject(res, 404, 'Not found');
+    params.delete('__action');
+    // Keep access to the Node request's lazy body parser without modifying it.
+    const input = { method: req.method, headers: req.headers, params, get body() { return req.body; } };
+    return handler(input, res);
+  };
+}

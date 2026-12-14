@@ -6,7 +6,7 @@ import {
 import Svg, { Path, SvgXml } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { landscape } from '../artwork.mjs';
+import { landscape } from '../modules/cards/index.mjs';
 
 const scenes = {
   blue:   { label: 'Blue hour',   base: '#091331', accent: '#FFD2AC' },

@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { neon, neonConfig } from '@neondatabase/serverless';
 import { scopedNeon } from '../../db/scoped-neon.mjs';
-import { liveHandler } from '../../api/live.mjs';
+import { liveHandler } from '../../server/modules/live/index.mjs';
+import { createApp } from '../../server/app.mjs';
 
 const { PGlite } = createRequire(new URL('../native/package.json', import.meta.url))('@electric-sql/pglite');
 const env = { VERCEL_ENV: 'production', DATABASE_URL: 'postgresql://promises_runtime@database.invalid/demo' };
@@ -91,6 +92,42 @@ test('production role on a reused PostgreSQL connection', async t => {
     assert.deepEqual((await db.query('SELECT owner_id FROM promises_profiles')).rows, []);
     assert.deepEqual(await alice`DELETE FROM promises_entries RETURNING owner_id`, [{owner_id:'alice'}]);
     assert.deepEqual(await bob`SELECT reflection FROM promises_entries`, [{reflection:'second'}]);
+  });
+
+  await t.test('the same API isolates both accounts across profile, journal and deletion routes', async () => {
+    const handler = createApp({
+      connect, hasDatabase: () => true,
+      clerk: {
+        billingEnabled: () => false,
+        verify: async ({ authorization }) => ({ userId: authorization, user: {} })
+      }
+    });
+    async function request(user, route, method = 'GET', body) {
+      let status, result;
+      const headers = { authorization: user, 'content-type': 'application/json' };
+      await handler({ method, body, headers, url: '/api?__action=' + route }, {
+        setHeader() {}, status(n) { status = n; return this; }, json(x) { result = x; }
+      });
+      assert.equal(status, 200, JSON.stringify(result));
+      return result;
+    }
+    for (const name of ['case-one', 'case-two']) {
+      await request(name, 'me', 'PUT', { profile: { name } });
+      await request(name, 'entries', 'POST', {
+        day: '2026-10-01', moodId: 'worried', ref: 'Psalm 46:1', reflection: name
+      });
+    }
+    const read = user => request(user, 'me');
+    for (const name of ['case-one', 'case-two']) {
+      const { history, profile, sync } = await read(name);
+      assert.equal(sync, true);
+      assert.deepEqual(profile, { name });
+      assert.deepEqual(history.map(row => row.reflection), [name]);
+    }
+    await request('case-one', 'entries', 'DELETE');
+    assert.deepEqual((await read('case-one')).history, []);
+    assert.equal((await read('case-two')).history[0].reflection, 'case-two');
+    assert.deepEqual((await db.query('SELECT * FROM promises_entries')).rows, []);
   });
 
   await t.test('Live handler protects room scope, guest votes and host closure', async () => {

@@ -17,7 +17,7 @@ from sklearn.metrics import f1_score
 
 HERE = Path(__file__).resolve().parent
 DATA = json.loads((HERE / "examples.json").read_text())
-DEST = HERE.parent / "semantic-head.mjs"
+DEST = HERE.parent / "modules" / "checkin" / "semantic-head.mjs"
 
 def split(k):
     return [(text, label) for label, rows in DATA[k].items() for text in rows]

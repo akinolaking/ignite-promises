@@ -1,11 +1,11 @@
-import { apiCredentials } from './web-request.mjs';
-import { chooseReading } from './pairings.mjs';
-import { moods } from './catalogue.mjs';
+import { apiCredentials, getMedia } from './web/shared/request.mjs';
+import { saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
+import { moods, chooseReading, localMedia, resolveMedia } from './modules/recommendations/index.mjs';
 import { suggest, fallback } from './engine.mjs';
-import { startVoice, transcribe } from './voice.mjs';
-import { landscape, downloadCard } from './artwork.mjs';
-import { initAccount, api, signIn, signUp, manageAccount, signOut, mountPlans, refreshAccess } from './auth.mjs';
-import { liveSession } from './live.mjs';
+import { startVoice, transcribe } from './web/voice/index.mjs';
+import { landscape, downloadCard } from './modules/cards/index.mjs';
+import { initAccount, api, signIn, signUp, manageAccount, signOut, mountPlans, refreshAccess } from './web/identity/index.mjs';
+import { liveSession } from './web/live/index.mjs';
 
 const app = document.querySelector('#app');
 const toast = document.querySelector('#toast');
@@ -253,33 +253,14 @@ window.addEventListener('pageshow',event=>{
   if(event.persisted)window.location.reload();
 });
 
-function localMedia(m){
-  return {...m,version:'WEB',attribution:'World English Bible · Public Domain',
-    bibleUrl:'https://www.bible.com/bible/206/'+m.chapter,
-    spotifyUrl:'https://open.spotify.com/'+(m.trackId?'track/'+m.trackId:'search/'+encodeURIComponent(m.song+' '+m.artist))};
-}
 async function openReading(id,day=iso(),from='today',savedRef){
   const selection=chooseReading(id,entries,preferences[id],savedRef);
   if(!selection)return;
   clearDraft();
   const work=job=new AbortController();
   previous=from; readingDay=day; scene=profile.scene; signed=false;
-  const item=localMedia(selection);
   render('loading',`${bar('Your Promise',previous)}<div class="centre"><h1>One moment…</h1><progress aria-label="Loading your Promise"></progress></div>`);
-  try{
-    const res=await fetch('/api/media?id='+encodeURIComponent(selection.key),{
-      cache:'no-store', credentials:apiCredentials(), redirect:'error',signal:AbortSignal.any([work.signal,AbortSignal.timeout(7000)])
-    });
-    if(res.ok){
-      const data=await res.json();
-      if(data.ref===item.ref && data.verse && data.song && /^https:\/\/www\.bible\.com\//.test(data.bibleUrl) &&
-        /^https:\/\/open\.spotify\.com\//.test(data.spotifyUrl)) {
-        for(const key of ['verse','version','attribution','bibleUrl','song','artist','spotifyUrl']) {
-          if(typeof data[key]==='string') item[key]=data[key];
-        }
-      }
-    }
-  }catch{/* The local passage and song are available without provider keys. */}
+  const item=await resolveMedia(selection,path=>getMedia(path,work.signal));
   if(work!==job)return;
   job=null; media=item; reading();
 }
@@ -314,8 +295,10 @@ async function save(){
     data.reflection=note.value.trim();
     if(!data.reflection){notice('Write a reflection before saving.');return;}
   }
-  const entry=account.sync?await api('/api/entries','POST',data):{reflection:currentEntry()?.reflection||'',...data};
-  entries=[entry,...entries.filter(e=>e.day!==entry.day)].sort((a,b)=>b.day.localeCompare(a.day));
+  const owner=account;
+  const updated=await saveEntry(entries,data,owner.sync?api:undefined);
+  if(owner!==account)return;
+  entries=updated;
   journey();
   notice(account.sync?'Saved to Journey':'Kept until you reload or close the app');
 }
@@ -407,13 +390,17 @@ async function syncAccess(back){
 async function prefs(){
   const data={name:app.querySelector('#name').value.trim(),goal:Number(app.querySelector('#goal').value),
     showScore:app.querySelector('#score').checked,scene:app.querySelector('.scene[aria-pressed=true]').dataset.value};
-  if(account.sync)await api('/api/me','PUT',{profile:data});
-  profile=data; today();
+  const owner=account;
+  const updated=await savePreferences(data,owner.sync?api:undefined);
+  if(owner!==account)return;
+  profile=updated; today();
 }
 async function removeEntries(){
   if(!window.confirm('Delete all saved Promises and reflections? This cannot be undone.'))return;
-  if(account.sync)await api('/api/entries','DELETE');
-  entries=[];you();
+  const owner=account;
+  const updated=await clearEntries(owner.sync?api:undefined);
+  if(owner!==account)return;
+  entries=updated;you();
 }
 function select(act,id){
   for(const el of app.querySelectorAll('[data-act="'+act+'"]')){
@@ -489,4 +476,4 @@ initAccount(next=>{
   else if(page==='live')live.updateHostOptions();
   else if(page==='you')you();
 });
-if(apiCredentials()==='omit' && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if(apiCredentials()==='omit' && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js',{type:'module'}).catch(()=>{});

@@ -1,6 +1,6 @@
 # Promises for iOS and Android
 
-[OneNet Servers / Promises](https://expo.dev/accounts/onenet-servers/projects/promises) is linked through the EAS project ID in app.json. Use this repository’s feature branch, with mobile as the Expo project directory. The parent directory contains the shared classifiers, artwork and catalogue. Keep that directory in the checkout and build archive.
+[OneNet Servers / Promises](https://expo.dev/accounts/onenet-servers/projects/promises) is linked through the EAS project ID in app.json. Use this repository’s feature branch, with mobile as the Expo project directory. Include [the shared modules](../modules/) in the checkout and build archive. Mobile and web use the same public entry points for feeling suggestions, recommendations, cards and Journey.
 
 ## Development
 
@@ -25,7 +25,7 @@ The host can share a browser invite from a running production session. The URL f
 
 ## Behaviour
 
-The app uses the shared, trained lexical classifier and negation handling in matching.mjs. It can suggest up to four feelings offline. Choose “None of these fit” to see all 12. The larger MiniLM reranker is currently web-only. After a choice, the app varies the verse, prayer and song using saved history. Each check-in can be saved separately from a typed reflection. Without sync, entries and settings live only in the current session. The app never sends audio or a draft transcript to the server.
+The [check-in module](../modules/checkin/index.mjs) uses a trained lexical classifier and negation handling. It can suggest up to four feelings offline. Choose “None of these fit” to see all 12. The larger MiniLM reranker is currently web-only. After a choice, the app varies the verse, prayer and song using saved history. Each check-in can be saved separately from a typed reflection. Without sync, entries and settings live only in the current session. The app never sends audio or a draft transcript to the server.
 
 The first voice request downloads a 32 MB quantized English [Whisper model](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en-q5_1.bin). The app checks the file hash and uses local inference through whisper.rn. Microphone input stays in memory. Speak for up to one minute, tap Finish and edit the transcript. Cancelling or backgrounding the app stops the session.
 

@@ -11,3 +11,4 @@ training/*.npz
 dist/
 mobile/android/
 mobile/ios/
+public/

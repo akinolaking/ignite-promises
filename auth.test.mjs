@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initAccount, api, signIn, signUp, signOut, manageAccount } from './auth.mjs';
+import { initAccount, api, signIn, signUp, signOut, manageAccount } from './web/identity/index.mjs';
 
 test('static or unconfigured sites stay in guest mode', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ clerkPublishableKey: null }));
@@ -83,7 +83,7 @@ test('Clerk browser flow isolates sessions and ignores delayed results after a s
 });
 
 test('only protected previews use same-origin authentication for API requests', async () => {
-  const { apiCredentials } = await import('./web-request.mjs');
+  const { apiCredentials } = await import('./web/shared/request.mjs');
   assert.equal(apiCredentials('ignite-promises-123abc-akinolakings-projects.vercel.app'), 'same-origin');
   assert.equal(apiCredentials('ignite-promises.vercel.app'), 'omit');
   assert.equal(apiCredentials('ignite-promises-123abc-akinolakings-projects.vercel.app.example.com'), 'omit');

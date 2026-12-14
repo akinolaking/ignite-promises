@@ -3,7 +3,7 @@
 set -euo pipefail
 AUT="$(cd "${1:-.}" && pwd)"
 export AUT
-test -f "$AUT/mobile/speech.js" && test -f "$AUT/matching.mjs" || { echo "Expected checkout path as an argument"; exit 1; }
+test -f "$AUT/mobile/speech.js" && test -f "$AUT/modules/checkin/index.mjs" || { echo "Expected checkout path as an argument"; exit 1; }
 scripts="$(cd "$(dirname "$0")" && pwd)"
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT

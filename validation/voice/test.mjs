@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-const {fallback} = await import(process.env.AUT+'/matching.mjs');
+const {fallback} = await import(process.env.AUT+'/modules/checkin/index.mjs');
 const speech = fs.readFileSync(process.env.AUT+'/mobile/speech.js','utf8');
 const model=fs.readFileSync('whisper.bin');
 assert.ok(speech.includes(createHash('sha256').update(model).digest('hex')));

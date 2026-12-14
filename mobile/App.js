@@ -12,9 +12,9 @@ import {Accounts} from './Account';
 import {Today} from './Today';
 import {Landscape,CardStudio} from './Art';
 import {Live} from './Live';
-import {moods} from '../catalogue.mjs';
-import {fallback} from '../matching.mjs';
-import {chooseReading} from '../pairings.mjs';
+import {moods,chooseReading,localMedia,resolveMedia} from '../modules/recommendations/index.mjs';
+import {fallback} from '../modules/checkin/index.mjs';
+import {saveEntry,savePreferences,clearEntries} from '../modules/journey/index.mjs';
 
 const blue='#414FE7',ink='#121A34',mist='#F3F6FC',grey='#576580';
 const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
@@ -49,6 +49,7 @@ function Screen({account:a}){
   const identifiers=useRef({guests:new Map(), pending:null});
   const mic=useRef(null),stop=useRef(null),generation=useRef(0),previous=useRef('today');
   const saved=entries.find(e=>e.day===day), dark=page==='voice'&&a.adFree;
+  const journeyApi=a.sync?a.api:undefined;
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
   function go(next){
     generation.current++;
@@ -129,39 +130,38 @@ function Screen({account:a}){
     if(!selected)return;
     previous.current=entry?'journey':'today';setDraft('');setVoice(false);setOptions([]);
     go('loading');const version=generation.current;
-    const item={...selected,version:'WEB',attribution:'World English Bible · Public Domain',
-      bibleUrl:'https://www.bible.com/bible/206/'+selected.chapter};
-    try{
-      const extra=await a.api('/api/media?id='+selected.key);
-      if(extra.ref===item.ref&&extra.verse&&/^https:\/\/open\.spotify\.com\//.test(extra.spotifyUrl)
-        &&/^https:\/\/www\.bible\.com\//.test(extra.bibleUrl)){
-        for(const k of ['song','artist','spotifyUrl','verse','bibleUrl','version','attribution']){
-          if(typeof extra[k]==='string')item[k]=extra[k];
-        }
-      }
-    }catch{/* A missing provider is covered by the offline catalogue. */}
+    // A mobile provider timeout aborts the request. Keep the offline reading
+    // for this screen only, ignoring any result after navigation or sign-out.
+    const item=await resolveMedia(selected,a.api).catch(error=>{
+      if(error?.name==='AbortError')return localMedia(selected);
+      throw error;
+    });
     if(generation.current!==version)return;
     const date=entry?.day||iso();
     setMedia(item);setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go('reading');
   }
   async function write(task){
     if(busy)return;
+    const version=generation.current;
+    const current=()=>generation.current===version;
     setBusy(true);
-    try{await task();}catch(err){if(!err.paused)Alert.alert('Couldn’t save your changes. Please try again.');}
+    try{await task(current);}catch(err){if(current()&&!err.paused)Alert.alert('Couldn’t save your changes. Please try again.');}
     finally{setBusy(false);}
   }
   function save(){
-    write(async()=>{
+    write(async current=>{
       const data={moodId:media.id,day,ref:media.ref};
       if(page==='reflection'&&note.trim())data.reflection=note.trim();
-      const next=a.sync?await a.api('/api/entries','POST',data):{reflection:saved?.reflection||'',...data};
-      setEntries([next,...entries.filter(e=>e.day!==day)].sort((x,y)=>y.day.localeCompare(x.day)));go('journey');
+      const next=await saveEntry(entries,data,journeyApi);
+      if(!current())return;
+      setEntries(next);go('journey');
     });
   }
   function clear(){
     Alert.alert('Clear Journey?','This removes all saved days and reflections.',[
-      {text:'Cancel',style:'cancel'},{text:'Delete all',style:'destructive',onPress:()=>write(async()=>{
-        if(a.sync)await a.api('/api/entries','DELETE');setEntries([]);
+      {text:'Cancel',style:'cancel'},{text:'Delete all',style:'destructive',onPress:()=>write(async current=>{
+        const next=await clearEntries(journeyApi);
+        if(current())setEntries(next);
       })}]);
   }
   function content(){
@@ -278,9 +278,10 @@ function Screen({account:a}){
             accessibilityState={{selected:scene===prefs.scene}} onPress={()=>setPrefs({...prefs,scene})}
             style={[s.tile,{width:'22%'},scene===prefs.scene&&s.selected]}><Landscape scene={scene}/>
             {scene===prefs.scene&&<Feather name="check-circle" color="white" size={22} style={{margin:7}}/>}</Pressable>)}</View>
-        <Btn text={a.sync?'Save settings':'Apply for this session'} disabled={busy} press={()=>write(async()=>{
-          if(a.sync)await a.api('/api/me','PUT',{profile:prefs});
-          setProfile(prefs);go('today');
+        <Btn text={a.sync?'Save settings':'Apply for this session'} disabled={busy} press={()=>write(async current=>{
+          const next=await savePreferences(prefs,journeyApi);
+          if(!current())return;
+          setProfile(next);go('today');
         })}/>
         {!!entries.length&&<Btn text="Clear Journey" light press={clear} disabled={busy}/>}
         {!!a.userId&&<Btn text="Sign out" flat press={()=>a.signOut()} disabled={busy}/>}

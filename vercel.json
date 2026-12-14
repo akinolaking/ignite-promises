@@ -1,20 +1,46 @@
 {
   "rewrites": [
-    { "source": "/", "destination": "/Promises.html" }
+    {
+      "source": "/api/:action(config|me|entries|live|media)",
+      "destination": "/api?__action=:action"
+    },
+    {
+      "source": "/",
+      "destination": "/Promises.html"
+    }
   ],
   "headers": [
     {
       "source": "/sw.js",
       "headers": [
-        { "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, max-age=0, must-revalidate"
+        }
       ]
     },
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), geolocation=(), microphone=(self)"
+        }
       ]
     }
-  ]
+  ],
+  "outputDirectory": "public",
+  "buildCommand": "npm run build"
 }

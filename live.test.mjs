@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
-import live, { liveHandler } from './api/live.mjs';
+import live from './api/index.mjs';
+import { liveHandler } from './server/modules/live/index.mjs';
 
 async function request(handler, payload) {
   const get = typeof payload === 'string';

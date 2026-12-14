@@ -19,16 +19,16 @@ Ignite Promises offers up to four feeling cards after a person types or dictates
 The release contains plain JavaScript modules for the Ignite app. From the repository root, the local path works with no downloads.
 
 ```js
-import { fallback } from './matching.mjs';
+import { fallback } from './modules/checkin/index.mjs';
 
 const { source, options } = fallback('I feel worried and I am praying for peace.');
 // Check source for 'support' before showing cards.
 console.log(options.map(card => card.id));
 ```
 
-Expo and the web fallback use a supervised lexical classifier in `faith-head.mjs`. It uses 2,225 word and adjacent-word features, simple negation and 12-way logistic regression. The exported file is 162,451 bytes.
+Expo and the web fallback use a supervised lexical classifier in `modules/checkin/faith-head.mjs`. It uses 2,225 word and adjacent-word features, simple negation and 12-way logistic regression. The exported file is 162,451 bytes.
 
-The web app can additionally run [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) in a worker. It uses the frozen q8 encoder at revision `751bff37182d3f1213fa05d7196b954e230abad9` with normalized mean pooling. Only the classifier above its 384-dimensional embeddings was trained, with 4,620 fitted parameters in `semantic-head.mjs` (23,605 bytes). The web app needs to download the encoder and runtime on first use. If this fails or times out, it uses the same lexical classifier as Expo.
+The web app can additionally run [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) in a worker. It uses the frozen q8 encoder at revision `751bff37182d3f1213fa05d7196b954e230abad9` with normalized mean pooling. Only the classifier above its 384-dimensional embeddings was trained, with 4,620 fitted parameters in `modules/checkin/semantic-head.mjs` (23,605 bytes). The web app needs to download the encoder and runtime on first use. If this fails or times out, it uses the same lexical classifier as Expo.
 
 Both paths prioritize explicit feelings and exclude some negated, past and requested feelings. The web ranker adds 60% of each semantic classifier score and 40% of its example similarity to the local signals. Related cards can move up in positions two and three. For a single explicit feeling, a related fourth card may replace a weak match. Exclusions can leave fewer than four choices. Weak matches and filler words may put **Uncertain** first. These ranking values are uncalibrated. Choosing an alternative is always appropriate.
 

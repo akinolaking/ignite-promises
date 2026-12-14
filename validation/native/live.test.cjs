@@ -5,7 +5,7 @@ const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { PGlite } = require('@electric-sql/pglite');
 const { act } = require('react-test-renderer');
-const { liveHandler } = require('../../api/live.mjs');
+const { liveHandler } = require('../../server/modules/live/index.mjs');
 const { mount } = require('./harness.cjs');
 
 // Adapt Neon tagged templates to PostgreSQL parameters. Keep statements lazy so

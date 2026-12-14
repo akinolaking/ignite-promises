@@ -1,4 +1,4 @@
-import { moods } from './catalogue.mjs';
+import { moods } from '../recommendations/index.mjs';
 import { rankFaith } from './faith-head.mjs';
 
 // The retriever only sees feelings and original examples. Scripture and song

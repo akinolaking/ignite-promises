@@ -16,7 +16,7 @@ from sklearn.metrics import f1_score
 import sklearn
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "faith-head.mjs"
+OUT = HERE.parent / "modules" / "checkin" / "faith-head.mjs"
 DATA = json.loads((HERE / "examples.json").read_text())
 STOP = """a am an and are as at about after be been before by can do feel feeling feels
 for from god have has he her him i in is it jesus lord me my of on or our she so
@@ -113,7 +113,7 @@ export function rankFaith(text) {
 """
 OUT.write_text(module)
 res = subprocess.run(['node','--input-type=module','-e',
-  'import {rankFaith} from "./faith-head.mjs";import fs from "node:fs";'+
+  'import {rankFaith} from "./index.mjs";import fs from "node:fs";'+
   'console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,"utf8")).map(rankFaith)))'],
   cwd=OUT.parent, input=encode([s for s,_ in test]),capture_output=True, text=True,check=True)
 pred = json.loads(res.stdout)

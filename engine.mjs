@@ -1,7 +1,6 @@
-import { alternatives } from './alternatives.mjs';
-import { semanticScores } from './semantic-head.mjs';
-import { examples, normalize, needsSupport, rank } from './matching.mjs';
-export { fallback } from './matching.mjs';
+import { alternatives } from './modules/recommendations/index.mjs';
+import { examples, normalize, needsSupport, rank, semanticScores } from './modules/checkin/index.mjs';
+export { fallback } from './modules/checkin/index.mjs';
 
 const workerName = 'promises-feelings';
 const keys = Object.keys(examples);

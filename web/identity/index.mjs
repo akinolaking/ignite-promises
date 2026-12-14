@@ -1,4 +1,4 @@
-import { apiCredentials } from './web-request.mjs';
+import { apiCredentials } from '../shared/request.mjs';
 // Clerk's browser bundles are hosted by the Frontend API encoded in its publishable key.
 // https://clerk.com/docs/js-frontend/getting-started/quickstart
 let clerk, unsubscribe, active, loading;
