@@ -1,4 +1,4 @@
-name: Verify signed Android build 4
+name: Verify signed Android build 5
 on:
   push:
     branches: [feature/promises-edge-checkin]
@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - name: Verify the private download, signing certificate, version and application ID
         env:
-          SIGNED_APK_URL: ${{ secrets.EXPO_BUILD_FOUR_APK }}
+          SIGNED_APK_URL: ${{ secrets.EXPO_BUILD_FIVE_APK }}
         run: |
           set -eu
           [[ "$SIGNED_APK_URL" =~ ^https://expo\.dev/artifacts/eas/[a-zA-Z0-9_-]+\.apk$ ]]
@@ -31,10 +31,11 @@ jobs:
           echo "Certificate matches the registered upload key"
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
           head -1 "$RUNNER_TEMP/info"
-          grep -E "^package:.*name='com\.onenetservers\.ignitepromises'.*versionCode='4'.*versionName='1\.0\.0'" "$RUNNER_TEMP/info"
+          grep -E "^package:.*name='com\.onenetservers\.ignitepromises'.*versionCode='5'.*versionName='1\.0\.0'" "$RUNNER_TEMP/info"
           unzip -Z -1 "$apk" > "$RUNNER_TEMP/apkfiles"
           grep -qm1 '^lib/x86_64/.*so$' "$RUNNER_TEMP/apkfiles"
           sha256sum "$apk"
+          touch "$RUNNER_TEMP/verified-apk"
       - name: Install signed release on Android 15 and test guest navigation
         run: |
           set -eu
@@ -70,7 +71,28 @@ jobs:
           adb install "$RUNNER_TEMP/promises.apk"
           adb devices
           adb -s emulator-5554 shell getprop ro.build.version.sdk
-          python3 -B validation/android/smoke.py --serial emulator-5554 --output artifacts/android-smoke
+          python3 -B validation/android/smoke.py --serial emulator-5554 --extended --output artifacts/android-smoke
+      - name: Check Android link status and package update from build 4 to build 5
+        if: always()
+        env:
+          PRIOR_APK_URL: ${{ secrets.EXPO_BUILD_FOUR_APK }}
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          app=com.onenetservers.ignitepromises
+          test -f "$RUNNER_TEMP/verified-apk"
+          test "$(adb -s emulator-5554 get-state)" = device
+          adb -s emulator-5554 shell pm get-app-links "$app" | grep -F 'live.mypromises.xyz:' || echo "Domain verification unavailable"
+          [[ "$PRIOR_APK_URL" =~ ^https://expo\.dev/artifacts/eas/[a-zA-Z0-9_-]+\.apk$ ]]
+          previous="$RUNNER_TEMP/previous.apk"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 150 --retry 2 -o "$previous" "$PRIOR_APK_URL"
+          echo "044088c9f4441b5d0abbf6440b6a9c36009b9cf39bd5858a809338bfc16c781a  $previous" | sha256sum --check
+          adb -s emulator-5554 uninstall "$app"
+          adb -s emulator-5554 install "$previous"
+          adb -s emulator-5554 shell dumpsys package "$app" | grep -E 'versionCode=4[[:space:]]'
+          adb -s emulator-5554 install -r "$RUNNER_TEMP/promises.apk"
+          adb -s emulator-5554 shell dumpsys package "$app" | grep -E 'versionCode=5[[:space:]]'
+          echo "Verified build 4 to 5 package upgrade on the empty emulator profile"
       - name: Save synthetic app screens only
         if: always()
         uses: actions/upload-artifact@v5

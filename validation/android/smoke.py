@@ -15,6 +15,8 @@ PACKAGE = "com.onenetservers.ignitepromises"
 DRAFT = "I am very worried"
 CARDS = ("Worried", "Overwhelmed", "Uncertain", "Tired")
 SCENES = ("Come as you are.", "A quiet moment.", "Take it with you.")
+PRAYER = "Jesus help me trust you Amen"
+REFLECTION = "I can make time for prayer"
 
 
 class Failure(Exception):
@@ -135,11 +137,8 @@ class Smoke:
 
     def capture(self, name):
         # Avoid the launcher, the keyboard, notification panels and other apps.
-        self.alive()
-        focus = self.shell("dumpsys window windows | grep -m 1 mCurrentFocus", optional=True)
-        if PACKAGE not in focus:
-            focus = self.shell("dumpsys window | grep -m 1 mCurrentFocus", optional=True)
-        if PACKAGE not in focus or self.keyboard():
+        self.foreground()
+        if self.keyboard():
             raise Failure("capture blocked outside the guest app")
         png = self.adb("exec-out", "screencap", "-p")
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or not png.endswith(b"IEND\xaeB\x60\x82"):
@@ -148,6 +147,14 @@ class Smoke:
         (self.out / filename).write_bytes(png)
         self.shots.append(filename)
         print("PASS", name, flush=True)
+
+    def foreground(self):
+        self.alive()
+        focus = self.shell("dumpsys window windows | grep -m 1 mCurrentFocus", optional=True)
+        if PACKAGE not in focus:
+            focus = self.shell("dumpsys window | grep -m 1 mCurrentFocus", optional=True)
+        if PACKAGE not in focus:
+            raise Failure("guest app is not in foreground")
 
     def keyboard(self):
         return self.shell("dumpsys input_method | grep -q 'mInputShown=true' && echo yes || echo no") == "yes"
@@ -249,19 +256,163 @@ class Smoke:
         self.capture("restored-draft")
         self.alive()
 
+    def hide_keyboard(self, screen, expected):
+        if self.keyboard():
+            self.foreground()
+            self.shell("input keyevent KEYCODE_BACK")
+            time.sleep(.65)
+            screen = self.wait(expected)
+        if self.keyboard():
+            raise Failure("keyboard still open")
+        return screen
+
+    def write_synthetic(self, screen, prayer=False):
+        # Never pass UI data to a shell command, even when replacing a default.
+        value = PRAYER if prayer else REFLECTION
+        fields = [(p, a) for _, p, a in screen if a.get("class") == "android.widget.EditText"]
+        if len(fields) != 1 or fields[0][1].get("password") == "true":
+            raise Failure("expected a single guest input")
+        point, attrs = fields[0]
+        if attrs.get("focused") != "true":
+            self.foreground()
+            self.shell("input tap %d %d" % point)
+            time.sleep(.75)
+            screen = self.wait("Edit your prayer" if prayer else "What stands out")
+        if not any(a.get("class") == "android.widget.EditText" and a.get("focused") == "true"
+                   and a.get("password") != "true" for _, _, a in screen):
+            raise Failure("guest input lost focus")
+        self.foreground()
+        if prayer:
+            self.shell("input keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
+        self.shell("input text " + value.replace(" ", "%s"))
+        screen = self.hide_keyboard(self.wait(value), value)
+        if not any(a.get("class") == "android.widget.EditText" and a.get("text") == value
+                   for _, _, a in screen):
+            raise Failure("synthetic text did not match exactly")
+        return screen
+
+    def run_extended(self):
+        self.step = "repeat-guest-checkin"
+        screen = self.wait(DRAFT)
+        self.tap(screen, "Find my feeling")
+        screen = self.wait("What feels closest")
+        if cards(screen) != set(CARDS):
+            raise Failure("repeat suggestions missing")
+        self.tap(screen, "Worried")
+        self.tap(self.reveal(self.wait("Worried"), "See my Promise"), "See my Promise")
+        screen = self.reveal(self.wait("Make a card", 45), "Edit prayer")
+
+        self.step = "editor-cancel"
+        self.tap(screen, "Edit prayer")
+        sheet = self.hide_keyboard(self.wait("Edit your prayer"), "Edit your prayer")
+        if not find(sheet, "Close editor") or not find(sheet, "Use my words"):
+            raise Failure("editor sheet incomplete")
+        self.capture("editor")
+        self.tap(sheet, "Cancel")
+        screen = self.wait("Edit prayer")
+        if not find(screen, "Guided prayer") or find(screen, "Edit your prayer"):
+            raise Failure("cancel did not restore guided prayer")
+
+        self.step = "editor-back"
+        self.tap(screen, "Edit prayer")
+        self.write_synthetic(self.wait("Edit your prayer"), prayer=True)
+        self.foreground()
+        self.shell("input keyevent KEYCODE_BACK")
+        prompt = self.wait("Discard prayer edits")
+        if not find(prompt, "Keep editing"):
+            raise Failure("no safe return to prayer editor")
+        self.capture("editor-back-guard")
+        self.tap(prompt, "Keep editing")
+        sheet = self.hide_keyboard(self.wait("Edit your prayer"), "Edit your prayer")
+        if not find(sheet, PRAYER):
+            raise Failure("Back lost unsaved prayer")
+
+        self.step = "editor-apply"
+        self.tap(sheet, "Use my words")
+        screen = self.wait("Your own words")
+        if not find(screen, PRAYER) or find(screen, "Edit your prayer"):
+            raise Failure("edited prayer not applied")
+        self.capture("edited-prayer")
+        self.step = "guest-reflection"
+        screen = self.reveal(screen, "Write a reflection")
+        if not find(screen, "Keep for this session"):
+            raise Failure("guest-only save unavailable")
+        self.tap(screen, "Write a reflection")
+        screen = self.wait("What stands out")
+        if not find(screen, "140 characters") or not find(screen, "Keep for this session"):
+            raise Failure("expected Free guest reflection")
+        screen = self.write_synthetic(screen)
+        if not find(screen, str(len(REFLECTION)) + " / 140 characters"):
+            raise Failure("reflection counter mismatch")
+        self.capture("guest-reflection")
+        self.tap(screen, "Keep for this session")
+
+        self.step = "guest-journey"
+        screen = self.wait("Saved on this device until you close the app")
+        if not all(find(screen, key) for key in ("Your days", "Last 30 days", "Psalm 46:1", "Reflection")):
+            raise Failure("guest Journey entry missing")
+        self.capture("guest-journey")
+        self.tap(screen, "Psalm 46:1")
+        screen = self.reveal(self.wait("Make a card", 45), "Edit prayer")
+        if not find(screen, "Your own words") or not find(screen, PRAYER):
+            raise Failure("Journey lost the edited prayer")
+        self.capture("reopened-prayer")
+        self.tap(self.reveal(screen, "Read reflection"), "Read reflection")
+        screen = self.wait("What stands out")
+        if not find(screen, REFLECTION):
+            raise Failure("Journey lost the reflection")
+        self.capture("reopened-reflection")
+        self.shell("input keyevent KEYCODE_BACK")
+        self.wait("Make a card")
+        self.shell("input keyevent KEYCODE_BACK")
+
+        self.step = "guest-settings"
+        self.wait("Your days")
+        self.shell("input keyevent KEYCODE_BACK")
+        # The avatar has an explicit label, unlike Android's icon+text tab.
+        self.tap(self.wait("Your account"), "Your account")
+        screen = self.reveal(self.wait("Personal settings"), "3 days")
+        self.tap(screen, "3 days")
+        screen = self.reveal(self.wait("Weekly goal"), "Apply for this session")
+        self.capture("guest-settings")
+        self.tap(screen, "Apply for this session")
+        screen = self.wait("1 of 3 days")
+        if not find(screen, "How is your heart today"):
+            raise Failure("settings did not return to Today")
+        self.capture("guest-goal-applied")
+        self.alive()
+
+
+def report(test, failure, extended, core_passed, running=False):
+    summary = dict(passed=failure is None and not running, stage=test.step,
+                   failure=failure, screenshots=test.shots)
+    if extended:
+        summary["corePassed"] = core_passed
+        summary["extended"] = ("running" if running else "not-started" if not core_passed
+                               else "failed" if failure else "passed")
+    pending = test.out / "summary.tmp"
+    pending.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    pending.replace(test.out / "summary.json")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", default=os.getenv("ANDROID_SERIAL", "emulator-5554"))
     parser.add_argument("--output", type=Path, default=Path("artifacts/android-smoke"))
+    parser.add_argument("--extended", action="store_true", help="also edit a prayer, save a guest reflection and apply a weekly goal")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if any(args.output.iterdir()):
         parser.error("use a new or empty output directory")
     test = Smoke(args.serial, args.output)
     failure = None
+    core_passed = False
     try:
         test.run()
+        core_passed = True
+        if args.extended:
+            report(test, None, True, True, running=True)
+            test.run_extended()
     except Failure as error:
         failure = str(error)
     except Exception:
@@ -269,8 +420,7 @@ def main():
     finally:
         if test.pid:
             test.shell("rm -f " + test.temp, optional=True)
-    summary = dict(passed=failure is None, stage=test.step, failure=failure, screenshots=test.shots)
-    (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    report(test, failure, args.extended, core_passed)
     if failure:
         print("FAIL", test.step, failure, file=sys.stderr)
         return 1
