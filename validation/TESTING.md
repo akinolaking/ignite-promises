@@ -53,3 +53,13 @@ The [iOS simulator archive](https://expo.dev/accounts/onenet-servers/projects/pr
 ## On-device checks still needed
 
 Test installation, cold startup, Clerk browser return, permission refusal, background cancellation, offline restart, microphone capture, voice transcription across accents, sharing and sign-out on physical hardware. Use a separately signed iOS build for a physical iPhone. The test checkout belongs to the web app. Verify native subscription refresh after purchase and cancellation.
+
+### Native offline guest and draft recovery
+
+1. Cold-start with Wi-Fi and mobile data disabled. Choose **Continue offline as guest** if sign-in is still loading or notices are unavailable. Complete a manual and typed check-in, open the bundled verse and prayer, and keep a reflection for the current session. Verify the guest Journey opens the same text. Live and Spotify playback require a connection. Returning online clears the guest session after confirmation. Verify there is no automatic transfer into the signed-in account.
+2. With a synthetic signed-in account on a revision-aware backend, enable **Keep drafts offline** in You. Open an existing Journey reflection and put the phone in airplane mode. Edit the reflection and select **Keep offline draft**. Verify the draft is in **Review offline draft** and the saved Journey entry stays unchanged.
+3. Restore the connection. Confirm that nothing is uploaded until **Sync offline draft** is tapped. Simulate a lost save response. Retry the same draft, then verify the same selected day and exact text from both devices. Journey should confirm success only after the server acknowledges the write.
+4. Repeat with another signed-in device changing the same day before the first phone syncs. The first device should preserve the draft and display the conflict. Use **Refresh saved Journey** to review the newer version. Copy text from the original draft and reapply it to the saved entry only if the member chooses. Check that the stale revision cannot overwrite the newer entry.
+5. With an offline draft still present, sign out, revoke the authenticated session, switch accounts and force-close or restart the app. Rehearse separately for each action. The private draft must disappear for a new session or process, and sign-in must retrieve only the authenticated account’s server-confirmed history. The draft is held in memory for the verified account. The app does not write its prayer or reflection to persistent offline storage.
+
+Run `node --test validation/native/offline.test.cjs` for the synthetic cold-start, reconnect, lost-response, conflict and session-isolation checks before signed-device acceptance.

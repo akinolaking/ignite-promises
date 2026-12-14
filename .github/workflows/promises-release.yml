@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -35,6 +36,8 @@ jobs:
         run: npm run build
       - name: Journey, device, role isolation, checkout and security tests
         run: node --test --test-concurrency=2 *.test.mjs validation/db-protection/*.test.mjs mobile/release.test.mjs validation/native/*.test.cjs
+      - name: Rehearse isolated restore, API cutover and rollback
+        run: node validation/recovery/rehearse.mjs
       - name: Test browser prayer, Android smoke and Firebase Test Lab runners
         run: |
           node --test training/prayer/check_web_v2.test.mjs
@@ -70,7 +73,9 @@ jobs:
           npm install --prefix validation/browser --no-save --ignore-scripts playwright@1.56.1 axe-core@4.11.0
           validation/browser/node_modules/.bin/playwright install chromium --with-deps
       - name: Check layouts, fonts, guest journey and accessibility
-        run: node validation/browser/acceptance.mjs
+        run: |
+          node validation/browser/acceptance.mjs
+          node validation/browser/offline.mjs
       - name: Verify one-way audio with two Chromium clients and PostgreSQL
         run: node validation/browser/worship.mjs
       - name: Retain anonymous screenshots and manual review items

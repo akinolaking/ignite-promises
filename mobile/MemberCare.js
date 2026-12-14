@@ -144,7 +144,7 @@ function QuietExit({account}){
       [{text:'Cancel',style:'cancel'},{text:'Stop sharing',style:'destructive',onPress:stop}])}/>;
 }
 
-export function MemberGate({account,children}) {
+export function MemberGate({account,children,onOffline}) {
   const [home,setHome]=useState(null);
   const [retry,setRetry]=useState(0);
   const [failed,setFailed]=useState(false);
@@ -164,7 +164,8 @@ export function MemberGate({account,children}) {
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
     <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     {failed?<><Text style={s.body}>Your notices couldn’t load.</Text>
-      <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/></>:
+      <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/>
+      {onOffline&&<Action label="Continue offline as guest" plain onPress={onOffline}/>}</>:
       home?<Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>:<ActivityIndicator color={iris}/>}
     <Action label="Sign out" plain onPress={account.signOut}/>
     {!!account.userId&&<QuietExit account={account} key={account.userId}/>}

@@ -3,9 +3,12 @@
 const scale = {
   still:[0,5,9,7], rise:[5,7,0,9], rest:[9,5,0,7]
 };
+const trackLimit=20, fileLimit=200*1024*1024, manifestLimit=32000;
+const tempos=[60,72,84];
+const knownArrangement=([key,tempo])=>typeof key==='string'&&Object.hasOwn(scale,key)&&tempos.includes(tempo);
 
 export function instrumental(key,tempo){
-  if(!Object.hasOwn(scale,key)||![60,72,84].includes(tempo))throw Error('Unknown arrangement');
+  if(!knownArrangement([key,tempo]))throw Error('Unknown arrangement');
   const rate=22050, beat=60/tempo;
   const count=Math.round(rate*beat*16), bytes=count*2;
   const buffer=new ArrayBuffer(44+bytes), wave=new DataView(buffer);
@@ -69,9 +72,10 @@ export function studio({app,button,say,active}){
       <p>For nearby listening, connect your chosen output to the venue transmitter and test it with a receiver. Use one listening route at a time.</p>
       ${button('liveFile','Prepare worship set','secondary')}</details>`;
   }
-  const valid=f=>f?.type?.startsWith('audio/')&&f.size>0&&f.size<=200*1024*1024;
+  const valid=f=>f?.type?.startsWith('audio/')&&f.size>0&&f.size<=fileLimit;
   function add(files,generated){
-    if(!files.length||files.some(f=>!valid(f))||files.length+list.length>20)return say('Select 1–20 audio files up to 200 MB each.');
+    if(!files.length||files.some(f=>!valid(f))||files.length+list.length>trackLimit)return say('Select 1–20 audio files up to 200 MB each.');
+    clearPreview();
     list.push(...files.map(file=>({file,generated,permitted:!!generated,until:''})));
     changed();
   }
@@ -160,23 +164,31 @@ export function studio({app,button,say,active}){
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function restore(file){
-    if(!file||file.size>32000)return say('Select a small Promises set list.');
+    if(!file||file.size<2||file.size>manifestLimit)return say('Select a small Promises set list.');
+    clearPreview();
     const request=generation;
     try{
       const rows=JSON.parse(await file.text());
       if(request!==generation||active())return;
-      if(!Array.isArray(rows)||!rows.length||rows.length>20)throw Error();
-      const ordered=rows.map(row=>{
-        if(row.generated){
-          const [key,tempo]=row.generated;
-          return {file:instrumental(key,tempo),generated:[key,tempo],permitted:true,until:''};
+      if(!Array.isArray(rows)||!rows.length||rows.length>trackLimit)throw Error();
+      const validated=rows.map(row=>{
+        if(!row||typeof row!=='object'||Array.isArray(row))throw Error();
+        const fields=Object.keys(row);
+        if(Object.hasOwn(row,'generated')){
+          if(fields.length!==1||!Array.isArray(row.generated)||row.generated.length!==2||!knownArrangement(row.generated))
+            throw Error();
+          return {generated:row.generated};
         }
+        if(fields.length!==3||typeof row.name!=='string'||!row.name||
+            !Number.isSafeInteger(row.size)||row.size<1||row.size>fileLimit||!Number.isSafeInteger(row.time))throw Error();
         const f=list.find(r=>!r.generated&&r.file.name===row.name&&r.file.size===row.size&&r.file.lastModified===row.time);
         if(!f)throw Error();
-        return {file:f.file,permitted:false,until:''};
+        return {file:f.file};
       });
+      const ordered=validated.map(({file,generated})=>generated?
+        {file:instrumental(...generated),generated,permitted:true,until:''}:{file,permitted:false,until:''});
       clearPreview();list=ordered;changed();say('Set restored. Review permission for each recording.');
-    }catch{say('Check the list and select the matching audio files first.');}
+    }catch{if(request===generation&&!active())say('Check the list and select the matching audio files first.');}
   }
   function mount(){
     if(!app.querySelector('[data-set-editor]'))return;
@@ -192,7 +204,7 @@ export function studio({app,button,say,active}){
     if(!all)return;
     if(!list.length){
       const files=Array.from(app.querySelector('[data-recording]')?.files||[]);
-      if(!files.length||files.length>20||files.some(f=>!valid(f)))return say('Select 1–20 audio files up to 200 MB each.');
+      if(!files.length||files.length>trackLimit||files.some(f=>!valid(f)))return say('Select 1–20 audio files up to 200 MB each.');
       if(!all.checked)return say('Confirm you have permission before sharing.');
       list=files.map(file=>({file,permitted:true,until:''}));
     }

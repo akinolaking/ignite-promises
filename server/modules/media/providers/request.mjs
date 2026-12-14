@@ -14,5 +14,5 @@ export async function request(stage, url, options) {
     if (signal.aborted || error?.name === 'TimeoutError') status = 'timeout';
   }
   console.warn(JSON.stringify({ event: 'media.request_failed', stage, status }));
-  throw new Error('Provider unavailable');
+  throw Object.assign(new Error('Provider unavailable'), { status });
 }

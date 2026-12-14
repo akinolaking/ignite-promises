@@ -1,17 +1,24 @@
+import { createHash } from 'node:crypto';
 import { request } from './request.mjs';
 
 const trackPattern = /^[a-zA-Z0-9]{22}$/;
 
-let token;
-const pending=new Map();
-async function spotifyToken(id,secret) {
-  if (token?.client===id && token.until>Date.now()) return token.value;
-  // An expanded suggestion list starts four fixed lookups at once. Send
-  // only one authorisation request for the same configured client.
-  if (pending.has(id)) return pending.get(id);
-  const task=requestToken(id,secret);
-  pending.set(id,task);
-  try {return await task;} finally {pending.delete(id);}
+let grant;
+function credentialGrant(id, secret) {
+  const revision=createHash('sha256').update(JSON.stringify([id,secret])).digest('hex');
+  // A replacement secret for the same client must obtain a fresh grant.
+  // An earlier grant may finish, but cannot replace this one.
+  if (grant?.revision!==revision) grant={revision,token:null,pending:null};
+  return grant;
+}
+async function spotifyToken(current,id,secret) {
+  if (current.token?.until>Date.now()) return current.token;
+  if (current.pending) return current.pending;
+  current.pending=requestToken(id,secret);
+  try {
+    current.token=await current.pending;
+    return current.token;
+  } finally { current.pending=null; }
 }
 async function requestToken(id,secret) {
   const payload = await request('spotify.oauth', 'https://accounts.spotify.com/api/token', {
@@ -22,14 +29,16 @@ async function requestToken(id,secret) {
     },
     body: 'grant_type=client_credentials'
   });
-  if (typeof payload?.access_token!=='string' || !payload.access_token || /[\r\n]/.test(payload.access_token)) throw new Error('Spotify authorisation unavailable');
-  token = { client: id, value: payload.access_token, until: Date.now() + (payload.expires_in - 60) * 1000 };
-  return token.value;
+  if (typeof payload?.access_token!=='string' || !payload.access_token || /[\r\n]/.test(payload.access_token) ||
+      !Number.isFinite(payload.expires_in) || payload.expires_in<=0)
+    throw new Error('Spotify authorisation unavailable');
+  return {value:payload.access_token,until:Date.now()+(payload.expires_in-60)*1000};
 }
 
 export async function track(mood) {
   const { SPOTIFY_CLIENT_ID: id, SPOTIFY_CLIENT_SECRET: secret, SPOTIFY_MARKET: market = 'GB' } = process.env;
-  if (!id || !secret || !/^[A-Z]{2}$/.test(market)) return 'missing_config';
+  if (!id || !secret) { grant=undefined; return 'missing_config'; }
+  if (!/^[A-Z]{2}$/.test(market)) return 'missing_config';
   const direct = trackPattern.test(mood.trackId || '');
   const artist = mood.artist.split(' & ')[0];
   const query = new URLSearchParams({ market });
@@ -40,9 +49,28 @@ export async function track(mood) {
   }
   const path = direct ? 'tracks/' + mood.trackId : 'search';
   const stage = direct ? 'spotify.track' : 'spotify.search';
-  const data = await request(stage, 'https://api.spotify.com/v1/' + path + '?' + query, {
-    headers: { Authorization: 'Bearer ' + await spotifyToken(id, secret) }
+  const current=credentialGrant(id,secret);
+  const find=token=>request(stage,'https://api.spotify.com/v1/'+path+'?'+query,{
+    headers:{Authorization:'Bearer '+token.value}
   });
+  let used=await spotifyToken(current,id,secret);
+  if(grant!==current)throw new Error('Provider configuration changed');
+  let data;
+  try {
+    data=await find(used);
+  } catch(error) {
+    if(error.status!==401)throw error;
+    if(current.token===used)current.token=null;
+    // A request started before rotation must not refresh retired credentials.
+    if(grant!==current)throw error;
+    used=await spotifyToken(current,id,secret);
+    if(grant!==current)throw error;
+    try{data=await find(used);}
+    catch(retry){
+      if(retry.status===401&&current.token===used)current.token=null;
+      throw retry;
+    }
+  }
   const lower = text => text.trim().toLowerCase();
   const items=direct ? [data] : data?.tracks?.items;
   if (!Array.isArray(items)) return null;

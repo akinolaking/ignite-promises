@@ -4,8 +4,12 @@ module.exports = ({config}) => {
   const host = channel === 'production' ? 'live.mypromises.xyz' :
     channel === 'testing' ? 'ignite-promises-testing.vercel.app' : null;
   if (!host) return config;
-  return {...config, android: {...config.android, intentFilters: [{
-    action: 'VIEW', autoVerify: true, category: ['BROWSABLE','DEFAULT'],
-    data: [{scheme: 'https', host, pathPrefix: '/j/'}]
-  }]}};
+  return {
+    ...config,
+    ios: {...config.ios, associatedDomains: ['applinks:' + host]},
+    android: {...config.android, intentFilters: [{
+      action: 'VIEW', autoVerify: true, category: ['BROWSABLE','DEFAULT'],
+      data: [{scheme: 'https', host, pathPrefix: '/j/'}],
+    }]},
+  };
 };

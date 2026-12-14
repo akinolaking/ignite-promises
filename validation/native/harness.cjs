@@ -35,9 +35,10 @@ function loadScreen(name, mocks, fetch, config=env) {
   return mod.exports;
 }
 
-async function mount(t, { testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
+async function mount(t, { testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, authLoaded=true, online=true,
+  platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
   const config=testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env;
-  const stateListeners = new Set(), urlListeners=new Set(), links=[], stored=new Map();
+  const stateListeners = new Set(), networkListeners=new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [],backHandlers=new Set();
   const liveAudio=[], authLaunches=[],shares=[];
@@ -94,12 +95,16 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     expo: { isRunningInExpoGo: () => !configured },
     '@clerk/expo': {
       ClerkProvider: ({ children }) => children,
-      useAuth: () => ({ isLoaded: true, isSignedIn: signedIn, userId: user.id, sessionId: session.id }),
+      useAuth: () => ({ isLoaded: authLoaded, isSignedIn: signedIn, userId: user.id, sessionId: session.id }),
       useSession: () => ({ session: signedIn ? session : null }),
       useUser: () => ({ user: signedIn ? user : null }),
     },
     '@clerk/expo/hosted-auth': { useHostedAuth: () => ({startHostedAuth:async options=>{authLaunches.push(options);return authSucceeds?{createdSessionId:session.id}:{};}}) },
     '@clerk/expo/token-cache': { tokenCache: {} },
+    'expo-network':{
+      getNetworkStateAsync:async()=>({isConnected:online,isInternetReachable:online}),
+      addNetworkStateListener(fn){networkListeners.add(fn);return {remove:()=>networkListeners.delete(fn)};},
+    },
     'expo-crypto': { randomUUID },
     'expo-audio': {
       requestRecordingPermissionsAsync:()=>audioCapture?.permission()??{granted:false},
@@ -159,6 +164,7 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     await act(async () => tree.unmount());
     assert.equal(backHandlers.size,0,'Back handlers leaked after unmount');
     assert.equal(stateListeners.size, 0, 'AppState observers leaked after unmount');
+    assert.equal(networkListeners.size, 0, 'Network observers leaked after unmount');
     assert.equal(urlListeners.size, 0, 'Link listeners leaked after unmount');
     if (failures.length) throw failures[0];
   });
@@ -182,6 +188,10 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     appState.currentState = state;
     await act(async () => { for (const fn of stateListeners) fn(state); });
   }
+  async function setOnline(value) {
+    online=value;
+    await act(async()=>{for(const fn of networkListeners)fn({isConnected:online,isInternetReachable:online});});
+  }
   function disabled(label) {
     const button=tree.root.findAllByType('Pressable').find(n=>n.props.accessibilityLabel===label||text(n).trim().startsWith(label));
     assert.ok(button,'Missing button '+label+' on '+screen());
@@ -202,6 +212,7 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
   }
   async function changeIdentity(member) {
     signedIn=!!member;
+    authLoaded=true;
     session.id='session-'+(member||'signed-out');
     user.id='user-'+(member||'none');
     user.firstName=member||'';
@@ -214,7 +225,7 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     await act(async()=>{await action.onPress?.();});
   }
   const field=()=>tree.root.findByType('TextInput').props.value;
-  return { root:tree.root,back,field,tap, input, has, authLaunches, shares, screen, setAppState, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { root:tree.root,back,field,tap, input, has, authLaunches, shares, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount, loadScreen };

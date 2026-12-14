@@ -15,6 +15,7 @@ const { key, base, production } = mobileConfig({
 const disabled = async () => false;
 const empty = { profile: {}, history: [], sync: false, adFree: false, access: 'unavailable' };
 const paused = { ...empty, paused: true, error: 'Account access is paused.' };
+const expired = { ...empty, expired: true, error: 'Your session has ended. Sign in again to continue.' };
 const pauseState=error=>({...paused,selfPaused:error?.selfPaused===true});
 const changed = () => new Error('Your account changed. Please try again.');
 
@@ -70,7 +71,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   if (!anonymous) {
     if (!session) throw new Error('Sign in to continue.');
     const token = await session.getToken();
-    if (!token || signal?.aborted || operation?.aborted) throw changed();
+    if (signal?.aborted || operation?.aborted) throw changed();
+    if (!token) throw Object.assign(changed(), {status:401, authenticated:true});
     headers.Authorization = 'Bearer ' + token;
   }
   if (data !== undefined) headers['Content-Type'] = 'application/json';
@@ -88,7 +90,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
       const detail = status || ministry || response.status === 403 || response.status === 409 ? await response.json().catch(() => null) : null;
       throw Object.assign(new Error('Request failed.'), {
         ...(status || ministry || (response.status===409 && journey) ? {code: detail?.code} : {}),
-        status: response.status, paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
+        status: response.status, authenticated: !anonymous,
+        paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
         selfPaused: !anonymous && detail?.code === 'self_paused',
       });
     }
@@ -107,6 +110,10 @@ const guest = {
   connected: !!base, production, base,
   api: (path, method, data, operation) => request(path, method, data, null, null, operation),
   signIn: disabled, signUp: disabled, signOut: disabled, refreshAccess: disabled,
+};
+export const offlineGuest = {
+  ...guest, connected:false, base:null, offline:true,
+  api:async()=>{throw new Error('Return online to use this feature.');},
 };
 
 // This subtree is keyed by the Clerk session. Signing out or switching accounts
@@ -128,7 +135,10 @@ function AccountSession({ children, session, user, signOut }) {
     const current = owner.current;
     if (!current || current.signal.aborted) return Promise.reject(changed());
     return request(path, method, data, current.session, current.signal, operation).catch(err => {
-      if (!current.signal.aborted && err.paused) setCloud(pauseState(err));
+      if (!current.signal.aborted) {
+        if (err.paused) setCloud(pauseState(err));
+        else if (err.authenticated && err.status===401) setCloud(expired);
+      }
       throw err;
     });
   }, []);
@@ -140,7 +150,7 @@ function AccountSession({ children, session, user, signOut }) {
       if (!mounted) return;
       setCloud(loadedAccount(result));
     }).catch(err => {
-      if (mounted) setCloud(err.paused ? pauseState(err) : { ...empty, error: err.status === 403
+      if (mounted && !(err.authenticated && err.status===401)) setCloud(err.paused ? pauseState(err) : { ...empty, error: err.status === 403
         ? 'Account access is restricted.' : 'Could not load your account. Changes will stay in this session.' });
     });
     return () => { mounted = false; };
@@ -156,22 +166,22 @@ function AccountSession({ children, session, user, signOut }) {
     refreshing.current = (async () => {
       try {
         if (!base) return false;
-        const result = await api(cloud?.paused ? '/api/me' : '/api/me?access=1');
+        const result = await api(cloud?.paused || cloud?.expired ? '/api/me' : '/api/me?access=1');
         if (current.signal.aborted) return false;
         const next = plan(result);
         if (base && typeof result?.adFree !== 'boolean') throw changed();
-        if (cloud?.paused) setCloud(loadedAccount(result));
-        else setCloud(old => old?.paused ? old : { ...old, proUntil:null, ...next });
+        if (cloud?.paused || cloud?.expired) setCloud(loadedAccount(result));
+        else setCloud(old => old?.paused || old?.expired ? old : { ...old, proUntil:null, ...next });
         return next.access;
       } catch (err) {
-        if (!current.signal.aborted && base && !err.paused && [401,403].includes(err.status)) {
-          setCloud(old => old?.paused ? old : { ...old, access:'unavailable', adFree:false });
+        if (!current.signal.aborted && base && !err.paused && err.status===403) {
+          setCloud(old => old?.paused || old?.expired ? old : { ...old, access:'unavailable', adFree:false });
         }
         return false;
       }
     })().finally(() => { refreshing.current = null; });
     return refreshing.current;
-  }, [api,user,cloud?.paused]);
+  }, [api,user,cloud?.paused,cloud?.expired]);
 
   useEffect(() => {
     if (!session || (base && !cloud)) return;
@@ -243,7 +253,7 @@ function AccountSession({ children, session, user, signOut }) {
     signIn: () => authenticate('sign-in'), signUp: () => authenticate('sign-up'),
     signOut: () => authenticate('sign-out'),
   };
-  return <React.Fragment key={cloud?.paused ? 'paused' : ready ? 'ready' : 'loading'}>{children(account)}</React.Fragment>;
+  return <React.Fragment key={cloud?.paused ? 'paused' : cloud?.expired ? 'expired' : ready ? 'ready' : 'loading'}>{children(account)}</React.Fragment>;
 }
 
 function HostedAccounts({ children }) {

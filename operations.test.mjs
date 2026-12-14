@@ -370,12 +370,19 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  const disable={action:'control',provider:'music',enabled:false};
  await call(technician,'cockpit',disable,403);
  await call(staff,'cockpit',{...disable,provider:'unknown'},400);
- await call(staff,'cockpit',{...disable,key:'sensitive'},400);
+ await call(staff,'cockpit',{...disable,key:'synthetic-provider-secret'},400);
+ assert.equal((await call(staff,'cockpit',disable,403,6)).code,'mfa_required');
  assert.deepEqual(await ops.mediaPolicy(),{music:true,scripture:true,generated:true});
- await admin(disable);
+ assert.deepEqual(await admin(disable),{provider:'music',enabled:false});
  assert.equal((await ops.mediaPolicy()).music,false);
- assert.ok((await admin()).audit.some(a=>a.event==='provider.paused'));
- await admin({...disable,enabled:true});
+ assert.deepEqual(await admin({...disable,enabled:true}),{provider:'music',enabled:true});
+ const restored=await admin();
+ const musicAudit=restored.audit.filter(row=>row.subject==='music');
+ assert.deepEqual(musicAudit.map(({actor,role,event})=>({actor,role,event})).sort((a,b)=>a.event.localeCompare(b.event)),[
+  {actor:staff,role:'admin',event:'provider.enabled'},
+  {actor:staff,role:'admin',event:'provider.paused'}
+ ]);
+ assert.doesNotMatch(JSON.stringify(restored),/synthetic-provider-secret/);
  const declined=await admin(invite(bob,'reviewer','Bob'));
  await call(bob,'cockpit',{action:'declineInvite',id:declined.id});
  await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:declined.id},409);
