@@ -122,6 +122,13 @@ Keep the private files outside the checkout. [review_v2.py](review_v2.py) checks
 python3 -I -B review_v2.py /private/v2/synthetic-review.json --artifacts /private/v2
 ```
 
+To compare the training checks with the current browser filter, run [check_web_v2.mjs](check_web_v2.mjs) with Node 24 and Python 3.11 or 3.12. It verifies the same report bytes offline before calling the app's `screenPrayer` on each draft. It emits aggregate counts only. The overlap compares the expanded mechanical screen with the web screen. No previous prayer is available in these cases, so the browser's prior-prayer copy check uses only the built-in catalogue. This measures filter acceptance, not device performance or meaning. Exit code 3 always requires manual review. Exit code 2 indicates a failed verification.
+
+```sh
+node --test check_web_v2.test.mjs
+node check_web_v2.mjs /private/v2/synthetic-review.json
+```
+
 ## Future on-device packaging
 
 The mobile project does not yet include a Qwen inference runtime. The optional browser feature uses the browser's own model. A download pin cannot approve an unreviewed candidate or enable inference.

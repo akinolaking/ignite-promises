@@ -202,7 +202,7 @@ function week(){
   const count=days.filter(x=>x.saved).length;
   return `<section class="week"><div class="between"><h2>This week</h2>
     ${button('journey',(profile.showScore?count+' of '+profile.goal+' days':'Journey')+icon('next'),'inline')}</div>
-    <div class="days">${days.map(({d,saved})=>`<span aria-label="${dateLabel(d)}${saved?', checked in':''}"><i class="${saved?'done':iso(d)===iso()?'now':''}">${saved?icon('tick'):''}</i>${dateLabel(d,{weekday:'narrow'})}</span>`).join('')}</div></section>`;
+    <div class="days">${days.map(({d,saved})=>`<span role="img" aria-label="${dateLabel(d)}${saved?', checked in':''}"><i class="${saved?'done':iso(d)===iso()?'now':''}">${saved?icon('tick'):''}</i>${dateLabel(d,{weekday:'narrow'})}</span>`).join('')}</div></section>`;
 }
 function today(){
   clearDraft();

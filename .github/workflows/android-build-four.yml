@@ -1,0 +1,65 @@
+name: Verify signed Android build 4
+on:
+  push:
+    branches: [feature/promises-edge-checkin]
+    paths: ['.github/workflows/android-build-four.yml','validation/android/**']
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.repository == 'akinolaking/ignite-promises' && github.ref == 'refs/heads/feature/promises-edge-checkin'
+    runs-on: ubuntu-24.04
+    environment: promises-android-build-4-check
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the private download, signing certificate, version and application ID
+        env:
+          SIGNED_APK_URL: ${{ secrets.EXPO_BUILD_FOUR_APK }}
+        run: |
+          set -eu
+          [[ "$SIGNED_APK_URL" =~ ^https://expo\.dev/artifacts/eas/[a-zA-Z0-9_-]+\.apk$ ]]
+          apk="$RUNNER_TEMP/promises.apk"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 150 --retry 2 --output "$apk" "$SIGNED_APK_URL"
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/signature"
+          grep -qi '^Signer #1 certificate SHA-256 digest: 0afd5202928562aaa9d5ce50ede6a1d1f9c0533e02a5dcc5572598e65889fa23$' "$RUNNER_TEMP/signature"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
+          grep -E "^package: name='com\.onenetservers\.ignitepromises' versionCode='4' versionName='1\.0\.0'" "$RUNNER_TEMP/info"
+          grep "^native-code:" "$RUNNER_TEMP/info"
+          sha256sum "$apk"
+      - name: Start clean Android 15 emulator
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" > "$RUNNER_TEMP/sdk.log"
+          echo no | avdmanager create avd -f -n promises -k "system-images;android-35;google_apis;x86_64" --device pixel_6
+          adb start-server
+          emulator -avd promises -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          for i in {1..100}; do
+            if ! kill -0 "$emulator_pid"; then tail -25 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell wm size 1080x2400
+          adb shell wm density 420
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$key" 0; done
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb install "$RUNNER_TEMP/promises.apk"
+      - name: Exercise guest journey, reading and system Back
+        run: python3 -B validation/android/smoke.py --serial emulator-5554 --output artifacts/android-smoke
+      - name: Save synthetic app screens only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-guest-screens
+          path: artifacts/android-smoke
+          retention-days: 3

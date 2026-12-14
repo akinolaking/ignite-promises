@@ -18,6 +18,7 @@ In [Expo Builds](https://expo.dev/accounts/onenet-servers/projects/promises/buil
 | EAS profile | Android | iOS | Backend |
 | --- | --- | --- | --- |
 | `testing` | Debug APK | Simulator | Testing |
+| `release-apk` | Signed direct APK | Not used | Production |
 | `device` | Signed APK | Ad hoc internal distribution | Testing |
 | `production` | Store bundle | Store build for TestFlight | Production |
 
