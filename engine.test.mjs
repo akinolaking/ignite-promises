@@ -55,7 +55,7 @@ test('ranked choices combine signals without sharing scripture, track data or ra
     onProgress: n => progress.push(n),
     embed: async batch => {
       assert.equal(batch[0], input);
-      assert.equal(batch.length, 13);
+      assert.equal(batch.length, 25);
       for (const mood of moods) {
         assert.ok(!batch.includes(mood.verse));
         assert.ok(!batch.includes(mood.artist));
@@ -115,4 +115,26 @@ test('superseded worker terminates and download timeout uses local results', asy
   t.mock.timers.tick(18001);
   assert.deepEqual(await second, fallback('peaceful'));
   assert.equal(stopped, 2);
+});
+
+test('only original situation descriptions are embedded for both pairings', async () => {
+  const { readings, chooseReading } = await import('./pairings.mjs');
+  assert.equal(readings.length,24);
+  assert.equal(new Set(readings.map(x=>x.ref)).size,24);
+  assert.equal(new Set(readings.map(x=>x.song)).size,24);
+  const result=await suggest('I am worried and replaying a conversation', {
+    embed:async batch=>{
+      for(const item of readings){
+        for(const key of ['verse','prayer','artist','song']) assert.ok(!batch.includes(item[key]));
+      }
+      return batch.map((_,i)=>i===0||i===13?[1,0]:[0,1]);
+    }
+  });
+  assert.equal(result.preferences.worried,true);
+  const first=chooseReading('worried');
+  const history=[{moodId:'worried',ref:first.ref}];
+  assert.equal(chooseReading('worried',history).ref,'Psalm 94:19');
+  assert.equal(chooseReading('worried',history,false).ref,first.ref);
+  assert.equal(chooseReading('worried',[],true).ref,'Psalm 94:19');
+  assert.equal(chooseReading('worried',history,undefined,first.ref).ref,first.ref);
 });

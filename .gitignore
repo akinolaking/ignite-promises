@@ -6,3 +6,8 @@ node_modules/
 __pycache__/
 training/*.npy
 training/*.npz
+
+.expo/
+dist/
+mobile/android/
+mobile/ios/

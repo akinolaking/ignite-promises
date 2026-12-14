@@ -1,0 +1,88 @@
+// World English Bible Classic, public domain, verified against eBible.org.
+// Only context describes a user's situation for matching. Resolve media after selection.
+export const alternatives = {
+  worried: {
+    verse: 'In the multitude of my thoughts within me, your comforts delight my soul.',
+    ref: 'Psalm 94:19', chapter: 'PSA.94',
+    prayer: 'Lord, I keep turning the same thoughts over in my mind. Help me breathe slowly and receive your comfort. Amen.',
+    song: 'In Control (Acoustic)', artist: 'Hillsong Worship & Ben Fielding',
+    context: 'My thoughts are racing. I keep replaying a conversation and imagining everything that could go wrong.',
+  },
+  grateful: {
+    verse: 'Yahweh has done great things for us, and we are glad.',
+    ref: 'Psalm 126:3', chapter: 'PSA.126',
+    prayer: 'God, thank you for this good news. Help me celebrate with the people who stood by me. Amen.',
+    song: 'Thank You Lord', artist: 'Don Moen',
+    context: 'My family finally received good news after a long wait. I want to celebrate this milestone together.',
+  },
+  peaceful: {
+    verse: 'In peace I will both lay myself down and sleep, for you alone, Yahweh, make me live in safety.',
+    ref: 'Psalm 4:8', chapter: 'PSA.4',
+    prayer: 'Father, thank you for carrying me through today. I leave tomorrow with you as I fall asleep. Amen.',
+    song: 'It Is Well', artist: 'Bethel Music & Kristene DiMarco',
+    context: 'The house is quiet tonight. I feel settled and ready to go to bed after a full day.',
+  },
+  lost: {
+    verse: 'Show me your ways, Yahweh. Teach me your paths.',
+    ref: 'Psalm 25:4', chapter: 'PSA.25',
+    prayer: 'Lord, I have a choice to make. Help me listen to wise advice and recognise the way that honours you. Amen.',
+    song: 'Give Me Faith', artist: 'Elevation Worship',
+    context: 'I have two offers and cannot decide which opportunity fits my values or the life I want.',
+  },
+  tired: {
+    verse: 'He gives power to the weak. He increases the strength of him who has no might.',
+    ref: 'Isaiah 40:29', chapter: 'ISA.40',
+    prayer: 'Lord, I feel worn out from caring for others. Give me strength to ask for help and time to recover. Amen.',
+    song: 'Strength of My Life', artist: 'Vertical Worship',
+    context: 'I have been looking after someone who is ill for months. I am drained and need someone to take a turn.',
+  },
+  sad: {
+    verse: 'You count my wanderings. You put my tears into your container. Aren’t they in your book?',
+    ref: 'Psalm 56:8', chapter: 'PSA.56',
+    prayer: 'God, I miss someone I love. Sit with me as I remember them and give me room to cry. Amen.',
+    song: 'I Will Carry You', artist: 'Ellie Holcomb',
+    context: 'Today marks the anniversary of a death. Familiar places bring back memories and I miss them deeply.',
+  },
+  overwhelmed: {
+    verse: 'From the end of the earth, I will call to you when my heart is overwhelmed. Lead me to the rock that is higher than I.',
+    ref: 'Psalm 61:2', chapter: 'PSA.61',
+    prayer: 'Jesus, everything feels urgent. Help me pause and choose the one thing that needs my attention now. Amen.',
+    song: 'Run To The Father', artist: 'Cody Carnes',
+    context: 'Deadlines are piling up, my phone keeps buzzing and I cannot decide which task to start first.',
+  },
+  uncertain: {
+    verse: 'Wait for Yahweh. Be strong, and let your heart take courage. Yes, wait for Yahweh.',
+    ref: 'Psalm 27:14', chapter: 'PSA.27',
+    prayer: 'Father, waiting for an answer is hard. Give me courage to live this day while I wait. Amen.',
+    song: 'Too Faithful', artist: 'Moses Bliss',
+    context: 'I have done all I can and am still waiting for the results. I keep checking for a reply.',
+  },
+  financial: {
+    verse: 'Give us today our daily bread.',
+    ref: 'Matthew 6:11', chapter: 'MAT.6',
+    prayer: 'Father, you know what my family needs to eat today. Help me find support and accept it without shame. Amen.',
+    song: 'God Will Make a Way', artist: 'Don Moen',
+    context: 'Payday is still a week away and I do not have enough money for groceries or meals for the children.',
+  },
+  lonely: {
+    verse: 'Turn to me, and have mercy on me, for I am desolate and afflicted.',
+    ref: 'Psalm 25:16', chapter: 'PSA.25',
+    prayer: 'Jesus, I feel invisible even in a crowd. Remind me I am loved and help me start one honest conversation. Amen.',
+    song: 'Excess Love', artist: 'Mercy Chinwo',
+    context: 'I moved to a new city. I meet people all day but still feel like an outsider and miss having close friends.',
+  },
+  hopeful: {
+    verse: 'I wait for Yahweh. My soul waits. I hope in his word.',
+    ref: 'Psalm 130:5', chapter: 'PSA.130',
+    prayer: 'Lord, I am ready to try again. Help me begin with patience and trust you as I learn. Amen.',
+    song: 'Believe For It (Live)', artist: 'CeCe Winans',
+    context: 'After a setback I finally feel ready to start again. I am excited to give my plans another chance.',
+  },
+  angry: {
+    verse: 'Set a watch, Yahweh, before my mouth. Keep the door of my lips.',
+    ref: 'Psalm 141:3', chapter: 'PSA.141',
+    prayer: 'Lord, I want to lash out. Give me time to cool down and help me set a clear boundary without causing harm. Amen.',
+    song: 'Create In Me a Clean Heart', artist: 'Keith Green',
+    context: 'Someone insulted me in a message. I am furious and tempted to send a harsh reply that I might regret.',
+  },
+}

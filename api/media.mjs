@@ -1,4 +1,4 @@
-import { moods } from '../catalogue.mjs';
+import { readings } from '../pairings.mjs';
 import { bad, endpoint } from './_lib/server.mjs';
 
 // The API looks up independently curated content. It accepts no transcript or free-form search.
@@ -78,7 +78,7 @@ async function music(mood) {
 
 export default endpoint(['GET'], async req => {
   const params = new URL(req.url, 'https://promises.invalid').searchParams;
-  const mood = moods.find(m => m.id === params.get('id'));
+  const mood = readings.find(m => m.key === params.get('id'));
   if (!mood || params.size !== 1) bad('Choose a known theme');
   const [passage, track] = await Promise.all([scripture(mood), music(mood)]);
   return { ...passage, ...track };

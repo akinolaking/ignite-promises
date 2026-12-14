@@ -1,0 +1,190 @@
+import React, { memo, useMemo, useRef, useState } from 'react';
+import {
+  Alert, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
+  useWindowDimensions, View,
+} from 'react-native';
+import Svg, { Path, SvgXml } from 'react-native-svg';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
+import { landscape } from '../artwork.mjs';
+
+const scenes = {
+  blue:   { label: 'Blue hour',   base: '#091331', accent: '#FFD2AC' },
+  night:  { label: 'Midnight',    base: '#060C23', accent: '#C0D7FF' },
+  green:  { label: 'Still water', base: '#051C25', accent: '#FFE5A3' },
+  purple: { label: 'Lilac dusk',  base: '#180F33', accent: '#FFD0CC' },
+};
+const accent = '#414FE7';
+const ink = '#121A34';
+const mist = '#F3F6FC';
+const sceneKey = value => Object.prototype.hasOwnProperty.call(scenes,value) ? value : 'blue';
+
+export const Landscape = memo(function Landscape({ scene='blue' }) {
+  const xml = useMemo(() => landscape(sceneKey(scene)), [scene]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no-hide-descendants">
+      <SvgXml xml={xml} width="100%" height="100%" />
+    </View>
+  );
+});
+
+function Icon({share=false}) {
+  return <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+    <Path d={share ? 'M12 15V3m-5 5 5-5 5 5M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6' : 'M20 12H4m7-7-7 7 7 7'}
+      stroke={share ? '#FFF' : ink} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>;
+}
+
+// The captured view contains exactly the visible card. No other profile fields,
+// journalling, prompts, controls or audio transcripts are part of this hierarchy.
+function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
+  const height = width*(story ? 16/9 : 1);
+  const palette = scenes[scene];
+  const type = width * (story ? .092 : .067);
+  return <View style={s.preview}>
+    <View ref={cardRef} collapsable={false} accessible
+      accessibilityLabel={[verse,source,byline].filter(Boolean).join('. ')}
+      style={{width,height,backgroundColor:palette.base,overflow:'hidden'}}>
+      <View style={{height:width*300/362}}>
+        <Landscape scene={scene}/>
+      </View>
+      <View style={[s.copy,{top:story ? '32%' : '46%',bottom:story?'17%':'13%'}]}>
+        <Text allowFontScaling={false} adjustsFontSizeToFit minimumFontScale={.48}
+          style={[s.passage,{fontSize:type,lineHeight:type*1.16}]}>
+          {verse}
+        </Text>
+        <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit
+          style={[s.source,{marginTop:width*.04,fontSize:width*(story ? .052 : .037),color:palette.accent}]}>
+          {source}
+        </Text>
+      </View>
+      <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit
+        style={[s.signature,{fontSize:width*(story ? .046 : .034),bottom:story?'9%':'5%'}]}>
+        {byline ? 'Promises   ·   ' + byline : 'Promises'}
+      </Text>
+    </View>
+  </View>;
+}
+
+export function CardStudio({media, name='', scene='blue', onBack}) {
+  const { width, height } = useWindowDimensions();
+  const [art, setArt] = useState(()=>sceneKey(scene));
+  const [story,setStory] = useState(true);
+  const [signed,setSigned] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const card = useRef(null);
+  const sharing = useRef(false);
+  const byline = String(name || '').trim().replace(/\s+/g,' ');
+  const verse = media?.verse?.trim() || '';
+  const source = [media?.ref,media?.version].filter(Boolean).join('  ·  ');
+  const size = Math.floor(Math.min(width-56, story ? Math.min(264,Math.max(188,height*.25)) : 332));
+
+  async function shareCard() {
+    if (sharing.current || !card.current || !verse || !media?.ref) return;
+    sharing.current = true;
+    setBusy(true);
+    try {
+      if (!await Sharing.isAvailableAsync()) {
+        Alert.alert('Sharing unavailable','This device cannot share a picture right now.');
+        return;
+      }
+      // View Shot 6.1 uses points on iOS and integer pixels on Android.
+      const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
+      const uri = await captureRef(card.current,{
+        result:'tmpfile', format:'png', quality:1,
+        width:1080/scale, height:(story ? 1920 : 1080)/scale,
+      });
+      await Sharing.shareAsync(uri,{
+        mimeType:'image/png', UTI:'public.png', dialogTitle:'Share your Promise',
+      });
+    } catch {
+      Alert.alert('Unable to share','Your card is still here. Please try again.');
+    } finally {
+      sharing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <View style={s.page}>
+    <View style={s.bar}>
+      <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back"
+        style={({pressed})=>[s.back,pressed && s.pressed]}><Icon/></Pressable>
+      <Text style={s.title} accessibilityRole="header">Card studio</Text>
+      <View style={{width:44}}/>
+    </View>
+    <ScrollView removeClippedSubviews={false} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+      <VerseCard cardRef={card} width={size} story={story} scene={art} verse={verse}
+        source={source} byline={signed ? byline : ''}/>
+      <View style={s.options}>
+        <Text style={s.heading}>Make it yours.</Text>
+        <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="Card format">
+          {[true,false].map(isStory=>{
+            const active = isStory===story;
+            return <Pressable key={String(isStory)} accessibilityRole="radio" accessibilityState={{checked:active}}
+              disabled={busy} style={[s.segment,active && s.active]} onPress={()=>setStory(isStory)}>
+              <View style={[s.ratio,{width:isStory?11:15,height:isStory?18:15,borderColor:active?accent:'#56637E'}]}/>
+              <Text style={[s.segmentText,active && s.selected]}>{isStory?'Story':'Square'}</Text>
+            </Pressable>;
+          })}
+        </View>
+        <View style={s.palette} accessibilityRole="radiogroup" accessibilityLabel="Background">
+          {Object.entries(scenes).map(([id,option])=>
+            <Pressable key={id} accessibilityRole="radio" accessibilityState={{checked:art===id}}
+              disabled={busy} onPress={()=>setArt(id)} style={s.swatch}>
+              <View style={[s.ring,art===id&&{borderColor:accent}]}>
+                <View style={s.thumb}><Landscape scene={id}/></View>
+              </View>
+              <Text style={[s.caption,art===id&&s.selected]}>{option.label}</Text>
+            </Pressable>
+          )}
+        </View>
+        {byline ? <View style={s.row}>
+          <Text style={s.nameLabel}>Include my name</Text>
+          <Switch value={signed} onValueChange={setSigned} disabled={busy}
+            trackColor={{true:accent,false:'#DFE4F1'}} accessibilityLabel="Include my name"/>
+        </View> : null}
+        <Text style={s.privacy}>Your check-in stays off the card.</Text>
+      </View>
+    </ScrollView>
+    <View style={s.footer}>
+      <Pressable accessibilityRole="button" accessibilityState={{busy,disabled:busy||!verse||!media?.ref}}
+        disabled={busy||!verse||!media?.ref} onPress={shareCard}
+        style={({pressed})=>[s.primary,(busy||!verse||!media?.ref||pressed)&&s.pressed]}>
+        <Icon share/><Text style={s.buttonText}>{busy?'Preparing card…':'Share card'}</Text>
+      </Pressable>
+    </View>
+  </View>;
+}
+
+const s=StyleSheet.create({
+  page:{flex:1,backgroundColor:'#FFF'},
+  bar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:20,paddingVertical:8},
+  title:{fontFamily:'DMBold',fontSize:16,color:ink},
+  back:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:mist},
+  body:{alignItems:'center',paddingHorizontal:20,paddingTop:10,paddingBottom:16},
+  preview:{overflow:'hidden',borderRadius:18},
+  copy:{position:'absolute',left:'7%',right:'7%',justifyContent:'center',alignItems:'center'},
+  passage:{fontFamily:'Newsreader',color:'#FFFEFA',textAlign:'center',flexShrink:1,includeFontPadding:false},
+  source:{fontFamily:'DMBold',textAlign:'center'},
+  signature:{position:'absolute',left:'8%',right:'8%',color:'#F2EFFA',fontFamily:'DMSans',textAlign:'center',letterSpacing:.5},
+  options:{width:'100%',maxWidth:450,marginTop:24},
+  heading:{fontSize:31,color:ink,fontFamily:'Newsreader',letterSpacing:-.7,marginBottom:14},
+  seg:{backgroundColor:mist,borderRadius:30,padding:4,flexDirection:'row'},
+  segment:{minHeight:44,borderRadius:24,flexDirection:'row',flex:1,alignItems:'center',justifyContent:'center',gap:9},
+  ratio:{borderWidth:1.5,borderRadius:3},
+  segmentText:{fontFamily:'DMBold',fontSize:15,color:'#56637E'},
+  active:{backgroundColor:'#FFF',elevation:1,shadowOpacity:.07,shadowColor:ink,shadowRadius:4,shadowOffset:{height:1,width:0}},
+  palette:{flexDirection:'row',gap:6,marginTop:16},
+  swatch:{flex:1,alignItems:'center',gap:5},
+  ring:{padding:3,borderColor:'transparent',borderWidth:2,borderRadius:18,width:'100%'},
+  thumb:{overflow:'hidden',borderRadius:12,aspectRatio:1.24,backgroundColor:ink,width:'100%'},
+  caption:{fontSize:12,color:'#56637E',textAlign:'center',fontFamily:'DMSans'},
+  selected:{color:accent,fontFamily:'DMBold'},
+  row:{marginTop:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:50,gap:12},
+  nameLabel:{fontFamily:'DMBold',fontSize:16,flexShrink:1,color:ink},
+  privacy:{marginTop:10,fontFamily:'DMSans',fontSize:14,color:'#56637E',textAlign:'center'},
+  footer:{paddingVertical:12,paddingHorizontal:20,width:'100%',maxWidth:490,alignSelf:'center'},
+  primary:{backgroundColor:accent,minHeight:56,padding:12,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9,borderRadius:32},
+  buttonText:{fontFamily:'DMBold',fontSize:16,color:'#FFF'},
+  pressed:{opacity:.65},
+});

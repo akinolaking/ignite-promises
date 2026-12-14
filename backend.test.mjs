@@ -100,3 +100,16 @@ test('configured accounts reject untrusted origins and invalid bearer tokens', a
   assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin: 'https://other.example' })).status, 401);
   assert.equal((await handle(me, '/api/me', 'GET', { authorization, origin })).status, 401);
 });
+
+test('alternate pairings resolve the intended passage and cannot be saved against another theme', async t => {
+  const {readings}=await import('./pairings.mjs');
+  env(t,{YVP_APP_KEY:null,SPOTIFY_CLIENT_ID:null});
+  for(const item of readings){
+    const { body }=await handle(media,'/api/media?id='+item.key);
+    assert.equal(body.ref,item.ref);
+    assert.equal(body.song,item.song);
+    const row={day:'2026-12-14',moodId:item.id,ref:item.ref};
+    assert.equal(confirmedEntry(row,readings).ref,item.ref);
+    assert.throws(()=>confirmedEntry({...row,moodId:item.id==='tired'?'sad':'tired'},readings),{status:400});
+  }
+});

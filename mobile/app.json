@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Promises",
+    "slug": "promises",
+    "owner": "onenet-servers",
+    "version": "1.0.0",
+    "scheme": "ignitepromises",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.onenetservers.ignitepromises",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.onenetservers.ignitepromises"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "@clerk/expo",
+      "expo-font",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Promises to transcribe a voice check-in on this device.",
+          "recordAudioAndroid": true,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "0320351c-f983-4bd9-8750-559e852aa533"
+      }
+    },
+    "icon": "./icon.png"
+  }
+}

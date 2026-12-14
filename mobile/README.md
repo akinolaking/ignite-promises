@@ -1,0 +1,25 @@
+# Promises for iOS and Android
+
+[OneNet Servers / Promises](https://expo.dev/accounts/onenet-servers/projects/promises) is linked through the EAS project ID in app.json. Use this repository’s feature branch, with mobile as the Expo project directory. The parent directory contains the shared classifiers, artwork and catalogue. Keep that directory in the checkout and build archive.
+
+## Development
+
+Use current Node 24, npm, and the iOS or Android toolchain. In mobile, run `npm ci` and `npm run check` to check both platform bundles. Use a development build for microphone support. Expo Go lacks the embedded Whisper library.
+
+1. Sign in to the shared Expo workspace and pull the development environment with `npx eas-cli@latest env:pull --environment development`. Use a local environment file and keep it out of Git. Without the public key, the app runs as a guest.
+2. Run `npm run android` with an Android SDK or `npm run ios` on a Mac with Xcode. Alternatively, use EAS Build with the development profile and the platform’s signing credentials. When the development build is installed, use `npm start` to run Metro.
+3. Open You and sign in with a Clerk test user. For a voice-enabled test, set the boolean `adFree` in the test user’s Clerk public metadata. The app reads it from Clerk when running without a server. When a backend URL is provided, the verified server response controls voice access.
+4. To test cloud sync and provider lookup, set `EXPO_PUBLIC_API_URL` to the HTTPS origin of the matching backend. Do not point a development app at production. Check [the server configuration](../db/README.md). Only the API base and Clerk publishable key belong in the mobile configuration.
+
+## Behaviour
+
+The app uses the shared, trained lexical classifier and negation handling in matching.mjs. It can suggest three feelings offline. The larger MiniLM reranker is currently web-only. After a choice, the app varies the verse, prayer and song using saved history. Each check-in can be saved separately from a typed reflection. Without sync, entries and settings live only in the current session. The app never sends audio or a draft transcript to the server.
+
+The first voice request downloads a 32 MB quantized English [Whisper model](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en-q5_1.bin). The app checks the file hash and uses local inference through whisper.rn. Microphone input stays in memory. Speak for up to one minute, tap Finish and edit the transcript. Cancelling or backgrounding the app stops the session.
+
+## Before distribution
+
+- The Clerk development callback is `ignitepromises://auth-callback`, used by the hosted flow with PKCE. The Expo development and preview environments use `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. Only a Clerk publishable key is appropriate here.
+- The proposed iOS bundle identifier and Android package are `com.onenetservers.ignitepromises`. Confirm both before reserving store identities. Use the actual Apple Team ID and signing certificate fingerprints when registering release builds in Clerk.
+- Verify sign-in, return to app, account isolation, cold-start downloads, permission denial, silent input, background cancellation, voice on multiple accents, native PNG sharing and guest fallback on real iOS and Android devices. Review the model licence, translated verse attribution and music permissions before launch.
+- EAS project creation and JavaScript bundle checks do not produce an installable signed build. No store upload or paid build is scheduled by this branch.

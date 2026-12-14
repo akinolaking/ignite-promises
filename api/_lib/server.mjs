@@ -52,10 +52,12 @@ export async function session(req, withUser = false) {
   const { createClerkClient } = await import('@clerk/backend');
   const clerk = createClerkClient({ publishableKey, secretKey: process.env.CLERK_SECRET_KEY });
   const state = await clerk.authenticateRequest(new Request(origin + '/api/', { headers: { authorization, origin } }), {
-    authorizedParties: allowed, acceptsToken: 'session_token'
+    // Mobile sessions may omit azp. Always verify any signed party below.
+    authorizedParties: req.headers.origin ? allowed : undefined, acceptsToken: 'session_token'
   });
   if (!state.isAuthenticated) return denied();
-  const { userId, sessionId } = state.toAuth();
+  const { userId, sessionId, sessionClaims } = state.toAuth();
+  if (sessionClaims?.azp != null && !allowed.includes(sessionClaims.azp)) return denied();
   if (!userId || !sessionId) return denied();
   const user = withUser ? await clerk.users.getUser(userId) : null;
   return { userId, adFree: user?.publicMetadata?.adFree === true };
@@ -94,7 +96,7 @@ export function preferences(profile) {
 
 export function confirmedEntry(body, moods) {
   const { moodId, day, ref, reflection = '' } = body;
-  const choice = moods.find(m => m.id === moodId);
+  const choice = moods.find(m => m.id === moodId && m.ref === ref);
   if (!choice || choice.ref !== ref) bad('Choose a valid feeling and reference');
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
       !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||

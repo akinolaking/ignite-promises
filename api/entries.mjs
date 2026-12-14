@@ -1,4 +1,4 @@
-import { moods } from '../catalogue.mjs';
+import { readings } from '../pairings.mjs';
 import { confirmedEntry, database, endpoint, session, readBody } from './_lib/server.mjs';
 
 export default endpoint(['POST', 'DELETE'], async req => {
@@ -9,7 +9,7 @@ export default endpoint(['POST', 'DELETE'], async req => {
     return { deleted: true };
   }
   const input = readBody(req, ['moodId', 'day', 'ref', 'reflection']);
-  const { day, moodId, ref, reflection } = confirmedEntry(input, moods);
+  const { day, moodId, ref, reflection } = confirmedEntry(input, readings);
   const [entry] = await sql`
     INSERT INTO promises_entries (owner_id, day, mood_id, ref, reflection)
     VALUES (${userId}, ${day}::date, ${moodId}, ${ref}, ${reflection})

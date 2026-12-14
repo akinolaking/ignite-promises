@@ -1,3 +1,4 @@
+import { chooseReading } from './pairings.mjs';
 import { moods } from './catalogue.mjs';
 import { suggest, fallback } from './engine.mjs';
 import { startVoice, transcribe } from './voice.mjs';
@@ -36,7 +37,7 @@ const iso = (date=new Date()) => [date.getFullYear(), date.getMonth()+1, date.ge
 const dateLabel = (d, opts={day:'numeric',month:'short'}) => d.toLocaleDateString('en-GB',opts);
 let account = {userId:null, configured:false, adFree:false, sync:false};
 let profile=defaults(), entries=[], page, draft='', proposed=[], choice='', transcript=false;
-let media, readingDay, scene, signed=false, format='story', previous='today';
+let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
 const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
   location.pathname.endsWith('/Landing.html') ? 'welcome' : 'today';
@@ -69,7 +70,7 @@ function cancelJob(){
 }
 function clearDraft(){
   cancelJob();
-  draft=''; transcript=false; proposed=[]; choice=''; media=null;
+  draft=''; transcript=false; proposed=[]; choice=''; media=null; preferences={};
 }
 function week(){
   const now=new Date();
@@ -116,6 +117,7 @@ function face(id) {
   return `<svg width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="${r}" fill="${color}"/><path d="${eyes} ${mouth}" stroke="#121A34" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
 }
 function check(){
+  preferences={};
   render('check',`${bar('Check in')}<h1>How is your heart today?</h1>
   <div class="feelings">${Object.keys(faceData).map(id=>button('manual',face(id)+match(id).label,'feeling',id,`aria-pressed="${choice===id}"`)).join('')}</div>
   <div class="inputrow">${button('type',icon('edit')+'Describe how I feel','plain')}${button('voice',icon('mic'),'round','','aria-label="Use voice"')}</div>
@@ -149,6 +151,7 @@ function results(result){
     render('support',`${bar('Check in')}<h1>You deserve support right now.</h1><p>If you may be in immediate danger, contact local emergency services now.</p><p>Can you reach someone you trust and ask them to stay with you?</p><footer>${button('today','Back to Today')}</footer>`);
     return;
   }
+  preferences=result.preferences || {};
   proposed=result.options;
   choice='';
   candidates(!proposed.length);
@@ -241,15 +244,16 @@ function localMedia(m){
     bibleUrl:'https://www.bible.com/bible/206/'+m.chapter,
     spotifyUrl:'https://open.spotify.com/'+(m.trackId?'track/'+m.trackId:'search/'+encodeURIComponent(m.song+' '+m.artist))};
 }
-async function openReading(id,day=iso(),from='today'){
-  if(!match(id))return;
+async function openReading(id,day=iso(),from='today',savedRef){
+  const selection=chooseReading(id,entries,preferences[id],savedRef);
+  if(!selection)return;
   clearDraft();
   const work=job=new AbortController();
   previous=from; readingDay=day; scene=profile.scene; signed=false;
-  const item=localMedia(match(id));
+  const item=localMedia(selection);
   render('loading',`${bar('Your Promise',previous)}<div class="centre"><h1>One moment…</h1><progress aria-label="Loading your Promise"></progress></div>`);
   try{
-    const res=await fetch('/api/media?id='+encodeURIComponent(id),{
+    const res=await fetch('/api/media?id='+encodeURIComponent(selection.key),{
       cache:'no-store', credentials:'omit', redirect:'error',signal:AbortSignal.any([work.signal,AbortSignal.timeout(7000)])
     });
     if(res.ok){
@@ -270,7 +274,7 @@ const currentEntry=()=>entries.find(e=>e.day===readingDay);
 function reading(){
   if(!media)return today();
   const saved=currentEntry();
-  const same=saved?.moodId===media.id;
+  const same=saved?.moodId===media.id && saved.ref===media.ref;
   render('reading',`<section class="reading">${art(scene)}${bar('Your Promise',previous)}
     <div class="verse"><small>${esc(media.label)}</small><h1>${esc(media.verse)}</h1>
     ${outside(media.bibleUrl,esc(media.ref)+' · '+esc(media.version),'verseRef')}</div>
@@ -326,7 +330,8 @@ function journey(){
 }
 function listen(){
   clearDraft();
-  const order=[...new Set([...entries.map(e=>e.moodId),...moods.map(m=>m.id)])].map(match).filter(Boolean);
+  const order=[...new Set([...entries.map(e=>e.moodId),...moods.map(m=>m.id)])]
+    .map(id=>chooseReading(id,[],undefined,entries.find(e=>e.moodId===id)?.ref)).filter(Boolean);
   render('listen',`<small>Listen</small><h1>Songs for today.</h1>
     ${order.map(m=>songLink(localMedia(m))).join('')}${nav('listen')}`);
 }
@@ -374,7 +379,10 @@ const actions={
   suggest:find, quick:()=>results(fallback(draft)), all:()=>{choice='';candidates(true);},
   manual:id=>select('manual',id), pick:id=>select('pick',id),
   show:()=>openReading(choice), reading, reflect, save, studio,
-  read:day=>openReading(entries.find(e=>e.day===day)?.moodId,day,page),
+  read:day=>{
+    const entry=entries.find(e=>e.day===day);
+    if(entry)return openReading(entry.moodId,day,page,entry.ref);
+  },
   format:id=>{format=id;studio();},scene:id=>{scene=id;studio();},
   signature:()=>{signed=!signed;studio();},
   download:()=>downloadCard({scene,format,verse:media.verse,ref:media.ref,version:media.version,name:signed?profile.name:''}),
