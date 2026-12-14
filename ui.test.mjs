@@ -468,3 +468,20 @@ test('guest on a blocked-storage browser can finish the intro, save locally and 
   await click('check');await click('manual','grateful');await click('show');await find('[data-act=save]');
   await click('save');await click('read');assert.match(app.textContent,/Psalm 107:1/);
 });
+
+test('white reading, Today and Live text retain contrast even over the brightest artwork',()=>{
+  const css=readFileSync(new URL('./promises.css',import.meta.url),'utf8');
+  const luminance=rgb=>rgb.reduce((sum,value,i)=>sum+[.2126,.7152,.0722][i]*
+    (value<=.04045?value/12.92:((value+.055)/1.055)**2.4),0);
+  for(const selector of ['#app .hero .art::after','.reading .art::after,.preview .art::after','#app[data-screen=live-display]>.art::after','.dark>.art::after']){
+    const declaration=css.split(selector+'{').at(-1).split('}')[0];
+    assert.ok(!declaration.includes('transparent'));
+    const stops=declaration.match(/#[a-f0-9]{8}/ig);
+    assert.ok(stops?.length);
+    for(const stop of stops){
+      const [r,g,b,a]=stop.slice(1).match(/../g).map(value=>Number.parseInt(value,16)/255);
+      const brightest=[r,g,b].map(c=>c*a+1-a);
+      assert.ok(1.05/(luminance(brightest)+.05)>=4.5,selector+' '+stop);
+    }
+  }
+});
