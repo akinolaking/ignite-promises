@@ -1034,7 +1034,7 @@ const s=StyleSheet.create({
     borderTopWidth:1,borderColor:'#E2E7F2'},
   tabBar:{backgroundColor:'#FFFFFF',borderTopWidth:1,borderColor:'#E2E7F2'},
   tabs:{flexDirection:'row',flexWrap:'wrap',width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:12,paddingVertical:7},
-  wideTab:{width:'50%',flexDirection:'row'},
+  wideTab:{width:'50%'},
   tab:{width:'25%',minHeight:56,alignItems:'center',justifyContent:'center',padding:5,gap:4,borderRadius:15,overflow:'hidden'},
   tabLabel:{fontFamily:'DMSans',fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:grey},
   activeTab:{backgroundColor:'#E9EEFF'},activeTabLabel:{fontFamily:'DMBold',color:blue},

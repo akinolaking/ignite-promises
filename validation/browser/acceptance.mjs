@@ -81,9 +81,12 @@ try{
       assert.equal(await nav.locator('[aria-current="page"]').count(),1);
       const controls=await nav.getByRole('button').evaluateAll(items=>items.map(item=>{
         const {width,height}=item.getBoundingClientRect();
-        return {width,height};
+        const label=document.createRange();
+        label.selectNodeContents(item.querySelector('span'));
+        return {width,height,lines:label.getClientRects().length};
       }));
       assert.ok(controls.every(({width,height})=>width>=44&&height>=44),'Main sections must keep 44 CSS pixel targets');
+      assert.ok(controls.every(({lines})=>lines===1),'Main section labels must fit on one line at the tested widths');
     }
     await verifyNavigation();
     await action('check').waitFor();await inspect('today');

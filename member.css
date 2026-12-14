@@ -56,6 +56,9 @@
   .today-actions>* {flex:1 1 min(100%,106px)}
   .browser-songs>details,.browser-songs>.song {padding-inline:10px}
 }
+@media(max-width:335px) {
+  .browser-nav .tab {gap:3px}
+}
 @media(min-width:900px) {
   .member-app #app:has(.browser-nav) {
     max-width:none;display:grid;grid-template-columns:clamp(172px,18vw,234px) minmax(0,1fr);background:var(--canvas)
