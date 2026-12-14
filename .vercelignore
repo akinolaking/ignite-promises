@@ -1,0 +1,5 @@
+*.test.mjs
+training/
+db/
+README.md
+tweaks-panel.jsx

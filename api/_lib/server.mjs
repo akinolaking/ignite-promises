@@ -1,0 +1,104 @@
+/** Vercel Node handlers. All private queries bind their owner to a verified Clerk session. */
+export class Problem extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const bad = (message = 'Invalid request') => { throw new Problem(400, message); };
+
+export function endpoint(methods, run) {
+  return async function handler(req, res) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!methods.includes(req.method)) {
+      res.setHeader('Allow', methods.join(', '));
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
+    try {
+      const result = await run(req);
+      return res.status(200).json(result);
+    } catch (err) {
+      // No tokens, journal text, provider errors or account details in logs or responses.
+      if (err instanceof Problem) return res.status(err.status).json({ error: err.message });
+      return res.status(503).json({ error: 'Service currently unavailable. Please try again.' });
+    }
+  };
+}
+
+function origins() {
+  const { APP_ORIGIN, VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL } = process.env;
+  const list = APP_ORIGIN ? APP_ORIGIN.split(',') :
+    [VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL].filter(Boolean).map(host => 'https://' + host);
+  return list.map(v => new URL(v.trim()).origin);
+}
+
+export function publicKey() {
+  const { CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY } = process.env;
+  if (!CLERK_SECRET_KEY || !/^pk_(test|live)_/.test(CLERK_PUBLISHABLE_KEY || '') || !origins().length) return null;
+  return CLERK_PUBLISHABLE_KEY;
+}
+
+export async function session(req, withUser = false) {
+  const authorization = req.headers.authorization;
+  const denied = () => { throw new Problem(401, 'Sign in again to continue'); };
+  if (!/^Bearer [^\s]+$/.test(authorization || '')) return denied();
+  const publishableKey = publicKey();
+  if (!publishableKey) throw new Problem(503, 'Accounts are not configured');
+  const allowed = origins();
+  const origin = req.headers.origin || allowed[0];
+  if (!allowed.includes(origin)) return denied();
+  const { createClerkClient } = await import('@clerk/backend');
+  const clerk = createClerkClient({ publishableKey, secretKey: process.env.CLERK_SECRET_KEY });
+  const state = await clerk.authenticateRequest(new Request(origin + '/api/', { headers: { authorization, origin } }), {
+    authorizedParties: allowed, acceptsToken: 'session_token'
+  });
+  if (!state.isAuthenticated) return denied();
+  const { userId, sessionId } = state.toAuth();
+  if (!userId || !sessionId) return denied();
+  const user = withUser ? await clerk.users.getUser(userId) : null;
+  return { userId, adFree: user?.publicMetadata?.adFree === true };
+}
+
+export async function database() {
+  if (!process.env.DATABASE_URL) throw new Problem(503, 'Cloud sync is not configured');
+  const { neon } = await import('@neondatabase/serverless');
+  return neon(process.env.DATABASE_URL);
+}
+
+export function readBody(req, fields) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+    throw new Problem(415, 'Expected application/json');
+  }
+  let body;
+  try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; }
+  catch { return bad(); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some(k => !fields.includes(k))) bad();
+  return body;
+}
+
+export function preferences(profile) {
+  const valid = {
+    name: v => typeof v === 'string' && v.length <= 80,
+    scene: v => ['blue', 'night', 'green', 'purple'].includes(v),
+    tradition: v => typeof v === 'string' && v.length <= 80,
+    goal: v => Number.isInteger(v) && v >= 1 && v <= 7,
+    showScore: v => typeof v === 'boolean'
+  };
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile) ||
+      Object.entries(profile).some(([k, v]) => !Object.hasOwn(valid, k) || !valid[k](v))) bad('Invalid preferences');
+  return profile;
+}
+
+export function confirmedEntry(body, moods) {
+  const { moodId, day, ref, reflection = '' } = body;
+  const choice = moods.find(m => m.id === moodId);
+  if (!choice || choice.ref !== ref) bad('Choose a valid feeling and reference');
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
+      day.slice(0, 4) === '0000') bad('Invalid local date');
+  if (typeof reflection !== 'string' || reflection.length > 2000) bad('Invalid reflection');
+  return { moodId, day, ref, reflection: reflection.trim() };
+}

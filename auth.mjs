@@ -1,0 +1,145 @@
+// Clerk's browser bundles are hosted by the Frontend API encoded in its publishable key.
+// https://clerk.com/docs/js-frontend/getting-started/quickstart
+let clerk, unsubscribe, active, loading;
+let generation = 0;
+
+function empty(configured) {
+  return { configured, userId: null, name: '', adFree: false, sync: false, profile: {}, history: [] };
+}
+
+function script(src, key) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    const timeout = setTimeout(() => { el.remove(); reject(new Error('Account service timed out')); }, 12000);
+    el.async = true;
+    el.crossOrigin = 'anonymous';
+    el.referrerPolicy = 'no-referrer';
+    if (key) el.setAttribute('data-clerk-publishable-key', key);
+    el.onload = () => { clearTimeout(timeout); resolve(); };
+    el.onerror = () => { clearTimeout(timeout); reject(new Error('Account service unavailable')); };
+    el.src = src;
+    document.head.appendChild(el);
+  });
+}
+
+async function loadClerk(key) {
+  if (!/^pk_(test|live)_[A-Za-z0-9+/]+=*$/.test(key)) throw new Error('Invalid key');
+  const domain = atob(key.split('_')[2]);
+  if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}\$$/i.test(domain)) throw new Error('Invalid account domain');
+  const base = 'https://' + domain.slice(0, -1) + '/npm/@clerk/';
+  await script(base + 'ui@1/dist/ui.browser.js');
+  await script(base + 'clerk-js@6/dist/clerk.browser.js', key);
+  await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor }, telemetry: false });
+  return window.Clerk;
+}
+
+function current(account) {
+  return !!account && account === active && clerk?.user?.id === account.userId &&
+    clerk?.session?.id === account.sessionId;
+}
+
+export async function api(path, method = 'GET', data) {
+  // Never send a session token to provider URLs or follow redirects with it.
+  if (path !== '/api/me' && path !== '/api/entries') throw new Error('Unknown account endpoint');
+  const account = active;
+  if (!current(account)) throw new Error('Sign in to continue');
+  const token = await clerk.session.getToken();
+  if (!token || !current(account)) throw new Error('Your session changed');
+  const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
+  const reply = await fetch(new URL(path, window.location.origin), {
+    method, headers, body: JSON.stringify(data), credentials: 'omit', cache: 'no-store',
+    redirect: 'error', signal: AbortSignal.any([account.controller.signal, AbortSignal.timeout(15000)])
+  });
+  if (!reply.ok) throw new Error(reply.status === 401 ? 'Sign in again to continue' : 'Could not sync your account');
+  const result = await reply.json();
+  if (!current(account)) throw new Error('Your session changed');
+  return result;
+}
+
+export async function initAccount(callback) {
+  const run = ++generation;
+  unsubscribe?.();
+  unsubscribe = undefined;
+  active?.controller.abort();
+  active = clerk = undefined;
+  let instance;
+  try {
+    const response = await fetch('/api/config', {
+      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(6000)
+    });
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      const { clerkPublishableKey } = await response.json();
+      if (clerkPublishableKey && run === generation) {
+        loading ??= loadClerk(clerkPublishableKey);
+        instance = await loading;
+      }
+    } else if (!response.ok && response.status !== 404) {
+      throw new Error('Account service unavailable');
+    }
+  } catch {
+    if (run !== generation) return;
+    loading = undefined;
+    callback({ ...empty(false), error: 'Accounts are unavailable. You can continue as a guest.' });
+    return;
+  }
+  if (run !== generation) return;
+  if (!instance) { callback(empty(false)); return; }
+  clerk = instance;
+
+  // Ignore routine resource updates. Invalidate requests before switching identity,
+  // including a rapid sign-out and sign-in by the same person.
+  let initialized = false;
+  async function change({ user, session }) {
+    if (run !== generation) return;
+    const userId = user?.id, sessionId = session?.id;
+    if (initialized && active?.sessionId === sessionId && active?.userId === userId) return;
+    initialized = true;
+    const previous = active;
+    active = undefined;
+    previous?.controller.abort();
+    if (!userId || !sessionId) { callback(empty(true)); return; }
+    if (previous) callback(empty(true));
+
+    const account = { userId, sessionId, controller: new AbortController() };
+    active = account;
+    const state = { ...empty(true), userId, name: user.firstName || user.fullName || '' };
+    try {
+      const result = await api('/api/me');
+      state.adFree = result.adFree === true;
+      state.sync = result.sync === true;
+      state.profile = result.profile || {};
+      state.history = Array.isArray(result.history) ? result.history : [];
+    } catch {
+      state.error = 'Could not load your account. Check your connection and reload.';
+    }
+    if (current(account)) callback(state);
+  }
+
+  unsubscribe = clerk.addListener(change, { skipInitialEmit: true });
+  await change(clerk);
+}
+
+export function signIn() {
+  if (!clerk) return false;
+  clerk.openSignIn();
+  return true;
+}
+
+export function signUp() {
+  if (!clerk) return false;
+  clerk.openSignUp();
+  return true;
+}
+
+export function manageAccount() {
+  if (!current(active)) return false;
+  clerk.openUserProfile();
+  return true;
+}
+
+export async function signOut() {
+  if (!current(active)) return false;
+  await clerk.signOut({ sessionId: active.sessionId });
+  return true;
+}

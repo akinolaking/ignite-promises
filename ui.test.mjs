@@ -1,0 +1,234 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+
+const html = readFileSync(new URL('./Promises.html', import.meta.url), 'utf8');
+const origin = 'https://promises.test';
+const transcript = 'I feel grateful for the kindness of my friend Alexa';
+const config = origin + '/api/config';
+
+function expose(t, key, value) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+  Object.defineProperty(globalThis, key, { configurable: true, value });
+  t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+}
+
+// Exercise the real capture/stop/decode/transcribe flow without audio hardware,
+// remote models or a real account. Keep the same capability checks for guests.
+function mockSpeech(t, window) {
+  const mic = { opened: 0, stopped: 0, transcribed: 0 };
+  const track = { stop() { mic.stopped++; }, addEventListener() {} };
+  window.navigator.mediaDevices = {
+    async getUserMedia() {
+      mic.opened++;
+      return { getTracks: () => [track], getAudioTracks: () => [track] };
+    }
+  };
+  expose(t, 'isSecureContext', true);
+  expose(t, 'AudioContext', class {
+    async resume() {}
+    async close() {}
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createAnalyser() { return { disconnect() {}, getFloatTimeDomainData() {} }; }
+  });
+  expose(t, 'MediaRecorder', class {
+    start() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob(['audio']) });
+        this.onstop?.();
+      });
+    }
+  });
+  expose(t, 'OfflineAudioContext', class {
+    async decodeAudioData() {
+      return { numberOfChannels: 1, length: 16000, getChannelData: () => new Float32Array(16000).fill(0.2) };
+    }
+  });
+  expose(t, 'Worker', class {
+    constructor(url) {
+      // Simulate an offline device for the optional embedding model.
+      if (!String(url).endsWith('/speech-worker.mjs')) throw new Error('No cached model');
+    }
+    postMessage(audio) {
+      assert.ok(audio instanceof Float32Array);
+      mic.transcribed++;
+      queueMicrotask(() => this.onmessage({ data: { type: 'done', text: transcript } }));
+    }
+    terminate() {}
+  });
+  return mic;
+}
+
+async function openApp(t, { adFree = false } = {}) {
+  // jsdom does not load external resources or execute embedded scripts by default.
+  const { window } = new JSDOM(html, { url: origin + '/Promises.html', pretendToBeVisual: true });
+  const { document } = window;
+  window.scrollTo = () => {};
+  t.after(() => {
+    window.dispatchEvent(new window.Event('pagehide'));
+    window.close();
+  });
+  for (const key of ['window', 'document', 'navigator', 'location', 'history', 'localStorage',
+    'sessionStorage', 'addEventListener', 'removeEventListener', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+    const value = window[key];
+    expose(t, key, typeof value === 'function' ? value.bind(window) : value);
+  }
+  const mic = mockSpeech(t, window);
+  if (adFree) {
+    window.Clerk = {
+      user: { id: 'user_test', firstName: 'Ruth' },
+      session: { id: 'session_test', getToken: async () => 'test-token' },
+      async load() {},
+      addListener() { return () => {}; },
+    };
+    t.mock.method(document.head, 'appendChild', script => { queueMicrotask(() => script.onload()); return script; });
+  }
+  const requests = [];
+  window.fetch = async (input, options = {}) => {
+    const url = new URL(input, origin).href;
+    requests.push({ url, method: options.method ?? 'GET', body: options.body, headers: options.headers });
+    if (url === config) {
+      const key = adFree ? 'pk_test_' + btoa('example.clerk.accounts.dev$') : null;
+      return Response.json({ clerkPublishableKey: key });
+    }
+    if (adFree && url === origin + '/api/me') return Response.json({ adFree, sync: true, history: [], profile: {} });
+    if (adFree && url === origin + '/api/entries' && options.method === 'POST') return Response.json(JSON.parse(options.body));
+    return Response.json({}, { status: 404 });
+  };
+  expose(t, 'fetch', window.fetch);
+
+  const app = document.querySelector('#app');
+  const action = name => '[data-act="' + name + '"]';
+  async function find(selector) {
+    const deadline = Date.now() + 2500;
+    while (!app.querySelector(selector) && Date.now() < deadline) await wait(10);
+    const node = app.querySelector(selector);
+    assert.ok(node, 'Missing ' + selector + ' on ' + app.textContent.replace(/\s+/g, ' ').slice(0, 300));
+    return node;
+  }
+  async function click(name, value) {
+    const node = await find(action(name) + (value ? '[data-value="' + value + '"]' : ''));
+    assert.ok(!node.disabled, name + ' is disabled');
+    node.click();
+    await wait(0);
+  }
+  async function type(text) {
+    const input = await find('textarea#words');
+    input.value = text;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  }
+  const urls = () => requests.map(r => r.url);
+  function privateDataCheck() {
+    const observed = JSON.stringify([requests, window.localStorage, window.sessionStorage, window.location.href]);
+    assert.doesNotMatch(observed, /Alexa|private123/i);
+  }
+  await import('./app.mjs?test=' + encodeURIComponent(t.name));
+  await wait(0);
+  await click('check');
+  return { app, mic, find, click, type, urls, requests, privateDataCheck };
+}
+
+test('guest confirms a suggestion before provider lookup, saves and revisits the offline promise', async t => {
+  const { app, click, type, find, urls, requests, privateDataCheck } = await openApp(t);
+  await click('type');
+  await type('   ');
+  assert.equal(app.querySelector('[data-act="suggest"]').disabled, true);
+  await type('I am worried about my appointment tomorrow, private123');
+  await click('suggest');
+  await find('[data-act="pick"]');
+  assert.equal(app.querySelectorAll('[data-act="pick"]').length, 3);
+  assert.equal(app.querySelector('[data-act="show"]').disabled, true);
+  await click('pick', 'worried');
+  assert.deepEqual(urls(), [config]);
+  assert.doesNotMatch(app.textContent, /Psalm 46:1/);
+  privateDataCheck();
+  await click('show');
+  await find('[data-act="save"]');
+  assert.deepEqual(urls(), [config, origin + '/api/media?id=worried']);
+  assert.ok(requests.every(r => r.method === 'GET' && r.body == null));
+  assert.match(app.textContent, /Psalm 46:1/);
+  assert.match(app.textContent, /God is our refuge and strength/);
+  assert.ok(app.querySelector('a[href="https://www.bible.com/bible/206/PSA.46"]'));
+  assert.ok(app.querySelector('a[href="https://open.spotify.com/track/524KQvc46Y1X6HRomMKoBJ"]'));
+  await click('save');
+  await click('journey');
+  assert.match(app.textContent, /Psalm 46:1/);
+  await click('read');
+  assert.equal(app.dataset.screen, 'reading');
+  assert.match(app.textContent, /Psalm 46:1/);
+  privateDataCheck();
+});
+
+test('a person can reject suggestions and choose a different feeling without sending their words', async t => {
+  const { app, click, type, urls, privateDataCheck } = await openApp(t);
+  await click('type');
+  await type('I feel sad and alone, private123');
+  await click('suggest');
+  await click('all');
+  assert.equal(app.querySelectorAll('[data-act="pick"]').length, 12);
+  await click('pick', 'grateful');
+  assert.deepEqual(urls(), [config]);
+  await click('show');
+  assert.deepEqual(urls(), [config, origin + '/api/media?id=grateful']);
+  assert.match(app.textContent, /Psalm 107:1/);
+  privateDataCheck();
+});
+
+test('guest voice gate never requests the microphone and keeps typing available', async t => {
+  const { app, mic, click, urls } = await openApp(t);
+  await click('voice');
+  assert.equal(app.dataset.screen, 'gate');
+  assert.equal(app.querySelector('[data-act="record"]'), null);
+  assert.equal(mic.opened, 0);
+  await click('type');
+  assert.ok(app.querySelector('textarea#words'));
+  assert.deepEqual(urls(), [config]);
+});
+
+test('private support screen skips feeling cards, media lookup and saving', async t => {
+  const { app, click, type, urls, privateDataCheck } = await openApp(t);
+  await click('type');
+  await type('I may hurt myself tonight, private123');
+  await click('suggest');
+  assert.equal(app.dataset.screen, 'support');
+  assert.doesNotMatch(app.textContent, /private123/);
+  assert.equal(app.querySelector('[data-act="pick"], [data-act="save"], a[href*="spotify.com"]'), null);
+  assert.deepEqual(urls(), [config]);
+  privateDataCheck();
+});
+
+test('ad-free voice starts on request, releases the mic and lets the user correct the transcript before matching', async t => {
+  const { app, mic, click, type, find, urls, requests, privateDataCheck } = await openApp(t, { adFree: true });
+  await click('voice');
+  assert.equal(app.dataset.screen, 'voice');
+  assert.equal(mic.opened, 0);
+  await click('record');
+  assert.equal(mic.opened, 1);
+  await click('stop');
+  const words = await find('textarea#words');
+  assert.equal(app.dataset.screen, 'type');
+  assert.deepEqual(mic, { opened: 1, stopped: 1, transcribed: 1 });
+  assert.equal(words.value, transcript);
+  await type('I feel exhausted after lunch with Alexa');
+  await click('suggest');
+  const first = await find('[data-act="pick"]');
+  assert.equal(first.dataset.value, 'tired');
+  assert.deepEqual(urls(), [config, origin + '/api/me']);
+  await click('pick', 'tired');
+  await click('show');
+  assert.deepEqual(urls(), [config, origin + '/api/me', origin + '/api/media?id=tired']);
+  await click('save');
+  assert.equal(app.dataset.screen, 'journey');
+  const entry = requests.at(-1);
+  assert.equal(entry.url, origin + '/api/entries');
+  assert.equal(entry.method, 'POST');
+  assert.equal(entry.headers.Authorization, 'Bearer test-token');
+  const saved = JSON.parse(entry.body);
+  assert.match(saved.day, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(saved, { day: saved.day, moodId: 'tired', ref: 'Matthew 11:28' });
+  privateDataCheck();
+});

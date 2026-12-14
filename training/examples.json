@@ -1,0 +1,115 @@
+{
+  "about": "Original illustrative check-ins written for this pilot. No real messages. Each example has one intended label for evaluation, even when several readings are possible. Do not use the holdout for fitting.",
+  "holdout": {
+    "worried": ["I am anxious for my mum", "Fear dey catch me today", "Lord, I am so nervous for tomorrow", "What if the scan goes badly?", "My mind keeps racing after prayers"],
+    "grateful": ["So thankful my sister made it home", "I give God all the glory", "I appreciate the help from church", "Another day of life, thank you Jesus", "It could have gone much worse"],
+    "peaceful": ["God gave me peace about the move", "Calm even in traffic", "I feel settled after worship", "My mind don cool", "Breathing a little easier today"],
+    "lost": ["Father, I need direction in my studies", "I feel lost without a church family", "I want to know my purpose", "Which road should I take, Lord?", "I cannot see where this is going"],
+    "tired": ["Exhausted from the night shift", "My body don tire", "No energy to get out of bed", "Worn out from volunteering", "Running on fumes again"],
+    "sad": ["Unhappy since we parted ways", "Still grieving a dear friend", "I miss Dad so much today", "My heart is heavy after the funeral", "E dey pain me say she no dey here"],
+    "overwhelmed": ["So many deadlines, too much pressure", "Everything is happening at once", "Work and family are overwhelming me", "Wahala too much today", "My inbox is impossible"],
+    "uncertain": ["Still waiting for clarity in prayer", "Unsure about the job offer", "I cannot decide if I should move", "I no sure wetin go happen", "I keep changing my mind"],
+    "financial": ["Struggling with rent this month", "I cannot afford my bus fare", "Money no reach for school fees", "Please pray for my debts", "My card got declined again"],
+    "lonely": ["I feel alone at university", "Nobody checked on me after church", "I just want someone to talk to", "Lonely in a room full of people", "Every Sunday I eat by myself"],
+    "hopeful": ["Excited for what God is doing", "I feel hopeful about the future", "Better days are ahead", "I get joy for my heart", "My smile is coming back"],
+    "angry": ["Still angry about what he said", "I am frustrated with my manager", "This matter dey vex me", "I lost my temper with my children", "My blood is boiling"]
+  },
+  "train": {
+    "worried": [
+      "worried", "anxious", "afraid", "nervous", "fearful", "anxiety", "scared", "uneasy",
+      "I cannot stop worrying", "What if I fail again", "I fear the worst", "Feeling anxious before my appointment",
+      "I am afraid of tomorrow", "Lord, help my anxiety", "My mind is racing", "I am nervous about the interview",
+      "This panic will not go away", "The fear keeps me awake", "Fear dey worry me", "My heart dey race",
+      "I am worried sick", "I keep thinking something bad will happen", "Dreading the phone call", "Lord take this worry from me",
+      "No peace in my mind", "I feel on edge", "I am scared to go home", "I am panicking about my results"
+    ],
+    "grateful": [
+      "grateful", "thankful", "gratitude", "blessed", "appreciative", "thanksgiving", "thank you", "appreciation",
+      "Thank you Lord", "I am thankful for my family", "I give God thanks", "I thank God for today",
+      "I appreciate my friends", "Thankful for another chance", "All glory to God", "God has been so good to me",
+      "My heart is full of gratitude", "Thank God for safe travel", "I am counting my blessings", "I feel so blessed",
+      "Na God do am", "Baba I thank you", "I am grateful for answered prayers", "Grateful for the little things",
+      "Feeling thankful after church", "Thank you Jesus for your kindness", "So much to be thankful for", "I appreciate the support"
+    ],
+    "peaceful": [
+      "peaceful", "calm", "peace", "relaxed", "content", "settled", "serene", "relieved",
+      "I feel calm today", "My spirit is at peace", "My heart is settled", "Peace after prayer",
+      "I feel still and quiet", "Resting in God's love", "I can finally breathe", "I am at ease",
+      "I feel safe with God", "I am not worried", "I am not anxious any more", "My mind is calm",
+      "I get peace of mind", "My mind don settle", "God has given me rest", "Quiet confidence in Jesus",
+      "No more fear", "My soul is still", "I feel much calmer", "I feel content with what I have"
+    ],
+    "lost": [
+      "lost", "directionless", "purposeless", "adrift", "confused", "stuck", "aimless", "guidance",
+      "Show me the way Lord", "What is my purpose", "I need direction", "I feel like I am drifting",
+      "I do not know my calling", "Lord guide my steps", "I feel spiritually lost", "Where am I going in life",
+      "I have no direction", "I have lost my way", "Help me find my path", "Why am I here",
+      "I no know where to go", "Which way I go follow", "I feel far from God", "Who am I meant to be",
+      "Lead me back to you Jesus", "I need guidance for my future", "I am searching for meaning", "I feel stuck in life"
+    ],
+    "tired": [
+      "tired", "exhausted", "burnout", "weary", "drained", "fatigued", "knackered", "sleepy",
+      "I am burnt out", "I have no energy", "I need sleep", "I am worn out",
+      "I feel physically drained", "My body is tired", "Lord I am weary", "I cannot keep my eyes open",
+      "I am exhausted after work", "I need a break", "I am too tired to pray", "Running on empty",
+      "I don tire", "I tire for this work", "I feel weak in my body", "I barely slept",
+      "God I need rest", "I am burning out", "My energy is gone", "Absolutely shattered after my shift"
+    ],
+    "sad": [
+      "sad", "unhappy", "heartbroken", "grieving", "grief", "bereaved", "miserable", "downhearted",
+      "I am not happy", "My heart feels heavy", "I miss my mum", "I cannot stop crying",
+      "Lord comfort me in my grief", "I am mourning my dad", "I have been in tears", "My friend passed away",
+      "I feel so low", "I am hurting after a loss", "I feel broken inside", "I am still grieving",
+      "My heart dey pain me", "I dey sad", "I feel hopeless today", "I am feeling down",
+      "I miss the person I lost", "It hurts to say goodbye", "My heart aches", "My heart is broken"
+    ],
+    "overwhelmed": [
+      "overwhelmed", "overloaded", "swamped", "stressed", "overwhelming", "snowed under", "overworked", "overstimulated",
+      "Too much on my plate", "It is all too much", "I cannot cope", "I feel under pressure",
+      "Everything at once", "So many things to do", "I am juggling too many things", "Work is piling up",
+      "I am drowning in tasks", "Lord I cannot handle all this", "Too many demands", "I have reached my limit",
+      "Wahala don plenty", "This load too much for me", "I am stretched too thin", "So much stress",
+      "Deadlines are piling up", "I cannot keep up", "I feel crushed by responsibilities", "I am carrying too much"
+    ],
+    "uncertain": [
+      "uncertain", "unsure", "indecisive", "hesitant", "undecided", "waiting", "doubtful", "torn",
+      "I cannot decide", "Still waiting on God", "I need clarity", "I am in two minds",
+      "I am not sure yet", "I am torn between two options", "I keep second guessing myself", "Lord help me choose",
+      "I have doubts about this", "I am unsure of my next step", "I am waiting for an answer", "I am struggling to make a decision",
+      "I no sure about am", "I never decide yet", "Will this work out", "I need wisdom for this choice",
+      "The future is uncertain", "I am wondering whether to stay", "Things are unclear", "I am undecided about the offer"
+    ],
+    "financial": [
+      "broke", "debt", "bills", "rent", "money", "finances", "skint", "cash-strapped",
+      "I cannot afford food", "My salary has not come in", "I am behind on my rent", "I have debts to pay",
+      "My bills are due", "I am struggling financially", "I am short of money", "I cannot pay my fees",
+      "My account is empty", "I need a job to pay the bills", "Lord please provide for my family", "I need financial help",
+      "Money no dey", "My salary no reach", "School fees are due", "I have no cash left",
+      "I need help with my mortgage", "I am in debt", "God I need provision", "I cannot afford the shopping"
+    ],
+    "lonely": [
+      "lonely", "isolated", "alone", "loneliness", "unseen", "excluded", "disconnected", "abandoned",
+      "I have nobody to talk to", "I feel alone in church", "I feel left out", "I have no friends here",
+      "I wish someone would call", "No one checks on me", "I feel invisible", "I just need company",
+      "I feel forgotten by everyone", "I need a friend", "I feel like I do not belong", "Nobody seems to care",
+      "Na only me dey here", "Nobody dey check on me", "Even in a crowd I feel lonely", "I miss having someone around",
+      "I feel so isolated", "Lord I feel alone", "Everyone has gone home", "I want someone to listen"
+    ],
+    "hopeful": [
+      "hopeful", "optimistic", "happy", "joyful", "excited", "encouraged", "delighted", "expectant",
+      "I have hope again", "I am looking forward to tomorrow", "I believe things will get better", "My heart is full of joy",
+      "Good things are coming", "I am happy today", "I am excited for a fresh start", "I am hopeful about next year",
+      "God will make a way", "I am trusting God for better days", "I have faith in the future", "There is light ahead",
+      "E go better", "Joy dey my heart", "I feel positive again", "My hope is in Jesus",
+      "I am excited about the news", "I can smile again", "I am feeling encouraged", "I feel joyful after worship"
+    ],
+    "angry": [
+      "angry", "frustrated", "annoyed", "irritated", "furious", "resentful", "cross", "fuming",
+      "I have lost my temper", "I feel so angry", "I am fed up", "I am full of rage",
+      "I feel bitter about it", "I am so frustrated", "I snapped at my partner", "I am struggling to forgive",
+      "Lord help me with this anger", "I am annoyed about the delay", "I feel like shouting", "My patience has run out",
+      "I dey vex", "This thing vex me", "I am holding a grudge", "I am boiling inside",
+      "I am irritated by everything", "Lord calm my anger", "This is so unfair", "I am full of frustration"
+    ]
+  }
+}

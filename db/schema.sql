@@ -1,0 +1,18 @@
+-- Apply to the Neon branch for the matching Vercel environment.
+BEGIN;
+CREATE TABLE IF NOT EXISTS promises_profiles (
+  owner_id text PRIMARY KEY,
+  profile jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(profile) = 'object')
+);
+CREATE TABLE IF NOT EXISTS promises_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id text NOT NULL,
+  day date NOT NULL,
+  mood_id text NOT NULL,
+  ref text NOT NULL,
+  reflection text NOT NULL DEFAULT '' CHECK (char_length(reflection) <= 2000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (owner_id, day)
+);
+REVOKE ALL ON promises_profiles, promises_entries FROM PUBLIC;
+COMMIT;

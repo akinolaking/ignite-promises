@@ -1,1 +1,8 @@
 .vercel
+node_modules/
+.env
+.env.*
+*.log
+__pycache__/
+training/*.npy
+training/*.npz

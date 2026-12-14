@@ -1,0 +1,88 @@
+// Public-domain World English Bible text (eBible.org, WEB). Chapter IDs use USFM.
+// Curated associations only. Scripture and music data never enter either classifier.
+export const moods = [
+  {
+    id: 'worried', label: 'Worried', hint: 'Something is weighing on my mind.',
+    verse: 'God is our refuge and strength, a very present help in trouble.',
+    ref: 'Psalm 46:1', chapter: 'PSA.46',
+    prayer: 'Heavenly Father, you know what is weighing on my mind. Help me take this day one step at a time. Be my refuge today. Amen.',
+    song: 'Still', artist: 'Hillsong Worship', trackId: '524KQvc46Y1X6HRomMKoBJ',
+  },
+  {
+    id: 'grateful', label: 'Grateful', hint: 'I’ve noticed something good today.',
+    verse: 'Give thanks to Yahweh, for he is good, for his loving kindness endures forever.',
+    ref: 'Psalm 107:1', chapter: 'PSA.107',
+    prayer: 'Lord, thank you for the kindness I noticed today. Help me pass it on to someone else. Amen.',
+    song: 'Gratitude', artist: 'Brandon Lake',
+  },
+  {
+    id: 'peaceful', label: 'Peaceful', hint: 'There’s a quietness in me.',
+    verse: 'You will keep whoever’s mind is steadfast in perfect peace, because he trusts in you.',
+    ref: 'Isaiah 26:3', chapter: 'ISA.26',
+    prayer: 'Jesus, thank you for this moment of stillness. Let your peace shape the way I speak and listen. Amen.',
+    song: 'Peace Be Still', artist: 'Hope Darst',
+  },
+  {
+    id: 'lost', label: 'Lost', hint: 'I’m looking for direction.',
+    verse: 'Your word is a lamp to my feet, and a light for my path.',
+    ref: 'Psalm 119:105', chapter: 'PSA.119',
+    prayer: 'Lord, I can’t see the whole way ahead. Give me enough light to take the next step. Amen.',
+    song: 'Way Maker', artist: 'Sinach',
+  },
+  {
+    id: 'tired', label: 'Tired', hint: 'I need time to rest.',
+    verse: 'Come to me, all you who labor and are heavily burdened, and I will give you rest.',
+    ref: 'Matthew 11:28', chapter: 'MAT.11',
+    prayer: 'I am tired, Lord. Help me put down what can wait and receive your rest. Amen.',
+    song: 'Rest On Us', artist: 'Maverick City Music',
+  },
+  {
+    id: 'sad', label: 'Sad', hint: 'I’m feeling low or grieving a loss.',
+    verse: 'He heals the broken in heart, and binds up their wounds.',
+    ref: 'Psalm 147:3', chapter: 'PSA.147',
+    prayer: 'Jesus, stay with me in this sadness. I don’t have to hide it from you or rush to feel better. Amen.',
+    song: 'Even When It Hurts (Praise Song)', artist: 'Hillsong UNITED',
+  },
+  {
+    id: 'overwhelmed', label: 'Overwhelmed', hint: 'There’s too much to handle at once.',
+    verse: 'casting all your worries on him, because he cares for you.',
+    ref: '1 Peter 5:7', chapter: '1PE.5',
+    prayer: 'Father, help me set down the things I cannot carry alone. Show me one person I can ask for help. Amen.',
+    song: 'I Will Rest in You', artist: 'Jaci Velasquez',
+  },
+  {
+    id: 'uncertain', label: 'Uncertain', hint: 'I don’t know what comes next.',
+    verse: 'When I am afraid, I will put my trust in you.',
+    ref: 'Psalm 56:3', chapter: 'PSA.56',
+    prayer: 'Lord, walk with me in this uncertainty. Help me trust you with what I cannot control. Amen.',
+    song: 'Do It Again', artist: 'Elevation Worship',
+  },
+  {
+    id: 'financial', label: 'Under financial pressure', hint: 'Money or bills are on my mind.',
+    verse: 'Yahweh is my shepherd; I shall lack nothing.',
+    ref: 'Psalm 23:1', chapter: 'PSA.23',
+    prayer: 'My Shepherd, you know what I need. Give me wisdom for today’s decisions and courage to ask for practical support. Amen.',
+    song: 'Jireh', artist: 'Elevation Worship & Maverick City Music',
+  },
+  {
+    id: 'lonely', label: 'Lonely', hint: 'I wish I felt more connected.',
+    verse: 'Yahweh is near to those who have a broken heart, and saves those who have a crushed spirit.',
+    ref: 'Psalm 34:18', chapter: 'PSA.34',
+    prayer: 'Lord, meet me in this quiet room. Help me find the words to reach out to someone I trust. Amen.',
+    song: 'I Am Not Alone', artist: 'Kari Jobe',
+  },
+  {
+    id: 'hopeful', label: 'Hopeful', hint: 'I’m looking forward to what’s ahead.',
+    verse: 'Now may the God of hope fill you with all joy and peace in believing, that you may abound in hope in the power of the Holy Spirit.',
+    ref: 'Romans 15:13', chapter: 'ROM.15',
+    prayer: 'God of hope, thank you for the possibilities ahead. Keep me open to what you are doing today. Amen.',
+    song: 'Living Hope', artist: 'Phil Wickham',
+  },
+  {
+    id: 'angry', label: 'Angry', hint: 'I’m frustrated or hurt by what happened.',
+    verse: 'So, then, my beloved brothers, let every man be swift to hear, slow to speak, and slow to anger',
+    ref: 'James 1:19', chapter: 'JAS.1',
+    prayer: 'Father, give me space to pause. Help me speak honestly about what hurt and choose my next words with care. Amen.',
+    song: 'Lord, I Need You', artist: 'Matt Maher',
+  },
+];

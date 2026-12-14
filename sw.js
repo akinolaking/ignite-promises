@@ -1,72 +1,52 @@
-// Promises Service Worker — offline-first for daily habit app
-const CACHE = 'promises-v1';
-const STATIC = [
-  'Promises.html',
-  'Auth.html',
-  'Landing.html',
-  'tweaks-panel.jsx',
-  'manifest.json',
-  'icon-192.png',
-  'icon-512.png',
-];
+// Cache only the anonymous application shell. Identity, entries, media requests,
+// third-party resources and URLs carrying query parameters bypass this worker.
+const CACHE = 'promises-shell-v2';
+const scope = self.registration.scope;
+const home = new URL('Promises.html', scope).href;
+const assets = new Set([
+  'Promises.html', 'Landing.html', 'Auth.html', 'manifest.json', 'brand.svg',
+  'promises.css', 'app.mjs', 'artwork.mjs', 'catalogue.mjs', 'engine.mjs',
+  'faith-head.mjs', 'auth.mjs', 'voice.mjs', 'speech-worker.mjs',
+].map(file => new URL(file, scope).href));
 
-self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(STATIC)).then(() => self.skipWaiting())
-  );
-});
-
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', e => {
-  // Network-first for navigations, cache-first for assets
-  if (e.request.mode === 'navigate') {
-    e.respondWith(
-      fetch(e.request).catch(() => caches.match('Promises.html'))
-    );
-    return;
+async function loadStatic(url, event) {
+  const response = await fetch(url, { credentials: 'omit', cache: 'no-cache', redirect: 'error' });
+  const policy = response.headers.get('Cache-Control') || '';
+  if (response.status === 200 && !/private|no-store/i.test(policy)) {
+    const copy = response.clone();
+    const write = caches.open(CACHE).then(cache => cache.put(url, copy));
+    if (event) event.waitUntil(write.catch(() => {}));
+    else await write;
+  } else if (!event) {
+    throw new Error('Static asset unavailable');
   }
-  e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
-      return fetch(e.request).then(res => {
-        if (res.ok && e.request.url.startsWith(self.location.origin)) {
-          const clone = res.clone();
-          caches.open(CACHE).then(c => c.put(e.request, clone));
-        }
-        return res;
-      }).catch(() => cached);
-    })
-  );
+  return response;
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil(Promise.all([...assets].map(url => loadStatic(url))).then(() => self.skipWaiting()));
 });
 
-// Daily reminder push notification (triggered by client)
-self.addEventListener('push', e => {
-  e.waitUntil(
-    self.registration.showNotification('Promises', {
-      body: e.data?.text() || 'Your daily check-in is waiting. One word. One promise. ✦',
-      icon: 'icon-192.png',
-      badge: 'icon-192.png',
-      tag: 'daily-checkin',
-      renotify: true,
-      actions: [{ action: 'checkin', title: 'Check In Now' }]
-    })
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key === 'promises-v1' || (key.startsWith('promises-shell-') && key !== CACHE)) {
+        await caches.delete(key);
+      }
+    }
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(
-    clients.matchAll({ type: 'window' }).then(list => {
-      const existing = list.find(c => c.url.includes('Promises.html'));
-      if (existing) return existing.focus();
-      return clients.openWindow('Promises.html');
-    })
-  );
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET' || request.headers.has('Authorization') || request.headers.has('Range')) return;
+  const url = request.url === scope ? home : request.url;
+  if (!assets.has(url)) return;
+
+  // Prefer current files on each visit, so a new deployment needs no hard refresh.
+  event.respondWith(loadStatic(url, event).catch(async () => {
+    const cache = await caches.open(CACHE);
+    return await cache.match(url) || (request.mode === 'navigate' && await cache.match(home)) || Response.error();
+  }));
 });
