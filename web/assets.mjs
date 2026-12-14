@@ -12,7 +12,7 @@ export const assets = Object.freeze([
   'modules/recommendations/topic-head.mjs','modules/recommendations/context.mjs',
   'web/identity/index.mjs', 'web/voice/index.mjs', 'web/voice/speech-worker.mjs',
   'web/live/index.mjs', 'web/shared/request.mjs',
-  'modules/checkin/index.mjs', 'modules/checkin/matching.mjs',
+  'modules/checkin/safeguard.mjs','modules/checkin/index.mjs', 'modules/checkin/matching.mjs',
   'modules/checkin/faith-head.mjs', 'modules/checkin/semantic-head.mjs',
   'modules/recommendations/index.mjs', 'modules/recommendations/catalogue.mjs',
   'modules/recommendations/alternatives.mjs', 'modules/recommendations/pairings.mjs',

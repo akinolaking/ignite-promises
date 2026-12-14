@@ -76,7 +76,7 @@ const plans = {
   'overwhelmed-2': ['steady ground', 'Acts 4:29', 'courage',
     'Give me steady ground beneath my feet and courage to choose the first task that really needs me.',
     'When everything feels urgent, help me stand firm and ask for time to think before I act.'],
-  uncertain: ['trust in fear', 'Mark 14:36', 'surrender',
+  uncertain: ['trusting God when afraid', 'Mark 14:36', 'surrender',
     'Help me tell you honestly what I hope will happen and trust you with what I cannot control.',
     'Keep me company while the future is unclear. I leave the answer I hope for with you.'],
   'uncertain-2': ['courage while waiting', 'Acts 4:29', 'courage',

@@ -63,15 +63,64 @@ The app keeps three passages for each of twelve feelings. A saved reference alwa
 
 Every additional song must share an authored theme with the passage. A local rule set gives weight to confirmed feelings, the circumstance label, prayer practice and words in the current prayer, including edits. The result includes the main track and four suggestions. The web client can resolve the public catalogue IDs through the media route. Private wording stays out of those requests. This describes editorial matching. There is no analysis of Spotify lyrics, audio or personal listening histories.
 
-## Next training experiment
+## Revised training candidate and preliminary review
 
-The [next candidate](candidate.py) prepares 60 original fictional demonstrations. It adds 24 examples focused on who gives and receives help, how a person experiences loss, and what is still undecided. It leaves the original 36-example pilot, the 108 held-out circumstances and their review digest unchanged. The example file is an input for a future experiment. It has no trained language-model weights. The local topic classifier has been fitted separately.
+The [offline preparation script](next_round.py) combines the [earlier 60 demonstrations](candidate.py), all 48 [supplied fictional demonstrations](training_additions.jsonl) and twelve newly authored length variants. The latter include six short and six longer prayers. Each primary feeling has ten demonstrations. The 120 training prayers span 25–50 words with a median of 35 under the original pilot's word counter. This is a dataset, not evidence of an improved model.
 
-1. Run the offline checks above. Run `python -B candidate.py` to verify the new split and print its digest. To inspect a JSONL copy, use `python -B candidate.py --output /private/new-directory/train.jsonl`. The destination must be new. This command performs no training or network operations.
-2. Have independent reviewers check each demonstration for the biblical example, the person's role and appropriate language. Record any changes in a fresh version with a new digest.
-3. For a separately authorised private run, use the same pinned base revision, seed and adapter settings as the first pilot. A new runner must feed only the candidate demonstrations to the masked loss. The existing pilot command still trains the original split. Keep the baseline and earlier adapter for comparison.
-4. Keep the original 108 cases for regression checks, then add a new blind evaluation set written independently of both training splits. Include mixed feelings, roles, uncertainty, abstentions, coercion, unsupported details and intentionally ambiguous circumstances. Test the same limited context that a member's device will actually receive.
-5. Report the proportion in the 25–65 word target, repeated phrases, point-of-view reversals, unsafe claims and the independent reviewer agreement described above. Repeat after quantisation and on physical devices. A model that fails review stays private.
+Preparation rejects exact repeated situations after punctuation and case normalisation, historical evaluation situations, repeated ten-word prayer spans and failures of the pilot's basic length and safety checks. New prompts use “trusting God when afraid”. They explicitly preserve who offered and received help, events that already happened, loss and unresolved decisions. The historical evidence and its digest remain unchanged.
+
+The additions share all twelve passage references with the original 108 evaluation cases. Use those cases only for regression checking. Allow for similar circumstances even when there is no exact match. The mixed test file remains outside source control and training. Its optional verification only checks its pinned digest and exact text overlap programmatically. No test phrases or prompts are printed or exported. Do not tune against that file.
+
+From this directory run the following offline. The second command is optional and requires local copies of the original files. The third creates a new, synthetic-only chat-training file.
+
+```sh
+python -B next_round.py
+python -B next_round.py --review /private/adapter_meaning_review.csv --sealed /private/fresh_test_mixed.jsonl
+python -B next_round.py --output /private/new-directory/train.jsonl
+python -B -m unittest discover -p 'test_*.py'
+```
+
+The review command checks the CSV digest, matches each ID and situation with the original held-out cases and recalculates every word count and mechanical check. Meaning judgements come from the preliminary CSV. The [saved summary](preliminary_review.json) contains counts, case IDs and the source digest. It omits drafts and circumstances.
+
+| Original adapter, 108 cases | Meaning pass | Meaning fail |
+| --- | ---: | ---: |
+| Mechanical checks pass | 22 | 22 |
+| Mechanical checks fail | 49 | 15 |
+
+The original drafts range from 11 to 52 words with a median of 23. Of 108 drafts, 64 were short and 44 met the target. The preliminary reviewer flagged 37 meaning failures, including perspective reversals and lost context. The direction flags identify selected cases for manual inspection. They are not an exhaustive diagnosis or a release decision.
+
+Before a separately authorised run, have independent reviewers assess each demonstration. Compare the base model, original adapter and any new candidate using fixed generation settings and the same regression cases. Record length, repetition, point-of-view reversals, lost uncertainty and safety failures. Reserve independent evaluation for a frozen candidate after tuning. Repeat the quality and device checks after quantisation. A model that fails review stays private.
+
+## Private second pilot
+
+[pilot_v2.py](pilot_v2.py) pins the 120 chat examples to SHA-256 `47cf8bfd35ea950ed3a2b6d3b589ad89a3ac6e275ba0b1f93b7df4883b1ad7ff`. It uses the same Qwen3-0.6B base revision as the first experiment. Only the assistant prayer and end token contribute to the loss. The base weights stay frozen. One pass accumulates eight examples per update, giving 15 updates. AdamW warms up to 0.00003 over two updates and decays to 0.000003 on a cosine schedule. Gradient norms are clipped at 0.5.
+
+Run these checks from this directory. They require only Python 3.11 or 3.12. The bundle command creates a new self-contained PEP 723 script with six allowlisted files. It excludes all review records, secrets and the independent test file. Record the printed bundle digest and check the exact script supplied to the worker.
+
+```sh
+python3 -I -B pilot_v2.py
+python3 -B -m unittest -v test_pilot_v2.py
+python3 -I -B pilot_v2.py --bundle /tmp/ignite-prayer-v2.py
+python3 -I -B /tmp/ignite-prayer-v2.py
+```
+
+For a separately authorised private Hugging Face Job, the L4 worker runs the following command. Inject `ADAPTER_TOKEN` as a secret scoped to the new private model repository. A worker with a GPU and network access is required for training and saving results. The script does not submit a job.
+
+```sh
+uv run --python 3.12 /tmp/ignite-prayer-v2.py --train --private-repo OWNER/promises-prayer-qwen3-v2
+```
+
+The worker checks the destination before training and again before committing. The repository may contain only `.gitattributes` and `README.md`. A changed parent commit blocks the write. Only the adapter, its configuration and `synthetic-review.json` go to the private repository. Keep the report outside the app and source control.
+
+After fitting, the runner evaluates the base and adapter with the same revised prompt on all 108 historical situations. The report retains the original situation fields and records the corrected prompt theme separately. Compare both runs using the original mechanical screen and the expanded checks for copying any of the 120 targets, repeated sentences or openings and first-person language. The distinct trigram ratio divides unique three-word sequences by all three-word sequences across drafts. Higher diversity alone cannot establish quality. Perspective, tense, uncertainty, loss and trust warnings are review cues. They can miss errors or flag valid prayers. Meaning scores stay empty, review stays pending and release stays disabled regardless of automated results.
+
+### Verify a v2 report offline
+
+Keep the private files outside the checkout. [review_v2.py](review_v2.py) checks the training recipe, case order, original fields and corrected prompt themes. It recomputes each screen and summary from the drafts. Optionally compare the local adapter and configuration against the report's digests with `--artifacts`. A digest match establishes consistency with the report. It cannot authenticate the source. Output is limited to counts, flags and case IDs. Exit code 2 indicates an invalid or unreadable input. Exit code 3 means verification completed and human review remains required.
+
+```sh
+python3 -I -B review_v2.py /private/v2/synthetic-review.json --artifacts /private/v2
+```
 
 ## Future on-device packaging
 

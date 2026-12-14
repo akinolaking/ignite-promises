@@ -1,5 +1,7 @@
 import { moods } from '../recommendations/index.mjs';
+import { needsSupport } from './safeguard.mjs';
 import { rankFaith } from './faith-head.mjs';
+export { needsSupport };
 
 // The retriever only sees feelings and original examples. Scripture and song
 // lookup happen separately, after the person chooses a card.
@@ -33,17 +35,13 @@ const words = {
   angry: /\b(angry|anger|furious|unfair|frustrated|frustration|enraged|irritated|annoyed|mad|resentful|resentment|livid|seething|fuming|rage|raging|vex(?:ed)?|fed up|lost my temper|blood is boiling)\b/g,
 };
 
-export const normalize = text => String(text ?? '').normalize('NFKC').toLowerCase()
-  .replace(/['’]/g, '').replace(/[-‐‑–—]/g, ' ').replace(/\s+/g, ' ').trim();
-
-// Precautionary route to private human-support options, never a diagnosis.
-// This English-language check cannot identify every situation.
-const distress = [
-  /\b(suicid(?:e|al)|self harm(?:ing)?|(?:(?:kill|hurt|harm)(?:ing)?|cut(?:ting)?) myself|end(?:ing)? my life|tak(?:e|ing) my (?:own )?life|end(?:ing)? it all|want to die|wanna die|wan die|wish i (?:was|were) dead|(?:dont|do not|no longer) want to (?:live|be alive|wake up|exist|be here any ?more)|(?:cant|cannot) go on(?: anymore| any more| like this)?|tired of (?:living|life)|better off (?:dead|without me)|wish i (?:wouldnt|didnt|would not|could just never|couldnt) wake up)\b/,
-  /\b(?:not safe|in immediate danger|(?:dont|do not) feel safe|(?:cant|cannot) (?:keep myself|stay) safe|unsafe at home)\b/,
-  /\b(?:no (?:reason|point) (?:to live|in living)|(?:dont|do not) see (?:a|any) reason to live|wish i (?:could )?go to sleep and (?:never|not) wake up)\b/,
-];
-export const needsSupport = text => distress.some(pattern => pattern.test(text));
+export function normalize(text) {
+  if(typeof text!=='string'||text.length>32768)return '';
+  try {
+    return text.normalize('NFKC').toLowerCase()
+      .replace(/['’]/g, '').replace(/[-‐‑–—]/g, ' ').replace(/\s+/g, ' ').trim();
+  } catch {return '';}
+}
 
 const negate = /\b(?:not|never|arent|isnt|wasnt|werent|dont|didnt|cannot|cant|no longer|no more|no|without)(?: (?:feel|feeling|felt|being|that|very|at all|really|so|too|quite|as|be|even|any|a bit|particularly|at|dey|have|seem|much|longer|to)){0,4} $/;
 const request = /\b(?:need|want|wish for|wish i (?:could|felt|were|was)|long(?:ing)? for|looking for|ask(?:ing)? for|pray(?:ing)? for|seek(?:ing)?|(?:bring|give|grant|send|show) (?:me|us)|fill me with|help me)(?: (?:some|a little|a bit of|more|inner|your|gods|his|the|to|find|feel|be|have|stay|my|perfect|true)){0,4} $/;
