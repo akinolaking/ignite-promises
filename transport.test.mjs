@@ -52,6 +52,24 @@ test('requests are limited before handlers and telemetry cannot contain user con
   assert.equal((await denied.request('/v1/live')).status,503);
   assert.equal(calls.length,1);
 });
+test('an unavailable telemetry sink emits a correlated warning and leaves the API response intact',async t=>{
+  const info=[],warnings=[],records=[];
+  t.mock.method(console,'info',line=>info.push(JSON.parse(line)));
+  t.mock.method(console,'warn',line=>warnings.push(JSON.parse(line)));
+  const {request,headers}=exercise({recordRequest:async detail=>{
+    records.push(detail);
+    throw Error('synthetic storage details');
+  }});
+  assert.deepEqual(await request('/v1/entries','POST',{authorization:'Bearer synthetic-auth-token'},
+    {reflection:'synthetic private reflection'}),{status:200,data:{name:'entries'}});
+  assert.equal(headers['Cache-Control'],'private, no-store');
+  assert.equal(records.length,1);
+  assert.equal(records[0].requestId,headers['X-Request-Id']);
+  assert.equal(records[0].status,200);
+  assert.deepEqual(info,[{event:'api.request',...records[0]}]);
+  assert.deepEqual(warnings,[{event:'telemetry.missing',requestId:headers['X-Request-Id']}]);
+  assert.doesNotMatch(JSON.stringify([info,warnings]),/synthetic (storage details|private reflection)|synthetic-auth-token/);
+});
 test('preflights are origin-bound and provider callbacks do not accept browsers',async t=>{
   t.mock.method(console,'info',()=>{});
   const {request,headers}=exercise();

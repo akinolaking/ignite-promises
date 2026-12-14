@@ -47,6 +47,21 @@ A report owner can ask once for a second review of a completed prayer report. Th
 - **Content and providers** counts first recorded consent separately from subsequent preference updates. These counts cannot measure Clerk accounts that never completed consent. Seven-day prayer sources and readings use saved entries only. Each displayed group requires at least five distinct accounts. Unsubmitted on-device inferences are invisible. Prayer report source labels describe what the client submitted.
 - **Staff activity** lists the latest 250 actions. Incident opening, claims, resolution, invitations, handovers, reviews, provider changes and session stops produce audit events. Member notes and care messages stay outside the activity log. Open incidents are manually triaged. Set up external paging separately if required.
 
+## Rehearse input privacy and provider rotation
+
+Run the [client and adapter checks](../phase2-security.test.mjs) and [transactional request-limit test](../validation/db-protection/phase2-security.test.mjs) with synthetic data. The local database queues concurrent calls in one engine. Repeat provider and rate-limit acceptance in the isolated deployment to measure its pooled connections and limits.
+
+Review the complete input paths before launch. Worship recording selections and set lists stay on the device. Broadcast audio starts only after the separate permission step. A restored recording list clears its previous rights confirmations. Journey exports are private JSON downloads or files explicitly handed off by the member. Verify cancellation and account switching using synthetic data and delete the test export afterwards. Invitation QR codes hold a public room link, and the guest supplies any access pass separately. Compare a synthetic permitted and rejected request with the service and deployment logs using only request IDs, statuses and timing.
+
+Have independent safeguarding reviewers assess held-out examples in a separate review. Record aggregate false-positive and missed-disclosure counts alongside any intended language or audience limits. The existing safety check is a local routing aid for English inputs. Keep personal material and raw prompts out of diagnostic and review logs.
+
+For a credential rehearsal, use the provider's isolated account and the matching preview environment.
+
+1. Confirm the deploy identity can use the replacement credential and the designated vault operator can replace it. Verify an application administrator and technical Cockpit user have no credential read-back through Cockpit, application configuration or the hosting role assigned to them.
+2. For a routine rotation, verify the replacement on the exact preview deployment with a synthetic request. Rehearse rolling back to the prior compatible deployment while its credential is still authorised. Restore the replacement, retire the previous credential at the provider and verify its retirement through the provider's status and an approved synthetic check.
+3. When a credential is suspected compromised, revoke it and pause the affected integration or disable its ingress as appropriate. Rehearse recovery using a clean replacement and a compatible deployment. Keep the compromised credential retired.
+4. Record the environment, provider, deployment, operator, operation, timestamp and outcome from the vault and provider audit views. Use a non-secret key reference where available. Capture the separate Cockpit pause and resume audit if used. Keep credential values and private request contents out of screenshots, tickets and log exports.
+
 ## Verify a deployment
 
 Run these checks from the repository root.
@@ -54,7 +69,7 @@ Run these checks from the repository root.
 ```sh
 npm ci
 npm ci --prefix validation/native
-node --test operations.test.mjs architecture.test.mjs validation/db-protection/preview.test.mjs validation/db-protection/privacy.test.mjs
+node --test operations.test.mjs architecture.test.mjs phase2-security.test.mjs validation/db-protection/preview.test.mjs validation/db-protection/privacy.test.mjs validation/db-protection/phase2-security.test.mjs
 ```
 
 Check that the database suite ran without skips. These local checks use PGlite and simulated identity. Repeat the following with test identities in the intended protected deployment before inviting members.

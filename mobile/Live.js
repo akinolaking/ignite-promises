@@ -331,7 +331,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   const error=message?<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>:null;
   if (!account.connected) return <>
     <Text style={styles.title}>Ignite Live</Text>
-    <Text style={styles.note}>Live sessions aren’t available in this build yet.</Text>
+    <Text style={styles.note}>{account.offline?'Return online to join or host a live session.':'Live sessions aren’t available in this build yet.'}</Text>
     <Action label="Check in" onPress={onCheck}/>
   </>;
   if(studio==='gatherings'&&!creating)return <>

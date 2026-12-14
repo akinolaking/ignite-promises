@@ -10,6 +10,10 @@ const assets = new Set(published.filter(file => file !== 'sw.js' && file !== 'we
 async function loadStatic(url, event) {
   const response = await fetch(url, { credentials: 'omit', cache: 'no-cache', redirect: 'error' });
   const policy = response.headers.get('Cache-Control') || '';
+  if (event && response.status >= 500) {
+    const cached = await caches.match(url, { cacheName: CACHE });
+    if (cached) return cached;
+  }
   if (response.status === 200 && !/private|no-store/i.test(policy)) {
     const copy = response.clone();
     const write = caches.open(CACHE).then(cache => cache.put(url, copy));
