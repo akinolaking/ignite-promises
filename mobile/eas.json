@@ -26,7 +26,8 @@
         "simulator": true
       },
       "env": {
-        "EXPO_PUBLIC_BUILD_CHANNEL": "testing"
+        "EXPO_PUBLIC_BUILD_CHANNEL": "testing",
+        "EXPO_PUBLIC_API_URL": "https://ignite-promises-testing.vercel.app"
       }
     }
   }
