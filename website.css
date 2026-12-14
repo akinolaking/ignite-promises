@@ -38,7 +38,7 @@ h1 i{color:#c6d4ff}
 .intro p:not(.pilot){margin:26px 0 34px;font-size:clamp(1.1rem,1.45vw,1.32rem);line-height:1.55;max-width:24em;color:#ebeeff}
 .button{font-size:1rem;font-weight:600;min-height:56px;gap:20px;background:white;color:#14224c;border:0;border-radius:99px;padding:13px 26px;letter-spacing:-.015em}
 .pilot{margin-top:16px;color:#d6dffc;font-size:.88rem}
-.demo,.together{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(46px,8vw,128px);padding-block:clamp(80px,8vw,134px)}
+.demo,.together{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:clamp(46px,8vw,128px);padding-block:clamp(80px,8vw,134px)}
 .eyebrow{font-size:.85rem;letter-spacing:.125em;text-transform:uppercase;color:var(--blue);font-weight:600;margin-bottom:22px}
 h2{font-size:clamp(2.8rem,4.55vw,4.9rem);line-height:1.08;letter-spacing:-.05em}
 h2 i{color:var(--blue)}
@@ -61,6 +61,7 @@ blockquote{font:400 clamp(1.35rem,2vw,2rem)/1.29 var(--display);letter-spacing:-
 #live h2 i{color:#c8d1ff}
 #live h2+p,.join p,footer nav{color:#d6defa}
 .text-link{border-bottom:1px solid #b4c6fa}
+.demo>*,.together>*,.tiers>*,.join form,.join form>div,.passage{min-inline-size:0;max-inline-size:100%}
 .join{display:flex;flex-direction:column;align-items:center;text-align:center}
 .join>svg{width:100%;margin-bottom:28px}
 .join form{width:min(100%,378px)}
@@ -71,7 +72,7 @@ blockquote{font:400 clamp(1.35rem,2vw,2rem)/1.29 var(--display);letter-spacing:-
 .join p{max-width:370px;font-size:.875rem;margin-top:20px}
 .plans{padding-block:clamp(76px,8vw,130px);text-align:center;max-width:1000px}
 .plans h2+p{margin-inline:auto;max-width:none;margin-bottom:46px}
-.tiers{display:grid;grid-template-columns:1fr 1fr;gap:24px;text-align:left}
+.tiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;text-align:left}
 .tiers article{padding:clamp(24px,3.1vw,46px);border:1px solid var(--line);border-radius:28px;display:flex;flex-direction:column}
 .tiers .pro{background:var(--mist);border-color:transparent}
 h3{font-size:1.23rem;font-weight:500;color:var(--blue)}
@@ -124,13 +125,13 @@ footer nav{font-size:.92rem;flex-wrap:wrap;gap:4px 28px}
   .landscape{inset:auto 0 0;height:clamp(430px,84vw,555px)}
   .landscape svg{width:190%;margin-left:-90%}
   .landscape::after{content:"";position:absolute;inset:0;background:linear-gradient(var(--navy),#0a1638dd 23%,#0a163898 30%,transparent 40%)}
-  .demo,.together,.tiers{grid-template-columns:1fr}
+  .demo,.together,.tiers{grid-template-columns:minmax(0,1fr)}
   .demo,.together,.plans{max-width:530px;padding-block:68px}
   h2{font-size:clamp(2.55rem,9vw,3.6rem)}
   .eyebrow{margin-bottom:16px}
   .choices{gap:9px}
   .choices button{flex:1 0 40%}
-  .card{aspect-ratio:.97}
+  .card{width:100%;aspect-ratio:.97}
   .passage{padding:28px 0 22px}
   blockquote{font-size:clamp(1.26rem,4.8vw,1.66rem)}
   .join form>div{gap:8px}
@@ -147,7 +148,10 @@ footer nav{font-size:.92rem;flex-wrap:wrap;gap:4px 28px}
   .open{padding:5px 14px}
   .intro{padding-top:108px}
   .pilot{max-width:20em}
+  .join form>div{flex-direction:column}
   .join .button{padding-inline:17px}
+  .tiers .button{padding-inline:10px;gap:8px}
+  .price span{display:block}
   .tiers article{padding:22px}
   .card{aspect-ratio:.78}
 }

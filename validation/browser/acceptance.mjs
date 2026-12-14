@@ -36,12 +36,14 @@ try{
         const {violations,incomplete}=await window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}});
         const compact=rows=>rows.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target.join(' '))}));
         const heading=document.querySelector('h1');
-        return {overflow:document.documentElement.scrollWidth>innerWidth+1,
+        const overflow=document.documentElement.scrollWidth>innerWidth+1;
+        const offenders=overflow?[...document.querySelectorAll('body *')].filter(node=>node.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(node=>node.tagName+'#'+node.id+'.'+(node.getAttribute('class')||'')):[];
+        return {overflow,offenders,
           font:heading&&getComputedStyle(heading).fontFamily,weight:heading&&getComputedStyle(heading).fontWeight,
           violations:compact(violations),manual:compact(incomplete)};
       });
       report.push({name,width,...result});
-      if(result.overflow)issues.push(name+' '+width+' horizontal overflow');
+      if(result.overflow)issues.push(name+' '+width+' horizontal overflow '+result.offenders.join(','));
       if(result.weight&&Number(result.weight)>500)issues.push(name+' heading too bold');
       for(const v of result.violations)issues.push([name,width,v.id,...v.nodes].join(' '));
       await page.screenshot({path:folder+'/'+width+'-'+name+'.png',fullPage:true,animations:'disabled'});
