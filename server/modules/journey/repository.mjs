@@ -40,7 +40,7 @@ export function journeyRepository(connect) {
             SET mood_id = EXCLUDED.mood_id, ref = EXCLUDED.ref,
               context = COALESCE(EXCLUDED.context, CASE WHEN promises_entries.ref = EXCLUDED.ref
                 AND promises_entries.mood_id = EXCLUDED.mood_id THEN promises_entries.context END),
-                reflection = COALESCE(NULLIF(EXCLUDED.reflection, ''), promises_entries.reflection)
+              reflection = COALESCE(NULLIF(EXCLUDED.reflection, ''), promises_entries.reflection)
           RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt"`;
         return row;
       }

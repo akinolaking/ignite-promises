@@ -63,7 +63,7 @@ function mockSpeech(t, window) {
   return mic;
 }
 
-async function openApp(t, { adFree = false } = {}) {
+async function openApp(t, { adFree = false, modern = false, failSave = false } = {}) {
   // jsdom does not load external resources or execute embedded scripts by default.
   const { window } = new JSDOM(html, { url: origin + '/Promises.html', pretendToBeVisual: true });
   const { document } = window;
@@ -96,7 +96,12 @@ async function openApp(t, { adFree = false } = {}) {
       const key = adFree ? 'pk_test_' + btoa('example.clerk.accounts.dev$') : null;
       return Response.json({ clerkPublishableKey: key });
     }
-    if (adFree && url === origin + '/api/me') return Response.json({ adFree, sync: true, history: [], profile: {} });
+    if (adFree && url === origin + '/api/me') return Response.json({ adFree, sync: true, history: [], profile: {}, ...(modern?{journalLimit:2000}:{}) });
+    if (modern && url === origin + '/api/operations') return Response.json({version:'test',consent:{version:'test'}});
+    if (modern && url === origin + '/api/entries' && failSave) {
+      failSave = false;
+      return Response.json({},{status:503});
+    }
     if (adFree && url === origin + '/api/entries' && options.method === 'POST') return Response.json(JSON.parse(options.body));
     return Response.json({}, { status: 404 });
   };
@@ -288,4 +293,42 @@ test('going back from a reading restores the exact suggestions and original word
   await click('type');
   assert.equal((await find('#words')).value,words);
   privateDataCheck();
+});
+
+
+test('signed-in web saves the chosen prayer, never a transcript, and retains a failed reflection for retry',async t=>{
+  const {app,click,type,find,requests,privateDataCheck}=await openApp(t,{adFree:true,modern:true,failSave:true});
+  await click('type');await type('I am worried about tomorrow, private123');await click('suggest');
+  await click('all');await click('pick','worried');await click('pick','tired');await click('show');
+  const prayerButton=label=>[...app.querySelectorAll('#prayer button')].find(button=>button.textContent===label).click();
+  prayerButton('Edit');
+  const editor=await find('#prayer textarea');
+  editor.value='Lord, give me rest. Amen.';
+  await click('save');
+  assert.equal(app.dataset.screen,'reading');
+  assert.ok(!requests.some(row=>row.url.endsWith('/entries')));
+  prayerButton('Use my words');
+  await click('reflect');
+  const note=await find('#reflection');
+  note.value='My separate note';
+  note.dispatchEvent(new window.Event('input',{bubbles:true}));
+  await click('save');
+  assert.equal(note.readOnly,false);
+  assert.equal((await find('#reflection')).value,'My separate note');
+  await click('save');
+  const writes=requests.filter(row=>row.url.endsWith('/entries'));
+  assert.equal(writes.length,2);
+  assert.equal(writes[0].body,writes[1].body);
+  const row=JSON.parse(writes[0].body);
+  assert.equal(row.reflection,'My separate note');
+  assert.deepEqual(row.context,{moodIds:['tired','worried'],ownFeeling:'',translation:'KJV',prayer:'Lord, give me rest. Amen.',source:'Your own words'});
+  assert.match(app.textContent,/Tired · Worried/);
+  await click('read');assert.match(app.textContent,/Lord, give me rest/);
+  privateDataCheck();
+});
+
+test('discarding a draft clears it before returning to manual choices',async t=>{
+  const {click,type,find,privateDataCheck}=await openApp(t);
+  await click('type');await type('I am grateful, private123');await click('discardWords');await click('type');
+  assert.equal((await find('#words')).value,'');privateDataCheck();
 });

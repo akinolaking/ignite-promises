@@ -42,3 +42,4 @@
 .checkin-selected:not(:empty){color:var(--blue);margin-bottom:12px;overflow-wrap:anywhere}
 .verse small,.entry b,.journal-songs p{overflow-wrap:anywhere}
 .journal-songs.reasoning{margin:-10px 0 20px}
+.readingDetails button[hidden],[data-screen=type] button[hidden]{display:none}

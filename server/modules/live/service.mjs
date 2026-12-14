@@ -85,7 +85,9 @@ function summary(row, owner, grant) {
     ...(!row.ended ? {
       admissionRequired:true, scheduled:!!row.scheduled,
       startsAt:row.startsAt ? new Date(row.startsAt).toISOString() : null,
-      ...(owner ? {guestLimit:row.guestLimit, locked:row.locked} : grant || {})
+      ...(owner ? {guestLimit:row.guestLimit, locked:row.locked} : grant?.admitted
+        ? {admitted:true,...(grant.visitor?{visitor:grant.visitor}:{})}
+        : grant?.waiting ? {waiting:true,position:grant.position} : grant?.locked ? {locked:true} : {})
     } : {}),
     expiresAt: new Date(row.expiresAt).toISOString(), ended: row.ended,
     total: visible ? row.total : 0, counts: visible ? row.counts : {},

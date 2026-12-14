@@ -86,6 +86,32 @@ DECLARE
 BEGIN
   IF digest IS NULL OR digest !~ '^[a-f0-9]{64}$' OR nullif(current_setting('app.user_id',true),'') IS NOT NULL
      OR op IS NULL OR op NOT IN ('join','share','depart','listen','report') THEN RETURN '{"error":"forbidden"}'; END IF;
+  -- A Pro heartbeat has no last-seat race. A shared row lock permits
+  -- different visitors to renew concurrently but excludes close, lock,
+  -- revocation and plan changes. Lease expiry is also applied by readers.
+  IF op='join' THEN
+    SELECT * INTO session_row FROM public.promises_live_sessions
+      WHERE code=room AND guest_limit IS NULL FOR SHARE;
+    IF FOUND THEN
+      stamp:=clock_timestamp();
+      IF session_row.ended_at IS NOT NULL OR session_row.expires_at<=stamp THEN RETURN '{"error":"ended"}'; END IF;
+      IF session_row.starts_at>stamp THEN RETURN '{"scheduled":true}'; END IF;
+      IF session_row.locked THEN
+        SELECT * INTO guest FROM public.promises_live_visits WHERE code=room AND token_hash=digest;
+        IF guest.blocked THEN RETURN '{"error":"blocked"}'; END IF;
+        IF guest.code IS NULL OR guest.waiting OR guest.seen_at<=stamp-interval '45 seconds'
+          THEN RETURN '{"locked":true}'; END IF;
+      END IF;
+      INSERT INTO public.promises_live_visits AS v (code,token_hash,seen_at,waiting)
+        VALUES(room,digest,stamp,false)
+        ON CONFLICT(code,token_hash) DO UPDATE SET
+          seen_at=greatest(v.seen_at,EXCLUDED.seen_at),waiting=false,audio_only=false
+          WHERE NOT v.blocked
+        RETURNING * INTO guest;
+      IF NOT FOUND THEN RETURN '{"error":"blocked"}'; END IF;
+      RETURN jsonb_build_object('admitted',true,'visitor',guest.visitor,'relay',session_row.relay_stream);
+    END IF;
+  END IF;
   SELECT * INTO session_row FROM public.promises_live_sessions WHERE code=room FOR UPDATE;
   IF NOT FOUND THEN RETURN '{"error":"missing"}'; END IF;
   stamp := clock_timestamp();

@@ -118,7 +118,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   const [ownFeeling,setOwnFeeling]=useState(''), [edit,setEdit]=useState('');
   const [why,setWhy]=useState(false), [editionEdited,setEditionEdited]=useState(false);
   const filters=useRef({search:'',year:'',period:'week'});
-  const allFrom=useRef('check'), preferences=useRef({});
+  const allFrom=useRef('check'), preferences=useRef({}), matchedWords=useRef(false);
   const [day,setDay]=useState(null),[note,setNote]=useState(''),[prefs,setPrefs]=useState(profile);
   const [status,setStatus]=useState(''), [busy,setBusy]=useState(false);
   const [live,setLive]=useState(null), [refreshing,setRefreshing]=useState(false);
@@ -133,7 +133,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   const hasNewAPI=a.operations;
   const canCare=!!home;
   function resetSelection(){
-    setChoices([]);setOwnFeeling('');setOptions([]);setMedia(null);setEdit('');preferences.current={};
+    setChoices([]);setOwnFeeling('');setOptions([]);setMedia(null);setEdit('');preferences.current={};matchedWords.current=false;
   }
   function choose(id){
     const next=toggleFeeling(choices,id);
@@ -288,7 +288,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   function find(){
     const result=fallback(draft);
     if(result.source==='support')return support();
-    resetSelection();preferences.current=result.preferences||{};
+    resetSelection();preferences.current=result.preferences||{};matchedWords.current=true;
     setOptions(result.options);go(result.options.length?'options':'all');
   }
   async function show(id,entry){
@@ -296,7 +296,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
     previous.current=page;
     if(!entry&&media&&day===iso())return go('reading');
     const context=entry?.context, moodIds=context?.moodIds || (entry?[entry.moodId]:choices);
-    const words=entry?'':draft;
+    const words=entry||!matchedWords.current?'':draft;
     const selected=chooseReading(id,entries,preferences.current[id],entry?.ref,{draft:words,moodIds});
     if(!selected)return;
     go('loading');const version=generation.current;
@@ -375,7 +375,8 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         <Text style={s.note}>{draft.length} / 500</Text>
         <Btn text="Find my feeling" disabled={!draft.trim()||draft.length>500} press={find}/>
         <Btn text={voice?'Record again':'Use my voice'} light icon="mic" press={()=>go('voice')}/>
-        <Btn text="Choose a feeling myself" flat press={()=>go('check')}/>
+        <Btn text="Choose a feeling myself" flat press={()=>{resetSelection();go('check');}}/>
+        {!!draft&&<Btn text="Discard my words" flat press={()=>{setDraft('');setVoice(false);resetSelection();go('check');}}/>}
       </>;
       case 'gate':return <>
         <Heading>{!a.userId&&a.configured?'Sign in to use voice.':'Voice isn’t available on this account.'}</Heading>

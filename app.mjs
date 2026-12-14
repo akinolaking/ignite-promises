@@ -47,7 +47,7 @@ const scenes = {blue:'Blue hour',night:'Midnight',green:'Still water',purple:'Li
 const iso = (date=new Date()) => [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const dateLabel = (d, opts={day:'numeric',month:'short'}) => d.toLocaleDateString('en-GB',opts);
 let account = {userId:null, configured:false, adFree:false, sync:false};
-let profile=defaults(), entries=[], page, draft='', proposed=[], choices=[], ownFeeling='', transcript=false, allFrom='check';
+let profile=defaults(), entries=[], page, draft='', proposed=[], choices=[], ownFeeling='', transcript=false, useWords=false, allFrom='check';
 let preferences={}, media, readingDay, scene, signed=false, format='story', previous='today';
 let recording, job, clock, noticeTimer, ready=false, busy=false;
 let cleanupPlans, cleanupPrayer, stopWelcome, stopListening;
@@ -94,7 +94,7 @@ function cancelJob(){
 }
 function clearDraft(){
   cancelJob();
-  draft=''; transcript=false; proposed=[]; choices=[]; ownFeeling=''; allFrom='check'; media=null; preferences={};
+  draft=''; transcript=false; useWords=false; proposed=[]; choices=[]; ownFeeling=''; allFrom='check'; media=null; preferences={};
 }
 function week(){
   const now=new Date();
@@ -155,7 +155,8 @@ function type(){
   render('type',`${bar(transcript?'Your words':'Check in','check')}<h1>${transcript?'Does this sound right?':'What’s on your mind?'}</h1>
   <div class="writing"><textarea id="words" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="How you feel" rows="7" maxlength="500" placeholder="I’ve been thinking about…">${esc(draft)}</textarea><span id="count">${draft.length} / 500</span></div>
   <footer>${button('suggest','Find my feeling','primary','',!draft.trim()||draft.length>500?'disabled':'')}
-  ${button('voice',icon('mic')+(transcript?'Record again':'Use my voice'),'secondary')}${button('check','Choose a feeling myself','link')}</footer>`);
+  ${button('voice',icon('mic')+(transcript?'Record again':'Use my voice'),'secondary')}${button('manualCheck','Choose a feeling myself','link')}
+  ${button('discardWords','Discard my words','link','',draft?'':'hidden')}</footer>`);
 }
 function selectedNames(){
   return feelingNames({context:{moodIds:choices,ownFeeling:ownFeeling.trim()}},id=>match(id)?.label);
@@ -193,7 +194,7 @@ function results(result){
     return;
   }
   preferences=result.preferences || {};
-  proposed=result.options;
+  proposed=result.options; useWords=true;
   choices=[]; ownFeeling=''; media=null; allFrom='type';
   candidates(!proposed.length);
 }
@@ -309,7 +310,7 @@ async function openReading(id,day=iso(),from='today',savedRef){
     return reading();
   }
   const context=saved?.context, moodIds=context?.moodIds || (saved?[id]:choices);
-  const words=saved?'':draft;
+  const words=saved||!useWords?'':draft;
   const selection=chooseReading(id,entries,preferences[id],savedRef,{draft:words,moodIds});
   if(!selection)return;
   const prayer=preparePrayer(selection,words,{moodIds});
@@ -395,7 +396,10 @@ async function save(){
     if(!data.reflection){notice('Write a reflection before saving.');return;}
   }
   const owner=account;
-  const updated=await saveEntry(entries,data,owner.sync?api:undefined);
+  let updated;
+  if(note)note.readOnly=true;
+  try{updated=await saveEntry(entries,data,owner.sync?api:undefined);}
+  finally{if(note)note.readOnly=false;}
   if(owner!==account)return;
   entries=updated;
   journey();
@@ -499,7 +503,7 @@ async function removeEntries(){
   entries=updated;account.lockedCount=0;journal.cleared();you();
 }
 function resetSuggestions(){
-  choices=[];ownFeeling='';proposed=[];preferences={};media=null;
+  choices=[];ownFeeling='';proposed=[];preferences={};media=null;useWords=false;
 }
 function select(act,id){
   if(act!=='preferred'){
@@ -538,6 +542,8 @@ const actions={
   today, welcome, check, journey, listen, you, type, voice, record, stop:finishVoice,
   suggest:find, quick:()=>results(fallback(draft)),
   all:()=>{allFrom=page;candidates(true);},options:()=>candidates(false),
+  manualCheck:()=>{resetSuggestions();check();},
+  discardWords:()=>{clearDraft();check();},
   backToCheck,
   exitCheck:()=>{if((!draft&&!choices.length&&!ownFeeling)||window.confirm('Discard this check-in?'))today();},
   returnToHistory:()=>{if(!media.edited||window.confirm('Discard changes to this Promise?'))actions[previous]();},
@@ -563,6 +569,7 @@ app.addEventListener('input',e=>{
   }
   if(e.target.id==='words'){
     draft=e.target.value;resetSuggestions();
+    app.querySelector('[data-act=discardWords]').hidden=!draft;
     app.querySelector('#count').textContent=draft.length+' / 500';
     app.querySelector('[data-act=suggest]').disabled=!draft.trim()||draft.length>500;
   }
@@ -571,6 +578,12 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-act]');
   if(!target||target.disabled||busy)return;
   const {act,value}=target.dataset;
+  const editor=app.querySelector('#prayer textarea');
+  if(editor){
+    editor.focus();
+    notice('Choose “Use my words” or Cancel to finish editing.');
+    return;
+  }
   const lock=['deleteAccount','partnerBlock','partnerUnblock','partnerAck','partnerClear','partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
   if(lock){busy=true;target.disabled=true;}
   try{

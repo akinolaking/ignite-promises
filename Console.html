@@ -22,6 +22,16 @@
       .console-top img {border-radius:10px;}
       .console-top a {display:flex;align-items:center;min-height:44px;}
       #app[data-screen^=live]:not([data-screen=live-display]) {min-height:auto;border-radius:24px;padding:clamp(20px,5vw,36px);}
+      #app[data-screen^=live]:not([data-screen=live-display]) h1 {font-size:clamp(30px,6vw,38px);line-height:1.12;font-weight:400}
+      #app[data-screen^=live] :is(h2,.live-form label,summary){font-weight:500}
+      #app[data-screen=live-room] details{border-top:1px solid var(--line);padding:12px 0 0}
+      #app[data-screen=live-room] summary{cursor:pointer;line-height:1.5;padding:10px 0;min-height:44px}
+      #app[data-screen=live-room] label{display:block;margin:12px 0;overflow-wrap:anywhere}
+      #app[data-screen=live-room] input:not([type=checkbox]){display:block;width:100%;max-width:100%;min-height:46px;padding:10px;margin:6px 0;border-radius:12px;border:1px solid #8795ad;background:#fff;color:#121a34;font:inherit}
+      #app[data-screen=live-room] button+button:not(.pair button){margin-top:8px}
+      #app [data-moderation] [data-role-state] p{margin-block:12px}
+      #app :is(summary,input,button):focus-visible,.console-care summary:focus-visible {outline:3px solid #3846da;outline-offset:3px}
+      @media(prefers-reduced-motion:reduce){#app *{scroll-behavior:auto;transition:none;animation:none}}
       .console-care {max-width:536px;margin:18px auto 40px;background:#fff;border-radius:22px;padding:16px 24px;}
       .console-care summary {padding:12px 0;min-height:44px;font-weight:500;cursor:pointer;}
       #app[data-screen=live] .live-form {border-top:1px solid var(--line);padding-top:22px;margin-top:24px;}
