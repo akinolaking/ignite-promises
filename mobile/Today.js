@@ -37,7 +37,7 @@ function weekDays(now, entries) {
 }
 
 export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go, open, live = false }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const now = new Date();
   const greeting = now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening';
   const saved = entries.find(e => e.day === dayKey(now));
@@ -65,7 +65,7 @@ export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showS
       {'Good ' + greeting + (firstName ? ',\n' + firstName : '') + '.'}
     </Text>
 
-    <View style={[s.hero, { minHeight: Math.min(356, Math.max(286, width * .75)) }]}>
+    <View style={[s.hero, { minHeight: Math.min(300, Math.max(210, height * .265)) }]}>
       <Landscape scene={scene} />
       <View pointerEvents="none" style={s.shade}/>
       <Text style={s.question}>{'How is your heart\ntoday?'}</Text>
@@ -132,11 +132,11 @@ const s = StyleSheet.create({
   brandMark: { backgroundColor: iris, borderRadius: 9, overflow: 'hidden' },
   wordmark: { fontFamily: 'DMBold', fontSize: 22, letterSpacing: -.4, color: ink },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: mist, alignItems: 'center', justifyContent: 'center' },
-  date: { fontFamily: 'DMBold', color: iris, fontSize: 13, lineHeight: 19, textTransform: 'uppercase', letterSpacing: .9, marginTop: 16 },
+  date: { fontFamily: 'DMBold', color: iris, fontSize: 13, lineHeight: 19, textTransform: 'uppercase', letterSpacing: .9, marginTop: 8 },
   greeting: { fontFamily: 'Newsreader', fontSize: 34, lineHeight: 41, letterSpacing: -.35, color: ink, marginTop: 0, marginBottom: 4 },
   hero: { overflow: 'hidden', backgroundColor: '#0C1433', borderRadius: 28, marginHorizontal: -4,
     justifyContent: 'flex-end', padding: 20, gap: 16 },
-  shade: { ...StyleSheet.absoluteFillObject, backgroundColor:'#07133380' },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor:'#0713339E' },
   question: { fontFamily: 'Newsreader', fontSize: 29, lineHeight: 36, letterSpacing: -.4, color: '#FFF',
     textShadowColor: '#040E3180', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   actions: { flexDirection: 'row', gap: 10 },

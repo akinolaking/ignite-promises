@@ -241,7 +241,7 @@ body:has(#app[data-screen=live-display]){padding:0;background:var(--navy)}
 [hidden]{display:none!important}
 :root{scroll-padding-block:20px calc(108px + env(safe-area-inset-bottom))}
 #app :where(button,a,summary,input,textarea,select):focus-visible{outline:3px solid #2c3dc0;outline-offset:3px}
-#app :is(.hero,.reading) :focus-visible,#app.dark :focus-visible{outline-color:white;box-shadow:0 0 0 4px #14204e}
+#app :is(.hero,.reading) :focus-visible,#app.dark :focus-visible:not(h1[tabindex="-1"]){outline-color:white;box-shadow:0 0 0 4px #14204e}
 #app .writing textarea:focus-visible{outline:0}
 #app .writing:focus-within{box-shadow:0 0 0 2px var(--blue)}
 #app :where(.fields input:not([type=checkbox]),.fields select,.writing,.reader-picker select,.own-feeling input){border-color:#8793aa}

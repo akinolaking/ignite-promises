@@ -1,3 +1,4 @@
+import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo, Animated, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -82,7 +83,17 @@ export function Welcome({done}) {
   }
   return <View style={s.page}>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{opacity}]}><Landscape scene={page.scene}/></Animated.View>
-    <View style={s.tint}/>
+    <View pointerEvents="none" style={s.tint}/>
+    <View pointerEvents="none" style={s.headerShade}>
+      <Svg width="100%" height="100%">
+        <Defs><LinearGradient id="headerFade" x1="0" x2="0" y1="0" y2="1">
+          <Stop offset="0" stopColor="#061335" stopOpacity={.82}/>
+          <Stop offset=".67" stopColor="#061335" stopOpacity={.65}/>
+          <Stop offset="1" stopColor="#061335" stopOpacity={0}/>
+        </LinearGradient></Defs>
+        <Rect width="100%" height="100%" fill="url(#headerFade)"/>
+      </Svg>
+    </View>
     <SafeAreaView style={s.flex}>
       <StatusBar style="light"/>
       <View style={[s.wrap,compact&&s.compact]}>
@@ -119,13 +130,14 @@ export function Welcome({done}) {
 
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:'#0B1538'},flex:{flex:1},
-  tint:{...StyleSheet.absoluteFillObject,backgroundColor:'#09123350'},
+  headerShade:{position:'absolute',top:0,left:0,right:0,height:220},
+  tint:{...StyleSheet.absoluteFill,backgroundColor:'#09123326'},
   wrap:{flex:1,width:'100%',maxWidth:600,alignSelf:'center',padding:22},
   compact:{paddingHorizontal:16,paddingVertical:8},pressed:{opacity:.72},
   steps:{flexDirection:'row',gap:7,marginBottom:14},
   track:{flex:1,height:3,borderRadius:3,overflow:'hidden',backgroundColor:'#FFFFFF59'},
   fill:{backgroundColor:'#FFF',height:3},bar:{minHeight:48,gap:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  touch:{minWidth:54,minHeight:48,alignItems:'center',justifyContent:'center'},
+  touch:{minWidth:72,minHeight:48,paddingHorizontal:12,borderRadius:26,backgroundColor:'#162246',alignItems:'center',justifyContent:'center'},
   name:{color:'white',flexShrink:1,fontFamily:'DMBold',fontSize:20,lineHeight:26},label:{color:'white',fontFamily:'DMBold',fontSize:17},
   art:{flexGrow:1,justifyContent:'flex-end',paddingVertical:30},copy:{gap:16,padding:18,borderRadius:24,backgroundColor:'#071333C9'},
   title:{fontFamily:'Newsreader',fontSize:34,lineHeight:41,color:'#FFF'},

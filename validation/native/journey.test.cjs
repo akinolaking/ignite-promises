@@ -596,3 +596,25 @@ test('a minister message stays editable on Back until the writer agrees to disca
   assert.equal(app.alerts.at(-1).title,'Discard this message?');assert.equal(app.field(),'Please call me');
   assert.equal(app.calls.filter(call=>call.body?.action==='care').length,0);
 });
+
+test('Android contrast layers cover the art and Today shortcuts share the scroll area', async t => {
+  const {root,tap,input} = await mount(t, {platform:'android',width:405,height:900,firstUse:true,...backend()});
+  assert.equal(root.findByType('linearGradient').props.id,'headerFade');
+  await tap('Skip');
+  function checkShade(color) {
+    const layer=root.findAllByType('View').find(n=>n.props.style?.backgroundColor===color);
+    assert.ok(layer);
+    assert.equal(layer.props.style.position,'absolute');
+    for(const edge of ['top','right','bottom','left'])assert.equal(layer.props.style[edge],0);
+  }
+  checkShade('#0713339E');
+  const scroll=root.findByType('ScrollView');
+  assert.ok(scroll.findAllByType('Text').some(n=>n.props.children==='Join a live session'));
+  assert.equal(scroll.props.contentContainerStyle.at(-1).paddingBottom,24);
+  await tap('Describe how I feel');
+  await input('I am very worried');
+  await tap('Find my feeling');
+  await tap('Worried');
+  await tap('See my Promise');
+  checkShade('#071333AB');
+});

@@ -623,7 +623,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           <Text style={[s.bold,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
           {busy&&<ActivityIndicator accessibilityLabel="Working" color={blue}/>}
         </View>}
-        <ScrollView key={page} style={s.grow} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={s.main}>
+        <ScrollView key={page} style={s.grow} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'&&s.today]}>
           {content()}
         </ScrollView>
         {!!tabs[page]&&<View style={s.tabs}>{Object.entries(tabs).map(([id,icon])=>
@@ -682,6 +682,7 @@ const s=StyleSheet.create({
     padding:10,borderWidth:2,borderColor:'transparent',borderRadius:24,backgroundColor:mist},
   warning:{fontFamily:'DMBold',fontSize:15,color:'#A02237'},
   grow:{flex:1},loading:{flex:1,backgroundColor:'white',alignItems:'center',justifyContent:'center'},
+  today:{gap:12,paddingTop:12,paddingBottom:24},
   main:{flexGrow:1,gap:16,paddingHorizontal:24,paddingTop:16,paddingBottom:28,maxWidth:600,width:'100%',alignSelf:'center'},
   bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
   note:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
@@ -704,7 +705,7 @@ const s=StyleSheet.create({
   reading:{overflow:'hidden',gap:28,borderRadius:24,padding:24,paddingVertical:44,backgroundColor:ink,
     alignItems:'center',justifyContent:'center',minHeight:434},
   verse:{fontFamily:'Newsreader',fontSize:28,lineHeight:39,letterSpacing:-.3,textAlign:'center',color:'white'},
-  shade:{...StyleSheet.absoluteFillObject,backgroundColor:'#07133392'},
+  shade:{...StyleSheet.absoluteFill,backgroundColor:'#071333AB'},
   spread:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   days:{flexDirection:'row',gap:4,flexWrap:'wrap'},
   day:{alignItems:'center',justifyContent:'center',minWidth:44,minHeight:48,padding:6,flexGrow:1,borderRadius:20,backgroundColor:mist},

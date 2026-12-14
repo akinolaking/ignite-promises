@@ -47,6 +47,7 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
       style={{width,height,backgroundColor:palette.base,overflow:'hidden'}}>
       <View style={{height:width*300/362}}>
         <Landscape scene={scene}/>
+        <View pointerEvents="none" style={[s.cardShade,{top:story?'61%':'48%'}]}/>
       </View>
       <View style={[s.copy,{top:story ? '32%' : '46%',bottom:story?'17%':'13%'}]}>
         <Text allowFontScaling={false} adjustsFontSizeToFit minimumFontScale={.48}
@@ -163,6 +164,7 @@ const s=StyleSheet.create({
   back:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:mist},
   body:{alignItems:'center',paddingHorizontal:20,paddingTop:10,paddingBottom:16},
   preview:{overflow:'hidden',borderRadius:18},
+  cardShade:{...StyleSheet.absoluteFill,backgroundColor:'#071333C2'},
   copy:{position:'absolute',left:'7%',right:'7%',justifyContent:'center',alignItems:'center'},
   passage:{fontFamily:'Newsreader',color:'#FFFFFF',textAlign:'center',flexShrink:1,includeFontPadding:false},
   source:{fontFamily:'DMBold',textAlign:'center'},

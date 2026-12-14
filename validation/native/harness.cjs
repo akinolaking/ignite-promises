@@ -80,7 +80,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
       addEventListener(event,fn){assert.equal(event,'url');urlListeners.add(fn);return {remove:()=>urlListeners.delete(fn)};},
       openURL:async url=>links.push(url)
     },
-    StyleSheet: { create: obj => obj },
+    StyleSheet: { absoluteFill: {position:'absolute',top:0,right:0,bottom:0,left:0}, create: obj => obj },
     useWindowDimensions: () => ({ width,height,fontScale }),
   };
   const session = { id: 'test-session', getToken: async () => 'test-token' };
@@ -108,7 +108,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     },
     'expo-secure-store':{getItemAsync:async k=>stored.get(k),setItemAsync:async(k,v)=>stored.set(k,v)},
     'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
-    'react-native-svg': { __esModule: true, default: 'Svg', G: 'g', Path: 'path' },
+    'react-native-svg': { __esModule: true, default: 'Svg', Defs:'defs',LinearGradient:'linearGradient',Rect:'rect',Stop:'stop', G: 'g', Path: 'path' },
     '@expo/vector-icons/Feather': 'Icon',
     'expo-font': { useFonts: () => [true, null] },
     'expo-status-bar': { StatusBar: 'StatusBar' },
@@ -185,7 +185,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     });
   }
   const field=()=>tree.root.findByType('TextInput').props.value;
-  return { back,field,tap, input, has, screen, setAppState, calls, alerts, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { root:tree.root,back,field,tap, input, has, screen, setAppState, calls, alerts, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount };

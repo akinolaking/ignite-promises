@@ -348,7 +348,7 @@ const styles=StyleSheet.create({
   input:{borderWidth:1,borderColor:'#7787AA',fontSize:18,padding:16,color:ink,fontFamily:'DMSans',borderRadius:16},
   action:{backgroundColor:blue,borderRadius:32,minHeight:55,padding:12,justifyContent:'center',alignItems:'center'},
   subtle:{backgroundColor:mist},hero:{borderRadius:26,overflow:'hidden',backgroundColor:'#0C1433',alignItems:'center',padding:24,gap:12},
-  shade:{...StyleSheet.absoluteFillObject,backgroundColor:'#09143799'},white:{color:'white'},
+  shade:{...StyleSheet.absoluteFill,backgroundColor:'#09143799'},white:{color:'white'},
   kicker:{fontFamily:'DMBold',fontSize:13,color:'white',letterSpacing:1},
   code:{fontFamily:'DMBold',fontSize:37,letterSpacing:3,fontVariant:['tabular-nums'],color:'white'},
   quote:{fontFamily:'Newsreader',fontSize:25,lineHeight:35,textAlign:'center',color:'white'},
