@@ -85,8 +85,9 @@ CREATE POLICY promises_entry_owner ON public.promises_entries TO promises_runtim
 REVOKE ALL ON public.promises_live_reports, public.promises_live_visits FROM PUBLIC, promises_runtime;
 GRANT EXECUTE ON FUNCTION public.promises_live_relay(text,uuid) TO promises_runtime;
 GRANT EXECUTE ON FUNCTION public.promises_live_visit(text,text) TO promises_runtime;
-GRANT SELECT (code, owner_id, request_key, title, mood_id, expires_at, ended_at, starts_at, guest_limit, locked, relay_stream),
-  INSERT (code, owner_id, request_key, title, mood_id, starts_at, guest_limit, expires_at), UPDATE (ended_at), DELETE
+GRANT SELECT (code, owner_id, request_key, title, mood_id, expires_at, ended_at, starts_at, guest_limit, locked, relay_stream,
+   host_label,pass_until,original_mood,caption,cue_at,seats_released,plays_released),
+  INSERT (code, owner_id, request_key, title, mood_id, starts_at, guest_limit, expires_at,host_label,pass_hash,pass_until,original_mood), UPDATE (ended_at), DELETE
   ON public.promises_live_sessions TO promises_runtime;
 -- The security-definer visit function alone admits shares after locking
 -- and checking the room. The runtime cannot insert a direct response.

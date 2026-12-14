@@ -22,11 +22,14 @@
       .console-care article,.console-care details{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
       .console-care h3{font-size:1.05rem;margin:0 0 6px}
       .console-care :is(p,h3,label){overflow-wrap:anywhere}
-      .console-care :is(input,textarea){padding:12px;border-radius:14px;border:1px solid #8995b3;color:var(--ink);background:white;margin:6px 0 14px}
+      .console-care :is(input,textarea,select){padding:12px;border-radius:14px;border:1px solid #8995b3;color:var(--ink);background:white;margin:6px 0 14px}
       .console-care label{display:block}
+      .console-care select{display:block;width:100%;font:inherit;min-height:46px}
+      .console-care button{margin-block:6px}
       .console-care article button+button,#app [data-host-options] .secondary{margin-bottom:12px;margin-top:12px}
       .console-care button,.console-care :is(textarea,input){min-height:46px}
       #app[data-screen^=live] footer a{display:flex;min-height:44px;justify-content:center;align-items:center}
+      .console-care input[type=checkbox]{vertical-align:middle;width:22px;min-height:22px;height:22px;margin:8px 8px 8px 0;accent-color:#3445CB}
       .console-care :focus-visible{outline:3px solid #374ac2;outline-offset:3px}
       .console-care [role=status]{margin-top:12px}
       .console-care :is(details,article):last-child{margin-bottom:8px}

@@ -4,7 +4,7 @@ import {
   useWindowDimensions, View,
 } from 'react-native';
 import Svg, { Path, SvgXml } from 'react-native-svg';
-import { captureRef } from 'react-native-view-shot';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { landscape } from '../modules/cards/index.mjs';
 
@@ -40,7 +40,10 @@ function Icon({share=false}) {
 function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
   const height = width*(story ? 16/9 : 1);
   const palette = scenes[scene];
-  const type = width * (story ? .092 : .067);
+  // Reserve a fixed space for attribution, then bound the initial size by
+  // the available area. Native text fitting handles actual glyph widths.
+  const count=Math.max(1,Array.from(verse).length);
+  const type=width*Math.min(story ? .092 : .067, Math.sqrt((story ? .81 : .28)/count));
   return <View style={s.preview}>
     <View ref={cardRef} collapsable={false} accessible
       accessibilityLabel={[verse,source,byline].filter(Boolean).join('. ')}
@@ -60,7 +63,7 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
         </Text>
       </View>
       <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit
-        style={[s.signature,{fontSize:width*(story ? .046 : .034),bottom:story?'9%':'5%'}]}>
+        style={[s.signature,{fontSize:width*Math.min(story ? .046 : .034,1.35/(12+Array.from(byline).length)),bottom:story?'9%':'5%'}]}>
         {byline ? 'Promises   ·   ' + byline : 'Promises'}
       </Text>
     </View>
@@ -77,7 +80,7 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
   const card = useRef(null);
   const sharing = useRef(false);
   const byline = String(name || '').trim().replace(/\s+/g,' ');
-  const verse = media?.verse?.trim() || '';
+  const verse = media?.verse?.trim().replace(/\s+/g,' ') || '';
   const source = [media?.ref,media?.version].filter(Boolean).join('  ·  ');
   const size = Math.floor(Math.min(width-56, story ? Math.min(264,Math.max(188,height*.25)) : 332));
 
@@ -90,20 +93,23 @@ export function CardStudio({media, name='', scene='blue', onBack}) {
         Alert.alert('Sharing unavailable','This device cannot share a picture right now.');
         return;
       }
+      if (!card.current) return;
       // View Shot 6.1 uses points on iOS and integer pixels on Android.
       const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
       const uri = await captureRef(card.current,{
         result:'tmpfile', format:'png', quality:1,
         width:1080/scale, height:(story ? 1920 : 1080)/scale,
       });
+      // Back or a session switch during capture revokes this handoff.
+      if (!card.current) { releaseCapture(uri); return; }
       await Sharing.shareAsync(uri,{
         mimeType:'image/png', UTI:'public.png', dialogTitle:'Share your Promise',
       });
     } catch {
-      Alert.alert('Unable to share','Your card is still here. Please try again.');
+      if (card.current) Alert.alert('Unable to share','Your card is still here. Please try again.');
     } finally {
       sharing.current = false;
-      setBusy(false);
+      if (card.current) setBusy(false);
     }
   }
 

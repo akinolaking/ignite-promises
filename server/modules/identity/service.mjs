@@ -85,6 +85,16 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
         throw new Problem(403,'Account access is paused.','account_paused');
       }
       const paused = action === 'pause';
+      if (!await account.sessionActive?.()) throw new Problem(401,'Sign in again to continue.');
+      if(paused) {
+        // Fail closed: never confirm an account pause with exposed feelings.
+        // If Clerk becomes unavailable after this point, privacy remains on.
+        if (!await privacy?.endSharing(account.userId))
+          throw new Problem(503,'Could not confirm that sharing has stopped.');
+      } else if(user.privateMetadata?.selfPaused!==true || !fresh(account.firstFactorAge) ||
+          (user.twoFactorEnabled && !fresh(account.factorAge))) {
+        throw new Problem(403,'Sign in again before resuming.','recent_login_required');
+      }
       await account.setPaused(paused);
       return {paused};
     },

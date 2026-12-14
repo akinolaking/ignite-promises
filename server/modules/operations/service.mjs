@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Problem, bad } from '../../shared/errors.mjs';
 
-const version='2026-12-14';
+const version='2026-12-14.2';
 const validId = x => typeof x==='string' && /^user_[a-zA-Z0-9]{2,100}$/.test(x);
 const uuid = value => {
   if (typeof value !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)) bad();
@@ -26,8 +26,8 @@ function directory(env) {
       id,name,ministry,key:createHash('sha256').update(JSON.stringify([id,name,ministry])).digest('hex').slice(0,32)
     }));
 }
-function requireMfa({factorAge}) {
-  if(!Number.isInteger(factorAge)||factorAge<0||factorAge>60)
+function requireMfa({factorAge},maxAge=60) {
+  if(!Number.isInteger(factorAge)||factorAge<0||factorAge>maxAge)
     throw new Problem(403,'Sign in again with two-step verification.','mfa_required');
 }
 export function operationsService(store,env) {
@@ -65,19 +65,39 @@ export function operationsService(store,env) {
       return await store.withdraw(ctx,uuid(body.id)) ?? missing();
     }
     if(body.consent!==true) bad('Confirm what you would like to share.');
+    if(body.action==='concern'){
+      allowed(body,['consent','id','reason','evidence']);
+      if(!['boundaries','pressure','conduct','other'].includes(body.reason)||typeof body.evidence!=='boolean')bad();
+      // A safety report must remain available even if a policy update is pending.
+      return await store.step(ctx,uuid(body.id),'concern',{reason:body.reason,evidence:body.evidence})??missing();
+    }
+    if(body.action==='appeal'){
+      allowed(body,['consent','id']);
+      return await store.step(ctx,uuid(body.id),'appeal')??missing();
+    }
     const requestId=uuid(body.requestId);
     let recipient=null,payload;
-    if(body.action==='care'||body.action==='reroute'){
-      allowed(body,['requestId','minister','message','consent',...(body.action==='reroute'?['id']:[])]);
+    if(body.action==='care'||body.action==='reroute'||body.action==='followup'){
+      allowed(body,['requestId','minister','message','consent','adult',
+        ...(body.action==='followup'?[]:['language','window']),...(body.action==='care'?[]:['id'])]);
+      if(body.adult!==true)bad('Direct contact is only available for adults.');
+      if(body.language!==undefined&&!['English','French','Yoruba','Igbo','Hausa','Portuguese','Spanish'].includes(body.language))bad();
+      if(body.window!==undefined&&!['Morning','Afternoon','Evening'].includes(body.window))bad();
       if(typeof body.minister!=='string'||!/^[a-f0-9]{32}$/.test(body.minister))bad();
       const ministers=await activeDirectory(ctx);
       const selected=ministers.find(m=>m.key===body.minister);
       if(!selected) bad('Select an available minister.');
       recipient=selected.id;
-      payload={message:text(body.message,800),recipientName:selected.name,ministry:selected.ministry,version};
+      const message=text(body.message,800);
+      if(body.action==='followup'){
+        await requireConsent(userId);
+        return await store.step(ctx,uuid(body.id),'followup',{recipient,message,requestId,adult:true})??missing();
+      }
+      payload={message,recipientName:selected.name,ministry:selected.ministry,version,adult:true,
+        language:body.language||null,window:body.window||null};
     } else if (body.action==='report') {
       allowed(body,['requestId','prayer','ref','model','reason','consent']);
-      if(!['alignment','harmful','other'].includes(body.reason)||
+      if(!['alignment','harmful','repeated','other'].includes(body.reason)||
          !['authored','local','generated','edited'].includes(body.model)) bad();
       const revision={local:'guided-v2',generated:'browser-prompt-v1',edited:'member-v1',authored:'authored-v1'}[body.model];
       payload={prayer:text(body.prayer,2000),ref:text(body.ref,120),model:body.model,revision,reason:body.reason,version};
@@ -117,19 +137,27 @@ export function operationsService(store,env) {
     }catch{return {scripture:false,music:false,generated:false}}
   }
   async function join(userId,body){
-    allowed(body,['id']);
+    allowed(body,body.action==='acceptInvite'?['id','induction']:['id']);
+    if(body.action==='acceptInvite'&&body.induction!==true)bad('Complete the role induction before accepting.');
     return await store.assignmentChange({userId,role:'invitee'},uuid(body.id),body.action)??missing();
   }
   async function cockpit(principal,body) {
-    requireMfa(principal);
+    requireMfa(principal,['invite','revoke','offboard','control','stop','acceptInvite','reviewResource','returnApplication'].includes(body?.action)?5:60);
     const {userId}=principal;
     const isAdmin=admin(userId);
     if(['acceptInvite','declineInvite'].includes(body?.action))return join(userId,body);
     let ctx={userId,role:'admin'};
     if(isAdmin){
       if(!body)return {role:'admin',...await store.dashboard(ctx)};
+      if(body.action==='returnApplication'){
+        allowed(body,['reason','id']);
+        if(!['affiliation','training','reference'].includes(body.reason))bad();
+        return await store.returnApplication(ctx,uuid(body.id),body.reason)??missing();
+      }
       if(body.action==='invite'){
-        allowed(body,['user','scope','name','ministry','verified','checked']);
+        allowed(body,['user','scope','name','ministry','verified','checked','days','application']);
+        const days=body.days===undefined?30:body.days;
+        if(![1,7,30].includes(days))bad();
         const {user,scope,verified,checked}=body;
         if(!validId(user)||user===userId||admin(user)||reviewer(user)||directory(env).some(x=>x.id===user)||
             !['minister','technical','safeguarding','reviewer'].includes(scope)||verified!==true||
@@ -137,7 +165,9 @@ export function operationsService(store,env) {
         const name=text(body.name,80);
         const ministry=scope==='minister'?text(body.ministry,100):null;
         if(await store.reviewer(member(user)))missing();
-        return await store.invite(ctx,{user,scope,name,ministry,checked})??missing();
+        const application=body.application===undefined?null:uuid(body.application);
+        if(application&&scope!=='minister')bad();
+        return await store.invite(ctx,{user,scope,name,ministry,checked,days,application})??missing();
       }
       if(body.action==='offboard'){
         allowed(body,['id']);
@@ -159,7 +189,8 @@ export function operationsService(store,env) {
         return await store.control(ctx,body.provider,body.enabled)??missing();
       }
       if(body.action==='reviewResource'){
-        allowed(body,['id','status']);
+        allowed(body,body.status==='published'?['id','status','rights','accessible']:['id','status']);
+        if(body.status==='published'&&(body.rights!==true||body.accessible!==true))bad('Check rights and accessible text before publication.');
         if(!['published','rejected','retired'].includes(body.status))bad();
         return await store.reviewResource(ctx,uuid(body.id),body.status)??missing();
       }
@@ -187,10 +218,15 @@ export function operationsService(store,env) {
     if(ctx.role==='reviewer'){
       if(!body)return {role:'reviewer',cases:await store.inbox(ctx)};
       if(!['flag','resolve'].includes(body.action))denied();
-      allowed(body,['id']);
       const flag=body.action==='flag';
+      allowed(body,flag?['id']:['id','outcome']);
+      if(!flag&&!['reviewed','referred'].includes(body.outcome))bad('Record a review outcome.');
       return await store.change(ctx,{id:uuid(body.id),status:flag?'flagged':'resolved',
-        from:flag?['open']:['open','flagged']})??missing();
+        from:flag?['open']:['open','flagged'],outcome:body.outcome})??missing();
+    }
+    if(body?.action==='resolveConcern'&&ctx.role==='safeguarding'){
+      allowed(body,['id']);
+      return await store.step(ctx,uuid(body.id),'resolveConcern')??missing();
     }
     if(!body&&ctx.role==='safeguarding')return {role:ctx.role,alerts:await store.safeguard(ctx)};
     if(!body&&ctx.role==='technical')return {role:ctx.role,...await store.technical(ctx)};
@@ -201,20 +237,41 @@ export function operationsService(store,env) {
     }
     if(isAdmin||ctx.role==='technical'){
       if(body?.action==='incident'){
-        allowed(body,['category','priority']);
+        allowed(body,['category','priority','trace']);
+        if(body.trace!==undefined)uuid(body.trace);
         if(!['audio','billing','accounts','ai','sync','security'].includes(body.category)||!['urgent','standard'].includes(body.priority))bad();
         return await store.incident(ctx,body)??missing();
       }
       if(['claimIncident','resolveIncident'].includes(body?.action)){
-        allowed(body,['id']);
-        return await store.incident(ctx,{action:body.action,id:uuid(body.id)})??missing();
+        const resolving=body.action==='resolveIncident';
+        allowed(body,resolving?['id','resolution']:['id']);
+        if(resolving&&!['recovered','mitigated','duplicate','false-alarm'].includes(body.resolution))bad();
+        return await store.incident(ctx,{action:body.action,id:uuid(body.id),resolution:body.resolution})??missing();
       }
     }
     denied();
   }
   async function ministry(principal,body) {
-    requireMfa(principal);
+    requireMfa(principal,body?.action==='acceptInvite'?5:60);
     const {userId}=principal;
+    if(['application','apply','cancelApplication'].includes(body?.action)){
+      const ctx=member(userId);
+      if(body.action==='cancelApplication'){
+        allowed(body,['id']);
+        return await store.application(ctx,body.action,{id:uuid(body.id)})??missing();
+      }
+      if(admin(userId)||reviewer(userId)||directory(env).some(x=>x.id===userId)||await store.assignment(ctx)||await store.reviewer(ctx))denied();
+      await requireConsent(userId);
+      if(body.action==='application'){
+        allowed(body,[]);
+        return {application:await store.application(ctx,body.action)||null};
+      }
+      allowed(body,['name','ministry','proof','conduct','training']);
+      const name=text(body.name,80),ministry=text(body.ministry,100);
+      if(body.training!==true||body.conduct!==true||!['letter','directory'].includes(body.proof)
+        ||/(?:https?:|www\.|[<>@]|\d(?:[\s()-]*\d){7})/i.test(name+' '+ministry))bad();
+      return await store.application(ctx,body.action,{name,ministry,proof:body.proof})??missing();
+    }
     const ctx={userId,role:'minister'};
     if(!directory(env).some(x=>x.id===userId)){
       const grant=await store.assignment(member(userId));
@@ -235,11 +292,23 @@ export function operationsService(store,env) {
     }
     const id=uuid(body.id);
     allowed(body,body.action==='reply'?['id','reply']:['id']);
+    if(body.action==='returnCase')return await store.step(ctx,id,'returnCase')??missing();
     if(body.action==='escalate')return await store.escalate(ctx,id,false)??missing();
     const fields=body.action==='accept'?{status:'accepted',from:['open']}:
       body.action==='reply'?{status:'responded',from:['accepted'],reply:text(body.reply,1000)}:
       body.action==='close'?{status:'closed',from:['responded']}:bad();
     return await store.change(ctx,{id,...fields})??missing();
   }
-  return {account,cockpit,ministry,requireConsent,recordRequest,mediaPolicy};
+  function audited(fn,workspace){
+    return async (principal,body)=>{
+      try{return await fn(principal,body)}
+      catch(error){
+        if(error instanceof Problem&&error.status===403&&validId(principal?.userId)){
+          try{await store.denied(principal.userId,workspace)}catch{ /* Keep the original denial. */ }
+        }
+        throw error;
+      }
+    };
+  }
+  return {account,cockpit:audited(cockpit,'cockpit'),ministry:audited(ministry,'ministry'),requireConsent,recordRequest,mediaPolicy};
 }

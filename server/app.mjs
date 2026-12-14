@@ -25,10 +25,10 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     if(requireTerms&&(withBilling || req.body?.action==='create')) await operations.requireConsent(principal.userId);
     return principal;
   }});
-  const partners=createPartners({connect,authenticate});
   const media=createMedia(providers,{authenticate,policy});
   // First-use acceptance is independent from optional participation in training.
   const requireTerms=env.VERCEL==='1'||readOnlyTest||env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
+  const partners=createPartners({connect,authenticate,requireConsent:requireTerms?operations.requireConsent:undefined});
   const protect=routes=>Object.fromEntries(Object.entries(routes).map(([name,run])=>[name,async(req,res)=>{
     if(requireTerms && ['POST','PUT'].includes(req.method) && name!=='stripeWebhook' && name!=='paystackWebhook'){
       try {
@@ -43,5 +43,5 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     return run(req,res);
   }]));
   return router([identity.routes,protect(journey.routes),{live},media.routes,protect(billing.routes),
-    protect(partners.routes),operations.routes],{env,connect,recordRequest:operations.recordRequest});
+    partners.routes,operations.routes],{env,connect,recordRequest:operations.recordRequest});
 }

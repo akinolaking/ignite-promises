@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHmac, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { processPlayUpdates } from './scripts/billing-play-updates.mjs';
 import { createBilling } from './server/modules/billing/index.mjs';
 
 const require = createRequire(new URL('./validation/native/package.json',import.meta.url));
@@ -105,7 +106,7 @@ test('Play verifies the member, product, monthly plan, price and test marker bef
   assert.equal((await call(receipt,'stranger')).code,400);
   assert.equal(validAssertion,true);
   for (const wrong of [{testPurchase:undefined},{linkedPurchaseToken:'replacement'},
-    {lineItems:[{...line,productId:'other'}]},{lineItems:[{...line,offerDetails:{basePlanId:'annual'}}]},
+    {lineItems:[{...line,autoRenewingPlan:{}}]}, {lineItems:[{...line,productId:'other'}]},{lineItems:[{...line,offerDetails:{basePlanId:'annual'}}]},
     {lineItems:[{...line,autoRenewingPlan:{recurringPrice:{currencyCode:'USD',units:'1'}}}]},
     {lineItems:[{...line,latestSuccessfulOrderId:null}]}]) {
     response={...good,...wrong};
@@ -153,4 +154,72 @@ test('Play verifies the member, product, monthly plan, price and test marker bef
   assert.equal(await access(second),true);
   assert.equal(await access(),false);
   assert.equal(ackCount,1);
+  // Only a verified predecessor on this account can be replaced.
+  const oldToken=receipt.purchaseToken+'new', token=receipt.purchaseToken+'replacement';
+  const replaced={...response,linkedPurchaseToken:oldToken,
+    lineItems:[{...response.lineItems[0],latestSuccessfulOrderId:'GPA.4433-2211-3333-77777'}]};
+  response={...replaced,linkedPurchaseToken:receipt.purchaseToken};
+  assert.equal((await call({...receipt,purchaseToken:token},second)).code,400);
+  response=replaced;
+  assert.equal((await call({...receipt,purchaseToken:token},second)).data.plan,'pro');
+  assert.equal((await call({...receipt,purchaseToken:oldToken},second)).code,400);
+  const storedAgain=await connect({userId:second})`SELECT * FROM promises_test_checkouts`;
+  assert.ok(!JSON.stringify(storedAgain).includes(token));
+  const queue='projects/promises-demo/subscriptions/promises-test';
+  const updates={...env,PLAY_TEST_PUBSUB_SUBSCRIPTION:queue,PROMISES_PLAY_TEST_NOTIFICATIONS:'enabled'};
+  const android='com.onenetservers.ignitepromises';
+  const deliveries=[],acks=[];
+  const add=(ackId,purchaseToken,notificationType,packageName=android)=>{
+    const data=Buffer.from(JSON.stringify({packageName,subscriptionNotification:{purchaseToken,notificationType}})).toString('base64');
+    deliveries.push({ackId,message:{data}});
+  };
+  const fake=async(url,options)=>{
+    if (url==='https://oauth2.googleapis.com/token') {
+      const [header,payload,signature]=options.body.get('assertion').split('.');
+      const claims=JSON.parse(Buffer.from(payload,'base64url'));
+      if (claims.scope==='https://www.googleapis.com/auth/pubsub') {
+        assert.equal(claims.iss,env.PLAY_SERVICE_ACCOUNT_EMAIL);
+        assert.equal(claims.aud,url);
+        assert.equal(verify('RSA-SHA256',Buffer.from(header+'.'+payload),key.publicKey,Buffer.from(signature,'base64url')),true);
+        return Response.json({access_token:'fixture_pubsub_oauth'});
+      }
+    }
+    if (url.startsWith('https://pubsub.googleapis.com/v1/'+queue)) {
+      assert.equal(options.headers.Authorization,'Bearer fixture_pubsub_oauth');
+      if (url.endsWith(':pull')) {
+        assert.equal(JSON.parse(options.body).maxMessages,5);
+        return Response.json({receivedMessages:deliveries.splice(0)});
+      }
+      assert.ok(url.endsWith(':acknowledge'));
+      acks.push(...JSON.parse(options.body).ackIds);
+      return Response.json({});
+    }
+    return fetcher(url,options);
+  };
+  const process=()=>processPlayUpdates({env:updates,connect,fetcher:fake});
+  for (const bad of [{VERCEL_ENV:'production'},{PLAY_TEST_PUBSUB_SUBSCRIPTION:queue+'?extra'},
+    {PLAY_TEST_PUBSUB_SUBSCRIPTION:'https://example.com'}, {PROMISES_PLAY_TEST_NOTIFICATIONS:''}]) {
+    await assert.rejects(processPlayUpdates({env:{...updates,...bad},connect:noCalls,fetcher:noCalls}),/disabled/);
+  }
+  function noCalls(){assert.fail('disabled worker called dependency');}
+  add('unknown','never_bound_token_1234',4);
+  add('foreign',token,12,'invalid.package.name');
+  add('revoke_early',token,12);
+  assert.deepEqual(await process(),{received:3,verified:0,ignored:1,retry:2});
+  assert.deepEqual(acks,['foreign']);
+  assert.equal(await access(second),true);
+  response={...replaced,subscriptionState:'SUBSCRIPTION_STATE_ON_HOLD'};
+  add('hold',token,5);
+  assert.equal((await process()).verified,1);
+  assert.equal(await access(second),false);
+  response=replaced;
+  add('recovered',token,1);
+  assert.equal((await process()).verified,1);
+  assert.equal(await access(second),true);
+  response={...replaced,subscriptionState:'SUBSCRIPTION_STATE_EXPIRED'};
+  add('revoke',token,12);
+  add('revoke-again',token,12);
+  assert.equal((await process()).verified,2);
+  assert.equal(await access(second),false);
+  assert.deepEqual(acks,['foreign','hold','recovered','revoke','revoke-again']);
 });

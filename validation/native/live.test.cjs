@@ -125,6 +125,7 @@ test('a relay guest starts the approved player explicitly, then releases it and 
     assert.equal(req.headers.authorization,undefined);
     if(req.method==='GET')return Response.json(room);
     if(req.body.action==='depart')return Response.json({code:room.code,ok:true});
+    if(req.body.action==='quality'){assert.deepEqual(Object.keys(req.body.metrics).sort(),['delay','heard','loss','reconnects','stalled','stalls']);return Response.json({code:room.code,ok:true});}
     assert.equal(req.body.action,'join');
     return Response.json({...room,admitted:true,playback});
   }});
@@ -138,4 +139,38 @@ test('a relay guest starts the approved player explicitly, then releases it and 
   await guest.tap('Leave session');
   assert.deepEqual(guest.liveAudio,[{play:playback},{release:playback}]);
   assert.equal(guest.calls.at(-1).body.action,'depart');
+});
+
+test('protected native gatherings keep the pass separate, display a QR and require a host decision',async t=>{
+  const room={code:'AB1234',admissionRequired:true,restricted:true,total:0,counts:{},title:'Worship together',passUntil:new Date(Date.now()+600000).toISOString()};
+  let pass,admitted=false;
+  const visitor=randomUUID();
+  const respond=async req=>{
+    if(req.url==='/v1/me')return Response.json({profile:{},sync:true,history:[]});
+    if(req.method==='GET')return Response.json(room);
+    const {action}=req.body;
+    if(action==='create'){pass=req.body.pass;return Response.json(room);}
+    if(action==='join'){
+      assert.equal(req.headers.authorization,undefined);
+      return Response.json({...room,...(admitted?{admitted,visitor}:req.body.pass===pass?{pendingApproval:true,visitor}:{needsPass:true})});
+    }
+    if(action==='roleInfo')return Response.json({pending:[visitor],waiting:1});
+    if(action==='approveGuest'){admitted=req.body.listener===visitor;return Response.json({pending:[],waiting:0});}
+    return Response.json({ok:true});
+  };
+  const host=await mount(t,{signedIn:true,respond,testingHost:true});
+  await host.tap('Join a live session');await host.tap('Host a session');
+  await host.input(room.title);await host.tap('Require pass');await host.tap('Start session');
+  assert.match(pass,/^[a-f0-9]{12}$/);
+  await host.tap('Show QR code');
+  host.has('Hide QR code');
+  assert.ok(!host.screen().includes(pass));
+  const guest=await mount(t,{respond});
+  await guest.tap('Join a live session');await guest.input(room.code);await guest.tap('Join session');
+  guest.has('Private gathering');await guest.input(pass);await guest.tap('Request entry');
+  guest.has('Waiting for the host');
+  await host.tap('Manage gathering');await host.tap('Admit guest '+visitor.slice(0,6));
+  assert.ok(admitted);
+  await guest.setAppState('background');await guest.setAppState('active');
+  guest.has('Choose a theme');
 });

@@ -1,3 +1,4 @@
+import {forAction} from './action-contracts.mjs';
 import { versions } from '../server/shared/transport.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,7 +23,7 @@ const day={type:'string',format:'date'};
 const code={type:'string',pattern:'^[A-Z0-9]{6}$'};
 const id={type:'string',pattern:'^[a-z0-9-]+$'};
 const schemas={
-  entries:{moodId:id,day,ref:text,reflection:text,context:object},
+  entries:{moodId:id,day,ref:text,reflection:text,context:object,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:object},
   billing:{provider:{enum:['stripe','paystack']},action:{enum:['manage','playIntent','playVerify']},purchaseToken:text},
   account:{action:text,challenge:text,confirmation:text}
@@ -44,6 +45,13 @@ export function contract(){
             type:'object',required:['error'],properties:{error:text,code:text}
           }}}}
         }};
+      op.tags=[name];
+      op.responses[200].headers={'X-Request-Id':{description:'Request reference in hosted environments',schema:text}};
+      for(const [status,description] of Object.entries({400:'Check the submitted fields',401:'Sign in again',403:'This action requires permission or consent',404:'Unavailable record',409:'State changed. Preserve the draft and reload.',410:'Expired or ended',413:'Body too large',415:'Expected JSON',429:'Rate limit reached',503:'Try again later'})){
+        op.responses[status]={...op.responses.default,description};
+      }
+      if(name==='billing')op.description='Use the server-defined plan. A checkout redirect does not grant access. Refresh account status after the verified provider callback.';
+      if(hook)op.description='Verify the signature on the original request bytes. Provider event IDs deduplicate redelivery.';
       if(method==='GET' && query[name])op.parameters=Object.entries(query[name]).map(([key,schema])=>({
         name:key,in:'query',required:['code','id'].includes(key),schema
       }));
@@ -51,13 +59,13 @@ export function contract(){
       if(['POST','PUT'].includes(method)){
         const shape=schemas[name];
         const required={entries:['moodId','day','ref'],me:['profile'],account:['action'],billing:[]};
-        const schema=hook?object:shape?{type:'object',properties:shape,required:required[name],additionalProperties:false}:
-          {type:'object',required:['action'],properties:{action:text},description:'The selected action determines which fields the service accepts.'};
+        const schema=hook?object:forAction(name)??(shape?{type:'object',properties:shape,required:required[name],additionalProperties:false}:
+          {type:'object',required:['action'],properties:{action:text},description:'The selected action determines which fields the service accepts.'});
         op.requestBody={required:true,content:{'application/json':{schema}}};
       }
     }
   }
-  return {openapi:'3.1.0',info:{title:'Promises',version:'1.0.0',description:'Use Clerk bearer tokens for account actions. Guest Live participants use room capabilities. Provider callbacks and checkout are unavailable on the public testing backend.'},
+  return {openapi:'3.1.0',info:{title:'Promises',version:'1.1.0',description:'Use Clerk bearer tokens for account actions. Guest Live participants use room capabilities. Provider callbacks and checkout are unavailable on the public testing backend.'},
     servers:[{url:'/'}],paths,components:{securitySchemes:{
       member:{type:'http',scheme:'bearer',bearerFormat:'JWT'},
       stripeWebhook:{type:'apiKey',in:'header',name:'Stripe-Signature'},

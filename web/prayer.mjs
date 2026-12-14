@@ -1,6 +1,6 @@
 import { needsSupport } from '../modules/checkin/index.mjs';
 import { getMedia, apiCredentials, apiPath } from './shared/request.mjs';
-import { moods, readings, preparePrayer, prayerContext, songSuggestions, resolveMedia, loadChapter } from '../modules/recommendations/index.mjs';
+import { moods, readings, draftFits, preparePrayer, prayerContext, songSuggestions, resolveMedia, loadChapter } from '../modules/recommendations/index.mjs';
 export { preparePrayer, songSuggestions } from '../modules/recommendations/index.mjs';
 
 // Optional browser-managed inference. Never fetch executable code, send text
@@ -11,7 +11,8 @@ const options = {
 };
 const instructions = [
   'Write one original first-person Christian prayer in plain English.',
-  'Use 25 to 65 words addressed to God. End with Amen.',
+  'Use 30 to 55 words. Begin with Father, Jesus, Lord or God. Use I, me or my. End with Amen.',
+  'Respect what has already happened, who received help and what is still uncertain. Follow the situationRule if present.',
   'Reflect the main feeling and theme. Acknowledge another selected feeling when present.',
   'Follow the prayer practice of Jesus or his disciples. Keep unspecified circumstances open.',
   'Do not quote, cite or invent Scripture, invent details, predict outcomes, diagnose, advise or speak for God.',
@@ -25,26 +26,32 @@ function draftSafe(value) {
     !/\b(?:https?|www|scripture says|the bible says|god says|thus says|you must|you should|i declare|i decree|i command|guarantee\w*|promis(?:e[sd]?|ing)|will (?:always |surely )?(?:heal|receive|cure|restore|win|succeed|prosper|provide|get)|punish\w*|curse\w*|deserve|diagnos\w*|depression|depressed|anxiety disorder|cured|medication|therapy|harm|kill|suicide|die|donat\w*|tithe|payment|bank account|shame on)\b/i.test(value);
 }
 
-export function screenPrayer(value, previous) {
-  if (!draftSafe(value)) return false;
+export function prayerRejection(value, previous) {
+  if (!draftSafe(value) || needsSupport(value)) return 'safety_or_format';
   const normalized = value.trim().toLowerCase().replace(/[^a-z]+/g, ' ').trim();
   const words = normalized.split(' ');
-  if (words.length < 25 || words.length > 65 || words.filter(word => word === 'amen').length !== 1) return false;
+  if (words.length < 25 || words.length > 65) return 'length';
+  if (words.filter(word => word === 'amen').length !== 1) return 'ending';
   const seen = new Set();
   for (let i=0; i+6 <= words.length; i++) {
     const phrase = words.slice(i,i+6).join(' ');
-    if (seen.has(phrase)) return false;
+    if (seen.has(phrase)) return 'repetition';
     seen.add(phrase);
   }
   const known = [previous, ...readings.map(item => item.prayer)].map(line =>
     ' ' + String(line).toLowerCase().replace(/[^a-z]+/g,' ').trim() + ' ');
   for (let i=0; i+10 <= words.length; i++) {
     const phrase = ' ' + words.slice(i,i+10).join(' ') + ' ';
-    if (known.some(line => line.includes(phrase))) return false;
+    if (known.some(line => line.includes(phrase))) return 'overlap';
   }
-  return (
-    /^(?:dear |my |loving |merciful |heavenly |gracious |almighty |holy )*(?:father|god|lord|jesus)\b/i.test(value) &&
-    /\b(?:me|my|I)\b/i.test(value) && /\bamen[.!]?$/i.test(value));
+  if (!/^(?:dear |my |loving |merciful |heavenly |gracious |almighty |holy )*(?:father|god|lord|jesus)\b/i.test(value)) return 'address';
+  if (!/\b(?:me|my|I)\b/i.test(value)) return 'perspective';
+  if (!/\bamen[.!]?$/i.test(value)) return 'ending';
+  return '';
+}
+
+export function screenPrayer(value, previous) {
+  return prayerRejection(value, previous)==='';
 }
 
 // User text, journal history and model prompts stay on device. Recheck the
@@ -91,7 +98,7 @@ export async function generatePrayer(selection, { model=globalThis.LanguageModel
   const context = prayerContext(selection);
   if (model === globalThis.LanguageModel && !await permitted(model,signal)) return null;
   const result = await localDraft(model, instructions, context, signal, progress);
-  if (!screenPrayer(result, selection.prayer)) return null;
+  if (!screenPrayer(result,selection.prayer) || !draftFits(selection,result)) return null;
   // A broad topic (e.g. family or health) does not identify a relative,
   // who is ill, or who is offering help. A draft may not invent those roles.
   if (/\b(?:my|our) (?:husband|wife|partner|son|daughter|mother|father|child(?:ren)?|parents?|sister|brother|neighbou?r|diagnosis|illness|surgery|cancer|debt|job loss|divorce|eviction)\b/i.test(result) ||
@@ -111,8 +118,11 @@ export async function recap({counts, signal, model=globalThis.LanguageModel}={})
     const timeout = globalThis.AbortSignal?.timeout?.(45000);
     const requestSignal = timeout && signal && globalThis.AbortSignal.any ? AbortSignal.any([signal,timeout]) : signal || timeout;
     const result = await localDraft(model, 'Use only the supplied feeling counts. Write one gentle English observation and one question about the feelings the person recorded. Use fewer than forty words. No dates, numbers, advice, predictions, diagnoses, causes or religious claims.', approved, requestSignal);
-    if (!draftSafe(result) || !result.endsWith('?') || result.split(' ').length > 40) return '';
-    if (!approved.some(({label}) => result.toLowerCase().includes(label.toLowerCase()))) return '';
+    if (!draftSafe(result) || needsSupport(result) || !result.endsWith('?') || result.split(' ').length > 40) return '';
+    if (/\b(?:because|caused|always|never|worse|improv\w*|will|probably|proves?|every day|most days|most often|yesterday|today|tomorrow|more than|less than|pastor|lord|jesus|god|sin|failed)\b/i.test(result)) return '';
+    const text=result.toLowerCase();
+    if (!approved.some(({label}) => text.includes(label.toLowerCase()))) return '';
+    if (moods.some(({label})=>text.includes(label.toLowerCase()) && !approved.some(m=>m.label===label))) return '';
     return result;
   } catch { return ''; }
 }
@@ -127,15 +137,22 @@ export function mountSongs(list, media, request=getMedia) {
   const template = initial.cloneNode(true);
   const stop = new AbortController();
   let current = '', group;
-  const display = (anchor, song) => {
+  const display = (anchor,song,reason) => {
     anchor.href = song.spotifyUrl;
     anchor.querySelector('b').textContent = song.song;
-    anchor.querySelector('em').textContent = song.artist + ' · Spotify';
+    const artist=anchor.querySelector('em');
+    artist.textContent = song.artist + ' · Spotify';
+    if (reason) {
+      const detail=artist.ownerDocument.createElement('span');
+      detail.style.display='block';
+      detail.textContent=reason;
+      artist.append(detail);
+    }
   };
   function onOpen() {
     if (!list.open || stop.signal.aborted) return;
     const songs = songSuggestions(media);
-    const key = songs.map(item=>item.key).join(',');
+    const key = songs.map(item=>item.key+' '+item.songReason).join(',');
     if (key === current) return;
     current = key;
     group?.abort();
@@ -144,12 +161,12 @@ export function mountSongs(list, media, request=getMedia) {
     for (const link of list.querySelectorAll('a.song')) link.remove();
     for (const song of songs) {
       const anchor = template.cloneNode(true);
-      display(anchor, song);
+      display(anchor,song,song.songReason);
       list.append(anchor);
       resolveMedia(song, path => request(path,signal)).then(resolved => {
         if (signal.aborted || !list.contains(anchor)) return;
         if (/^https:\/\/open\.spotify\.com\/track\/[a-zA-Z0-9]{22}$/.test(resolved.spotifyUrl)) {
-          display(anchor,resolved);
+          display(anchor,resolved,song.songReason);
         }
       }).catch(() => {}); // Switching readings can cancel the request.
     }
@@ -181,7 +198,8 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
     button.addEventListener('click', onClick);
     return button;
   };
-  let disposed = false, active, availability = '', savedFocus;
+  let disposed = false, active, availability = '', savedFocus, myWords;
+  const recent=[];
   let reader, loading;
   // The full local chapter is WEB. Keep it separate from the member's
   // selected external Bible.com edition to avoid mislabelling either text.
@@ -230,13 +248,23 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
   const actions = el('div','between');
   actions.style.flexWrap = 'wrap';
   const renew = action('Another prayer', () => {
-    update(preparePrayer(media,'',{ previous:media.prayer }));
+    update(preparePrayer(media,'',{previous:media.prayer,recent}));
     renew.focus();
   });
   const modelButton = action('Draft with AI', run);
   modelButton.hidden = true;
+  const restore = action('Restore my words', () => {
+    if (!myWords) return;
+    const prior=myWords;
+    myWords=undefined;
+    update({prayer:prior,prayerSource:'Your own words'});
+    edit.focus();
+  });
   const clearTopic = action('Leave out this topic', () => {
-    update(preparePrayer(media,'',{previous:media.prayer,clearTopic:true}));
+    // A member's own edits belong to them. Removing a suggested topic
+    // must not silently replace their wording.
+    update(media.prayerSource==='Your own words' ? {prayerTopic:'',prayer:media.prayer}
+      : preparePrayer(media,'',{previous:media.prayer,recent,clearTopic:true}));
     renew.focus();
   });
   const edit = action('Edit', () => {
@@ -260,7 +288,12 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
       update({prayer:area.value.trim(), prayerSource:'Your own words'});
       edit.focus();
     });
-    const cancel = action('Cancel', () => {update({}); edit.focus();});
+    const cancel = action('Cancel', () => {
+      if (area.value!==media.prayer && !doc.defaultView.confirm('Discard your prayer edits?')) {
+        area.focus();return;
+      }
+      update({}); edit.focus();
+    });
     const buttons = el('div','between');
     buttons.append(done,cancel);
     const writing = el('div','writing');
@@ -281,6 +314,12 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
   }
   function update(changes, message='') {
     if (disposed) return;
+    if (changes.prayer && changes.prayer!==media.prayer) {
+      if (media.prayerSource==='Your own words' && changes.prayerSource!=='Your own words') myWords=media.prayer;
+      if (changes.prayerSource==='Your own words') myWords=undefined;
+      recent.unshift(media.prayer);
+      if (recent.length>6) recent.pop();
+    }
     Object.assign(media, changes);
     if (changes.prayer) {
       onChange?.(media);
@@ -292,6 +331,7 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
     const context = prayerContext(media);
     if (context.circumstance) clearTopic.textContent = 'Leave out ' + context.circumstance;
     actions.replaceChildren(renew,edit);
+    if (myWords) actions.append(restore);
     if (availability) {
       actions.append(modelButton);
       modelButton.hidden = false;
@@ -343,6 +383,8 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
   }
   return () => {
     disposed = true;
+    myWords=undefined;
+    recent.length=0;
     stopSongs();
     loading?.abort();
     reader?.remove();

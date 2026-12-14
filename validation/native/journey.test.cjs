@@ -277,7 +277,7 @@ test('a free reflection counts graphemes, keeps excess edits and blocks oversize
 });
 
 function memberBackend({paid=false,accepted=true,history=[],nextBefore=null}={}) {
-  const version='2026-12-14';
+  const version='2026-12-14.2';
   const state={version,consent:accepted?{version,training:false}:null,requests:[],ministers:[{key:'pastoral',name:'Mary',ministry:'Grace'}]};
   const {respond}=backend();
   return req=>{
@@ -310,7 +310,7 @@ test('first sign-in gates access on current terms and data notices with separate
   app.has('Before you begin');assert.ok(app.disabled('Continue'));
   await app.tap('I accept the terms');assert.ok(app.disabled('Continue'));
   await app.tap('I’ve read');await app.tap('Continue');
-  assert.deepEqual(app.calls.at(-1).body,{action:'consent',version:'2026-12-14',accepted:true,privacy:true,training:false});
+  assert.deepEqual(app.calls.at(-1).body,{action:'consent',version:'2026-12-14.2',accepted:true,privacy:true,training:false});
   app.has('How is your heart');
   await app.tap('you');await app.tap('Your data choices');
   await app.tap('Allow my separately');await app.tap('Save choices');
@@ -350,14 +350,14 @@ test('members can send a chosen prayer for review and direct a message to a chos
   assert.equal(report.consent,true);
   assert.equal(report.ref,'Psalm 107:1');
   assert.equal(report.model,'local');
-  await app.tap('Give my life to Christ');await app.tap('Mary');
-  await app.input('Please pray with me');
+  await app.tap('Give my life to Christ');await app.tap('I’m 18 or older');await app.tap('Mary');
+  await app.input('Please pray with me');await app.tap('Review message');
   assert.ok(app.disabled('Send request'));
   await app.tap('Send this message');await app.tap('Send request');
   const care=app.calls.find(c=>c.body?.action==='care').body;
   assert.equal(care.minister,'pastoral');assert.equal(care.consent,true);
   assert.equal(care.message,'Please pray with me');
-  assert.deepEqual(Object.keys(care).sort(),['action','consent','message','minister','requestId']);
+  assert.deepEqual(Object.keys(care).sort(),['action','adult','consent','message','minister','requestId']);
 });
 
 test('holding a welcome scene pauses the timer, releasing continues from the same place',async t=>{
@@ -512,7 +512,7 @@ test('deletion from first-use notices requires a fresh ticket, exact confirmatio
 
 test('reviewed resources and handover require a fresh message and new consent for a different minister',async t=>{
   const fallback=memberBackend();
-  const version='2026-12-14';
+  const version='2026-12-14.2';
   const state={version,consent:{version,training:false},resources:[{id:'guide',title:'Prayer guide',content:'Sample resource'}],
     requests:[{id:'first-case',kind:'care',status:'accepted',recipientKey:'first',minister:'Mary'}],
     ministers:[{key:'first',name:'Mary',ministry:'Grace'},{key:'new',name:'Simon',ministry:'Hope'}]};
@@ -529,9 +529,9 @@ test('reviewed resources and handover require a fresh message and new consent fo
   app.has('Sample resource');
   await app.tap('Choose another minister');
   assert.doesNotMatch(app.screen(),/Mary/);
-  await app.tap('Simon');await app.input('A new message');
+  await app.tap('I’m 18 or older');await app.tap('Simon');await app.input('A new message');await app.tap('Review message');
   assert.ok(app.disabled('Withdraw and send new request'));
-  await app.tap('Send this message');await app.input('A different message');
+  await app.tap('Send this message');await app.tap('Edit message');await app.input('A different message');await app.tap('Review message');
   assert.ok(app.disabled('Withdraw and send new request'));
   await app.tap('Send this message');await app.tap('Withdraw and send new request');
   app.has('Simon');
@@ -591,7 +591,7 @@ test('Back minimises hosting setup without losing its name and releases a guest 
 
 test('a minister message stays editable on Back until the writer agrees to discard it',async t=>{
   const app=await mount(t,{signedIn:true,respond:memberBackend(),confirm:false});
-  await app.tap('you');await app.tap('Give my life to Christ');await app.tap('Mary');
+  await app.tap('you');await app.tap('Give my life to Christ');await app.tap('I’m 18 or older');await app.tap('Mary');
   await app.input('Please call me');await app.back();
   assert.equal(app.alerts.at(-1).title,'Discard this message?');assert.equal(app.field(),'Please call me');
   assert.equal(app.calls.filter(call=>call.body?.action==='care').length,0);
@@ -617,4 +617,119 @@ test('Android contrast layers cover the art and Today shortcuts share the scroll
   await tap('Worried');
   await tap('See my Promise');
   checkShade('#071333AB');
+});
+
+test('first visit offers guest and account choices, notices precede new-account authentication',async t=>{
+  const app=await mount(t,{firstUse:true,configured:true,respond:backend().respond});
+  await app.tap('Next');await app.tap('Next');app.has('Begin as guest');
+  await app.tap('Sign in or create an account');app.has('Continue as guest');
+  await app.tap('Sign up');assert.equal(app.disabled('Continue to sign up'),true);
+  assert.equal(app.authLaunches.length,0);
+  await app.tap('I agree to the terms');await app.tap('Continue to sign up');
+  assert.deepEqual(app.authLaunches,[{mode:'sign-up',redirectUrl:'ignitepromises://auth-callback'}]);
+  await app.back();await app.tap('Continue as guest');app.has('How is your heart');
+  assert.equal(app.calls.length,0);
+});
+
+test('declining an overwrite keeps both the original guest day and the proposed replacement in reach',async t=>{
+  const app=await mount(t,{respond:backend().respond,confirm:false});
+  await app.tap('Check in');await app.tap('Grateful');await app.tap('Continue');
+  app.has('Only for this session');await app.tap('Keep for this session');
+  await app.tap('today');await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');
+  await app.tap('Replace today');app.has('Worried');
+  assert.equal(app.alerts.at(-1).title,'Replace today’s saved Promise?');
+  await app.back();app.has('Worried');
+  assert.equal(app.calls.filter(x=>x.method==='POST').length,0);
+});
+
+test('guest export is explicit, cancelled authentication keeps entries and the check-in is never in the export',async t=>{
+  const app=await mount(t,{configured:true,respond:backend().respond,confirm:false});
+  await app.tap('Describe how I feel');await app.input('I am sad. Hidden words');await app.tap('Find my feeling');
+  await app.tap('Sad');await app.tap('See my Promise');
+  await app.tap('Write a reflection');await app.input('My own note');await app.tap('Keep for this session');
+  await app.tap('you');await app.tap('Save a copy');assert.equal(app.alerts.at(-1).title,'Save a guest copy?');
+  assert.equal(app.shares.length,0);
+  await app.chooseAlert('Cancel');
+  await app.tap('Save a copy');await app.chooseAlert('Choose destination');
+  assert.equal(app.shares.length,1);
+  assert.match(app.shares[0].message,/My own note/);
+  assert.doesNotMatch(app.shares[0].message,/Hidden words/);
+  await app.tap('Sign in');assert.equal(app.authLaunches.length,0);
+  await app.tap('journey');await app.tap('Sad');await app.tap('Read reflection');assert.equal(app.field(),'My own note');
+  assert.ok(!JSON.stringify(app.calls).includes('Hidden words'));
+});
+
+test('reading display settings are device-only, resettable and distinct from personalisation',async t=>{
+  const {act}=require('react-test-renderer');
+  const app=await mount(t,{signedIn:true,respond:memberBackend()});
+  await app.tap('you');
+  async function toggle(label,value){
+    const input=app.root.findAllByType('Switch').find(item=>item.props.accessibilityLabel===label);
+    await act(async()=>input.props.onValueChange(value));
+  }
+  for(const k of ['Larger reading text','Stronger contrast','Reduce motion','Personalise feeling suggestions'])await toggle(k,true);
+  await app.tap('Save settings');app.has('How is your heart');
+  assert.equal(app.calls.at(-1).body.profile.personalise,true);
+  assert.doesNotMatch(JSON.stringify(app.calls.at(-1).body), /large|contrast|still|training/);
+  assert.deepEqual(JSON.parse(app.stored.get('promises.display.v1')),{large:true,contrast:true,still:true});
+  await app.tap('you');await app.tap('Reset reading options');await app.tap('Save settings');
+  assert.deepEqual(JSON.parse(app.stored.get('promises.display.v1')),{large:false,contrast:false,still:false});
+});
+
+test('a conflicting device save preserves a member draft, rejects stale overwrite and offers recovery',async t=>{
+  const member=memberBackend();
+  const app=await mount(t,{signedIn:true,respond:async req=>{
+    if(req.url==='/v1/me')return Response.json({...await member(req).json(),entryRevisions:true});
+    if(req.url==='/v1/entries'){
+      assert.equal(req.body.expectedRevision,'new');
+      return Response.json({code:'entry_changed'},{status:409});
+    }
+    return member(req);
+  }});
+  await app.tap('Check in');await app.tap('Worried');await app.tap('Continue');
+  await app.tap('Write a reflection');await app.input('I want to keep this');await app.tap('Save to Journey');
+  assert.equal(app.field(),'I want to keep this');app.has('Another device changed this day');
+  await app.tap('Refresh saved Journey');app.has('Your days.');
+});
+
+test('a member can stop partner sharing without consenting again',async t=>{
+  const fallback=memberBackend({accepted:false});
+  const app=await mount(t,{signedIn:true,confirm:false,respond:req=>{
+    if(req.url!=='/v1/partners')return fallback(req);
+    assert.deepEqual(req.body,{action:'quiet'});
+    return Response.json({quiet:true});
+  }});
+  await app.tap('Stop partner sharing');
+  await app.chooseAlert('Cancel');
+  assert.ok(!app.calls.some(c=>c.body?.action==='quiet'));
+  await app.tap('Stop partner sharing');await app.chooseAlert('Stop sharing');
+  app.has('Partner sharing stopped');
+  assert.ok(!app.calls.some(c=>c.body?.action==='consent'));
+});
+
+test('a younger member can leave the care journey without opening a contact form',async t=>{
+  const app=await mount(t,{signedIn:true,respond:memberBackend()});
+  await app.tap('you');await app.tap('Your requests');await app.tap('Ask for prayer');
+  await app.tap('I’m younger or unsure');
+  app.has('trusted adult');
+  assert.doesNotMatch(app.screen(),/Mary|Send request|Message for your minister/);
+  await app.tap('Done');
+  assert.ok(!app.calls.some(c=>c.body?.action==='care'));
+});
+
+test('hosted sign-up restores setup after required consent without transferring guest profile or notes',async t=>{
+  const app=await mount(t,{configured:true,authSucceeds:true,confirm:false,respond:memberBackend({accepted:false})});
+  await app.tap('Check in');await app.tap('Grateful');await app.tap('Continue');
+  await app.tap('Write a reflection');await app.input('Guest note');await app.tap('Keep for this session');
+  await app.tap('you');await app.input('Previous guest');await app.tap('Apply for this session');
+  await app.tap('you');await app.tap('Sign up');await app.chooseAlert('Continue');
+  await app.tap('I agree to the terms');await app.tap('Continue to sign up');
+  await app.changeIdentity('Ada');app.has('Before you begin');
+  assert.equal(app.calls.filter(x=>x.method==='POST').length,0);
+  await app.tap('I accept the terms');await app.tap('I’ve read');await app.tap('Continue');
+  app.has('Save settings');assert.equal(app.field(),'Ada');
+  assert.doesNotMatch(JSON.stringify(app.calls),/Guest note|Previous guest/);
+  await app.tap('journey');assert.doesNotMatch(app.screen(),/Grateful|Guest note/);
+  await app.changeIdentity('Grace');app.has('How is your heart');
+  await app.tap('you');assert.equal(app.field(),'Grace');
 });

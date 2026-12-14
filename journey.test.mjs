@@ -28,7 +28,7 @@ test('authenticated writes send only confirmed values and keep the server-genera
   const requests = [];
   const api = async (...args) => {
     requests.push(args);
-    return { ...args[2], id: 'saved' };
+    return args[1] === 'DELETE' ? {deleted:true} : { ...args[2], id: 'saved' };
   };
   const rows = await saveEntry([], { ...first, reflection: '  ', transcript: 'private', owner: 'wrong' }, api);
   assert.deepEqual(rows, [{ ...first, reflection: '', id: 'saved' }]);
@@ -51,6 +51,8 @@ test('cancellation and mismatched saves never commit guest changes or overwrite 
   await assert.rejects(savePreferences(profile, cancel), error => error === aborted);
   await assert.rejects(clearEntries(cancel), error => error === aborted);
   await assert.rejects(saveEntry(history, updated, async () => first), /verify/);
+  await assert.rejects(savePreferences(profile, async () => ({profile:{...profile,goal:2}})), /verify/);
+  await assert.rejects(clearEntries(async () => ({deleted:false})), /verify/);
   assert.deepEqual(history, [first]);
 });
 

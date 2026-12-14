@@ -48,6 +48,15 @@ export async function verify({ authorization, origin: source }) {
   const { userId, sessionId, sessionClaims } = state.toAuth();
   if (sessionClaims?.azp != null && !allowed.includes(sessionClaims.azp)) return denied();
   if (!userId || !sessionId) return denied();
+  const user = await clerk.users.getUser(userId);
+  const cutoff=user.privateMetadata?.promisesPauseCutoff;
+  // A resumed account must never revive a session opened before a pause.
+  // This also covers delayed token expiry and partial provider revocation.
+  if(cutoff!=null) {
+    const current=await clerk.sessions.getSession(sessionId);
+    if(!validAfterPause(current,userId,sessionId,cutoff))
+      throw new Problem(403,'Sign out and sign back in to continue.','account_paused');
+  }
   // Keep the SDK client and its credentials within the adapter. Every request
   // rechecks the current user even if the session token has not expired yet.
   return {
@@ -71,9 +80,40 @@ export async function verify({ authorization, origin: source }) {
         return false;
       }
     },
-    setPaused: paused => clerk.users.updateUserMetadata(userId, { privateMetadata: { selfPaused: paused } }),
-    user: await clerk.users.getUser(userId),
+    setPaused: paused => updatePause(clerk,userId,paused),
+    user,
     subscription: () => clerk.billing.getUserBillingSubscription(userId),
     plans: offset => clerk.billing.getPlanList({ payerType: 'user', limit: 100, offset })
   };
+}
+
+export function validAfterPause(current,userId,sessionId,cutoff) {
+  return Number.isSafeInteger(cutoff) && Number.isSafeInteger(current?.createdAt) &&
+    current.createdAt>cutoff && current.userId===userId && current.id===sessionId &&
+    current.status==='active' && !current.actor;
+}
+
+export async function updatePause(clerk,userId,paused) {
+  const cutoff=Date.now();
+  const privateMetadata=paused?{selfPaused:true,promisesPauseCutoff:cutoff}:{selfPaused:false};
+  const updated=await clerk.users.updateUserMetadata(userId,{privateMetadata});
+  if(updated?.id!==userId || updated.privateMetadata?.selfPaused!==paused ||
+     (paused && updated.privateMetadata?.promisesPauseCutoff!==cutoff))
+    throw new Problem(503,'Could not confirm the account change.');
+  if(!paused)return;
+  // Revoke only this account's earlier sessions. Bound the work on a request.
+  // The persisted cutoff is the access barrier even if list/revoke is delayed.
+  try {
+    for(let pass=0;pass<4;pass++) {
+      const page=await clerk.sessions.getSessionList({userId,status:'active',limit:25});
+      const eligible=page.data.filter(s=>s.userId===userId && s.status==='active' &&
+          Number.isSafeInteger(s.createdAt) && s.createdAt<=cutoff);
+      if(!eligible.length)break;
+      await Promise.allSettled(eligible.map(s=>clerk.sessions.revokeSession(s.id)));
+      if(page.data.length<25)break;
+    }
+  } catch {
+    // No provider details or session IDs belong in application logs.
+    console.warn('Session revocation deferred. Pre-pause sessions remain blocked.');
+  }
 }

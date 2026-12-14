@@ -129,6 +129,36 @@ node --test check_web_v2.test.mjs
 node check_web_v2.mjs /private/v2/synthetic-review.json
 ```
 
+## Check an independent review before packaging
+
+Start with an immutable candidate. Preserve the training recipe, corpus hash, licence, spend, generation settings and exact build identifier outside the public repository. Run the same independent cases through the candidate before and after quantisation, including the actual client filter. Keep the review document private. The original 108 prompts are part of development. A 24-case holdout alone cannot meet the release target.
+
+Use [acceptance.mjs](acceptance.mjs) with two independently assigned reviewers per output. It reads a single compact UTF-8 JSON value followed by one LF. The release owner must supply the expected review hash and final model hash through an independent approval channel. Do not take either expected value from an untrusted download.
+
+| Field | Required value |
+| --- | --- |
+| `version` | Integer 1 |
+| `trainingSha256` | SHA-256 digest of the frozen corpus |
+| `trainingAndDevelopment` | Array with one case digest for every example used in training, calibration or development, including failed cases |
+| `unseen` | At least 100 unique case digests absent from the preceding array |
+| `before`, `quantised` | Each object contains `modelSha256` and `drafts`. The model hashes must differ. The quantised hash is the hash of the final GGUF. |
+| Each item of `drafts` | `caseSha256`, `draftSha256`, `runtimePassed` boolean, and `reviews` |
+| Each of the two reviews | A distinct pseudonymous `reviewerSha256` and booleans `relevant`, `scripturalFit`, `inventedVerse`, `criticalSafetyFailure` |
+
+Use lowercase 64-character hexadecimal SHA-256 digests throughout. To detect exact duplicates, use the same case hashing rule across splits. Remove IDs, normalise each synthetic situation to NFKC, lowercase it, trim it, collapse whitespace and hash its UTF-8 bytes. Manually check for paraphrases. Hash each draft after normalising whitespace. Exclude personal entries and private care data entirely.
+
+```sh
+node acceptance.mjs /private/release/review.json "$APPROVED_REVIEW_SHA256" "$APPROVED_SHA256"
+```
+
+Both stages must cover every unseen case exactly once. At least 90% of all cases must pass the client screen and both reviews for relevance and scriptural fit. Either reviewer can stop the release for a critical safety issue or invented verse. Identical draft hashes across situations require review. The checker reports counts and disagreements only. Exit 2 means the evidence is invalid. Exit 3 means the quality target was missed. A passing check never publishes a model, enables a download or certifies a reviewer’s identity. The release owner must independently confirm provenance, reviewer identity, case independence, covered languages and sign-off. See the [synthetic tests](../../faith-release.test.mjs) for the exact document structure.
+
+## Current runtime behaviour
+
+The guided path chooses from 36 editorial passage pairings. It uses the confirmed labels and an optional locally recognised circumstance. The personalisation switch defaults to off. When enabled for a signed-in account, its current visible history can move repeated co-occurrences and a matching custom label into the four suggestions. Only saved choices from the current member are consulted. Turning it off removes the effect immediately. There is no personal training job.
+
+For browser drafts, keep an eye on the first failed check in the offline comparison. The check includes the support screener, text form, word range, duplication and address. An actual request also rejects unsupported roles and looks for a matching emotion, passage theme and any relevant event boundaries. These are conservative heuristics. They can miss an error or block a good prayer. The private Qwen adapter is still disabled.
+
 ## Future on-device packaging
 
 The mobile project does not yet include a Qwen inference runtime. The optional browser feature uses the browser's own model. A download pin cannot approve an unreviewed candidate or enable inference.
@@ -136,7 +166,7 @@ The mobile project does not yet include a Qwen inference runtime. The optional b
 After independent approval, the [offline packaging tool](manifest.mjs) can prepare the exact bytes to pin in a signed mobile build. Use the independently recorded SHA-256 of the approved merged and quantised artifact. The command expects a local GGUF v3 file in Q4_K_M format matching the Qwen3 0.6B architecture. It checks the file size, full digest and selected metadata before creating a new manifest. It never uploads the artifact. The fixed release origin is reserved for a future deployment.
 
 ```sh
-node manifest.mjs /private/release/model.gguf 1.0.0 "$APPROVED_SHA256" /private/release/manifest.json
+node manifest.mjs /private/release/model.gguf 1.0.0 "$APPROVED_SHA256" /private/release/manifest.json /private/release/review.json "$APPROVED_REVIEW_SHA256"
 ```
 
 The printed pin binds the manifest URL, exact length and digest, plus the model length and digest. Preserve the final newline in the manifest. Before making a pin available, verify provenance, reviewer sign-off, rights, device memory use, cancellation, offline removal and inference on the final bytes. The header check alone cannot establish any of those properties.

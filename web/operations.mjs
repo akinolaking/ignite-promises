@@ -53,13 +53,27 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
   const ticket=revision,live=()=>ticket===revision;
   const dialog=node('dialog'),title=node('h2'),view=node('div'),error=node('p');
   const complete=()=>{if(live())clearSupport()};
-  const canLeave=()=>!sending&&(!view.querySelector('textarea')?.value.trim()||window.confirm('Discard this unsent message?'));
+  const canLeave=()=>!sending&&(!(view.dataset.unsent||view.querySelector('textarea')?.value.trim())||window.confirm('Discard this unsent message?'));
   const leave=()=>{if(live()&&canLeave()){complete();if(required)Promise.resolve(onDecline?.()).catch(()=>{})}};
   const close=button(required?'Sign out':'Close',leave);
   title.id='support-title';title.tabIndex=-1;
   error.setAttribute('role','alert');
   dialog.className='promises-dialog';dialog.setAttribute('aria-labelledby',title.id);
   dialog.append(node('style',style),title,view,error,close);
+  if(required&&api){
+    const quiet=button('Stop partner sharing',async()=>{
+      if(sending||!live()||!window.confirm('End prayer partner links and call requests silently? Nothing is shared again until you allow new invitations.'))return;
+      sending=true;quiet.disabled=true;view.inert=true;close.disabled=true;
+      try{
+        const result=await api('/api/partners','POST',{action:'quiet'});
+        if(!result?.quiet)throw Error();
+        if(live()){error.textContent='';quiet.textContent='Partner sharing stopped';}
+      }catch{
+        if(live()){quiet.disabled=false;error.textContent='Could not confirm that sharing stopped. Try again.';}
+      }finally{sending=false;view.inert=false;close.disabled=false}
+    });
+    dialog.append(quiet);
+  }
   if(required&&onDelete)dialog.append(button('Delete account',()=>{if(!sending&&live())onDelete()}));
   dialog.addEventListener('cancel',e=>{e.preventDefault();leave()});
   function screen(heading,...items){
@@ -68,7 +82,7 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
     if(!dialog.isConnected){opener=document.activeElement;document.body.append(dialog);active=dialog;if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","")}
     title.focus({preventScroll:true});dialog.scrollTop=0;
   }
-  let sending=false;
+  let sending=false,loadToken=0;
   async function save(payload,after){
     if(sending||!live())return;
     sending=true;error.textContent='';view.inert=true;close.disabled=true;dialog.setAttribute('aria-busy','true');
@@ -83,7 +97,7 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
     const existing=data.consent?.version===data.version;
     if(required&&existing)return;
     screen(required?'Welcome to Promises':'Terms and data',
-      node('p','Read how Promises uses your information and how to control it.'));
+      node('p','Read how Promises uses your information and how to control it. Notices · '+data.version));
     const detail=node('p');
     detail.append(notice('ai','AI notice'),' · ',notice('providers','Third-party services'));
     view.append(detail);
@@ -113,7 +127,7 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
       (['local','generated','edited'].includes(model)?model:'authored');
     const id=crypto.randomUUID();
     view.append(node('h3',ref),node('p',prayer));
-    const reason=dropdown(view,'Why are you reporting this?',[['alignment','Does not fit the passage'],['harmful','Harmful or pressuring'],['other','Another concern']]);
+    const reason=dropdown(view,'Why are you reporting this?',[['alignment','Does not fit the passage'],['harmful','Harmful or pressuring'],['repeated','Repeated wording'],['other','Another concern']]);
     const agree=check(view,'Send this prayer, reference, source and reason to a content reviewer.');
     reason.onchange=()=>{agree.checked=false};
     view.append(button('Send report',()=>{
@@ -123,33 +137,91 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
         row=>screen('Report received',node('p','Reference '+row.id+'. You can check the outcome under Prayer and follow-up.')));
     },true));
   }
-  function handover(data,prior=null){
-    screen(prior?'Choose another minister':'Ask for a conversation',node('p',prior?
-      'Sending this request withdraws your earlier message. Only your new message goes to the minister you choose.':
-      'Your chosen minister can respond here. Keep personal contact details out of your message.'));
-    const available=data.ministers.filter(m=>m.key!==prior?.recipientKey);
-    const choice=dropdown(view,'Who should receive this?',available.map(m=>[m.key,m.name+' · '+m.ministry]));
-    const label=node('label','Message'),field=node('textarea');
-    field.rows=4;field.maxLength=800;field.autocomplete='off';
-    field.placeholder='I’d like someone to pray with me.';
-    label.append(field);view.append(label);
-    const agree=check(view,'Share this message with the selected minister for an in-app reply. I can withdraw it under Prayer and follow-up.');
+  function handover(data,prior=null,reply=false){
+    const choices=data.ministers.filter(m=>reply?m.key===prior.recipientKey:m.key!==prior?.recipientKey);
+    if(!choices.length){carePage(data);error.textContent='This person is no longer available. Refresh to check your choices.';return}
     const id=crypto.randomUUID();
-    choice.onchange=field.oninput=()=>{agree.checked=false};
-    view.append(button('Send request',()=>{
-      if(!field.value.trim()||!agree.checked){
-        error.textContent='Write a message and confirm who can read it.';return;
-      }
-      save({...(prior?{action:'reroute',id:prior.id}:{action:'care'}),requestId:id,minister:choice.value,message:field.value.trim(),consent:true},
-        row=>screen('Request received',node('p','Reference '+row.id+'. Check Prayer and follow-up for a reply.')));
-    },true),button('Back',()=>{if(canLeave())carePage(data)}));
+    const heading=reply?'Reply to your minister':prior?'Choose another minister':'Ask for a conversation';
+    screen(heading,node('p','Direct messages are for adults aged 18 or older.'));
+    view.append(button('I’m 18 or older',compose,true),button('I’m younger or unsure',()=>{
+      screen('Talk with someone you trust',node('p','You can keep praying and reading here. Ask a parent, carer or trusted adult to help you reach a safeguarding lead. You don’t need to send a message here.'),
+        button('Back to prayer',()=>carePage(data)));
+    }),button('Back',()=>carePage(data)));
+    function compose(){
+      screen(heading,node('p',prior&&!reply?
+        'Sending withdraws your earlier message. Only your new message goes to the minister you choose.':
+        'Replies appear in Prayer and follow-up. Keep personal contact details out of your message.'));
+      const choice=dropdown(view,'Who should receive this?',choices.map(m=>[m.key,m.name+' · '+m.ministry]));
+      const field=node('textarea'),label=node('label','Message');
+      field.rows=4;field.maxLength=800;field.autocomplete='off';
+      field.placeholder='I’d like someone to pray with me.';
+      label.append(field);view.append(label);
+      const preference=node('details');
+      preference.append(node('summary','Reply preferences (optional)'));
+      const menu=(name,options)=>dropdown(preference,name,[['','No preference'],...options.map(x=>[x,x])]);
+      const language=menu('Language',['English','French','Yoruba','Igbo','Hausa','Portuguese','Spanish']);
+      const period=menu('Time of day (UTC)',['Morning','Afternoon','Evening']);
+      preference.append(node('p','The minister can see these preferences. Response times vary.'));
+      if(!reply)view.append(preference);
+      const back=button('Back',()=>{if(canLeave())carePage(data)});
+      view.append(button('Review message',()=>{
+        if(!field.value.trim()){error.textContent='Please write a message first.';field.focus();return}
+        const recipient=choices.find(m=>m.key===choice.value);
+        const fields=[...view.children];
+        const preview=node('p',field.value.trim());
+        screen('Review your message',node('h3',recipient.name+' · '+recipient.ministry),preview);
+        const prefs=[language.value,period.value&&period.value+' UTC'].filter(Boolean).join(' · ');
+        if(!reply&&prefs)view.append(node('p',prefs));
+        if(prior&&!reply)view.append(node('p','Your old request will be withdrawn.'));
+        const agree=check(view,'Share this message and selected preferences with '+recipient.name+' for an in-app reply.');
+        const payload={action:reply?'followup':prior?'reroute':'care',adult:true,requestId:id,minister:recipient.key,message:field.value.trim(),consent:true,
+          ...(prior?{id:prior.id}:{}),...(!reply&&language.value?{language:language.value}:{}),...(!reply&&period.value?{window:period.value}:{})};
+        view.dataset.unsent='true';
+        view.append(button(reply?'Send reply':'Send request',()=>{
+          if(!agree.checked){error.textContent='Confirm who can read your message.';return}
+          save(payload,row=>{
+            delete view.dataset.unsent;
+            screen('Request received',node('p','Reference '+row.id+'. Check Prayer and follow-up for a reply.'),
+              button('View requests',reload));
+          });
+        },true),button('Edit message',()=>{
+          delete view.dataset.unsent;screen(heading,...fields);field.focus();
+        }));
+      },true),back);
+    }
+  }
+  async function reload(){
+    if(!live()||!api)return;
+    const cycle=++loadToken;
+    screen('Checking requests…');
+    try{const data=await api('/api/operations');if(live()&&cycle===loadToken)carePage(data)}
+    catch{if(live()&&cycle===loadToken)screen('Couldn’t check requests',button('Try again',reload))}
+  }
+  function concern(data,req){
+    screen('Raise a concern',node('p','This stops contact on this request. An independent safeguarding reviewer can see your reason, reference and timing. No message goes to the minister.'));
+    const reason=dropdown(view,'What happened?',[['boundaries','Requested private contact'],['pressure','Pressure or coercion'],['conduct','Inappropriate behaviour'],['other','Another concern']]);
+    if(req.reply)view.append(node('h3','Latest reply'),node('p',req.reply));
+    const evidence=req.reply?check(view,'Include only the latest reply shown above.'):null;
+    const agree=check(view,'Stop this conversation and send my concern for review.');
+    reason.onchange=()=>{agree.checked=false};
+    if(evidence)evidence.onchange=()=>{agree.checked=false};
+    view.append(button('Stop contact and report',()=>{
+      if(!agree.checked){error.textContent='Check the details before sending.';return}
+      save({action:'concern',id:req.id,reason:reason.value,consent:true,evidence:evidence?.checked===true},
+        ()=>screen('Contact stopped',node('p','Reference '+req.id+'. Your concern is in the safeguarding queue.'),button('View requests',reload)));
+    },true),button('Back',()=>carePage(data)));
   }
   function carePage(data){
     screen('I want to follow Jesus',node('p','Jesus, I come to you as I am. Please forgive me, help me trust you, and teach me to follow you in the choices I make today. Amen.'),
       node('h3','A place to begin'),node('p','Read John 1:35–42. What would you like to ask Jesus?'));
-    if(data?.ministers.length)view.append(button('Talk with a minister',()=>handover(data),true));
+    const next=node('details');
+    next.append(node('summary','What happens next?'),node('p','You can pray without contacting anyone. Read John 1:35–42 today, then Luke 11:1–4 when you are ready. Consider sharing your questions with someone you trust.'));
+    const passage=node('a','Read John 1 on Bible.com');passage.href='https://www.bible.com/bible/1/JHN.1.KJV';passage.target='_blank';passage.rel='noopener noreferrer';next.append(passage);
+    view.append(next);
+    if(data?.ministers?.length)view.append(button('Talk with a minister',()=>handover(data),true));
     else view.append(node('p',!api?'Sign in to check for available ministers.':
       !data?'We couldn’t check availability. Try again later.':'No minister is available here right now.'));
+    if(api)view.append(button('Refresh requests',reload));
     if(data?.resources?.length){
       view.append(node('h3','More to explore'));
       for(const {title,content} of data.resources){
@@ -157,18 +229,39 @@ export async function openSupport({api,section='care',ref,prayer,model,required=
         reading.append(node('summary',title),node('p',content));view.append(reading);
       }
     }
-    if(!data?.requests.length)return;
+    if(!data?.requests?.length)return;
     view.append(node('h3','Your requests'));
     for(const req of data.requests){
       const row=node('article');
       row.append(node('strong',req.kind==='care'?(req.minister||'Care request'):'Prayer report'),
-        node('p',req.status+' · '+new Date(req.createdAt).toLocaleDateString('en-GB')+'\n'+req.id));
-      if(req.reply)row.append(node('p',req.reply));
-      if(req.needsHandover)row.append(node('p','Please choose another minister or withdraw this request.'));
-      if(req.kind==='care'&&['open','accepted'].includes(req.status)&&data.ministers.some(m=>m.key!==req.recipientKey))
-        row.append(button('Choose another minister',()=>handover(data,req)));
+        node('p',req.status+' · '+new Date(req.updatedAt||req.createdAt).toLocaleDateString('en-GB')+'\n'+req.id));
+      if(req.turns?.length){
+        const earlier=node('details');
+        earlier.append(node('summary','Earlier messages'));
+        for(const m of req.turns)earlier.append(node('h3','You'),node('p',m.message),node('h3','Minister'),node('p',m.reply));
+        row.append(earlier);
+      }
+      if(req.message)row.append(node('h3','Your message'),node('p',req.message));
+      if(req.reply)row.append(node('h3','Reply'),node('p',req.reply));
+      if(req.kind==='report'){
+        if(req.outcome)row.append(node('p',req.outcome==='referred'?'The reviewer identified a concern.':'Review completed.'));
+        if(req.appealed&&!req.outcome)row.append(node('p','Awaiting a second reviewer.'));
+        if(req.mayAppeal)row.append(button('Ask for independent review',()=>{
+          if(confirm('Send the original report to a different reviewer?'))
+            save({action:'appeal',id:req.id,consent:true},reload);
+        }));
+      }else if(req.stopped){
+        row.append(node('p',req.reviewed?'Contact stopped. Your concern has been reviewed.':'Contact stopped. Awaiting independent review.'));
+      }else{
+        if(req.needsHandover)row.append(node('p','Please choose another minister or withdraw this request.'));
+        if(req.status==='responded'&&req.recipientKey&&!req.needsHandover&&(req.turns?.length||0)<3)
+          row.append(button('Reply to minister',()=>handover(data,req,true)));
+        if(['open','accepted'].includes(req.status)&&data.ministers.some(m=>m.key!==req.recipientKey))
+          row.append(button('Choose another minister',()=>handover(data,req)));
+        row.append(button('Raise a concern',()=>concern(data,req)));
+      }
       row.append(button('Withdraw',()=>{
-        if(confirm('Withdraw this request and remove its message and reply?'))
+        if(confirm('Withdraw this request and remove its messages, replies and any linked concern?'))
           save({action:'withdraw',id:req.id},()=>{
             data.requests=data.requests.filter(x=>x.id!==req.id);carePage(data);
           });

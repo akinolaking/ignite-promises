@@ -97,6 +97,33 @@ export function contextMatches(id, { draft = '', moodIds = [] } = {}) {
   if (Array.isArray(moodIds) && other.some(mood => moodIds.includes(mood))) return true;
   const text = typeof draft === 'string' ? draft.slice(0,500).normalize('NFKC').toLowerCase() : '';
   return text.split(/[,.;!?]|\b(?:but|however|instead|now)\b/).some(clause =>
-    !/\b(?:not|never|without|isn['’]t|don['’]t|didn['’]t|no longer)\b/.test(clause) && rule.test(clause)
+    affirmative(clause) && rule.test(clause)
   );
+}
+
+// When the person names a concrete subject, prefer a matching passage to
+// rotation. These are conservative ties within the confirmed feeling only.
+const clarifiers = {
+  worried:[/\b(?:shelter|refuge|trouble|safe place)\b/, /\b(?:racing thoughts|cannot stop thinking|mind (?:is )?racing|overthink\w*|too many thoughts)\b/],
+  grateful:[/\b(?:kindness|mercy)\b/, /\b(?:celebrat\w*|good news|together|all of us)\b/],
+  peaceful:[/\b(?:trust|steadfast)\b/, /\b(?:sleep|bedtime|tonight|at night)\b/],
+  lost:[/\b(?:light|darkness|one step|direction)\b/, /\b(?:which way|choices?|decide|decision)\b/],
+  tired:[/\b(?:rest|sleep|heavy|weary)\b/, /\b(?:weak|energy|strength|caregiv\w*)\b/],
+  sad:[/\b(?:heartbroken|broken heart|broke up|engagement ended)\b/, /\b(?:tears|crying|weep\w*)\b/],
+  overwhelmed:[/\b(?:worries|cares|weight of)\b/, /\b(?:rock|steady|ground|too many tasks)\b/],
+  uncertain:[/\b(?:afraid|scared|fear)\b/, /\b(?:wait\w*|courage|hear back|decision pending|results)\b/],
+  financial:[/\b(?:rent|mortgage|debt|bills?|job loss|arrears)\b/, /\b(?:food|groceries|hungry|hunger|eat|bread|meals?)\b/],
+  lonely:[/\b(?:broken heart|heartbroken|hurt)\b/, /\b(?:isolated|desolate|excluded|left out)\b/],
+  hopeful:[/\b(?:joy|peace|glad)\b/, /\b(?:waiting|wait|begin again|try again)\b/],
+  angry:[/\b(?:listen|hear|reacted)\b/, /\b(?:words|message|reply|say something|tongue)\b/]
+};
+export function clarifyChoice(id,{draft=''}={}) {
+  if (typeof draft!=='string' || !draft || !Object.hasOwn(clarifiers,id)) return;
+  const clauses=draft.slice(0,500).normalize('NFKC').toLowerCase().split(/[,.;!?]|\b(?:but|however|instead|now)\b/).filter(affirmative);
+  const [a,b]=clarifiers[id].map(rule=>clauses.some(line=>rule.test(line)));
+  if (a!==b) return b ? 1 : 0;
+}
+
+function affirmative(clause) {
+  return !/\b(?:not|never|without|isn['’]t|don['’]t|didn['’]t|hadn['’]t|hasn['’]t|haven['’]t|no longer|if|suppose|dreamed|dreamt|imagine|pretend)\b/.test(clause);
 }

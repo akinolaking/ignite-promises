@@ -33,9 +33,9 @@ export function googlePlayProvider({env,fetcher}) {
       if (!empty) return await response.json();
     } catch { fail(); }
   }
-  async function accessToken() {
+  async function accessToken(scope='androidpublisher') {
     const iat = Math.floor(Date.now()/1000);
-    const claims = {iss:issuer,scope:'https://www.googleapis.com/auth/androidpublisher',
+    const claims = {iss:issuer,scope:'https://www.googleapis.com/auth/'+scope,
       aud:audience,iat,exp:iat+300};
     const token = encode({alg:'RS256',typ:'JWT'})+'.'+encode(claims);
     const assertion = token+'.'+sign('RSA-SHA256',Buffer.from(token),signingKey).toString('base64url');
@@ -45,16 +45,21 @@ export function googlePlayProvider({env,fetcher}) {
     if (!/^\S{12,4096}$/.test(result?.access_token || '')) fail();
     return 'Bearer '+result.access_token;
   }
-  async function verify(owner,token) {
+  function validateToken(token) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]{12,2048}$/.test(token)) bad('Invalid Play purchase.');
+  }
+  async function verify(owner,token) {
+    validateToken(token);
     const headers={Authorization:await accessToken()};
     const result = await request(root+'subscriptionsv2/tokens/'+encodeURIComponent(token),{headers});
     const item = result?.lineItems?.[0];
     requireMatch(result?.kind==='androidpublisher#subscriptionPurchaseV2' &&
       !!result.testPurchase && typeof result.testPurchase==='object' && !Array.isArray(result.testPurchase) &&
       result.externalAccountIdentifiers?.obfuscatedExternalAccountId===account(owner) &&
-      !result.linkedPurchaseToken && result.lineItems?.length===1 && item.productId===productId &&
+      result.lineItems?.length===1 && item?.productId===productId &&
       item.offerDetails?.basePlanId===basePlanId && !item.offerDetails.offerId && !!item.autoRenewingPlan);
+    const prior=result.linkedPurchaseToken;
+    if (prior!==undefined) requireMatch(typeof prior==='string' && /^[A-Za-z0-9._~-]{12,2048}$/.test(prior) && prior!==token);
     const amount=item.autoRenewingPlan.recurringPrice;
     if (amount) requireMatch(amount.currencyCode==='USD' && amount.units==='2' && amount.nanos===990000000);
     const name=result.subscriptionState;
@@ -67,7 +72,7 @@ export function googlePlayProvider({env,fetcher}) {
     const expires=Date.parse(item.expiryTime);
     const order=item.latestSuccessfulOrderId;
     const ack=result.acknowledgementState;
-    if (active) requireMatch(Number.isFinite(expires) && expires <= Date.now()+33*86400000 &&
+    if (active) requireMatch(!!amount && Number.isFinite(expires) && expires <= Date.now()+33*86400000 &&
       typeof order==='string' && /^GPA\.[\d.-]{4,100}$/.test(order) &&
       ['ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED','ACKNOWLEDGEMENT_STATE_PENDING'].includes(ack));
     const state=pending?'pending':expired?'expired':active&&expires>Date.now()?'active':'paused';
@@ -81,7 +86,45 @@ export function googlePlayProvider({env,fetcher}) {
         {headers:{...headers,'Content-Type':'application/json'},method:'POST',body:'{}'},true);
       return true;
     }
-    return {fingerprint,status,acknowledge};
+    return {fingerprint,status,acknowledge,prior:prior?digest(prior):null};
   }
-  return {intent, verify};
+  // Consumers pull from one configured sandbox subscription. No public
+  // webhook is exposed. The external message alone never grants a plan.
+  const subscription=env.PLAY_TEST_PUBSUB_SUBSCRIPTION;
+  const hasQueue=typeof subscription==='string' &&
+    /^projects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/subscriptions\/[A-Za-z][A-Za-z0-9_.~-]{2,254}$/.test(subscription);
+  async function consume(handle) {
+    const Authorization=await accessToken('pubsub');
+    const post=(action,body)=>request('https://pubsub.googleapis.com/v1/'+subscription+':'+action,{
+      method:'POST',headers:{Authorization,'Content-Type':'application/json'},body:JSON.stringify(body)
+    },action==='acknowledge');
+    const batch=(await post('pull',{maxMessages:5}))?.receivedMessages ?? [];
+    if (!Array.isArray(batch) || batch.length>5) fail();
+    const counts={received:batch.length,verified:0,ignored:0,retry:0};
+    for (const message of batch) {
+      const data=message?.message?.data, ack=message?.ackId;
+      if (typeof ack!=='string' || !ack || ack.length>4096 || typeof data!=='string' || data.length>16384) {
+        counts.retry++;
+        continue;
+      }
+      try {
+        const body=JSON.parse(Buffer.from(data,'base64').toString('utf8'));
+        const item=body?.subscriptionNotification, voided=body?.voidedPurchaseNotification;
+        if (body?.packageName!==pkg || (!item && !voided)) {
+          await post('acknowledge',{ackIds:[ack]});
+          counts.ignored++;
+          continue;
+        }
+        const token=(item||voided).purchaseToken;
+        validateToken(token);
+        const reversal=item?.notificationType===12 || Boolean(voided);
+        await handle({token,digest:digest(token),reversal});
+        // Acknowledge Pub/Sub delivery only after durable processing.
+        await post('acknowledge',{ackIds:[ack]});
+        counts.verified++;
+      } catch {counts.retry++;}
+    }
+    return counts;
+  }
+  return {intent, verify, validateToken, ...(hasQueue ? { consume } : {})};
 }

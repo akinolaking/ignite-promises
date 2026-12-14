@@ -17,8 +17,25 @@ function keyFor(raw) {
   return raw.toLowerCase().replaceAll('-', '');
 }
 
-const guestActions = new Set(['share','join','depart','report']);
+const guestActions = new Set(['share','join','depart','report','quality','cancelAudioWait']);
 const guestDigest = (code, token) => createHash('sha256').update(code + '/' + keyFor(token)).digest('hex');
+
+function passDigest(value) {
+  if (typeof value!=='string'||!/^[a-f0-9]{12}$/i.test(value)) bad('Enter the 12-character access pass.');
+  return createHash('sha256').update('live-pass/'+value.toLowerCase()).digest('hex');
+}
+function cleanLabel(value, max) {
+  if (value===null||value===undefined)return null;
+  if(typeof value!=='string'||!value.trim()||value.length>max||/[\p{Cc}\p{Cf}<>]/u.test(value))bad('Use plain text.');
+  return value.trim();
+}
+function quality(metrics) {
+  const fields=['delay','stalls','stalled','heard','loss','reconnects'];
+  if(!metrics || typeof metrics!=='object' || Array.isArray(metrics) ||
+    Object.keys(metrics).length!==fields.length ||
+    fields.some(k=>!Number.isSafeInteger(metrics[k])||metrics[k]<0||metrics[k]>10_800_000))bad();
+  return JSON.stringify(metrics);
+}
 
 function command(body, moods) {
   const only = (...keys) => {
@@ -26,7 +43,9 @@ function command(body, moods) {
   };
   const { action } = body;
   if (action === 'create') {
-    only('title', 'moodId', 'requestId', 'startsAt');
+    only('title', 'moodId', 'requestId', 'startsAt','pass','hostLabel');
+    const passHash=body.pass===undefined?null:passDigest(body.pass);
+    const hostLabel=cleanLabel(body.hostLabel,48);
     const startsAt = body.startsAt ?? null;
     if (startsAt !== null && (typeof startsAt !== 'string' || !Number.isFinite(Date.parse(startsAt)) ||
       new Date(startsAt).toISOString() !== startsAt || Date.parse(startsAt) < Date.now()-60000 ||
@@ -35,11 +54,19 @@ function command(body, moods) {
     if (!title || title.length > 80 || /[\p{Cc}\p{Cf}<>]/u.test(title)) bad('Enter a short session title.');
     const moodId = body.moodId ?? null;
     if (moodId !== null && !moods.some(m => m.id === moodId)) bad('Choose a known theme.');
-    return { action, title, moodId, startsAt, requestId: keyFor(body.requestId ?? randomUUID()) };
+    return { action, title, moodId, startsAt, passHash, hostLabel, requestId: keyFor(body.requestId ?? randomUUID()) };
   }
   const code = codeFor(body.code);
   if (guestActions.has(action)) {
     const digest = guestDigest(code,body.token);
+    if(action==='join'){
+      only('code','token','pass');
+      return {action,code,digest,passHash:body.pass===undefined?null:passDigest(body.pass)};
+    }
+    if(action==='quality'){
+      only('code','token','metrics');
+      return {action,code,digest,metrics:quality(body.metrics)};
+    }
     if (action === 'share') {
       only('code', 'token', 'theme');
       if (body.theme !== null && !themes.has(body.theme)) bad('Choose a theme or withdraw your response.');
@@ -66,7 +93,8 @@ async function createRoom(store, input) {
     if (created) return created.code;
     const previous = await store.previous(requestId);
     if (previous) {
-      if (previous.title !== title || previous.moodId !== moodId ||
+      if (previous.title !== title || previous.moodId !== moodId || !!input.passHash!==!!previous.restricted ||
+          (previous.hostLabel??null)!==input.hostLabel ||
           (previous.startsAt ? new Date(previous.startsAt).toISOString() : null) !== startsAt) {
         throw new Problem(409, 'Create a new session to change the title or verse.');
       }
@@ -81,9 +109,13 @@ function summary(row, owner, grant) {
   if (owner && !row.owns) throw new Problem(403, 'Only the host can manage this session.');
   const visible = !row.ended && (owner || grant?.admitted);
   return {
-    code: row.code, title: row.ended ? '' : row.title, moodId: visible ? row.moodId : null,
+    code: row.code, title: row.ended ? '' : row.passUntil && !visible?'Private gathering':row.title, moodId: visible ? row.moodId : null,
     ...(!row.ended ? {
       admissionRequired:true, scheduled:!!row.scheduled,
+      ...(row.passUntil?{restricted:true,...(owner?{passUntil:new Date(row.passUntil).toISOString()}:{}),
+        ...(grant?.needsPass?{needsPass:true}:grant?.pendingApproval?{pendingApproval:true,visitor:grant.visitor}:{})}:{}),
+      ...(visible&&row.caption?{caption:row.caption}:{}),
+      ...(visible&&row.hostLabel?{hostLabel:row.hostLabel}:{}),
       startsAt:row.startsAt ? new Date(row.startsAt).toISOString() : null,
       ...(owner ? {guestLimit:row.guestLimit, locked:row.locked} : grant?.admitted
         ? {admitted:true,...(grant.visitor?{visitor:grant.visitor}:{})}
@@ -94,19 +126,31 @@ function summary(row, owner, grant) {
   };
 }
 
-const moderation = new Set(['delegate', 'revokeRole', 'acceptRole', 'roleInfo', 'removeListener', 'removeGuest', 'lock', 'unlock', 'haltAudio', 'delegateEnd']);
-async function manage(body, authenticate, repository) {
+const moderation = new Set(['approveGuest','rotatePass','cue','delegate', 'revokeRole', 'acceptRole', 'roleInfo', 'removeListener', 'removeGuest', 'lock', 'unlock', 'haltAudio', 'delegateEnd']);
+async function manage(body, authenticate, repository,moods) {
   const action=body.action, code=codeFor(body.code);
   const fields=new Set(['action','code']);
   if (action==='delegate' || action==='acceptRole') fields.add('token');
   if (action==='removeListener' || action==='removeGuest') fields.add('listener');
-  if (!['delegate','revokeRole','lock','unlock'].includes(action)) fields.add('seat');
-  const seat=body.seat===undefined ? null : guestDigest(code,body.seat);
-  if (action==='delegate') fields.add('mayEnd');
+  if (!['delegate','revokeRole','lock','unlock','rotatePass','approveGuest'].includes(action)) fields.add('seat');
+  if (action==='approveGuest'||action==='delegate') fields.add('listener');
+  if (action==='rotatePass')fields.add('pass');
+  if(action==='cue'){fields.add('moodId');fields.add('caption');}
+  let seat=body.seat===undefined ? null : guestDigest(code,body.seat);
+  if (action==='delegate'){
+    fields.add('mayEnd');fields.add('mayCue');
+    if(body.mayCue!==undefined&&typeof body.mayCue!=='boolean')bad();
+    if(body.mayCue===true)seat='cue';
+  }
   if (Object.keys(body).some(key=>!fields.has(key))) bad();
   if (action==='delegate' && typeof body.mayEnd!=='boolean') bad();
-  const hashed=fields.has('token') ? createHash('sha256').update('delegate/'+code+'/'+keyFor(body.token)).digest('hex') : null;
-  const listener=fields.has('listener') ? uuid(body.listener) : null;
+  let hashed=fields.has('token') ? createHash('sha256').update('delegate/'+code+'/'+keyFor(body.token)).digest('hex') : null;
+  if(action==='rotatePass')hashed=passDigest(body.pass);
+  if(action==='cue'){
+    if(body.moodId!==null&&!moods.some(m=>m.id===body.moodId))bad('Choose a known theme.');
+    hashed=JSON.stringify({moodId:body.moodId,caption:cleanLabel(body.caption,240)});
+  }
+  const listener=fields.has('listener') && (action!=='delegate'||body.listener!==undefined) ? uuid(body.listener) : null;
   const {userId}=await authenticate();
   if (!userId) throw new Problem(401,'Sign in to moderate.');
   const store=await repository({userId, roomCode:code});
@@ -173,6 +217,8 @@ async function audioSignal(body, authenticate, repository) {
   const fields = new Set(['action', 'code']);
   if (!host) fields.add('token');
   if (!start) fields.add('stream');
+  if(start)fields.add('queue');
+  if(start && body.queue!==undefined&&body.queue!==true)bad();
   if (peer) fields.add('listener');
   if (exchange) fields.add('sdp');
   if (Object.keys(body).some(key => !fields.has(key))) bad();
@@ -185,12 +231,12 @@ async function audioSignal(body, authenticate, repository) {
   const principal = host ? await authenticate() : null;
   if (host && !principal?.userId) throw new Problem(401, 'Sign in again to continue.');
   const store = await repository({ userId: principal?.userId || null, roomCode: code, tokenHash: digest });
-  const limit = action === 'broadcast' ? (principal.adFree === true ? 12 : 5) : null;
+  const limit = action === 'broadcast' ? (principal.adFree === true ? 12 : 5) : start&&body.queue?1:null;
   const result = await store.signal({ action, stream, listener, sdp }, limit);
   if (Object.hasOwn(problems, result.error)) {
     throw new Problem(...problems[result.error], 'audio_' + result.error);
   }
-  if (start || action === 'broadcast') result.rtc = rtcConfig(relay);
+  if ((start && !result.audioWaiting) || action === 'broadcast') result.rtc = rtcConfig(relay);
   return result;
 }
 
@@ -229,7 +275,7 @@ export function liveService({ repository, moods, relay }) {
       if (grant.error==='ended') throw new Problem(410, 'This session has ended.');
       if (grant.error==='missing') throw new Problem(404, 'Session not found. Check the code.');
       if (grant.error) throw new Problem(403, 'This room is unavailable.');
-      if (grant.departed || grant.reported) return {code, ok:true};
+      if (grant.departed || grant.reported || grant.recorded) return {code, ok:true};
       if (input.action !== 'join' && !grant.admitted) throw new Problem(409,'Join the session before sharing.');
     }
     if (input.action === 'end') await store.close(code);
@@ -254,9 +300,16 @@ export function liveService({ repository, moods, relay }) {
     },
     async change(body, authenticate) {
       if (['openRelay','closeRelay','relayProbe'].includes(body.action)) return external(body,authenticate);
-      if (moderation.has(body.action)) return manage(body, authenticate, repository);
+      if (moderation.has(body.action)) return manage(body, authenticate, repository,moods);
       if (broadcasterActions.has(body.action) || listenerActions.has(body.action)) {
         return audioSignal(body, authenticate, repository);
+      }
+      if(body.action==='rooms'){
+        if(Object.keys(body).length!==1)bad();
+        const {userId}=await authenticate();
+        if(!userId)throw new Problem(401,'Sign in to manage your sessions.');
+        const store=await repository({userId});
+        return {rooms:await store.rooms()};
       }
       const input = command(body, moods);
       if (guestActions.has(input.action)) return execute(input, null);

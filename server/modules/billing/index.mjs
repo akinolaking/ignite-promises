@@ -66,6 +66,18 @@ export function createBilling({ connect, authenticate, env = process.env, fetche
   const play = testing && env.PROMISES_PLAY_TEST_ENABLED === 'true'
     ? googlePlayProvider({env,fetcher}) : null;
   const service = billingService({store, providers, enabled, price, origin:origin?.origin,
-    reader:testReader(env), live, play});
-  return { access:service.access, routes:billingRoutes({service, authenticate, restricted}) };
+    reader:testReader(env), live, play, report(provider,reason) {
+      // Only fixed provider names and event categories. Never forward
+      // receipts, request bodies, provider messages or account identifiers.
+      if (env.VERCEL==='1' || env.PROMISES_BILLING_RECONCILE) {
+        console.warn(JSON.stringify({event:'billing.review',provider,reason,mode:live?'live':'test'}));
+      }
+    }});
+  const mode=live?'live':'test';
+  const scheduled=env.PROMISES_BILLING_RECONCILE===mode && !restricted &&
+    (live || (testing && preview)) && Object.keys(providers).length>0;
+  return { access:service.access, routes:billingRoutes({service, authenticate, restricted}),
+    ...(scheduled ? { sweep:service.sweep } : {}),
+    ...(preview && testing && play?.consume && env.PROMISES_PLAY_TEST_NOTIFICATIONS==='enabled'
+      ? { playUpdates:service.playUpdates } : {}) };
 }

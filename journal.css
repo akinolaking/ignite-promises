@@ -43,3 +43,6 @@
 .verse small,.entry b,.journal-songs p{overflow-wrap:anywhere}
 .journal-songs.reasoning{margin:-10px 0 20px}
 .readingDetails button[hidden],[data-screen=type] button[hidden]{display:none}
+
+.journal-periods.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));gap:4px;border-radius:22px}
+.journal-periods.seg button.plain{padding:8px;white-space:normal;line-height:1.25}

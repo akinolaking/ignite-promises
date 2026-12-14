@@ -1,16 +1,17 @@
 import { apiCredentials, getMedia } from './web/shared/request.mjs';
-import { toggleFeeling, feelingNames, snapshot, saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
+import { recap as historyPeriod, toggleFeeling, feelingNames, snapshot, saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
 import { mountListening } from './web/listen/index.mjs';
 import { journalUI } from './web/journal/index.mjs';
 import { mountPrayer, preparePrayer, songSuggestions, recap } from './web/prayer.mjs';
 import { moods, chooseReading, localMedia, resolveMedia, readingReason, readerUrl, translations } from './modules/recommendations/index.mjs';
+import { personaliseOptions } from './modules/checkin/index.mjs';
 import { suggest, fallback } from './engine.mjs';
 import { startVoice, transcribe } from './web/voice/index.mjs';
 import { landscape, downloadCard } from './modules/cards/index.mjs';
 import { initAccount, api, signIn, signUp, manageAccount, deleteAccount, signOut, refreshAccess } from './web/identity/index.mjs';
 import { liveSession } from './web/live/index.mjs';
 
-import { mountCheckout } from './web/billing/index.mjs';
+import { mountCheckout, checkoutReturn, watchPlanEnd } from './web/billing/index.mjs';
 import { partnerUI } from './web/partners/index.mjs';
 import { openSupport, clearSupport } from './web/operations.mjs';
 import { mountMinistry } from './web/operations-ministry.mjs';
@@ -42,7 +43,7 @@ const nav = current => `<nav aria-label="Main">${['today','journey','listen','yo
   button(id,icon(id)+id[0].toUpperCase()+id.slice(1),'tab','',id===current?'aria-current="page"':'')).join('')}</nav>`;
 const art = scene => `<div class="art" aria-hidden="true">${landscape(scene)}</div>`;
 const match = id => moods.find(m => m.id===id);
-const defaults = () => ({name:'',scene:'blue',goal:5,showScore:true,translation:'KJV'});
+const defaults = () => ({personalise:false,name:'',scene:'blue',goal:5,showScore:true,translation:'KJV'});
 const scenes = {blue:'Blue hour',night:'Midnight',green:'Still water',purple:'Lilac dusk'};
 const iso = (date=new Date()) => [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const dateLabel = (d, opts={day:'numeric',month:'short'}) => d.toLocaleDateString('en-GB',opts);
@@ -63,32 +64,50 @@ const initial = location.pathname.endsWith('/Auth.html') ? 'you' :
 
 // Keep navigation metadata in memory. Browser history gets opaque integers only,
 // never typed words, prayers, entry IDs, invitation links, or account details.
-const routes=new Map();
+const routes=new Map(),deferredRoutes=[];
 let pointer=0,serial=0,restoring=false,backIntent=false,resetNavigation=true;
-let introSignIn=false;
+let introSignIn=false, signupIntent=false, awaitingBack=false;
+let display={large:false,contrast:false,still:false};
+try {
+  const saved=JSON.parse(localStorage.getItem('promises.display')||'{}');
+  for(const key of Object.keys(display))display[key]=saved?.[key]===true;
+}catch{}
+function applyDisplay(value){
+  for(const key of ['large','contrast','still'])document.documentElement.classList.toggle('read-'+key,!!value[key]);
+}
+applyDisplay(display);
 const checkLink=location.hash==='#check-in';
 if(checkLink)history.replaceState(null,'',location.pathname+location.search);
 const screenKey=id=>id?.startsWith('live')?'live':id==='gate'?'voice':id;
-const navigable=new Set(['today','journey','listen','you','check','type','options','all','reading','reflect','studio','voice','partners','subscription','live','journal-review']);
+const navigable=new Set(['today','journey','listen','you','signup','check','type','options','all','reading','reflect','studio','voice','partners','subscription','live','journal-review']);
 function resetRoutes(){
-  routes.clear();pointer=0;resetNavigation=true;
+  routes.clear();deferredRoutes.length=0;pointer=0;resetNavigation=true;awaitingBack=false;signupIntent=false;
 }
 function recordRoute(id){
   const key=screenKey(id);
   if(workspace||restoring||!navigable.has(key))return;
+  const route={key,source:previous,day:readingDay,allFrom,
+    back:key==='subscription'?app.querySelector('.bar button')?.dataset.act:null};
+  commitRoute(route,backIntent);
+}
+function commitRoute(route,goingBack){
+  // Rapid taps can reach the next screen before popstate. Render immediately,
+  // then serialise only the non-sensitive metadata until the browser catches up.
+  if(awaitingBack){deferredRoutes.push([route,goingBack]);return;}
+  const {key}=route;
   const current=routes.get(pointer);
   if(current?.key===key)return;
   const before=routes.get(current?.parent);
-  // Avoid racing a pending browser traversal against the next in-app tap.
-  // Collapse the current entry into its parent on explicit back navigation.
-  if(backIntent&&before?.key===key&&history.state?.promises===pointer){
+  // Consume the previous browser entry once. Replacing the current state
+  // with its parent would leave duplicate stops on the next Back gesture.
+  if(goingBack&&before?.key===key&&history.state?.promises===pointer){
     pointer=current.parent;
-    history.replaceState({promises:pointer},'');return;
+    awaitingBack=true;
+    history.back();return;
   }
   const parent=pointer;
   pointer=++serial;
-  routes.set(pointer,{key,parent,source:previous,day:readingDay,allFrom,
-    back:key==='subscription'?app.querySelector('.bar button')?.dataset.act:null});
+  routes.set(pointer,{...route,parent});
   if(routes.size>80)routes.delete(routes.keys().next().value);
   try{
     if(resetNavigation)history.replaceState({promises:pointer},'');
@@ -98,6 +117,7 @@ function recordRoute(id){
 }
 function unsaved(){
   if(page?.startsWith('live'))return live.exitWarning?.()||'';
+  if(page==='you'&&preferencesChanged())return 'Leave without saving your settings?';
   const note=app.querySelector('#reflection');
   const editor=app.querySelector('#prayer textarea');
   if(note&&note.value!==(currentEntry()?.reflection||''))return 'Discard your unsaved reflection?';
@@ -119,6 +139,7 @@ function restoreRoute(route){
     return journey();
   }
   if(key==='subscription')return subscription(back||'you');
+  if(key==='signup')return account.userId?you():signup();
   if(key==='partners')return partners.home();
   if(key==='live')return live.home();
   if(key==='journal-review')return journal.returnToReview();
@@ -129,13 +150,20 @@ function restoreRoute(route){
 }
 window.addEventListener('beforeunload',event=>{
   if(!page||workspace||page.startsWith('live'))return;
-  if(unsaved()||(draft&&['type','all','options','check'].includes(page))){
+  if(unsaved()||(!account.sync&&entries.length)||(draft&&['type','all','options','check'].includes(page))){
     event.preventDefault();event.returnValue=true;
   }
 });
 window.addEventListener('popstate',event=>{
   if(workspace||!page)return;
   const target=event.state?.promises;
+  if(awaitingBack&&target===pointer){
+    awaitingBack=false;
+    for(const next of deferredRoutes.splice(0))commitRoute(...next);
+    return;
+  }
+  deferredRoutes.length=0;
+  awaitingBack=false;
   if(!target||target===pointer)return;
   const route=routes.get(target);
   if(!route)return;
@@ -158,6 +186,8 @@ function notice(text) {
 }
 
 function render(id, html, dark=false) {
+  if(page==='you'&&id!=='you')applyDisplay(display);
+  if(page==='signup'&&id!=='signup')signupIntent=false;
   if(page?.startsWith('live')&&!id.startsWith('live'))live.leave();
   stopListening?.(); stopListening=undefined;
   cleanupPrayer?.();
@@ -171,7 +201,7 @@ function render(id, html, dark=false) {
   app.dataset.screen=id;
   app.innerHTML=html;
   recordRoute(id);
-  if(!workspace)document.title=(({today:'Today',you:'You',journey:'Journey',listen:'Listen',studio:'Card studio',welcome:'Welcome',reading:'Your Promise',reflect:'Reflection',partners:'Prayer partner',subscription:'Subscription',live:'Ignite Live',support:'Support'})[screenKey(id)]||'Check in')+' · Promises';
+  if(!workspace)document.title=(({today:'Today',you:'You',signup:'Create account',journey:'Journey',listen:'Listen',studio:'Card studio',welcome:'Welcome',reading:'Your Promise',reflect:'Reflection',partners:'Prayer partner',subscription:'Subscription',live:'Ignite Live',support:'Support'})[screenKey(id)]||'Check in')+' · Promises';
   if(!workspace && (id==='reading'||id==='listen')) stopListening=mountListening(app);
   if(changed){
     const heading=app.querySelector('h1');
@@ -222,7 +252,10 @@ function today(){
 }
 function welcome(){
   render('welcome','',true);
-  stopWelcome=welcomeJourney({app,art,brand,button,today:checkLink?check:today,you:()=>{
+  stopWelcome=welcomeJourney({app,art,brand,button,still:display.still,guest:()=>!account.userId,configured:()=>!ready||account.configured,today:checkLink?check:today,options:()=>{
+    you();
+    app.querySelector('[data-act=up]')?.focus();
+  },you:()=>{
     you();
     if(!ready)introSignIn=true;
     else if(!account.userId&&account.configured)signIn();
@@ -296,7 +329,7 @@ function results(result){
     return;
   }
   preferences=result.preferences || {};
-  proposed=result.options; useWords=true;
+  proposed=personaliseOptions(result,draft,entries,account.sync && profile.personalise===true); useWords=true;
   choices=[]; ownFeeling=''; media=null; allFrom='type';
   candidates(!proposed.length);
 }
@@ -417,7 +450,7 @@ async function openReading(id,day=iso(),from='today',savedRef){
   const words=saved||!useWords?'':draft;
   const selection=chooseReading(id,entries,preferences[id],savedRef,{draft:words,moodIds});
   if(!selection){notice('This reading is unavailable. Choose another feeling.');return;}
-  const prayer=preparePrayer(selection,words,{moodIds});
+  const prayer=preparePrayer(selection,words,{moodIds,recent:entries.slice(0,6).map(e=>e.context?.prayer)});
   cancelJob();
   const work=job=new AbortController();
   previous=from; readingDay=day; scene=profile.scene; signed=false;
@@ -426,7 +459,7 @@ async function openReading(id,day=iso(),from='today',savedRef){
   if(work!==job)return;
   job=null;
   media={...item,...prayer,moodIds,ownFeeling:saved?context?.ownFeeling||'':ownFeeling.trim(),
-    edition:context?.translation||profile.translation, reopened:!!saved};
+    edition:context?.translation||profile.translation, reopened:!!saved, confirmedAt:saved?null:Date.now()};
   if(context?.prayer)Object.assign(media,{prayer:context.prayer,prayerSource:context.source});
   reading();
 }
@@ -477,9 +510,9 @@ function reading(){
     ${songLink(media)}
     <details class="journal-songs"><summary>More songs for this prayer</summary>
     ${songSuggestions(media).map(songLink).join('')}</details>
-    <footer>${same?button('journey','View in Journey'):button('save',media.reopened?'Save changes':saved?'Replace today’s Promise':account.sync?'Save to Journey':'Keep for this session')}
+    <footer>${guestHint()}${same?button('journey','View in Journey'):button('save',media.reopened?'Save changes':saved?'Replace today’s Promise':account.sync?'Save to Journey':'Keep for this session')}
     ${button('reflect',saved?.reflection?'Read reflection':'Write a reflection','link')}
-    ${account.userId&&account.adFree?button('shareFeeling','Share my feeling','secondary'):''}
+    ${account.userId&&account.adFree&&!media.reopened?button('shareFeeling','Share my feeling','secondary'):''}
     ${account.userId?button('reportPrayer','Report this prayer','link'):''}
     <span class="credit">${esc(media.attribution)}</span></footer></section>`);
   cleanupPrayer=mountPrayer(app.querySelector('#prayer'),media,undefined,{
@@ -488,6 +521,7 @@ function reading(){
 }
 function reflect(){
   journal.reflect(media,currentEntry());
+  if(!account.sync)app.querySelector('footer')?.insertAdjacentHTML('afterbegin',guestHint());
 }
 async function save(){
   if(!media)return;
@@ -503,7 +537,7 @@ async function save(){
   const owner=account;
   let updated;
   if(note)note.readOnly=true;
-  try{updated=await saveEntry(entries,data,owner.sync?api:undefined);}
+  try{updated=await saveEntry(entries,data,owner.sync?api:undefined,owner.entryRevisions);}
   finally{if(note)note.readOnly=false;}
   if(owner!==account)return;
   entries=updated;
@@ -536,10 +570,56 @@ function listen(){
   render('listen',`<small>Listen</small><h1>Songs for today.</h1>
     ${order.map(m=>songLink(localMedia(m))).join('')}${nav('listen')}`);
 }
+const guestHint=()=>account.sync?'':'<p class="guest-hint">Only for this session. Reloading, closing the app or signing in clears guest entries.</p>';
+function copySession(){
+  const text=entries.map(e=>[e.day+' · '+e.ref,e.context?.prayer,e.reflection].filter(Boolean).join('\n')).join('\n\n');
+  if(!text||account.sync||!window.confirm('Save these guest prayers and reflections in a text file on this device? Keep it somewhere safe.'))return;
+  const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='Promises-guest-'+iso()+'.txt';
+  try{link.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+}
+function confirmGuestExit(){
+  return !!account.userId||(!entries.length&&!draft)||window.confirm('Signing in clears guest entries and unfinished words. Choose Cancel to keep working or save a copy from You.');
+}
+function accessPanel(){
+  return `<section class="access-panel"><h2>Reading &amp; display</h2>
+  <p>On this device</p>
+  ${[['large','Larger reading text'],['contrast','Stronger contrast'],['still','Reduce motion']].map(([key,label])=>
+    `<label class="between">${label}<input type="checkbox" data-display="${key}" ${display[key]?'checked':''}></label>`).join('')}
+  <blockquote class="display-sample">God is our refuge and strength, a very present help in trouble.<cite>Psalm 46:1 · WEB</cite></blockquote>
+  ${button('resetDisplay','Reset reading options','link')}</section>`;
+}
+function displayDraft(){
+  return Object.fromEntries([...app.querySelectorAll('[data-display]')].map(el=>[el.dataset.display,el.checked]));
+}
+function preferenceDraft(){
+  return {name:app.querySelector('#name').value.trim(),translation:app.querySelector('#preferred-translation').value,
+    goal:Number(app.querySelector('#goal').value),showScore:app.querySelector('#score').checked,
+    ...(account.sync?{personalise:app.querySelector('#personalise').checked}:{}),
+    scene:app.querySelector('.scene[aria-pressed=true]').dataset.value};
+}
+function preferencesChanged(){
+  if(!ready||!app.querySelector('#name'))return false;
+  return Object.entries(preferenceDraft()).some(([k,v])=>v!==profile[k])||
+    Object.entries(displayDraft()).some(([k,v])=>v!==display[k]);
+}
+function signup(){
+  if(!confirmGuestExit()||!account.configured||account.userId)return;
+  render('signup',`${bar('Create your account','you')}<h1>Before you begin.</h1>
+    <p>Review how Promises handles your entries and uses AI. Sharing examples for training is optional and starts off.</p>
+    <div class="fields signup-items">${outside('/web/operations-notices.html#terms','Terms and conditions','line')}
+    ${outside('/web/operations-notices.html#privacy','Privacy and data use','line')}
+    ${outside('/web/operations-notices.html#ai','AI notice','line')}
+    ${outside('/web/operations-notices.html#providers','Third-party services','line')}
+    <label class="between">I agree to the terms and acknowledge the privacy notice.<input id="signup-check" type="checkbox"></label></div>
+    <footer>${button('register','Continue to sign up','primary','','disabled')}${button('you','Cancel','link')}</footer>`);
+}
 function you(){
   clearDraft();
   render('you',`<small>You</small><h1>${esc(profile.name||'Your space')}</h1>
   ${account.error?'<p>'+esc(account.error)+'</p>':''}
+  ${!account.userId&&ready?button('today','Continue as guest','link'):''}
+  ${!account.sync&&entries.length?guestHint()+button('guestExport','Save a copy of this session','secondary'):''}
   ${!ready?'<p>Loading account…</p>':account.userId?button('account','Manage account','secondary'):
     account.configured?`<div class="pair">${button('in','Sign in')}${button('up','Sign up','secondary')}</div>`:
     '<p>Guest session</p>'}
@@ -552,15 +632,44 @@ function you(){
   <section class="fields"><label>Your first name<input id="name" maxlength="80" value="${esc(profile.name)}" autocomplete="given-name"></label>
   <label>Weekly goal<select id="goal">${[1,2,3,4,5,6,7].map(i=>`<option value="${i}" ${profile.goal===i?'selected':''}>${i} day${i>1?'s':''}</option>`).join('')}</select></label>
   <label class="between">Show weekly score<input type="checkbox" id="score" ${profile.showScore?'checked':''}></label>
+  ${account.sync?`<label class="between">Personalise feeling suggestions<input id="personalise" type="checkbox" ${profile.personalise?'checked':''}></label>
+    <p class="guest-hint">Use recent Journey choices and custom labels to order suggestions on this device. This is separate from training.</p>`:''}
   <label>Bible translation${translationSelect('preferred-translation')}</label>
   <h2>Card background</h2>${palette(profile.scene,'preferred')}
+  ${accessPanel()}
   ${button('prefs',account.sync?'Save settings':'Apply for this session')}
   ${journal.settings()}
   ${entries.length||account.lockedCount?button('clear','Clear Journey','link danger'):''}
-  <a href="/web/operations-notices.html" class="inline">Terms, privacy and AI</a>
+  <a href="/web/operations-notices.html" class="inline" target="_blank" rel="noopener noreferrer">Terms, privacy and AI</a>
   ${account.userId&&!account.suspended?button('pauseAccount','Pause account','link'):''}
   ${account.userId&&(!account.suspended||account.selfPaused)?button('deleteAccount','Delete account','link danger'):''}
   ${account.userId?button('out','Sign out','link'):''}</section>${nav('you')}`);
+}
+let cancelPlanTimer=()=>{};
+function observePlan(){
+  cancelPlanTimer();
+  if(!account.adFree||!account.proUntil||!account.userId)return;
+  const owner=account;
+  cancelPlanTimer=watchPlanEnd(window,account.proUntil,()=>{
+    if(account!==owner||owner.suspended)return;
+    const today=iso(),from=historyPeriod([], 'month',today).from;
+    const visible=entries.filter(e=>e.day>=from&&e.day<=today);
+    account={...owner,history:visible,adFree:false,access:'free',proUntil:null,journalLimit:140,
+      nextBefore:null,lockedCount:entries.length-visible.length};
+    entries=visible;
+    journal.reset();
+    // A new lookup is the only way to restore access. Keep unsaved local
+    // text when editing today's entry. No auto-navigation to a checkout.
+    if(['voice','recording','permission','transcribing'].includes(page))voice();
+    else if(['loading','reading','reflect','studio'].includes(page)&&readingDay<from){
+      clearDraft();resetRoutes();journey();
+    } else if(['journey','journal-review'].includes(page))journey();
+    else if(page==='reading'&&!app.querySelector('#prayer textarea'))reading();
+    else if(page==='subscription')subscription('you');
+    else if(page==='partners')partners.home();
+    else if(page==='you'&&!preferencesChanged())you();
+    notice('Your last paid period ended. Refresh access to check for renewal.');
+  });
 }
 function subscription(back=page==='gate'?'voice':['journey','partners'].includes(page)?page:'you'){
   if(!account.userId||account.suspended)return you();
@@ -572,8 +681,7 @@ function subscription(back=page==='gate'?'voice':['journey','partners'].includes
     ${access==='unavailable'?'<p>We couldn’t check your plan.</p>':'<div id="plan-picker"></div>'}
     <footer>${button('syncAccess','Refresh access','secondary',back)}</footer>`);
   if(access==='unavailable')return;
-  if(access==='included'){document.getElementById('plan-picker').textContent='Access included with your account.';return;}
-  cleanupPlans=mountCheckout({picker:document.getElementById('plan-picker'),api,account,notice,manageAccount,refresh:()=>syncAccess(back)});
+  cleanupPlans=mountCheckout({picker:document.getElementById('plan-picker'),back,api,account,notice,manageAccount,refresh:()=>syncAccess(back)});
 }
 async function syncAccess(back){
   const owner=account,refresh=app.querySelector('[data-act=syncAccess]');
@@ -581,12 +689,12 @@ async function syncAccess(back){
   refresh.disabled=true;
   try{
     if(page==='subscription')await api('/api/billing');
-    const access=await refreshAccess();
-    const me=await api('/api/me');
+    const access=await refreshAccess(true);
     if(account!==owner)return;
     journal.reset();
-    account={...account,...access,nextBefore:me.nextBefore||null,lockedCount:me.lockedCount||0};
-    entries=me.history||[];
+    account={...account,proUntil:null,...access};
+    entries=account.history;
+    observePlan();
     if(refresh.isConnected)subscription(back);
     else if(page==='gate')voice();
   }catch{
@@ -594,12 +702,14 @@ async function syncAccess(back){
   }finally{refresh.disabled=false;}
 }
 async function prefs(){
-  const data={name:app.querySelector('#name').value.trim(),translation:app.querySelector('#preferred-translation').value,goal:Number(app.querySelector('#goal').value),
-    showScore:app.querySelector('#score').checked,scene:app.querySelector('.scene[aria-pressed=true]').dataset.value};
+  const data=preferenceDraft(),access=displayDraft();
   const owner=account;
   const updated=await savePreferences(data,owner.sync?api:undefined);
   if(owner!==account)return;
-  profile=updated; you();notice(owner.sync?'Settings saved':'Settings applied for this session');
+  profile={...profile,...updated};display=access;applyDisplay(display);
+  let local=true;
+  try{localStorage.setItem('promises.display',JSON.stringify(display));}catch{local=false;}
+  you();notice(!local?'Reading options will last for this session.':owner.sync?'Settings saved':'Settings applied for this session');
 }
 async function removeEntries(){
   if(!window.confirm('Delete all saved Promises and reflections? This cannot be undone.'))return;
@@ -628,19 +738,19 @@ function select(act,id){
     if(act==='pick')el.querySelector('i').innerHTML=selected?icon('tick'):'';
   }
 }
-const live=liveSession({app,render,bar,button,icon,esc,art,api,notice,account:()=>account,signIn,check});
+const live=liveSession({app,render,bar,button,icon,esc,art,api,notice,account:()=>account,signIn:()=>confirmGuestExit()&&signIn(),check});
 const journal=journalUI({
   app,render,bar,icon,esc,button,api,notice,week,nav,match,iso,
   account:()=>account,entries:()=>entries,setEntries:rows=>{entries=rows},generateRecap:recap
 });
-const partners=partnerUI({api,account:()=>account,render,bar,button,notice,esc,signIn});
+const partners=partnerUI({api,account:()=>account,render,bar,button,notice,esc,signIn:()=>confirmGuestExit()&&signIn()});
 const actions={
   ...partners.actions,
-  shareFeeling:()=>partners.share(media),
+  shareFeeling:()=>media?.confirmedAt&&!media.reopened&&partners.share(media),
   consent:()=>openSupport({api,section:'consent'}),
   liveSupport:()=>openSupport({api:account.userId&&!account.suspended?api:null,section:'care'}),
   reportPrayer:()=>openSupport({api,section:'report',ref:media.ref,prayer:media.prayer,model:media.prayerSource}),
-  pauseAccount:async()=>{if(window.confirm('Pause access on all devices? You can resume after signing in. This does not cancel a subscription.')){await api('/api/account','POST',{action:'pause'});await signOut();}},
+  pauseAccount:async()=>{if(window.confirm('Pause access on all devices? This ends prayer partnerships. Sign in again to resume. Sharing stays off and subscriptions continue.')){await api('/api/account','POST',{action:'pause'});await signOut();}},
   deleteAccount:()=>deleteAccount({notice}),
   resumeAccount:async()=>{await api('/api/account','POST',{action:'resume'});window.location.reload();},
   ...journal.actions,
@@ -661,12 +771,22 @@ const actions={
   },
   format:id=>{format=id;studio();},scene:id=>{scene=id;studio();},
   signature:()=>{signed=!signed;studio();},
-  download:()=>downloadCard({scene,format,verse:media.verse,ref:media.ref,version:media.version,name:signed?profile.name:''}),
+  download:()=>{
+    const owner=account, reading=media;
+    return downloadCard({scene,format,verse:media.verse,ref:media.ref,version:media.version,name:signed?profile.name:''},
+      ()=>account===owner&&media===reading&&page==='studio');
+  },
   preferred:id=>select('preferred',id),prefs,clear:removeEntries,
-  in:signIn, up:signUp, account:manageAccount, out:signOut
+  in:()=>confirmGuestExit()&&signIn(), up:signup, account:manageAccount, out:signOut,
+  guestExport:copySession,
+  resetDisplay:()=>{for(const input of app.querySelectorAll('[data-display]'))input.checked=false;applyDisplay({});},
+  register:()=>{if(app.querySelector('#signup-check')?.checked){signupIntent=true;signUp();}},
+  reloadEntry:()=>{if(window.confirm('Reload Journey? Your unsaved edits will be discarded.'))window.location.reload();}
 };
 app.addEventListener('change',e=>{
   if(e.target.id==='reader-translation')switchReader(e.target);
+  if(e.target.matches('[data-display]'))applyDisplay(displayDraft());
+  if(e.target.id==='signup-check')app.querySelector('[data-act=register]').disabled=!e.target.checked;
 });
 app.addEventListener('input',e=>{
   if(e.target.id==='own-feeling'){
@@ -685,6 +805,10 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-act]');
   if(!target||target.disabled||busy)return;
   const {act,value}=target.dataset;
+  if(page==='you'&&!['resetDisplay','preferred','prefs','journalExport','guestExport','consent','liveSupport','account'].includes(act)){
+    if(act==='you')return;
+    if(preferencesChanged()&&!window.confirm('Leave without saving your settings?'))return;
+  }
   if(page==='studio'&&['scene','format','signature'].includes(act)){
     actions[act](value);
     app.querySelector('[data-act="'+act+'"][data-value="'+value+'"]')?.focus({preventScroll:true});
@@ -696,7 +820,7 @@ app.addEventListener('click',async e=>{
     notice('Choose “Use my words” or Cancel to finish editing.');
     return;
   }
-  const lock=['deleteAccount','partnerBlock','partnerUnblock','partnerAck','partnerClear','partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
+  const lock=act.startsWith('partner')||['deleteAccount','partnerBlock','partnerUnblock','partnerAck','partnerClear','partnerInvite','partnerAccept','partnerStop','partnerGhost','pauseAccount','resumeAccount','prefs','save','clear','download','out'].includes(act);
   if(lock){busy=true;target.disabled=true;target.setAttribute('aria-busy','true');}
   const original=target.textContent;
   if(act==='save'||act==='prefs')target.textContent='Saving…';
@@ -713,7 +837,10 @@ app.addEventListener('click',async e=>{
           error=document.createElement('p');
           error.dataset.saveError='';error.setAttribute('role','alert');target.before(error);
         }
-        error.textContent='We couldn’t confirm the save. Your changes are still here. Check your connection and try again.';
+        if(err.code==='entry_changed'||err.code==='reflection_locked'){
+          error.textContent=err.code==='entry_changed'?'Another device changed this day. Copy your edits before reloading.':'A longer reflection is protected. Your edits are still here.';
+          if(!app.querySelector('[data-act=reloadEntry]'))error.insertAdjacentHTML('afterend',button('reloadEntry','Reload saved journey','secondary'));
+        }else error.textContent='We couldn’t confirm the save. Your changes are still here. Check your connection and try again.';
       }else notice('Couldn’t finish that. Please try again.');
     }
   }finally{
@@ -728,8 +855,7 @@ document.addEventListener('keydown',event=>{
     document.querySelector('dialog[open],.cl-modalBackdrop')||event.target.closest?.('select'))return;
   const editor=app.querySelector('#prayer textarea');
   if(editor){
-    if(editor.value===media?.prayer||window.confirm('Discard the changes to your prayer?'))
-      [...app.querySelectorAll('#prayer button')].find(el=>el.textContent==='Cancel')?.click();
+    [...app.querySelectorAll('#prayer button')].find(el=>el.textContent==='Cancel')?.click();
     return;
   }
   const back=app.querySelector('.bar button');
@@ -743,10 +869,11 @@ else if(checkLink)check();
 else actions[initial]();
 initAccount(next=>{
   if(!page)return;
-  const first=!ready;
+  const first=!ready, returnToSetup=signupIntent||page==='signup';
   const changed=account.userId!==next.userId;
   if(changed||next.suspended){resetRoutes();clearSupport();if(account.userId)partners.reset();}
   account=next; ready=true;
+  observePlan();
   if(workspace)mountMinistry({api,account});
   if(next.userId&&next.sync&&!next.suspended&&next.journalLimit)openSupport({api,section:'consent',required:true,onDecline:signOut,onDelete:()=>deleteAccount({notice})}).catch(()=>notice('Please check your data settings.'));
   if(changed||next.suspended){
@@ -757,18 +884,20 @@ initAccount(next=>{
     profile={...defaults(),name:next.name,...next.profile};
     toast.textContent='';
     if(next.suspended)you();
-    else if(first&&page==='welcome')return;
+    else if(first&&page==='welcome')today();
     else if(first&&checkLink&&page==='check')check();
     else if(partners.invited||page==='partners'&&account.userId)partners.home();
-    else if(first&&returning)subscription('you');
+    else if(first&&returning)subscription(checkoutReturn(window));
     else if(first&&page?.startsWith('live'))live.updateHostOptions();
     else if(page==='live'&&account.userId)live.create();
     else if(page==='gate'&&account.userId)voice();
     else if(workspace)live.home();
+    else if(returnToSetup&&account.userId){you();notice('Choose your name and weekly rhythm, or return to Today.');}
+    else if(account.userId&&page==='you'&&!first)you();
     else today();
   }else if(page==='gate')voice();
   else if(page==='live')live.updateHostOptions();
-  else if(page==='you')you();
+  else if(page==='you'&&(first||!preferencesChanged()))you();
   if(introSignIn&&page==='you'&&!account.userId&&account.configured)signIn();
   introSignIn=false;
 });

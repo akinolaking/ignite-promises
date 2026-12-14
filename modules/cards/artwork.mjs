@@ -111,7 +111,7 @@ function imageFromSVG(svg) {
 
 // The caller supplies only fields selected for sharing. No check-in, profile
 // lookup, storage or external image sources are used to render the card.
-export async function downloadCard({scene='blue',format='square',verse,ref,version,name}={}) {
+export async function downloadCard({scene='blue',format='square',verse,ref,version,name}={}, current=()=>true) {
   const passage = clean(verse);
   if (!passage || !clean(ref)) throw new Error('Choose a verse before saving your card.');
   if (passage.length>1200) throw new Error('Choose a shorter passage for this card.');
@@ -123,6 +123,7 @@ export async function downloadCard({scene='blue',format='square',verse,ref,versi
     document.fonts?.load(prose(64)).catch(()=>{}),
     document.fonts?.load(sans(32)).catch(()=>{})
   ]);
+  if (!current()) return;
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = h;
@@ -163,6 +164,7 @@ export async function downloadCard({scene='blue',format='square',verse,ref,versi
   ctx.fillText(byline ? 'Promises   ·   ' + byline : 'Promises',540,foot,870);
   const png = await new Promise((ok, fail) => canvas.toBlob(blob =>
     blob ? ok(blob) : fail(new Error('Could not save this card. Try again.')), 'image/png'));
+  if (!current()) return;
   const url = URL.createObjectURL(png);
   const link = document.createElement('a');
   link.href = url;

@@ -1,6 +1,7 @@
 import { readings } from './pairings.mjs';
 import { moods } from './catalogue.mjs';
 import { localMedia } from './service.mjs';
+import { localMoment, momentFor } from './moments.mjs';
 import { prayerTopic } from './topic-head.mjs';
 
 // These are original pastoral prompts and paraphrased themes. The provider's
@@ -8,16 +9,33 @@ import { prayerTopic } from './topic-head.mjs';
 const openings = {
   worried: ['Father, the same worries keep coming back.', 'Jesus, I am finding it hard to quiet my thoughts.'],
   grateful: ['Father, I want to stop and thank you.', 'Jesus, something good has caught my attention today.'],
-  peaceful: ['Jesus, thank you for this quiet moment.', 'Father, I welcome this feeling of peace.'],
+  peaceful: ['Jesus, thank you for this quiet moment in your presence.', 'Father, I welcome the peace I feel here with you.'],
   lost: ['Lord, I wish I could see the way ahead.', 'Jesus, I need direction and I am ready to listen.'],
-  tired: ['Jesus, I have so little energy left.', 'Father, I bring you my weariness just as it is.'],
+  tired: ['Jesus, I have so little energy left for today.', 'Father, I bring you my weariness just as it is.'],
   sad: ['Father, I feel the weight of sadness today.', 'Jesus, I want to be honest with you about the hurt.'],
   overwhelmed: ['Father, so many things seem to need me at once.', 'Jesus, I hardly know where to begin today.'],
-  uncertain: ['Jesus, I have questions I cannot answer.', 'Father, I bring you the uncertainty of this moment.'],
+  uncertain: ['Jesus, I have questions I cannot answer on my own.', 'Father, I bring you the uncertainty of this moment.'],
   financial: ['Father, I am feeling the strain of making ends meet.', 'Jesus, you know what these money worries mean to me.'],
-  lonely: ['Jesus, I miss feeling close to someone.', 'Father, I long to feel known and welcomed.'],
-  hopeful: ['Father, I am glad to feel hope rising in me.', 'Jesus, I can imagine new possibilities today.'],
+  lonely: ['Jesus, I miss the comfort of feeling close to someone.', 'Father, I long to feel known and welcomed.'],
+  hopeful: ['Father, I am glad to feel hope rising in me.', 'Jesus, I can imagine new possibilities for the days ahead.'],
   angry: ['Jesus, I feel the strength of my anger.', 'Father, I bring you the frustration I am carrying.']
+};
+
+// Two further openings for each feeling support renewal without storing
+// check-ins or fetching a remote model.
+const invocations = {
+  worried:['Lord, my thoughts keep circling what could happen.', 'God, you know the fears I carry into this day.'],
+  grateful:['Jesus, let me savour this moment of gratitude.', 'Lord, I have something to thank you for today.'],
+  peaceful:['Lord, let me rest here in the peace you give.', 'God, I am grateful for this quietness within me.'],
+  lost:['Father, I am unsure which way to turn from here.', 'God, I bring my need for direction to you.'],
+  tired:['Lord, I come to you with very little left.', 'God, I need your kindness in my tiredness.'],
+  sad:['God, I come to you with a heavy heart.', 'Lord, let me speak plainly to you about my sadness.'],
+  overwhelmed:['Jesus, I am struggling to carry all of this.', 'God, even sorting through my thoughts feels like a lot.'],
+  uncertain:['Lord, I cannot yet see how things will turn out.', 'God, I am living with so many unanswered questions.'],
+  financial:['Lord, you know how hard it is to cover my needs.', 'God, I bring my worries about money to you.'],
+  lonely:['Father, I miss the comfort of feeling understood.', 'Lord, I ask you to meet me in my loneliness.'],
+  hopeful:['Jesus, I can feel a little hope growing in me.', 'God, thank you for this glimpse of what might be possible.'],
+  angry:['Lord, you see the anger I am trying to put into words.', 'Jesus, I need your wisdom while I am angry.']
 };
 
 const situations = {
@@ -62,7 +80,7 @@ const plans = {
     'Give me what I need for this day. Help me put down what can wait and accept the rest you offer.',
     'Let me receive your rest without having to earn it. Give me enough strength for what matters today.'],
   'tired-2': ['strength in weakness', 'Ephesians 3:14–16', 'strength',
-    'Please renew me inwardly and give me courage to let someone else share the work.',
+    'Please renew me inwardly and give me the courage to let someone else share the work I am carrying.',
     'Strengthen me for the care I give to others. Help me welcome care for myself too.'],
   sad: ['a wounded heart', 'Mark 14:36', 'lament',
     'Tend gently to the part of me that aches. Stay close while I find words for what hurts.',
@@ -151,21 +169,25 @@ function approved(selection) {
 }
 
 function topicFor(selection) {
-  return Object.hasOwn(situations, selection.prayerTopic) ? selection.prayerTopic : '';
+  const topic=selection.prayerTopic;
+  return typeof topic==='string' && (Object.hasOwn(situations, topic) || momentFor(topic)) ? topic : '';
 }
 
 function confirmed(reading, ids) {
   const known = [reading];
   if (Array.isArray(ids)) for (const id of new Set(ids.slice(0, moods.length))) {
     const extra = moods.find(mood => mood.id === id);
-    if (extra && extra.id !== reading.id) known.push(extra);
+    if (extra && extra.id !== reading.id && known.length < 4) known.push(extra);
   }
   return known;
 }
 
 export function readingReason(selection) {
   const row = approved(selection);
-  return row.ref + ' speaks of ' + plans[row.key][0] + '.';
+  const [theme,example] = plans[row.key];
+  const feelings=confirmed(row,selection.moodIds).map(m=>m.label.toLowerCase());
+  const joined=feelings.length < 3 ? feelings.join(' and ') : feelings.slice(0,-1).join(', ')+' and '+feelings.at(-1);
+  return 'You chose '+joined+'. '+row.ref+' speaks of '+theme+'. '+examples[example];
 }
 
 // Short phrases let us acknowledge mixed feelings without assuming that
@@ -201,23 +223,36 @@ const examples = {
 
 export function preparePrayer(selection, draft = '', options = {}) {
   const reading = approved(selection);
-  const topic = options.clearTopic ? '' : draft ? prayerTopic(draft) : topicFor(selection);
+  const topic = options.clearTopic ? '' : draft ? localMoment(draft) || prayerTopic(draft) : topicFor(selection);
+  const moment = momentFor(topic);
   const feelings = confirmed(reading, options.moodIds ?? selection.moodIds);
   const details = feelings.slice(1,4).map(row => also[row.id]);
   const list = details.length < 3 ? details.join(' and ') : details.slice(0,-1).join(', ') + ' and ' + details.at(-1);
   const extra = list ? 'I also bring you ' + list + '.' : '';
   const [, pattern, practice, first, second] = plans[reading.key];
-  const lines = openings[reading.id];
-  const start = Math.floor(Math.random() * 4);
-  for (let i = 0; i < 4; i++) {
-    const index = (start + i) % 4;
-    const prayer = [lines[index % 2], extra, situations[topic]?.[1], index < 2 ? first : second, 'Amen.']
-      .filter(Boolean).join(' ');
-    if (prayer !== options.previous) return {
-      prayer, prayerPattern: pattern, prayerPractice: practice, prayerTopic: topic,
-      prayerSource: 'Guided prayer', moodIds: feelings.map(row => row.id)
-    };
+  const lines = [...openings[reading.id], ...invocations[reading.id]];
+  const starts=Math.floor(Math.random()*lines.length);
+  const ends=[first,second].sort((a,b)=>Number(options.previous?.includes(a))-Number(options.previous?.includes(b)));
+  // Alternate both the petition and the opening, including on a device
+  // with deterministic randomness. Avoid repeating a recent saved prayer.
+  const recent=new Set([options.previous,...(Array.isArray(options.recent) ? options.recent.slice(0,6) : [])]);
+  const prayers=[];
+  for (const ending of ends) {
+    for (let i=0; i<lines.length; i++) {
+      const begin=lines[(starts+i)%lines.length];
+      const phrase=moment?.words.find(line=>!options.previous?.includes(line)) || situations[topic]?.[1];
+      const prayer=[begin,extra,phrase,ending,'Amen.'].filter(Boolean).join(' ');
+      const length=prayer.split(/\s+/).length;
+      if (length>=25 && length<=65) prayers.push({begin,prayer});
+    }
   }
+  const selected=prayers.find(p=>!recent.has(p.prayer) && !options.previous?.startsWith(p.begin))
+    || prayers.find(p=>!recent.has(p.prayer)) || prayers.find(p=>p.prayer!==options.previous);
+  if (!selected) throw new TypeError('Unable to prepare this prayer.');
+  return {
+    prayer:selected.prayer, prayerPattern:pattern, prayerPractice:practice, prayerTopic:topic,
+    prayerSource:'Guided prayer', moodIds:feelings.map(row=>row.id)
+  };
 }
 
 // The model receives only identifiers resolved against author-controlled fields.
@@ -225,9 +260,11 @@ export function preparePrayer(selection, draft = '', options = {}) {
 export function prayerContext(selection) {
   const reading = approved(selection);
   const [theme, example, practice] = plans[reading.key];
+  const topic=topicFor(selection), moment=momentFor(topic);
   return {
     feeling: reading.label, additionalFeelings: confirmed(reading, selection.moodIds).slice(1).map(row => row.label),
-    circumstance: situations[topicFor(selection)]?.[0] || '',
+    circumstance: moment?.title || situations[topic]?.[0] || '',
+    ...(moment ? {situationRule:moment.boundaries} : {}),
     passage: reading.ref, theme, example, practice, pattern: examples[example]
   };
 }
@@ -254,6 +291,28 @@ const themes = {
   'financial-3': ['kindness','need','guidance'], 'lonely-3': ['kindness','joy','comfort'],
   'hopeful-3': ['hope','strength','courage'], 'angry-3': ['peace','mercy','courage']
 };
+// Original editorial descriptors for the *song*, maintained separately
+// from passage themes. No lyric, cover image or Spotify API text is used
+// as a model input. A shared theme is not a claim of a direct quotation.
+const songThemes = {
+  worried:['shelter','peace','trust'], 'worried-2':['trust','rest'], 'worried-3':['comfort','trust','kindness'],
+  grateful:['thanks','joy'], 'grateful-2':['thanks','kindness'], 'grateful-3':['thanks','trust','comfort'],
+  peaceful:['peace','trust','courage'], 'peaceful-2':['peace','trust','comfort'], 'peaceful-3':['peace','rest','trust'],
+  lost:['guidance','trust','hope'], 'lost-2':['trust','strength'], 'lost-3':['guidance','strength','trust'],
+  tired:['rest','peace'], 'tired-2':['strength','shelter','trust'], 'tired-3':['comfort','rest','mercy'],
+  sad:['comfort','trust','thanks'], 'sad-2':['comfort','shelter','strength'], 'sad-3':['comfort','hope','trust'],
+  overwhelmed:['rest','trust','peace'], 'overwhelmed-2':['shelter','mercy','comfort'], 'overwhelmed-3':['kindness','strength','shelter'],
+  uncertain:['trust','hope','courage'], 'uncertain-2':['trust','hope'], 'uncertain-3':['trust','guidance'],
+  financial:['trust','need','comfort'], 'financial-2':['guidance','hope','trust'], 'financial-3':['kindness','need','guidance'],
+  lonely:['comfort','shelter','courage'], 'lonely-2':['kindness','comfort','mercy'], 'lonely-3':['kindness','joy','comfort'],
+  hopeful:['hope','joy','mercy'], 'hopeful-2':['hope','courage','trust'], 'hopeful-3':['hope','strength','trust'],
+  angry:['need','mercy','strength'], 'angry-2':['mercy','guidance','peace'], 'angry-3':['mercy','peace','courage']
+};
+const themeWords = {
+  need:'daily needs', thanks:'gratitude', shelter:'finding refuge', rest:'rest', trust:'trust',
+  strength:'strength', hope:'hope', guidance:'guidance', comfort:'comfort', peace:'peace', joy:'joy',
+  courage:'courage', kindness:'kindness', mercy:'mercy'
+};
 const extraThemes = {
   work: 'guidance', study: 'guidance', health: 'strength', change: 'courage', faith: 'trust',
   friendship: 'kindness', home: 'peace', provision: 'need', bereavement: 'comfort'
@@ -279,18 +338,71 @@ const prayerThemes = {
 export function songSuggestions(selection) {
   const picked = approved(selection);
   const wanted = themes[picked.key];
-  const emphasis = extraThemes[topicFor(selection)];
+  const emphasis = momentFor(topicFor(selection))?.theme || extraThemes[topicFor(selection)];
   const prayer = practiceThemes[plans[picked.key][2]];
   const ids = confirmed(picked, selection.moodIds).map(row => row.id);
   const text = typeof selection.prayer === 'string' ? selection.prayer.slice(0,700).toLowerCase() : '';
   const voiced = Object.keys(prayerThemes).filter(theme => prayerThemes[theme].test(text));
-  return readings.filter(item => item.key !== picked.key).map(item => {
-    const shared = themes[item.key].filter(theme => wanted.includes(theme));
-    const aligned = themes[item.key].filter(tag => voiced.includes(tag)).length;
-    const score = shared.length ? shared.length * 3 + Number(shared.includes(prayer)) +
-      Number(themes[item.key].includes(emphasis)) + Number(ids.includes(item.id)) * 3 +
-      Math.min(2,aligned) * 2 : 0;
-    return { item, score };
-  }).filter(row => row.score > 0).sort((a,b) => b.score - a.score)
-    .slice(0,4).map(row => localMedia(row.item));
+  const selected = new Set(ids.flatMap(id=>themes[id]));
+  const used = new Set([picked.song]);
+  const artists=new Set([picked.artist]);
+  const candidates = readings.filter(item=>item.key!==picked.key).map(item=>{
+    const tags=songThemes[item.key];
+    const shared=tags.filter(tag=>wanted.includes(tag));
+    if (!shared.length) return null;
+    const words=tags.filter(tag=>voiced.includes(tag));
+    const feelings=tags.filter(tag=>selected.has(tag));
+    const exact=shared.find(tag=>voiced.includes(tag));
+    const reason=exact ? 'Prayer and passage · '+themeWords[exact]
+      : 'Passage theme · '+themeWords[shared[0]];
+    const score=shared.length*3+words.length*2+Number(!!exact)*3+feelings.length+
+      Number(tags.includes(prayer))+Number(tags.includes(emphasis))*2+
+      Number(ids.includes(item.id))*2;
+    return {item,score,reason};
+  }).filter(Boolean).sort((a,b)=>b.score-a.score);
+  const result=[];
+  // Vary artists when several equally relevant recordings are available.
+  for (const diverse of [true,false]) for (const {item,reason} of candidates) {
+    if (result.length===4) return result;
+    if (used.has(item.song) || (diverse && artists.has(item.artist))) continue;
+    used.add(item.song);artists.add(item.artist);
+    result.push({...localMedia(item),songReason:reason});
+  }
+  return result;
+}
+
+// A conservative local check for topical grounding. This is a rejection
+// screen, never evidence that an output understands the person.
+const feelingWords = {
+  worried:/\b(?:worr\w*|anxi\w*|fear\w*|afraid|troubled|restless|uneasy|concerns?)\b/,
+  grateful:/\b(?:grateful|gratitude|thank\w*|appreciat\w*)\b/,
+  peaceful:/\b(?:peace\w*|stillness|calm|quiet|settled|rest)\b/,
+  tired:/\b(?:tired\w*|wear\w*|weak\w*|exhaust\w*|energy|strength|rest)\b/,
+  lost:/\b(?:lost|guide\w*|guidance|direction|wisdom|path|way|steps?)\b/,
+  sad:/\b(?:sad\w*|grie\w*|mourn\w*|sorrow\w*|tears?|hurt\w*|aches?|loss|miss\w*|pain\w*)\b/,
+  overwhelmed:/\b(?:overwhelm\w*|burdens?|weight|too much|heavy|carry|carrying|pressed|load)\b/,
+  uncertain:/\b(?:uncertain\w*|unsure|unclear|doubts?|questions?|fear\w*|waiting|unknown|do not know)\b/,
+  financial:/\b(?:money|financial\w*|needs?|provis\w*|provide|afford|bread|bills?|food)\b/,
+  lonely:/\b(?:lonel\w*|isolation|isolated|friend\w*|alone|belong\w*|compan\w*|community)\b/,
+  hopeful:/\b(?:hope\w*|expect\w*|possibilit\w*|wait\w*|joy\w*)\b/,
+  angry:/\b(?:ang\w*|rage|frustrat\w*|temper|furious|resent\w*|indignant)\b/
+};
+const avoid = {
+  recovered:/\b(?:find|seek|search|look for|recover|return)\b.{0,30}\b(?:lost|missing|keys|phone|wallet|passport|purse|things?|it|them)\b/,
+  continuation:/\b(?:quit|stop|drop out|give up|abandon|leave|walk away)\b/,
+  recognition:/\b(?:my theft|my dishonesty|i stole|i took|i copied|i have stolen|forgive me|not to take credit)\b/,
+  ending:/\b(?:restore|reunite|return to|reconcile|come back|get back|together again|bring .{0,16}back|strengthen (?:our|my|the) relationship)\b/,
+  petLoss:/\b(?:help|heal|save|cure|restore|return|care for|bring)\b.{0,30}\b(?:him|her|them|back|pet|dog|cat|alive)\b/,
+  supportReceived:/\b(?:help i gave|i (?:helped|supported|rescued|gave|provided))\b/,
+  bereavement:/\b(?:will recover|alive again|bring .{0,20} back|make .{0,20} well again)\b/,
+  answerPending:/\b(?:answer came|good news|results are in|will (?:pass|win|be accepted|be approved)|already answered)\b/
+};
+export function draftFits(selection, value) {
+  const reading=approved(selection);
+  const text=value.toLowerCase().replace(/’/g,"'");
+  if (avoid[topicFor(selection)]?.test(text)) return false;
+  if (!feelingWords[reading.id].test(text)) return false;
+  const additional=confirmed(reading,selection.moodIds).slice(1);
+  if (additional.length && !additional.some(m=>feelingWords[m.id].test(text))) return false;
+  return themes[reading.key].some(tag=>prayerThemes[tag].test(text));
 }

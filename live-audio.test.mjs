@@ -196,3 +196,43 @@ test('licensed worship set requires consent, keeps one stream and releases every
   assert.deepEqual(revoked,['blob:Faith.mp3','blob:<img>.mp3']);
   assert.ok(stopped&&closed&&!monitor);
 });
+
+test('an original instrumental renders a local PCM loop without remote assets',async()=>{
+  const {instrumental}=await import('./web/live/studio.mjs');
+  const file=instrumental('rest',60);
+  const wave=Buffer.from(await file.arrayBuffer());
+  assert.equal(wave.toString('ascii',0,4),'RIFF');
+  assert.equal(wave.toString('ascii',8,12),'WAVE');
+  assert.equal(wave.readUInt32LE(24),22050);
+  assert.equal(wave.readUInt32LE(40),16*22050*2);
+  assert.ok(wave.subarray(44).some(byte=>byte!==0));
+  assert.throws(()=>instrumental('unapproved',60));
+  assert.throws(()=>instrumental('rest',0));
+});
+
+test('the worship studio supports reordering, track-specific permission, expiry and local-only preparation',async t=>{
+  const {studio}=await import('./web/live/studio.mjs');
+  const dom=new JSDOM('<main></main>'),app=dom.window.document.querySelector('main');
+  t.after(()=>dom.window.close());
+  const desk=studio({app,button:(k,v)=>'<button>'+v+'</button>',say:()=>{},active:()=>false});
+  app.innerHTML=desk.markup();desk.mount();
+  const input=app.querySelector('[data-recording]');
+  Object.defineProperty(input,'files',{value:['A','B'].map(k=>new dom.window.File([k],k+'.mp3',{type:'audio/mpeg'}))});
+  input.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(desk.prepare(),undefined);
+  desk.actions.liveMoveDown('0');
+  assert.match(app.querySelector('[data-set-list] b').textContent,/B.mp3/);
+  const permit=app.querySelectorAll('[data-permit]');
+  permit[0].click();assert.equal(desk.prepare(),undefined);
+  permit[1].click();
+  const date=app.querySelector('[data-until]');
+  date.value='2020-10-10T10:00';date.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(desk.prepare(),undefined);
+  date.value='';date.dispatchEvent(new dom.window.Event('change'));
+  app.querySelector('[data-local-only]').checked=true;
+  const set=desk.prepare();
+  assert.equal(set.local,true);assert.equal(set.monitor,true);
+  assert.deepEqual(set.files.map(f=>f.name),['B.mp3','A.mp3']);
+  desk.actions.liveRemoveTrack('0');assert.equal(desk.prepare().files.length,1);
+  desk.reset();
+});

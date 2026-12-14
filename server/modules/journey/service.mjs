@@ -9,6 +9,7 @@ export function preferences(profile) {
     tradition: shortText,
     translation: v => ['KJV', 'NKJV', 'AMP', 'TPT', 'NIV'].includes(v),
     goal: v => Number.isInteger(v) && v >= 1 && v <= 7,
+    personalise: v => typeof v === 'boolean',
     showScore: v => typeof v === 'boolean'
   };
   if (!profile || typeof profile !== 'object' || Array.isArray(profile) ||
@@ -67,6 +68,10 @@ export function confirmedEntry(body, moods, limit = 2000, count = text => text.l
   const clean = reflection.trim();
   if (count(clean) > limit) bad('Reflections can have up to ' + limit + ' characters.');
   const entry = { moodId, day, ref, reflection: clean };
+  if (Object.hasOwn(body, 'expectedRevision')) {
+    if(typeof body.expectedRevision!=='string'||!/^(?:new|[a-f0-9]{64})$/.test(body.expectedRevision))bad('Invalid entry revision');
+    entry.expectedRevision=body.expectedRevision;
+  }
   if (Object.hasOwn(body, 'context')) entry.context = confirmedContext(body.context, moodId, moods);
   return entry;
 }
@@ -84,7 +89,7 @@ export function journeyService({ store, hasDatabase, readings, journalLimit, cha
         first: limited ? first : '0001-01-01', last: exporting ? '9999-12-31' : today,
         before, limited
       });
-      return { ...view, sync: true, ...data };
+      return { ...view, sync: true, entryRevisions: true, ...data };
     },
     update(userId, profile) {
       return store.update(userId, preferences(profile));
@@ -97,6 +102,7 @@ export function journeyService({ store, hasDatabase, readings, journalLimit, cha
         throw new Problem(403, 'This reflection is outside the last 30 days.', 'history_locked');
       }
       const saved = await store.save(userId, entry, adFree === true, characterCount);
+      if (saved?.conflict) throw new Problem(409, 'This day changed on another device.', 'entry_changed');
       if (!saved) throw new Problem(409, 'This reflection is protected. Reload your journey.', 'reflection_locked');
       return saved;
     },

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { toQR } from '../modules/live/index.mjs';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Landscape } from './Art';
@@ -18,29 +20,135 @@ function Action({ label, onPress, subtle=false, disabled=false }) {
 
 // Mount only after an explicit tap. The Expo hook owns teardown and releases
 // the native player on leave, role changes, revocation and room closure.
-function Playing({url,stop}) {
+function Playing({url,stop,report}) {
   const {useAudioPlayer,useAudioPlayerStatus}=require('expo-audio');
   const player=useAudioPlayer(url);
   const state=useAudioPlayerStatus(player);
   const [failed,setFailed]=useState(false);
+  const [quiet,setQuiet]=useState(false);
   useEffect(()=>{
     try {player.play();}
     catch {setFailed(true);}
   },[player]);
+  const stats=useRef({start:Date.now(),since:Date.now(),mode:'idle',metrics:{delay:null,stalls:0,stalled:0,heard:0,loss:0,reconnects:0}});
+  const latest=useRef(report);latest.current=report;
   const ended=failed||state.didJustFinish||state.playbackState==='error';
+  useEffect(()=>{
+    const s=stats.current,now=Date.now();
+    if(s.mode!=='idle')s.metrics[s.mode]+=Math.max(0,now-s.since);
+    s.since=now;
+    const next=ended?'idle':state.playing?'heard':s.metrics.delay!==null&&state.isBuffering?'stalled':'idle';
+    if(next==='heard'&&s.metrics.delay===null){
+      s.metrics.delay=now-s.start;
+      latest.current({...s.metrics});
+    }
+    if(s.mode!==next&&next==='stalled')s.metrics.stalls++;
+    s.mode=next;
+  },[ended,state.playing,state.isBuffering]);
+  useEffect(()=>{
+    const clock=setInterval(()=>{
+      const s=stats.current;
+      if(s.metrics.delay===null)return;
+      const metrics={...s.metrics};
+      if(s.mode!=='idle')metrics[s.mode]+=Math.max(0,Date.now()-s.since);
+      latest.current(metrics);
+    },30000);
+    return ()=>clearInterval(clock);
+  },[]);
   return <>
     <Text accessibilityLiveRegion="polite" style={styles.note}>{ended?'Broadcast unavailable.':
       state.playing?'Listening to worship audio':'Connecting to the encoder…'}</Text>
+    {!ended&&<Action label={quiet?'Restore volume':'Lower volume'} onPress={()=>{player.volume=quiet?1:.35;setQuiet(!quiet);}} subtle/>}
     <Action label={ended?'Close player':'Stop listening'} onPress={stop} subtle/>
   </>;
 }
 
-function DeviceAudio({playback}) {
+function DeviceAudio({playback,report}) {
   // A heartbeat renews the ticket for *new* connections. Never replace a
   // playing stream just because its short-lived start credential rotated.
   const [source,setSource]=useState(null);
-  return source?<Playing url={source} stop={()=>setSource(null)}/>:
+  return source?<Playing url={source} report={report} stop={()=>setSource(null)}/>:
     <Action label="Listen to worship audio" onPress={()=>setSource(playback)}/>;
+}
+
+function RoomQR({invite}){
+  const code=React.useMemo(()=>{
+    const cells=toQR(invite,0),size=Math.sqrt(cells.length);
+    let d='';
+    for(let i=0;i<cells.length;i++)if(cells[i])d+='M'+(4+i%size)+' '+(4+Math.floor(i/size))+'h1v1h-1z';
+    return {d,n:size+8};
+  },[invite]);
+  return <View accessible accessibilityLabel="Scan this code to join" style={{alignItems:'center'}}>
+    <Svg width={188} height={188} viewBox={'0 0 '+code.n+' '+code.n}>
+      <Rect x="0" y="0" width={code.n} height={code.n} fill="#fff"/>
+      <Path d={code.d} fill="#101D40"/>
+    </Svg>
+  </View>;
+}
+
+const newPass=()=>randomUUID().replaceAll('-','').slice(0,12);
+function HostDesk({account,room,keys,setSession}){
+  const [visible,open]=useState(false),[requests,status]=useState(null),[message,notify]=useState('');
+  const [verse,choose]=useState(room.moodId),[line,caption]=useState(room.caption||'');
+  const [busy,pending]=useState(false),[display,reveal]=useState(false);
+  const active=useRef(null);
+  useEffect(()=>()=>active.current?.abort(),[]);
+  const code=room.code;
+  async function change(action,values={}){
+    if(active.current)return;
+    const current=active.current=new AbortController();
+    pending(true);notify('');
+    try{
+      const response=await account.api('/api/live','POST',{action,code,...values},current.signal);
+      if(current.signal.aborted)return;
+      if(action==='rotatePass'){
+        keys.current.access={code,pass:values.pass};
+        status(null);reveal(true);
+        setSession(old=>old?.room.code===code?{...old,room:{...old.room,passUntil:response.until}}:old);
+        notify('Pass replaced. Share it privately.');
+      }else if(action==='cue'){
+        notify('Shared with the room.');
+        setSession(old=>old?.room.code===code?{...old,room:{...old.room,...values}}:old);
+      }else status(response);
+    }catch{
+      if(!current.signal.aborted)notify('Couldn’t update the room. Refresh and try again.');
+    }finally{if(!current.signal.aborted){active.current=null;pending(false);}}
+  }
+  const known=keys.current.access?.code===code&&Date.parse(room.passUntil)>Date.now();
+  if(!visible)return <Action label="Manage gathering" subtle onPress={()=>{open(true);return change('roleInfo');}}/>;
+  return <View style={styles.section}>
+    <Action label="Close host controls" subtle onPress={()=>{open(false);reveal(false);}}/>
+    {room.restricted&&<>
+      <Text style={styles.bold}>Private gathering</Text>
+      {known&&<Action label={display?'Hide pass':'Show private pass'} onPress={()=>reveal(!display)} subtle/>}
+      {known&&display&&<Text selectable style={styles.bold}>{keys.current.access.pass}</Text>}
+      <Text style={styles.note}>Send the pass separately. It expires at {new Date(room.passUntil).toLocaleString()}.</Text>
+      <Action disabled={busy} label="Replace access pass" subtle onPress={()=>Alert.alert('Replace the pass?','Current requests will be cancelled. People already admitted can stay.',[
+        {text:'Cancel',style:'cancel'},{text:'Replace',onPress:()=>change('rotatePass',{pass:newPass()})}
+      ])}/>
+    </>}
+    <Action label="Refresh guest list" onPress={()=>change('roleInfo')} disabled={busy}/>
+    {requests&&<>
+      <Text accessibilityLiveRegion="polite" style={styles.note}>{requests.quality?.present||0} present · {requests.waiting||0} waiting</Text>
+      <Action disabled={busy} label={requests.locked?'Reopen to guests':'Lock new admissions'} onPress={()=>change(requests.locked?'unlock':'lock')} subtle/>
+      {!!requests.pending?.length&&<Text style={styles.note}>Confirm the guest number with the person before admitting them.</Text>}
+      {requests.pending?.map(visitor=><View key={visitor} style={styles.section}>
+        <Action disabled={busy||requests.locked} label={'Admit guest '+visitor.slice(0,6)} onPress={()=>change('approveGuest',{listener:visitor})}/>
+        <Action disabled={busy} label={'Decline guest '+visitor.slice(0,6)} subtle onPress={()=>change('removeGuest',{listener:visitor})}/>
+      </View>)}
+    </>}
+    <Text style={styles.bold}>Guide the room</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
+      {moods.map(m=><Pressable key={m.id} accessibilityRole="button" accessibilityState={{selected:m.id===verse}}
+        style={[styles.card,m.id===verse&&styles.chosen]} onPress={()=>choose(verse===m.id?null:m.id)}>
+        <Text style={styles.bold}>{m.ref}</Text><Text style={styles.note}>{m.verse}</Text>
+      </Pressable>)}
+    </ScrollView>
+    <TextInput value={line} onChangeText={caption} accessibilityLabel="Public caption or prayer" maxLength={240}
+      style={styles.input} placeholder="Public caption or prayer" placeholderTextColor={grey}/>
+    <Action label="Share with everyone" disabled={busy} onPress={()=>change('cue',{moodId:verse??null,caption:line.trim()||null})}/>
+    {!!message&&<Text style={styles.note} accessibilityLiveRegion="polite">{message}</Text>}
+  </View>;
 }
 
 function Display({ room }) {
@@ -48,6 +156,8 @@ function Display({ room }) {
   const rows = Object.keys(themes).filter(k => room.counts[k] >= 3).sort((a,b)=>room.counts[b]-room.counts[a]);
   return <>
     <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
+    <Text style={styles.note}>{room.hostLabel?'Hosted by '+room.hostLabel+' · ':''}{room.restricted?'Host approval required':'Open by code'}</Text>
+    {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
     <View style={styles.hero}>
       <Landscape scene="night"/>
       <View style={styles.shade}/>
@@ -75,6 +185,11 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   const [creating,setCreating] = useState(false);
   const [code,setCode] = useState(initialCode || '');
   const [title,setTitle] = useState('');
+  const [restricted,setRestricted]=useState(false);
+  const [hostLabel,setHostLabel]=useState('');
+  const [named,showName]=useState(false);
+  const [pass,setPass]=useState('');
+  const [qr,showQR]=useState(false);
   const [moodId,setMoodId] = useState(null);
   const [selection,setSelection] = useState(session?.shared || null);
   const [busy,setBusy] = useState(false);
@@ -96,7 +211,12 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     try { await api('/api/live','POST',{action:'depart',code:room.code,token:visitor(room.code).token}); }
     catch { /* A missed departure is released by the server lease. */ }
   }
-  async function openAudio(){
+  async function openAudio(confirmed=false){
+    if(room?.restricted&&confirmed!==true){
+      Alert.alert('Switch to your browser?','This releases your place in the app. You’ll need the current pass and host approval to join again.',[
+        {text:'Stay',style:'cancel'},{text:'Continue',onPress:()=>openAudio(true)}
+      ]);return;
+    }
     if(!room?.admissionRequired)return launch(browser);
     const key=room.code;
     setBusy(true);
@@ -129,7 +249,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   },[]);
 
   useEffect(()=>{
-    if (!room || room.ended) return;
+    if (!room || room.ended || room.needsPass) return;
     const checkCode = room.code;
     let timer,closed = false;
     function schedule() {
@@ -177,7 +297,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       poll.current?.abort();
       poll.current=null;
     };
-  }, [room?.code,room?.ended,room?.admissionRequired,api,setSession,host]);
+  }, [room?.code,room?.ended,room?.needsPass,room?.admissionRequired,api,setSession,host]);
 
   async function send(action) {
     if (!alive.current || post.current) return;
@@ -189,9 +309,12 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       let body,token;
       const ids=identifiers.current;
       if (action==='create') {
-        const signature=JSON.stringify([title.trim(),moodId]);
-        if (ids.pending?.signature!==signature) ids.pending = { signature, requestId:randomUUID() };
-        body={action,title:title.trim(),moodId,requestId:ids.pending.requestId};
+        const signature=JSON.stringify([title.trim(),moodId,restricted,hostLabel.trim()]);
+        if (ids.pending?.signature!==signature) ids.pending = { signature, requestId:randomUUID(),pass:restricted?newPass():null };
+        body={action,title:title.trim(),moodId,requestId:ids.pending.requestId,...(restricted?{pass:ids.pending.pass}:{}),
+          ...(hostLabel.trim()?{hostLabel:hostLabel.trim()}:{})};
+      }else if(action==='requestAccess'){
+        body={action:'join',code:nextCode,token:visitor(nextCode).token,pass:pass.trim()};
       } else if (action==='share' || action==='withdraw') {
         // Reuse one token across retries, changes and rejoining in this app session.
         token=visitor(nextCode);
@@ -204,7 +327,12 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       if (controller.signal.aborted) return;
       if (!next || !/^[A-Z0-9]{6}$/.test(next.code) || (action!=='create' && next.code!==nextCode) ||
           !Number.isFinite(next.total) || !next.counts) throw new Error('Invalid session');
-      if (action==='create') ids.pending=null;
+      if(action==='create'){
+        if(ids.pending?.pass)ids.access={code:next.code,pass:ids.pending.pass};
+        ids.pending=null;
+      }
+      if(action==='requestAccess'&&next.needsPass)setMessage('Check the pass or ask the host for a new one.');
+      if(!next.needsPass)setPass('');
       if (token) token.theme=body.theme;
       const newShared=ids.guests.get(next.code)?.theme || null;
       setSelection(newShared);
@@ -230,7 +358,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     }
   }
 
-  const leave=()=>{void depart();setSession(null);onExit();};
+  const leave=()=>{setPass('');showQR(false);void depart();setSession(null);onExit();};
   useEffect(()=>{
     if(!backRef)return;
     backRef.current=()=>{
@@ -256,10 +384,19 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <Action label="Check in" onPress={()=>{setSession(null);onCheck();}}/>
     <Action label="Done" subtle onPress={leave}/>
   </>;
+  if(room&&!host&&room.needsPass)return <>
+    <Text style={styles.title}>Private gathering</Text>
+    <Text style={styles.note}>Ask the host for the 12-character pass.</Text>
+    <TextInput style={styles.input} value={pass} secureTextEntry autoCorrect={false} autoCapitalize="none" maxLength={12}
+      accessibilityLabel="Access pass" onChangeText={setPass}/>
+    {error}
+    <Action label="Request entry" disabled={busy||!/^[a-f0-9]{12}$/i.test(pass)} onPress={()=>send('requestAccess')}/>
+    <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
+  </>;
   if (room && !host && room.admissionRequired && !room.admitted) return <>
     <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
     <Text accessibilityLiveRegion="polite" style={styles.bold}>
-      {room.scheduled?'Starting '+new Date(room.startsAt).toLocaleString():room.locked?'Admissions paused':'You’re number '+room.position+' in the queue'}
+      {room.pendingApproval?'Waiting for the host · guest '+room.visitor.slice(0,6):room.scheduled?'Starting '+new Date(room.startsAt).toLocaleString():room.locked?'Admissions paused':'You’re number '+room.position+' in the queue'}
     </Text>
     <Text style={styles.note}>We’ll let you in automatically when a place opens.</Text>
     {error}
@@ -272,11 +409,15 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     {error}
     {host && consoleURL && <Action label="Open host Console" disabled={busy} onPress={()=>launch(consoleURL+'#live='+room.code)}/>}
     {!host && room.admitted && room.playback?.startsWith('https://media.mypromises.xyz/v1/') &&
-      <DeviceAudio key={room.playback.split('?')[0]} playback={room.playback}/>}
+      <DeviceAudio key={room.playback.split('?')[0]} playback={room.playback} report={metrics=>
+        api('/api/live','POST',{action:'quality',code:room.code,token:visitor(room.code).token,metrics}).catch(()=>{})}/>}
     {!host && browser && !room.playback && <Action label="Listen in browser" disabled={busy} onPress={openAudio}/>}
     {onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
     {host ? <>
-      {invite && <Action label="Share invite" disabled={busy} onPress={async ()=>{
+      <HostDesk key={room.code} account={account} room={room} keys={identifiers} setSession={setSession}/>
+      {invite&&<Action label={qr?'Hide QR code':'Show QR code'} subtle onPress={()=>showQR(!qr)}/>}
+      {invite&&qr&&<RoomQR invite={invite}/>}
+      {invite && <Action label="Share invite"  disabled={busy} onPress={async ()=>{
         try { await Share.share({message:invite}); }
         catch { Alert.alert('Couldn’t share the link.', 'Share the session code instead.'); }
       }}/>}
@@ -314,6 +455,11 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       <Text style={styles.bold}>Session name</Text>
       <TextInput value={title} accessibilityLabel="Session name" maxLength={80} editable={!busy} style={styles.input}
         placeholder="Sunday service" placeholderTextColor={grey} onChangeText={setTitle}/>
+      <Action label={named?'Remove host name':'Add host display name'} subtle onPress={()=>{setHostLabel('');showName(!named);}}/>
+      {named&&<TextInput value={hostLabel} accessibilityLabel="Host display name" maxLength={48} editable={!busy}
+        style={styles.input} placeholder="Host display name · optional" placeholderTextColor={grey} onChangeText={setHostLabel}/>}
+      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:restricted}} style={[styles.action,styles.subtle]}
+        onPress={()=>setRestricted(!restricted)}><Text style={styles.bold}>{restricted?'✓ ':''}Require pass and approval</Text></Pressable>
       <Text style={styles.bold}>Shared verse · optional</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
         {moods.map(m=><Pressable accessibilityRole="button" key={m.id} disabled={busy}

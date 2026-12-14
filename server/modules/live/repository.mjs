@@ -1,8 +1,9 @@
-async function insert(sql, owner, code, title, moodId, requestId, startsAt, limit) {
+async function insert(sql, owner, code, title, moodId, requestId, startsAt, limit, passHash, hostLabel) {
   const [created] = await sql`
     WITH expired AS (DELETE FROM promises_live_sessions WHERE expires_at <= now())
-    INSERT INTO promises_live_sessions (code, owner_id, title, mood_id, request_key, starts_at, guest_limit, expires_at)
-    VALUES (${code}, ${owner}, ${title}, ${moodId}, ${requestId}, ${startsAt}, ${limit},
+    INSERT INTO promises_live_sessions (code, owner_id, title, mood_id, request_key, starts_at, guest_limit, original_mood, pass_hash, host_label, pass_until, expires_at)
+    VALUES (${code}, ${owner}, ${title}, ${moodId}, ${requestId}, ${startsAt}, ${limit}, ${moodId}, ${passHash}, ${hostLabel},
+      CASE WHEN ${passHash}::text IS NOT NULL THEN greatest(now(),${startsAt}::timestamptz)+interval '30 minutes' END,
       coalesce(${startsAt}::timestamptz,now()) + interval '3 hours')
     ON CONFLICT DO NOTHING RETURNING code`;
   return created;
@@ -10,9 +11,16 @@ async function insert(sql, owner, code, title, moodId, requestId, startsAt, limi
 
 async function previous(sql, owner, requestId) {
   const [previous] = await sql`
-    SELECT code, title, mood_id AS "moodId", starts_at AS "startsAt" FROM promises_live_sessions
+    SELECT code, title, CASE WHEN cue_at IS NULL THEN mood_id ELSE original_mood END AS "moodId", host_label AS "hostLabel", pass_until IS NOT NULL AS restricted, starts_at AS "startsAt" FROM promises_live_sessions
     WHERE owner_id = ${owner} AND request_key = ${requestId}`;
   return previous;
+}
+
+async function listRooms(sql, owner) {
+  return sql`SELECT code, title, starts_at AS "startsAt", expires_at AS "expiresAt",
+    ended_at AS "endedAt",pass_until IS NOT NULL AS restricted,seats_released AS "released",plays_released AS "played"
+    FROM promises_live_sessions WHERE owner_id = ${owner} AND expires_at > now()
+    ORDER BY (ended_at IS NULL) DESC, expires_at DESC LIMIT 60`;
 }
 
 async function closeRoom(sql, owner, code) {
@@ -28,7 +36,7 @@ async function summary(sql, code, owner, canRead) {
   // Guests receive only the public title and passage selection, response total
   // and counts above the small-group threshold. No participant list is exposed.
   const [row] = await sql`
-    SELECT s.code, s.title, s.mood_id AS "moodId", s.expires_at AS "expiresAt",
+    SELECT s.code, s.title, s.mood_id AS "moodId", s.caption, s.host_label AS "hostLabel", s.pass_until AS "passUntil", s.expires_at AS "expiresAt",
            s.relay_stream IS NOT NULL AS "relayActive", s.starts_at AS "startsAt", s.guest_limit AS "guestLimit", s.locked,
            coalesce(s.starts_at > now(), false) AS scheduled,
            (s.ended_at IS NOT NULL OR s.expires_at <= now()) AS ended,
@@ -66,9 +74,9 @@ export function liveRepository(connect) {
         ]);
         return result.response;
       },
-      async visit({action, theme, reason}) {
+      async visit({action, theme, reason, passHash, metrics}) {
         const [, [result]] = await sql.transaction([scope(),
-          sql`SELECT public.promises_live_visit(${action},${theme ?? reason ?? null}) AS response`
+          sql`SELECT public.promises_live_visit(${action},${theme ?? reason ?? passHash ?? metrics ?? null}) AS response`
         ]);
         return result.response;
       },
@@ -86,7 +94,8 @@ export function liveRepository(connect) {
         ]);
         return result.response;
       },
-      insert: (code, input) => insert(sql, owner, code, input.title, input.moodId, input.requestId, input.startsAt, input.limit),
+      insert: (code, input) => insert(sql, owner, code, input.title, input.moodId, input.requestId, input.startsAt, input.limit, input.passHash, input.hostLabel),
+      rooms: () => listRooms(sql,owner),
       previous: requestId => previous(sql, owner, requestId),
       close: code => closeRoom(sql, owner, code),
       summary: (code, canRead) => summary(sql, code, owner, canRead)

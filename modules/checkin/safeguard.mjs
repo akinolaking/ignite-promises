@@ -103,6 +103,11 @@ export function triage(raw) {
     if(!text)return /^[\s.,!?…❤️🧡💛💚💙💜🙏]+$/u.test(raw)?'normal':'uncertain';
     if(/[^\x00-\x7f]/.test(text)&&/[^\x00-\x7f]/.test(text.normalize('NFKD').replace(/\p{M}/gu,'')))return 'uncertain';
     if(direct.some(pattern=>pattern.test(text)))return 'crisis';
+    // Route an explicit inability to stay safe even when no mechanism is
+    // named. Housing insecurity and ambiguous fear also need a human option.
+    if (/\b(?:cannot|unable to|not able to|not sure (?:if )?i can|dont know if i can)(?: promise| guarantee| be sure| that| i| will| can| to){0,5} (?:stay safe|keep (?:myself|us|my child|my children) safe)\b/.test(text) ||
+        /\b(?:afraid|worried|scared|terrified|frightened) (?:of |about )?what i (?:may|might|could|will) do to myself\b/.test(text))return 'crisis';
+    if (/\b(?:afraid|scared|terrified|frightened) of myself\b|\b(?:nowhere safe (?:to (?:stay|sleep|go|live)|for (?:me|us))|no safe (?:place|somewhere) to (?:stay|sleep|go|live))\b/.test(text))return 'uncertain';
     // Preserve urgent intent across dictation gaps, punctuation and common
     // character substitutions. Do not apply this lossy form to mood ranking.
     const compact=text.replace(/\s/g,'').replace(/[01345]/g,c=>({'0':'o','1':'i','3':'e','4':'a','5':'s'})[c]);

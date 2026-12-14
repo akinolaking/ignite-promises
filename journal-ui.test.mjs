@@ -73,3 +73,25 @@ test('Pro fetches older pages once, searches locally and passes only the mood co
   assert.equal(app.querySelector('[data-recap-result] b'), null);
   assert.deepEqual(calls, ['/api/me?before=' + row.day]);
 });
+
+test('prior-year recap shows exact calendar boundaries and fetches all required pages before summary', async t=>{
+  const older={day:'2025-12-31',moodId:'worried',ref:'Psalm 46:1',reflection:'Never pass this to AI'};
+  const calls=[];
+  const {app,ui}=setup(t,{sync:true,adFree:true,nextBefore:row.day},async path=>{
+    calls.push(path);
+    if (calls.length===1) return {sync:true,adFree:true,history:[previous],nextBefore:previous.day};
+    return {sync:true,adFree:true,history:[older],nextBefore:null};
+  },async ({counts})=>{
+    assert.deepEqual(counts,{worried:1});
+    return '';
+  });
+  ui.home();
+  await ui.actions.journalRecap('week');
+  await ui.actions.journalRecap('previousYear');
+  assert.match(app.textContent,/1 Jan 2025 – 31 Dec 2025/);
+  assert.match(app.textContent,/One day/);
+  assert.doesNotMatch(app.textContent,/Never pass this/);
+  await ui.actions.journalSummary();
+  assert.match(app.textContent,/check-in totals are still here/);
+  assert.deepEqual(calls,['/api/me?before='+row.day,'/api/me?before='+previous.day]);
+});

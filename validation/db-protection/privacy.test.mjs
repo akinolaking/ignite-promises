@@ -36,7 +36,8 @@ async function fixture(t){
   const identity=createIdentity({
     billingEnabled:()=>false, publicKey:()=>null,
     verify:async ({authorization:userId})=>({
-      ...state,userId,user:{twoFactorEnabled:true,publicMetadata:{adFree:userId!==other}},
+      ...state,userId,user:{twoFactorEnabled:true,publicMetadata:{adFree:userId!==other},privateMetadata:{selfPaused:state.paused===userId}},
+      setPaused:async pause=>{if(state.clerkDown) throw Error('temporary outage');state.paused=pause?userId:null;},
       sessionActive:async()=>true,remove:async()=>{state.removals.push(userId);if(!state.available)throw Error('temporary outage');return true;}
     })
   },{env,connect});
@@ -126,7 +127,11 @@ test('in-app notices require recipient acknowledgement, support revocation and b
   const accept=(token,by=friend,status=200)=>partner(by,{action:'accept',token,name:'Friend'},status);
   const {linkId:id,token}=await invite();
   await accept(token);
-  await partner(owner,{action:'share',moodId:'worried',id});
+  const code=(await partner(friend)).links[0].verificationCode;
+  await partner(owner,{action:'verify',id,code});
+  const feeling={moodId:'worried',id,scope:'once',confirmedAt:Date.now()};
+  const ready=await partner(owner,{action:'prepare',...feeling});
+  await partner(owner,{action:'share',...feeling,token:ready.token});
   assert.equal((await partner(friend)).links[0].feeling,'Worried');
   await partner(owner,{action:'clear',id});
   assert.equal((await partner(friend)).links[0].feeling,null);
@@ -166,4 +171,196 @@ test('in-app notices require recipient acknowledgement, support revocation and b
   const remaining=(await partner(friend)).links;
   assert.equal(remaining.length,1);
   assert.equal(remaining[0].linkId,fromFriend.linkId);
+});
+
+async function connected(partner) {
+  const {linkId:id,token}=await partner(owner,{action:'invite',name:'Owner'});
+  await partner(friend,{action:'accept',name:'Friend',token});
+  const code=(await partner(friend)).links[0].verificationCode;
+  await partner(owner,{action:'verify',id,code});
+  return id;
+}
+async function authorised(partner,id,scope='once',time=Date.now()) {
+  const choice={id,moodId:'worried',scope,confirmedAt:time};
+  const {token}=await partner(owner,{action:'prepare',...choice});
+  return {action:'share',...choice,token};
+}
+
+test('a forwarded link cannot share until the owner verifies the claimant, and declining consumes the invite',async t=>{
+  const {partner,db,connect}=await fixture(t);
+  const invite=()=>partner(owner,{action:'invite',name:'Owner'});
+  const accept=(token,by=friend,status=200)=>partner(by,{action:'accept',name:'Friend',token},status);
+  const declined=await invite();
+  await partner(friend,{action:'decline',token:declined.token});
+  await accept(declined.token,friend,409);
+  const expired=await invite();
+  await db.exec("UPDATE promises_partners SET expires_at=now()-interval '1 minute'");
+  await accept(expired.token,friend,409);
+  await partner(owner,{action:'stop',id:expired.linkId});
+  const {linkId:id,token}=await invite();
+  await accept(token,other);
+  await accept(token,friend,409);
+  const mine=(await partner(owner)).links[0],stranger=(await partner(other)).links[0];
+  assert.equal(mine.verificationCode,null);
+  assert.ok(mine.unverified);
+  assert.match(stranger.verificationCode,/^[0-9a-f]{8}$/);
+  assert.equal(stranger.feeling,null);
+  assert.deepEqual((await partner(friend)).links,[]);
+  const restricted=connect({userId:owner});
+  await assert.rejects(restricted`SELECT verification_code FROM promises_partners`.then(x=>x),/permission denied/);
+  await assert.rejects(restricted`UPDATE promises_partners SET feeling='Hidden'`.then(x=>x),/permission denied/);
+  const wrong=stranger.verificationCode==='ffffffff'?'aaaaaaaa':'ffffffff';
+  await partner(owner,{action:'verify',id,code:wrong},409);
+  await partner(owner,{action:'prepare',id,moodId:'sad',scope:'once',confirmedAt:Date.now()},409);
+  await partner(owner,{action:'ghost',id},400);
+  await partner(owner,{action:'stop',id});
+  assert.equal((await partner(other)).links.length,0);
+  await accept(token,other,409);
+  const valid=await invite();
+  await accept(valid.token);
+  const code=(await partner(friend)).links[0].verificationCode;
+  await db.exec("UPDATE promises_partners SET expires_at=now()-interval '1 minute'");
+  await partner(owner,{action:'verify',id:valid.linkId,code},409);
+  assert.equal((await partner(friend)).links[0].verificationCode,null);
+});
+
+test('sharing approval is single-use, bound to one feeling and scope, revocable and time limited',async t=>{
+  const {partner,db}=await fixture(t);
+  const id=await connected(partner),time=Date.now()+10000;
+  const prepare={action:'prepare',id,moodId:'sad',scope:'once',confirmedAt:time};
+  await partner(owner,{...prepare,confirmedAt:Date.now()-1000000},409);
+  await partner(owner,{...prepare,confirmedAt:Date.now()-5000},409);
+  await partner(owner,{...prepare,confirmedAt:time+900000},409);
+  await partner(owner,{...prepare,plaintext:'Private journal'},400);
+  await partner(owner,{...prepare,scope:'continue'},409);
+  await partner(owner,{...prepare,scope:'forever'},400);
+  await partner(friend,prepare,409);
+  const expired=await authorised(partner,id,'once',time);
+  await db.exec("UPDATE promises_partners SET prepared_until=now()-interval '1 minute'");
+  await partner(owner,expired,409);
+  const share=await authorised(partner,id,'week',time+1);
+  await partner(owner,{...share,moodId:'sad'},409);
+  await partner(owner,{...share,scope:'once'},409);
+  await partner(owner,{...share,confirmedAt:time+2},409);
+  await partner(owner,share);
+  await partner(owner,share,409);
+  const link=(await partner(friend)).links[0];
+  assert.equal(link.feeling,'Worried');
+  assert.equal(link.weekUntil,null);
+  assert.ok((await partner(owner)).links[0].weekUntil);
+  assert.ok(!JSON.stringify(link).includes('user_'));
+  assert.ok(!JSON.stringify(link).includes(share.token));
+  const next=await authorised(partner,id,'continue',time+2);
+  await partner(owner,{action:'revoke',id});
+  await partner(owner,next,409);
+  assert.equal((await partner(friend)).links[0].feeling,null);
+  assert.equal((await partner(owner)).links[0].weekUntil,null);
+  const restart=await authorised(partner,id,'week',time+3);
+  await partner(owner,restart);
+  const last=await authorised(partner,id,'continue',time+4);
+  await db.exec("UPDATE promises_partners SET week_until=now()-interval '1 second',shared_until=now()-interval '1 second'");
+  await partner(owner,last,409);
+  assert.equal((await partner(friend)).links[0].feeling,null);
+  assert.equal((await partner(owner)).links[0].weekUntil,null);
+});
+
+test('only the active recipient can respond, and a ghost notice, replacement or block invalidates reply authority',async t=>{
+  const {partner}=await fixture(t);
+  const id=await connected(partner),time=Date.now()+10000;
+  await partner(owner,await authorised(partner,id,'once',time));
+  const {moment}=(await partner(friend)).links[0];
+  const act=(action,extra={})=>({action,id,moment,...extra});
+  await partner(other,act('check'),409);
+  await partner(owner,act('pray'),409);
+  await partner(friend,act('pray'));
+  await partner(friend,act('pray'),409);
+  await partner(friend,act('check'));
+  await partner(friend,act('call',{phone:'not allowed'}),400);
+  await partner(friend,act('call'));
+  await partner(friend,act('acceptCall'),409);
+  await partner(owner,act('reschedule',{at:Date.now()+3600000}));
+  await partner(friend,act('acceptCall'));
+  const view=(await partner(owner)).links[0];
+  assert.equal(view.prayed,true);assert.equal(view.asked,true);
+  assert.equal(view.callState,'agreed');assert.ok(view.callAt);
+  await partner(owner,await authorised(partner,id,'once',time+1));
+  await partner(friend,act('pray'),409);
+  const newer=(await partner(friend)).links[0];
+  assert.equal(newer.callState,null);
+  assert.equal(newer.prayed,false);
+  await partner(friend,act('call',{moment:newer.moment}));
+  await partner(owner,act('declineCall',{moment:newer.moment}));
+  assert.equal((await partner(friend)).links[0].callState,'declined');
+  await partner(owner,{action:'ghost',id});
+  await partner(friend,act('check',{moment:newer.moment}),409);
+  await partner(owner,{action:'visible',id});
+  await partner(owner,{action:'prepare',id,moodId:'sad',scope:'once',confirmedAt:time+1},409);
+  assert.equal((await partner(friend)).links[0].feeling,null);
+  await partner(owner,await authorised(partner,id,'once',time+2));
+  const pending={id,action:'call',moment:(await partner(friend)).links[0].moment};
+  await partner(friend,pending);
+  await partner(owner,{action:'block',id});
+  await partner(friend,pending,409);
+  assert.deepEqual((await partner(friend)).links,[]);
+});
+
+test('silent exit works regardless of plan, ends both directions and never replays prior sharing',async t=>{
+  const {partner,db}=await fixture(t);
+  const id=await connected(partner);
+  await partner(owner,await authorised(partner,id));
+  const reverse=await partner(friend,{action:'invite',name:'Other'});
+  await partner(owner,{action:'accept',name:'Owner',token:reverse.token});
+  await partner(friend,{action:'quiet'});
+  assert.deepEqual((await partner(owner)).links,[]);
+  assert.equal((await partner(friend)).quiet,true);
+  await partner(friend,{action:'invite',name:'Test'},409);
+  const invitation=await partner(owner,{action:'invite',name:'Test'});
+  await partner(friend,{action:'accept',name:'Test',token:invitation.token},409);
+  await partner(friend,{action:'return'});
+  assert.deepEqual(await partner(friend),{links:[],blocks:[]});
+  assert.equal((await db.query('SELECT count(*)::integer AS n FROM promises_partners WHERE feeling IS NOT NULL')).rows[0].n,0);
+  await partner(other,{action:'quiet'});
+  assert.equal((await partner(other)).quiet,true);
+});
+
+test('pausing drops the shared status without deleting the journal, and resume needs recent login',async t=>{
+  const {partner,account,state,db,one}=await fixture(t);
+  const id=await connected(partner);
+  await partner(owner,await authorised(partner,id));
+  await db.exec("INSERT INTO promises_entries(owner_id,day,mood_id,ref) VALUES('user_testowner',current_date,'sad','John 11:35')");
+  assert.deepEqual(await account(owner,{action:'pause'}),{paused:true});
+  await partner(owner,null,403);
+  assert.deepEqual((await partner(friend)).links,[]);
+  state.firstFactorAge=42;
+  await account(owner,{action:'resume'},403);
+  state.firstFactorAge=0;
+  assert.deepEqual(await account(owner,{action:'resume'}),{paused:false});
+  assert.equal((await partner(owner)).quiet,true);
+  assert.equal((await one('SELECT count(*)::integer AS n FROM promises_entries')).n,1);
+  await partner(owner,{action:'return'});
+  await connected(partner);
+  state.clerkDown=true;
+  await account(owner,{action:'pause'},503);
+  assert.equal((await partner(owner)).quiet,true);
+  assert.deepEqual((await partner(friend)).links,[]);
+});
+
+test('reapplying the partner migration preserves earlier connections but never approves pending claims',async t=>{
+  const {db,partner}=await fixture(t);
+  const {token}=await partner(owner,{action:'invite',name:'Owner'});
+  await partner(friend,{action:'accept',token,name:'Claimant'});
+  const code=(await partner(friend)).links[0].verificationCode;
+  // Emulate an earlier accepted link lacking the fields added by this release.
+  await db.exec(`INSERT INTO promises_partners(owner_id,display_name,partner_id,partner_name,expires_at,feeling,shared_at)
+     VALUES('user_old','Old','user_earlier','Earlier',now(),'Worried',now()-interval '20 minutes');
+     UPDATE promises_partners SET verification_code=NULL WHERE owner_id='user_old'`);
+  await db.exec('SET ROLE migration_owner');
+  for(const module of ['partners','privacy','partners','privacy'])
+    await db.exec(await readFile(new URL('../../db/'+module+'.sql',import.meta.url),'utf8'));
+  await db.exec('RESET ROLE');
+  const prior=(await partner('user_old')).links[0];
+  assert.equal(prior.unverified,false);
+  assert.equal(prior.feeling,'Worried');
+  assert.equal((await partner(owner)).links[0].unverified,true);
+  assert.equal((await partner(friend)).links[0].verificationCode,code);
 });

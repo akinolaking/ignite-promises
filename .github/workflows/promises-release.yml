@@ -38,6 +38,8 @@ jobs:
           python -B -m unittest discover -p 'test_*.py'
           python -B fit_topics.py
           git diff --exit-code -- ../../modules/recommendations/topic-head.mjs
+      - name: Exercise 300 local relay listeners and admission overflow
+        run: node services/live-relay/check-capacity.mjs
       - name: Mobile packages
         working-directory: mobile
         run: npm ci && npm run check

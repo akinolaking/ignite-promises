@@ -19,6 +19,12 @@ const pauseState=error=>({...paused,selfPaused:error?.selfPaused===true});
 const changed = () => new Error('Your account changed. Please try again.');
 
 function plan(result) {
+  // An included account and a legacy grant may have no gateway deadline.
+  if (result?.adFree===true && result.access!=='unavailable' && result.proUntil!=null) {
+    const deadline=Date.parse(result.proUntil);
+    if (!Number.isFinite(deadline) || deadline<=Date.now()) return {adFree:false,access:'free',proUntil:null};
+    return {adFree:true,access:'subscription',proUntil:new Date(deadline).toISOString()};
+  }
   if (result?.access === 'unavailable') return { access: 'unavailable', adFree: false };
   if (result?.adFree === true) {
     return { adFree: true, access: result.access === 'subscription' ? 'subscription' : 'included' };
@@ -32,6 +38,7 @@ function loadedAccount(result) {
     sync: result.sync, ...plan(result), profile: result.profile || {},
     history: Array.isArray(result.history) ? result.history : [],
     nextBefore: result.nextBefore || null, lockedCount: result.lockedCount || 0,
+    entryRevisions: result.entryRevisions === true,
     operations: result.sync && Number.isInteger(result.journalLimit),
   };
 }
@@ -46,12 +53,13 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const chapter = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+&chapter=WEB$/.test(path);
   const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
   const live = path === '/api/live' && method === 'POST';
-  const anonymous = media || room || (live && ['share','join','depart','report'].includes(data?.action));
+  const anonymous = media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
   const operations = ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
-  if (!anonymous && !chapter && !status && !operations && !journey &&
-      !(live && ['create', 'resume', 'end'].includes(data?.action))) throw new Error('Unknown account endpoint.');
+  const billing = path === '/api/billing' && method === 'GET' && data === undefined;
+  if (!anonymous && !chapter && !status && !operations && !journey && !billing &&
+      !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
   if (journey) {
@@ -76,9 +84,9 @@ async function request(path, method = 'GET', data, session, signal, operation) {
       cache: 'no-store', body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const detail = status || response.status === 403 ? await response.json().catch(() => null) : null;
+      const detail = status || response.status === 403 || response.status === 409 ? await response.json().catch(() => null) : null;
       throw Object.assign(new Error('Request failed.'), {
-        ...(status ? {code: detail?.code} : {}),
+        ...(status || (response.status===409 && journey) ? {code: detail?.code} : {}),
         status: response.status, paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
         selfPaused: !anonymous && detail?.code === 'self_paused',
       });
@@ -152,7 +160,7 @@ function AccountSession({ children, session, user, signOut }) {
         const next = plan(result);
         if (base && typeof result?.adFree !== 'boolean') throw changed();
         if (cloud?.paused) setCloud(loadedAccount(result));
-        else setCloud(old => old?.paused ? old : { ...old, ...next });
+        else setCloud(old => old?.paused ? old : { ...old, proUntil:null, ...next });
         return next.access;
       } catch (err) {
         if (!current.signal.aborted && base && !err.paused && [401,403].includes(err.status)) {
@@ -171,6 +179,26 @@ function AccountSession({ children, session, user, signOut }) {
     });
     return () => subscription.remove();
   }, [refreshAccess, session?.id, !!cloud]);
+
+  // Keep drafts and settings intact. The app already hides past entries,
+  // stops voice and reloads scoped history whenever adFree changes.
+  useEffect(()=>{
+    const until=cloud?.proUntil, end=Date.parse(until);
+    if (!cloud?.adFree || !Number.isFinite(end) || !session) return;
+    let timer,done=false;
+    const check=()=>{
+      if (done) return;
+      clearTimeout(timer);
+      const remaining=end-Date.now();
+      if (remaining>0) { timer=setTimeout(check,Math.min(remaining,86400000));return; }
+      done=true;
+      setCloud(old=>old?.proUntil===until ? {...old,adFree:false,access:'free',proUntil:null} : old);
+      void refreshAccess();
+    };
+    const wake=AppState.addEventListener('change',state=>{if(state==='active')check();});
+    check();
+    return ()=>{done=true;clearTimeout(timer);wake.remove();};
+  },[session?.id,cloud?.adFree,cloud?.proUntil,refreshAccess]);
 
   async function authenticate(mode) {
     if (busy.current || !!session !== (mode === 'sign-out')) return false;

@@ -40,9 +40,18 @@ export async function resolveMedia(selection, request) {
   if (!request) return local;
   try {
     const data = await request('/api/media?id=' + encodeURIComponent(reading.key));
-    if (data?.ref !== reading.ref || typeof data.verse !== 'string' || !data.verse.trim() ||
-        !/^https:\/\/www\.bible\.com\//.test(data.bibleUrl) ||
-        !/^https:\/\/open\.spotify\.com\//.test(data.spotifyUrl)) return local;
+    if (data?.ref !== reading.ref || typeof data.verse!=='string' || !data.verse.trim() ||
+        data.verse.length>4000 || data.bibleUrl!==local.bibleUrl ||
+        !['WEB','WEBUS'].includes(data.version) ||
+        typeof data.attribution!=='string' || !data.attribution.trim() || data.attribution.length>300 ||
+        typeof data.song!=='string' || data.song.length>240 ||
+        typeof data.artist!=='string' || data.artist.length>2500 ||
+        !(data.spotifyUrl===local.spotifyUrl ||
+          (typeof data.spotifyUrl==='string' && /^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/.test(data.spotifyUrl)))) return local;
+    const title=data.song.trim().toLowerCase(), expected=reading.song.toLowerCase();
+    const names=data.artist.toLowerCase().split(', ').map(name=>name.trim());
+    if ((title!==expected && title.split(' - ')[0]!==expected) ||
+        (!names.includes(reading.artist.toLowerCase()) && !names.includes(reading.artist.split(' & ')[0].toLowerCase()))) return local;
     for (const key of publicMedia) {
       if (typeof data[key] === 'string' && data[key].trim()) local[key] = data[key];
     }

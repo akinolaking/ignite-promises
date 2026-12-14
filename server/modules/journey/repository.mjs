@@ -6,7 +6,7 @@ export function journeyRepository(connect) {
       const sql = await connect({ userId });
       const [[prefs], rows, [count]] = await Promise.all([
         sql`SELECT profile FROM promises_profiles WHERE owner_id = ${userId}`,
-        sql`SELECT id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt"
+        sql`SELECT id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision
             FROM promises_entries WHERE owner_id = ${userId} AND day BETWEEN ${first}::date AND ${last}::date
             AND day < COALESCE(${before}::date, 'infinity'::date) ORDER BY day DESC LIMIT ${pageSize + 1}`,
         limited ? sql`SELECT count(*)::int AS total FROM promises_entries
@@ -29,9 +29,44 @@ export function journeyRepository(connect) {
         RETURNING profile`;
       return row;
     },
-    async save(userId, { day, moodId, ref, reflection, context }, pro, characterCount) {
+    async save(userId, { day, moodId, ref, reflection, context, expectedRevision }, pro, characterCount) {
       const sql = await connect({ userId });
       const details = context ? JSON.stringify(context) : null;
+      // New clients supply an opaque row revision. Existing installations can
+      // still save via the old route. The owner predicate and RLS apply to every
+      // check. A stale edit must never recreate an entry removed on another device.
+      if (expectedRevision !== undefined) {
+        const [current] = await sql`SELECT id, mood_id AS "moodId", day::text AS day, ref, reflection, context,
+            created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision,
+            (mood_id = ${moodId} AND ref = ${ref}
+              AND (${reflection} = '' OR reflection = ${reflection})
+              AND (${details}::jsonb IS NULL OR context IS NOT DISTINCT FROM ${details}::jsonb)) AS identical
+          FROM promises_entries WHERE owner_id = ${userId} AND day = ${day}::date`;
+        if (current?.identical) {
+          // An acknowledged retry after a lost response must not mutate the row.
+          const {identical,...unchanged}=current;
+          return unchanged;
+        }
+        if ((current?.revision || 'new') !== expectedRevision) return { conflict: true };
+        if (!current) {
+          const [created] = await sql`INSERT INTO promises_entries (owner_id, day, mood_id, ref, reflection, context)
+            VALUES (${userId}, ${day}::date, ${moodId}, ${ref}, ${reflection}, ${details}::jsonb)
+            ON CONFLICT (owner_id, day) DO NOTHING
+            RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context,
+              created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision`;
+          return created || { conflict: true };
+        }
+        if (!pro && reflection && characterCount(current.reflection)>140) return;
+        const [updated] = await sql`UPDATE promises_entries
+          SET mood_id = ${moodId}, ref = ${ref},
+              reflection = COALESCE(NULLIF(${reflection}, ''), reflection),
+              context = COALESCE(${details}::jsonb, CASE WHEN mood_id = ${moodId} AND ref = ${ref} THEN context END)
+          WHERE owner_id = ${userId} AND day = ${day}::date
+            AND encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') = ${expectedRevision}
+          RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context,
+            created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision`;
+        return updated || { conflict: true };
+      }
       if (pro || !reflection) {
         const [row] = await sql`
           INSERT INTO promises_entries (owner_id, day, mood_id, ref, reflection, context)
@@ -41,7 +76,7 @@ export function journeyRepository(connect) {
               context = COALESCE(EXCLUDED.context, CASE WHEN promises_entries.ref = EXCLUDED.ref
                 AND promises_entries.mood_id = EXCLUDED.mood_id THEN promises_entries.context END),
               reflection = COALESCE(NULLIF(EXCLUDED.reflection, ''), promises_entries.reflection)
-          RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt"`;
+          RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision`;
         return row;
       }
       // Never overwrite a long Pro reflection after downgrade. A short note
@@ -56,7 +91,7 @@ export function journeyRepository(connect) {
                 AND promises_entries.mood_id = EXCLUDED.mood_id THEN promises_entries.context END),
               reflection = EXCLUDED.reflection
           WHERE char_length(promises_entries.reflection) <= 140
-        RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt"`;
+        RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision`;
       if (row) return row;
       const [previous] = await sql`SELECT reflection FROM promises_entries
         WHERE owner_id = ${userId} AND day = ${day}::date`;
@@ -65,7 +100,7 @@ export function journeyRepository(connect) {
         SET mood_id = ${moodId}, ref = ${ref}, reflection = ${reflection},
             context = COALESCE(${details}::jsonb, CASE WHEN mood_id = ${moodId} AND ref = ${ref} THEN context END)
         WHERE owner_id = ${userId} AND day = ${day}::date AND reflection = ${previous.reflection}
-        RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt"`;
+        RETURNING id, mood_id AS "moodId", day::text AS day, ref, reflection, context, created_at AS "createdAt", encode(sha256(convert_to(jsonb_build_array(id,mood_id,ref,reflection,context)::text,'UTF8')),'hex') AS revision`;
       return updated;
     },
     async clear(userId) {

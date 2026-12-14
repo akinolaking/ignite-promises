@@ -15,15 +15,15 @@ export function visibleHistory(rows, pro, today) {
 }
 
 // Only follow the cursor issued by the API. A single extra page suffices for
-// ordinary scrolling. Recaps may need more than one page to cover this year.
+// ordinary scrolling. Prior-year recaps may traverse two calendar years.
 export async function journeyPages(rows, before, api, from = '', current = () => true) {
   const items = rows.slice();
   // Search all years follows a strictly decreasing server cursor. The
-  // fourteen-page bound applies to recaps, whose maximum span is a year.
+  // recap bound covers 732 days at 30 rows per page, plus one partial page.
   const allYears = from === '0001-01-01';
   let count = 0;
   while (before && (!from || before > from)) {
-    if (!current() || !validDay(before) || (!allYears && ++count > 14)) throw Error('Invalid history cursor');
+    if (!current() || !validDay(before) || (!allYears && ++count > 26)) throw Error('Invalid history cursor');
     const page = await api('/api/me?before=' + before);
     if (!current() || !page?.sync || !page.adFree || !Array.isArray(page.history)) {
       throw Error('Cannot access older entries');

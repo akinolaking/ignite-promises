@@ -181,9 +181,10 @@ export function paystackProvider({ env, fetcher, store }) {
       const refund = event === 'refund.processed';
       const ref = refund ? data.transaction_reference : data.reference;
       if (!validRef(ref)) return;
-      const id = /^promises-([a-f0-9-]{36})$/.exec(ref)?.[1] ||
+      const attempt = /^promises-([a-f0-9-]{36})$/.exec(ref)?.[1];
+      const id = attempt ||
         (refund ? ref : data.customer?.customer_code);
-      if (id) return { id, event:event + ':' + ref, reference:ref, refund, paid:!refund };
+      if (id) return { id, attempt, event:event + ':' + ref, reference:ref, refund, paid:!refund };
     }
   };
 }

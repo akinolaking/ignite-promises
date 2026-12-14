@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { screenPrayer } from '../../web/prayer.mjs';
+import { screenPrayer, prayerRejection } from '../../web/prayer.mjs';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const validate = `
@@ -19,6 +19,15 @@ if summary["release_approved"] is not False or not summary["manual_review_requir
     raise ValueError("Unexpected review state")
 `;
 
+// First failed screen by the exact online validator. Keep values private.
+function rejectionCounts(rows) {
+  const counts={};
+  for (const row of rows) {
+    const key=prayerRejection(row.draft.trim().replace(/\s+/g,' '),'') || 'accepted';
+    counts[key]=(counts[key]||0)+1;
+  }
+  return counts;
+}
 function compare(rows, metrics) {
   let web = 0, both = 0;
   for (const row of rows) {
@@ -56,6 +65,10 @@ function check(path) {
     release_approved: false,
     manual_review_required: true,
     previous_prayer_available: false,
+    first_failed_check: {
+      baseline:rejectionCounts(results.baseline),
+      adapter:rejectionCounts(results.adapter)
+    },
     baseline: compare(results.baseline, metrics.baseline),
     adapter: compare(results.adapter, metrics.adapter)
   };

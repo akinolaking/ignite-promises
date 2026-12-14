@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { mountCheckout } from './web/billing/index.mjs';
+import { scopedJourney } from './web/identity/index.mjs';
+import { mountCheckout, checkoutReturn, watchPlanEnd } from './web/billing/index.mjs';
 
 const ready = { plan:'free', mode:'test', amount:299, currency:'USD', interval:'month',
   providers:['stripe','paystack'], ready:true };
@@ -157,4 +158,85 @@ test('Google Play manages its own subscription without exposing receipt IDs', as
   assert.equal(picker.querySelector('button'),null);
   assert.equal(picker.querySelector('a').href,
     'https://play.google.com/store/account/subscriptions?sku=promises_pro&package=com.onenetservers.ignitepromises');
+});
+
+test('checkout restores a time-limited internal destination once without storing provider or account data',()=>{
+  const key='promises.plan.return';
+  const {window}=new JSDOM('',{url:'https://preview.example'});
+  try {
+    const store=window.sessionStorage;
+    for (const [page,ms,want] of [['journey',5000,'journey'],['voice',5000,'voice'],
+      ['partners',5000,'partners'],['partners',-5,'you'],['voice',4000000,'you'],
+      ['https://unrelated.invalid',5000,'you'],['deleteAccount',5000,'you']]) {
+      store.setItem(key,JSON.stringify({page,expires:Date.now()+ms}));
+      assert.equal(checkoutReturn(window),want);
+      assert.equal(store.getItem(key),null);
+      assert.equal(checkoutReturn(window),'you');
+    }
+    store.setItem(key,'not valid JSON');
+    assert.equal(checkoutReturn(window),'you');
+    assert.equal(checkoutReturn({get sessionStorage(){throw Error('Storage denied');}}),'you');
+  } finally {window.close();}
+});
+
+test('a conflict leaves both subscription managers available without another sale',async t=>{
+  const manageAccount=t.mock.fn();
+  const {picker}=render(t,async()=>({...ready,plan:'pro',manager:'stripe',conflict:true,secondaryManager:'clerk',
+    until:new Date(Date.now()+86400000).toISOString(),endsAtPeriod:true}),
+    {account:{userId:'u',adFree:true,access:'subscription'},manageAccount});
+  await flush();
+  assert.match(picker.textContent,/ends on/);
+  assert.match(picker.textContent,/separate subscription/);
+  assert.doesNotMatch(picker.textContent,/Continue with/);
+  const actions=[...picker.querySelectorAll('button')];
+  assert.deepEqual(actions.map(x=>x.textContent),['Review Clerk subscription','Manage with Stripe']);
+  actions[0].click();
+  assert.equal(manageAccount.mock.callCount(),1);
+});
+
+test('reversal and expiry refresh a stale Pro screen and never resume a purchase',async t=>{
+  for(const state of ['revoked','expired','elapsed']) {
+    const refresh=t.mock.fn();
+    const {picker}=render(t,async()=>({...ready,state,manager:state==='expired'?null:'stripe'}),
+      {account:{userId:'u',adFree:true,access:'subscription'},refresh});
+    await flush();
+    assert.equal(refresh.mock.callCount(),1);
+    assert.match(picker.textContent,/ended|reversed/);
+    assert.doesNotMatch(picker.textContent,/Continue with|Resume with/);
+  }
+});
+
+test('a suspended tab expires an ended grant once and detaches listeners on account switch',t=>{
+  const {window}=new JSDOM('');
+  t.after(()=>window.close());
+  const ended=new Date(Date.now()-1000).toISOString();
+  let expired=0;
+  const dispose=watchPlanEnd(window,ended,()=>expired++);
+  dispose();
+  window.dispatchEvent(new window.Event('pageshow'));
+  assert.equal(expired,0);
+  watchPlanEnd(window,ended,()=>expired++);
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  window.dispatchEvent(new window.Event('pageshow'));
+  assert.equal(expired,1);
+  const stop=watchPlanEnd(window,new Date(Date.now()+31*86400000).toISOString(),()=>expired++);
+  window.dispatchEvent(new window.Event('pageshow'));
+  stop();
+  assert.equal(expired,1);
+});
+
+test('a response crossing expiry never unlocks older web history',()=>{
+  const now=new Date();
+  const today=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+  const snapshot={access:'subscription',adFree:true,history:[{day:today},{day:'2001-01-01'}],
+    journalLimit:2000,nextBefore:'2024-01-01',proUntil:new Date(Date.now()-60000).toISOString()};
+  const limited=scopedJourney(snapshot);
+  assert.deepEqual(limited.history,[{day:today}]);
+  assert.equal(limited.adFree,false);
+  assert.equal(limited.journalLimit,140);
+  assert.equal(limited.nextBefore,null);
+  assert.equal(limited.lockedCount,1);
+  const renewed=scopedJourney({...snapshot,proUntil:new Date(Date.now()+60000).toISOString()});
+  assert.equal(renewed.adFree,true);
+  assert.deepEqual(renewed.history,snapshot.history);
 });

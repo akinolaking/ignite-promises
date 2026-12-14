@@ -18,6 +18,11 @@ export function billingRepository(connect, live = false) {
   }
   return {
     get,
+    async claim() {
+      const sql=await byUser(live ? 'sweep:billing:paid' : 'sweep:billing:test');
+      return live ? sql`SELECT gateway,reference FROM public.promises_claim_paid_checkouts()`
+        : sql`SELECT gateway,reference FROM public.promises_claim_test_checkouts()`;
+    },
     async hasTestAccess(owner) {
       const sql = await byUser(owner);
       const [row] = await sql`SELECT EXISTS(
@@ -26,6 +31,12 @@ export function billingRepository(connect, live = false) {
           AND payment_id IS NOT NULL AND provider IN ('stripe','paystack','googleplay')
       ) AS entitled`;
       return row?.entitled === true;
+    },
+    async locatePlay(digest) {
+      if (live || !/^[a-f0-9]{64}$/.test(digest)) return;
+      const sql=await byUser('hook:play:'+digest);
+      const [row]=await sql`SELECT * FROM promises_test_checkouts WHERE provider='googleplay' AND session_id=${digest}`;
+      return row;
     },
     async locate(provider, id) {
       const sql = await byUser('hook:' + provider + ':' + id);
@@ -40,7 +51,7 @@ export function billingRepository(connect, live = false) {
         ON CONFLICT(owner_id) DO UPDATE SET
           provider=excluded.provider, attempt_id=excluded.attempt_id, state='starting',
           session_id=NULL, customer_id=NULL, payment_id=NULL, plan_code=NULL,
-          redirect_url=NULL, paid_until=NULL, changed_at=now(), revision=0
+          redirect_url=NULL, paid_until=NULL, changed_at=now(), next_review_at=now(), revision=0
         WHERE promises_test_checkouts.state='expired' OR
           (promises_test_checkouts.state='starting' AND promises_test_checkouts.changed_at < now()-
              CASE WHEN promises_test_checkouts.provider='googleplay' THEN interval '15 minutes' ELSE interval '2 minutes' END)
@@ -81,6 +92,7 @@ export function billingRepository(connect, live = false) {
         ON CONFLICT(provider,event_id) DO NOTHING RETURNING attempt_id
       )
       UPDATE promises_test_checkouts AS c SET state=${status.state},
+        session_id=CASE WHEN c.provider='googleplay' THEN coalesce(${status.replacement ?? null},c.session_id) ELSE c.session_id END,
         customer_id=coalesce(${status.customer ?? null},c.customer_id),
         payment_id=coalesce(${status.payment ?? null},c.payment_id),
         paid_until=${status.until ?? null}::timestamptz,

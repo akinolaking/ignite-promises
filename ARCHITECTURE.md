@@ -4,17 +4,28 @@ The Vercel project deploys one Node application and a static web client. Expo is
 
 ## Request flow
 
-1. Vercel sends the five public API paths to [the Node entry](api/index.mjs). [The router](server/shared/http.mjs) resolves the request once and handles methods, error responses and private cache controls.
+1. Vercel sends the thirteen versioned API paths to [the Node entry](api/index.mjs). [The router](server/shared/http.mjs) resolves the request once and handles methods, error responses and private cache controls.
 2. [The application factory](server/app.mjs) constructs the modules and supplies the dependencies for this deployment. Route handlers parse HTTP inputs. They pass data to services which own the use cases and rules.
 3. A service calls its own repository for storage or a provider adapter for an external operation. The application passes the identity module's authentication function into Journey and Live. A module must never access another module's repository or import its private files.
 4. A repository receives a scoped database function. PostgreSQL row policies use transaction-local account and room identity. Credentials stay on the server. Each transaction has its own context even when a pooled connection is reused.
 
 | Owner | HTTP interface | Responsibility | Storage or provider |
 | --- | --- | --- | --- |
-| [Identity](server/modules/identity/index.mjs) | GET /api/config | Public client configuration, verified identity, suspension, entitlements | Clerk with optional billing |
-| [Journey](server/modules/journey/index.mjs) | GET and PUT /api/me, POST and DELETE /api/entries | Preferences and intentional saves. The access-only read omits history. | promises_profiles and promises_entries |
-| [Ignite Live](server/modules/live/index.mjs) | GET and POST /api/live | Anonymous room summaries and theme votes, authenticated host actions | promises_live_sessions and promises_live_themes |
-| [Media](server/modules/media/index.mjs) | GET /api/media?id=grateful | Resolve a confirmed catalogue selection with independent local fallbacks | YouVersion passage reference and Spotify song metadata |
+| [Identity](server/modules/identity/index.mjs) | GET /v1/config and POST /v1/account | Public client configuration, verified identity, suspension, entitlements | Clerk with optional billing |
+| [Journey](server/modules/journey/index.mjs) | GET and PUT /v1/me, POST and DELETE /v1/entries | Preferences and intentional saves. The access-only read omits history. | promises_profiles and promises_entries |
+| [Ignite Live](server/modules/live/index.mjs) | GET and POST /v1/live | Anonymous room summaries, protected seats, co-host moderation, room cues and signalling | promises_live_sessions and promises_live_themes |
+| [Media](server/modules/media/index.mjs) | GET /v1/media?id=grateful | Resolve a confirmed catalogue selection with independent local fallbacks | YouVersion passage reference and Spotify song metadata |
+| [Partners](server/modules/partners/index.mjs) | GET and POST /v1/partners | Confirm recipients, share one moment, withdraw, block or leave | Scoped partner grants, verifier hashes and expiry |
+| [Billing](server/modules/billing/index.mjs) | GET and POST /v1/billing/checkout and POST /v1/webhooks/{stripe,paystack} | Checkout, receipt validation, event deduplication and reconciliation | Separate sandbox and production ledgers |
+| [Operations](server/modules/operations/index.mjs) | GET and POST /v1/operations, /v1/ministry and /v1/cockpit | Versioned consent, cases, ministry applications, assignments, moderation, activity and incident handling | Role-scoped queries with time-limited access |
+
+## Compatibility and delivery
+
+The [OpenAPI document](https://api.mypromises.xyz/openapi.json) comes from the version map, [operation schemas](scripts/action-contracts.mjs) and [rewrite checks](scripts/contracts.mjs). Existing /api routes use the same service handlers. The client passes an optional expectedRevision when saving a journal entry. An identical retry can return the stored result. A different edit against stale state gets a conflict. Old clients can still make unversioned writes.
+
+The web client and the Expo binary call the same Vercel backend. The optional [audio relay](services/live-relay/) has its own streaming process. The server authorises each admission. A local fan-out test cannot validate a deployed event. A larger event requires its own capacity verification.
+
+Deploy database changes before serving the new application. Generate the guarded migration with `node scripts/production-sql.mjs`. Check the selected Neon database and role, apply once inside the generated transaction and verify the final response. Keep the previous compatible release available and verify access under the restricted role before promotion. Staff actions and body-free API observations are separate from personal check-ins. The asset cache excludes notices, account requests and responses with private caching directives.
 
 ## Boundaries between clients and the server
 

@@ -28,6 +28,18 @@ CREATE TABLE IF NOT EXISTS public.promises_cases (
           AND status IN ('open','flagged','resolved','withdrawn'))),
   CHECK (status <> 'withdrawn' OR (payload = '{}'::jsonb AND reply IS NULL))
 );
+ALTER TABLE public.promises_cases ADD COLUMN IF NOT EXISTS turns jsonb NOT NULL DEFAULT '[]'::jsonb
+  CHECK(jsonb_typeof(turns)='array' AND jsonb_array_length(turns)<=3 AND octet_length(turns::text)<=65536);
+-- Erasure, reassignment and withdrawal must also clear the prior turns.
+CREATE OR REPLACE FUNCTION public.promises_clear_turns() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ IF NEW.status='withdrawn' OR OLD.recipient IS DISTINCT FROM NEW.recipient THEN NEW.turns:='[]'::jsonb; END IF;
+ RETURN NEW;
+END; $$;
+REVOKE ALL ON FUNCTION public.promises_clear_turns() FROM PUBLIC;
+DROP TRIGGER IF EXISTS promises_clear_turns ON public.promises_cases;
+CREATE TRIGGER promises_clear_turns BEFORE UPDATE ON public.promises_cases FOR EACH ROW EXECUTE FUNCTION public.promises_clear_turns();
 CREATE INDEX IF NOT EXISTS promises_case_inbox ON public.promises_cases (recipient, status, created_at);
 CREATE INDEX IF NOT EXISTS promises_case_owner ON public.promises_cases (owner_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS public.promises_ops_audit (
@@ -78,13 +90,16 @@ CREATE POLICY case_withdraw ON public.promises_cases FOR UPDATE TO promises_runt
 DROP POLICY IF EXISTS case_assigned_read ON public.promises_cases;
 CREATE POLICY case_assigned_read ON public.promises_cases FOR SELECT TO promises_runtime USING (
   (current_setting('app.ops_role',true) = 'reviewer' AND kind = 'report'
-    AND owner_id <> current_setting('app.user_id',true) AND status <> 'withdrawn')
+    AND owner_id <> current_setting('app.user_id',true) AND status <> 'withdrawn'
+    AND (NOT (payload ? 'appealed') OR payload->>'appealed' IS DISTINCT FROM
+         encode(sha256(convert_to(id::text||current_setting('app.user_id',true),'UTF8')),'hex')))
   OR (current_setting('app.ops_role',true) = 'minister' AND kind = 'care'
-    AND recipient = nullif(current_setting('app.user_id',true),'') AND status <> 'withdrawn'));
+    AND recipient = nullif(current_setting('app.user_id',true),'') AND status IN ('open','accepted','responded','closed') AND NOT (payload ? 'concern')));
 DROP POLICY IF EXISTS case_assigned_change ON public.promises_cases;
 CREATE POLICY case_assigned_change ON public.promises_cases FOR UPDATE TO promises_runtime USING (
   (current_setting('app.ops_role',true) = 'reviewer' AND kind = 'report'
-    AND owner_id <> current_setting('app.user_id',true) AND status IN ('open','flagged'))
+    AND owner_id <> current_setting('app.user_id',true) AND status IN ('open','flagged')
+    AND payload->>'appealed' IS DISTINCT FROM encode(sha256(convert_to(id::text||current_setting('app.user_id',true),'UTF8')),'hex'))
   OR (current_setting('app.ops_role',true) = 'minister' AND kind = 'care'
     AND recipient = nullif(current_setting('app.user_id',true),'') AND status IN ('open','accepted','responded')))
  WITH CHECK (
@@ -128,6 +143,7 @@ DECLARE
   item record;
   state jsonb;
   audience jsonb;
+  quality jsonb;
   result jsonb := '[]'::jsonb;
 BEGIN
   IF current_setting('app.ops_role',true) IS DISTINCT FROM 'admin'
@@ -135,7 +151,7 @@ BEGIN
     RAISE EXCEPTION 'Staff access required' USING ERRCODE='42501';
   END IF;
   FOR item IN
-    SELECT code, title, coalesce(starts_at,created_at) AS started_at, expires_at, relay_stream IS NOT NULL AS relay,
+    SELECT code, title,seats_released,plays_released,coalesce(starts_at,created_at) AS started_at, expires_at, relay_stream IS NOT NULL AS relay,
       encode(sha256(convert_to(owner_id || ':' || request_key, 'UTF8')), 'hex') AS handle,
       left(encode(sha256(convert_to(owner_id, 'UTF8')), 'hex'),10) AS host
     FROM public.promises_live_sessions WHERE ended_at IS NULL AND expires_at > now()
@@ -150,14 +166,23 @@ BEGIN
         INTO state FROM public.promises_live_audio a
         WHERE a.code=item.code AND a.seen_at >= now() - interval '25 seconds';
     END IF;
-    audience := NULL;
+    audience := NULL;quality := NULL;
     IF to_regclass('public.promises_live_visits') IS NOT NULL THEN
       SELECT jsonb_build_object('admitted',count(*) FILTER(WHERE NOT blocked AND NOT waiting),'waiting',count(*) FILTER(WHERE NOT blocked AND waiting))
         INTO audience FROM public.promises_live_visits WHERE code=item.code AND seen_at>=now()-interval '45 seconds';
+      SELECT jsonb_build_object(
+        'seatLeases',item.seats_released+count(*) FILTER(WHERE NOT blocked AND NOT waiting),
+        'plays',item.plays_released+count(*) FILTER(WHERE play_delay IS NOT NULL),
+        'current',count(*) FILTER(WHERE audio_poll>now()-interval '16 seconds' AND NOT blocked AND NOT waiting),
+        'samples',count(play_delay),
+        'p95',percentile_disc(.95) WITHIN GROUP (ORDER BY play_delay),
+        'stalls',coalesce(sum(stalls),0),'reconnects',coalesce(sum(reconnects),0),
+        'lost',coalesce(sum(packets_lost),0),'heardMs',coalesce(sum(heard_ms),0))
+        INTO quality FROM public.promises_live_visits WHERE code=item.code;
     END IF;
     result := result || jsonb_build_array(jsonb_build_object(
       'handle', item.handle, 'host', item.host, 'title', item.title,
-      'started', item.started_at,'relay',item.relay, 'expires', item.expires_at, 'audio', state,'audience',audience));
+      'started', item.started_at,'relay',item.relay, 'expires', item.expires_at, 'audio',state,'audience',audience,'quality',quality));
   END LOOP;
   RETURN result;
 END
@@ -190,7 +215,7 @@ $stop$;
 REVOKE ALL ON FUNCTION public.promises_ops_rooms(), public.promises_ops_stop(text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.promises_ops_rooms(), public.promises_ops_stop(text,text) TO promises_runtime;
 -- Invitations are scoped to a signed-in Clerk ID and require MFA to accept.
--- No access is granted until the intended recipient accepts within 48 hours.
+-- No access is granted until the intended recipient accepts within 24 hours.
 ALTER TABLE public.promises_ops_audit DROP CONSTRAINT IF EXISTS promises_ops_audit_role_check;
 ALTER TABLE public.promises_ops_audit ADD CONSTRAINT promises_ops_audit_role_check
  CHECK (role IN ('admin','reviewer','minister','technical','safeguarding','invitee','member'));
@@ -200,7 +225,8 @@ ALTER TABLE public.promises_ops_audit ADD CONSTRAINT promises_ops_audit_event_ch
   'care.accepted','care.read','care.responded','care.closed','care.rerouted','care.escalated','care.claimed','care.prompted',
   'staff.invited','staff.accepted','staff.declined','staff.revoked','resource.submitted','resource.published',
   'resource.rejected','resource.retired','incident.opened','incident.claimed','incident.resolved',
-  'provider.enabled','provider.paused','live.resolved','health.read','safeguarding.read'));
+  'provider.enabled','provider.paused','live.resolved','health.read','safeguarding.read','care.followup','care.concern','care.reviewed','care.returned',
+  'reports.appealed','staff.denied','dashboard.read','resource.revised','minister.applied','minister.cancelled','minister.returned'));
 
 CREATE TABLE IF NOT EXISTS public.promises_assignments(
   user_id text PRIMARY KEY, invite_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -210,10 +236,15 @@ CREATE TABLE IF NOT EXISTS public.promises_assignments(
   verified boolean NOT NULL CHECK(verified),
   safeguarding_checked boolean NOT NULL,
   approved_by text NOT NULL CHECK(user_id<>approved_by), created_at timestamptz NOT NULL DEFAULT now(),
-  accepted_at timestamptz, expires_at timestamptz NOT NULL DEFAULT now()+interval '48 hours',
+  accepted_at timestamptz, expires_at timestamptz NOT NULL DEFAULT now()+interval '24 hours',
   CHECK(scope<>'minister' OR (ministry IS NOT NULL AND safeguarding_checked)),
   CHECK(scope<>'safeguarding' OR safeguarding_checked)
 );
+ALTER TABLE public.promises_assignments ALTER COLUMN expires_at SET DEFAULT now()+interval '24 hours';
+ALTER TABLE public.promises_assignments ADD COLUMN IF NOT EXISTS term_days smallint NOT NULL DEFAULT 30 CHECK(term_days IN (1,7,30));
+ALTER TABLE public.promises_assignments ADD COLUMN IF NOT EXISTS induction_at timestamptz;
+UPDATE public.promises_assignments SET expires_at=created_at+interval '24 hours'
+ WHERE accepted_at IS NULL AND expires_at>created_at+interval '24 hours';
 CREATE TABLE IF NOT EXISTS public.promises_resources(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), author_id text NOT NULL,
   title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 100),
@@ -229,12 +260,17 @@ CREATE TABLE IF NOT EXISTS public.promises_escalations(
   escalated_at timestamptz NOT NULL DEFAULT now(), handled_by text, handled_at timestamptz
 );
 ALTER TABLE public.promises_escalations ADD COLUMN IF NOT EXISTS prompted_at timestamptz;
+ALTER TABLE public.promises_escalations ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 CREATE TABLE IF NOT EXISTS public.promises_incidents(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), opened_by text NOT NULL, assigned_to text, resolved_by text,
   category text NOT NULL CHECK(category IN ('audio','billing','accounts','ai','sync','security')),
   priority text NOT NULL CHECK(priority IN ('urgent','standard')),
   created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz
 );
+ALTER TABLE public.promises_resources ADD COLUMN IF NOT EXISTS reviewed_rights boolean;
+ALTER TABLE public.promises_resources ADD COLUMN IF NOT EXISTS checked_readability boolean;
+ALTER TABLE public.promises_incidents ADD COLUMN IF NOT EXISTS trace uuid;
+ALTER TABLE public.promises_incidents ADD COLUMN IF NOT EXISTS resolution text CHECK(resolution IN ('recovered','mitigated','duplicate','false-alarm'));
 CREATE TABLE IF NOT EXISTS public.promises_controls(
   provider text PRIMARY KEY CHECK(provider IN ('scripture','music','generated')),
   enabled boolean NOT NULL, changed_at timestamptz NOT NULL DEFAULT now()
@@ -252,9 +288,9 @@ CREATE TABLE IF NOT EXISTS public.promises_requests(
 CREATE INDEX IF NOT EXISTS promises_requests_at ON public.promises_requests(at DESC);
 REVOKE ALL ON public.promises_assignments,public.promises_resources,public.promises_escalations,
   public.promises_incidents,public.promises_controls,public.promises_requests FROM PUBLIC,promises_runtime;
-GRANT SELECT,INSERT,DELETE,UPDATE(accepted_at,expires_at) ON public.promises_assignments TO promises_runtime;
-GRANT SELECT,INSERT,UPDATE(status,reviewed_by,reviewed_at) ON public.promises_resources TO promises_runtime;
-GRANT SELECT,INSERT,UPDATE(assigned_to,resolved_by,resolved_at) ON public.promises_incidents TO promises_runtime;
+GRANT SELECT,INSERT,DELETE,UPDATE(accepted_at,expires_at,induction_at) ON public.promises_assignments TO promises_runtime;
+GRANT SELECT,INSERT,UPDATE(status,reviewed_by,reviewed_at,reviewed_rights,checked_readability) ON public.promises_resources TO promises_runtime;
+GRANT SELECT,INSERT,UPDATE(assigned_to,resolved_by,resolved_at,resolution) ON public.promises_incidents TO promises_runtime;
 GRANT SELECT,UPDATE(enabled,changed_at) ON public.promises_controls TO promises_runtime;
 GRANT SELECT ON public.promises_requests TO promises_runtime;
 ALTER TABLE public.promises_assignments ENABLE ROW LEVEL SECURITY;
@@ -270,13 +306,13 @@ CREATE POLICY assignment_view ON public.promises_assignments FOR SELECT TO promi
 DROP POLICY IF EXISTS assignment_issue ON public.promises_assignments;
 CREATE POLICY assignment_issue ON public.promises_assignments FOR INSERT TO promises_runtime
  WITH CHECK(current_setting('app.ops_role',true)='admin' AND approved_by=current_setting('app.user_id',true)
- AND accepted_at IS NULL AND expires_at<=now()+interval '48 hours');
+ AND accepted_at IS NULL AND expires_at<=now()+interval '24 hours');
 DROP POLICY IF EXISTS assignment_accept ON public.promises_assignments;
 CREATE POLICY assignment_accept ON public.promises_assignments FOR UPDATE TO promises_runtime
  USING(user_id=current_setting('app.user_id',true) AND current_setting('app.ops_role',true)='invitee'
        AND accepted_at IS NULL AND expires_at>now())
  WITH CHECK(user_id=current_setting('app.user_id',true) AND current_setting('app.ops_role',true)='invitee'
-       AND accepted_at=now() AND expires_at<=now()+interval '30 days');
+       AND accepted_at=now() AND induction_at=now() AND expires_at<=now()+term_days*interval '1 day');
 DROP POLICY IF EXISTS assignment_remove ON public.promises_assignments;
 CREATE POLICY assignment_remove ON public.promises_assignments FOR DELETE TO promises_runtime
  USING(current_setting('app.ops_role',true)='admin' OR
@@ -293,7 +329,8 @@ CREATE POLICY resource_submit ON public.promises_resources FOR INSERT TO promise
 DROP POLICY IF EXISTS resource_control ON public.promises_resources;
 CREATE POLICY resource_control ON public.promises_resources FOR UPDATE TO promises_runtime
  USING(current_setting('app.ops_role',true)='admin' AND author_id<>current_setting('app.user_id',true))
- WITH CHECK(current_setting('app.ops_role',true)='admin' AND reviewed_by=current_setting('app.user_id',true));
+ WITH CHECK(current_setting('app.ops_role',true)='admin' AND reviewed_by=current_setting('app.user_id',true)
+ AND (status<>'published' OR (reviewed_rights IS TRUE AND checked_readability IS TRUE)));
 DROP POLICY IF EXISTS incidents_queue ON public.promises_incidents;
 CREATE POLICY incidents_queue ON public.promises_incidents TO promises_runtime
  USING(current_setting('app.ops_role',true) IN ('admin','technical'))
@@ -339,10 +376,16 @@ CREATE OR REPLACE VIEW public.promises_ministers_directory WITH (security_barrie
   AND current_setting('app.ops_role',true)='member' AND nullif(current_setting('app.user_id',true),'') IS NOT NULL;
 CREATE OR REPLACE VIEW public.promises_care_alerts WITH (security_barrier=true) AS
  SELECT c.id,c.status,c.created_at AS opened,e.escalated_at AS escalated,e.handled_at AS claimed,
-   e.handled_by=current_setting('app.user_id',true) AS mine,e.prompted_at AS prompted
+   e.handled_by=current_setting('app.user_id',true) AS mine,e.prompted_at AS prompted,
+   c.payload->>'concern' AS concern,
+   CASE WHEN e.handled_by=current_setting('app.user_id',true) AND e.handled_at>now()-interval '24 hours'
+     AND c.payload->>'evidence'='true' AND c.payload ? 'concern' THEN c.reply END AS evidence,
+   c.updated_at+interval '24 hours' AS due
  FROM public.promises_cases c LEFT JOIN public.promises_escalations e ON c.id=e.case_id
- WHERE c.kind='care' AND c.status IN ('open','accepted')
-   AND (e.case_id IS NOT NULL OR c.created_at<now()-interval '24 hours')
+ WHERE c.kind='care' AND (c.status IN ('open','accepted') OR
+  (c.status='closed' AND c.payload ? 'concern' AND e.reviewed_at IS NULL AND current_setting('app.ops_role',true)='safeguarding'))
+   AND current_setting('app.user_id',true) NOT IN(c.owner_id,c.recipient)
+   AND (e.case_id IS NOT NULL OR c.updated_at<now()-interval '24 hours')
    AND current_setting('app.ops_role',true) IN ('safeguarding','admin') AND nullif(current_setting('app.user_id',true),'') IS NOT NULL;
 CREATE OR REPLACE VIEW public.promises_member_alerts WITH (security_barrier=true) AS
  SELECT c.id FROM public.promises_cases c JOIN public.promises_escalations e ON c.id=e.case_id
@@ -387,7 +430,18 @@ CREATE OR REPLACE VIEW public.promises_ops_trends WITH (security_barrier=true) A
  (SELECT jsonb_object_agg(ref,n) FROM (
     SELECT ref,count(*)::int AS n FROM public.promises_entries
     WHERE created_at>now()-interval '7 days'
-    GROUP BY ref HAVING count(DISTINCT owner_id)>=5 ORDER BY n DESC,ref LIMIT 5) t) AS readings
+    GROUP BY ref HAVING count(DISTINCT owner_id)>=5 ORDER BY n DESC,ref LIMIT 5) t) AS readings,
+ (WITH earliest AS (SELECT min(recorded_at) AS first_at FROM public.promises_consent_records GROUP BY owner_id),
+  days AS (SELECT generate_series(date_trunc('day',timezone('UTC',now()))-interval '6 days',
+           date_trunc('day',timezone('UTC',now())),interval '1 day') AS day),
+  joined AS (SELECT timezone('UTC',first_at)::date AS utc,count(*) AS n FROM earliest GROUP BY 1),
+  saved AS (SELECT timezone('UTC',created_at)::date AS utc,count(*) AS n FROM public.promises_entries
+             WHERE created_at>now()-interval '7 days' GROUP BY 1),
+  hosted AS (SELECT timezone('UTC',created_at)::date AS utc,count(*) AS n FROM public.promises_live_sessions
+             WHERE created_at>now()-interval '7 days' GROUP BY 1)
+  SELECT jsonb_agg(jsonb_build_object('day',d.day::date,'first',coalesce(j.n,0),'saves',coalesce(s.n,0),
+           'rooms',coalesce(h.n,0)) ORDER BY d.day DESC)
+   FROM days d LEFT JOIN joined j ON j.utc=d.day::date LEFT JOIN saved s ON s.utc=d.day::date LEFT JOIN hosted h ON h.utc=d.day::date) AS activity
  WHERE current_setting('app.ops_role',true)='admin';
 REVOKE ALL ON public.promises_ministers_directory,public.promises_care_alerts,public.promises_ops_trends FROM PUBLIC;
 GRANT SELECT ON public.promises_ministers_directory,public.promises_care_alerts,public.promises_ops_trends TO promises_runtime;
@@ -398,8 +452,10 @@ DECLARE actor text := nullif(current_setting('app.user_id',true),'');
 BEGIN
   IF actor IS NULL OR scope IS NULL THEN RETURN false; END IF;
   IF take_case AND scope IN ('admin','safeguarding') THEN
-    PERFORM 1 FROM public.promises_cases WHERE id=target AND kind='care' AND status IN ('open','accepted')
-     AND (created_at<=now()-interval '24 hours' OR EXISTS(SELECT 1 FROM public.promises_escalations WHERE case_id=target)) FOR UPDATE;
+    PERFORM 1 FROM public.promises_cases WHERE id=target AND kind='care' AND actor NOT IN(owner_id,recipient)
+     AND (status IN ('open','accepted') OR (scope='safeguarding' AND status='closed' AND payload ? 'concern'))
+     AND (updated_at<=now()-interval '24 hours' OR EXISTS(SELECT 1 FROM public.promises_escalations WHERE case_id=target))
+     AND NOT EXISTS(SELECT 1 FROM public.promises_escalations WHERE case_id=target AND reviewed_at IS NOT NULL) FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     INSERT INTO public.promises_escalations(case_id,handled_by,handled_at) VALUES(target,actor,now())
      ON CONFLICT(case_id) DO UPDATE SET handled_by=actor,handled_at=now()
@@ -469,5 +525,97 @@ END
 $reports$;
 REVOKE ALL ON FUNCTION public.promises_ops_live_reports(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.promises_ops_live_reports(uuid) TO promises_runtime;
+
+-- Limited transitions lock the case before checking ownership and eligibility.
+-- The original assignee has no access to concern evidence. Withdrawal redacts
+-- the source, so no duplicate of a reply is kept in the duty queue.
+CREATE OR REPLACE FUNCTION public.promises_case_step(target uuid,command text,info jsonb)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $step$
+DECLARE actor text:=nullif(current_setting('app.user_id',true),'');
+  scope text:=current_setting('app.ops_role',true);
+  c public.promises_cases%ROWTYPE;
+  activity text;
+  updated jsonb;
+BEGIN
+ IF actor IS NULL OR scope IS NULL OR command IS NULL OR info IS NULL THEN RETURN false; END IF;
+ SELECT * INTO c FROM public.promises_cases WHERE id=target FOR UPDATE;
+ IF NOT FOUND OR c.status='withdrawn' THEN RETURN false; END IF;
+ IF scope='member' AND c.owner_id=actor THEN
+   IF command='followup' AND c.kind='care' AND c.recipient=info->>'recipient' AND info->>'adult'='true' THEN
+     IF c.payload->>'lastTurn'=info->>'requestId' THEN RETURN c.payload->>'message'=info->>'message'; END IF;
+     IF c.status<>'responded' OR c.reply IS NULL OR jsonb_array_length(c.turns)>=3 OR c.payload ? 'returned'
+       OR nullif(btrim(info->>'message'),'') IS NULL OR char_length(info->>'message')>800
+       OR (info->>'requestId') IS NULL OR info->>'requestId' !~ '^[a-fA-F0-9-]{36}$'
+       OR EXISTS(SELECT 1 FROM public.promises_escalations WHERE case_id=target AND prompted_at IS NOT NULL) THEN RETURN false; END IF;
+     UPDATE public.promises_cases SET turns=turns||jsonb_build_array(jsonb_build_object('message',payload->>'message','reply',reply)),
+       payload=payload||jsonb_build_object('message',info->>'message','lastTurn',info->>'requestId','adult',true),
+       status='accepted',reply=NULL,updated_at=now() WHERE id=target;
+     activity:='care.followup';
+   ELSIF command='concern' AND c.kind='care' AND info->>'reason' IN ('boundaries','pressure','conduct','other')
+     AND jsonb_typeof(info->'evidence')='boolean' AND (info->>'evidence'='false' OR c.reply IS NOT NULL) THEN
+     IF c.payload ? 'concern' THEN RETURN c.payload->>'concern'=info->>'reason' AND c.payload->'evidence'=info->'evidence'; END IF;
+     UPDATE public.promises_cases SET payload=payload||jsonb_build_object('concern',info->>'reason','evidence',info->'evidence'),
+       status='closed',updated_at=now() WHERE id=target;
+     INSERT INTO public.promises_escalations(case_id) VALUES(target)
+       ON CONFLICT(case_id) DO UPDATE SET escalated_at=now(),handled_at=NULL,handled_by=NULL,prompted_at=NULL,reviewed_at=NULL;
+     activity:='care.concern';
+   ELSIF command='appeal' AND c.kind='report' AND c.status='resolved' AND c.payload ? 'decisionBy' AND NOT(c.payload ? 'appealed') THEN
+     UPDATE public.promises_cases SET status='flagged',updated_at=now(),
+        payload=(payload-'outcome'-'decisionBy')||jsonb_build_object('appealed',payload->>'decisionBy') WHERE id=target;
+     activity:='reports.appealed';
+   ELSE RETURN false; END IF;
+ ELSIF scope='safeguarding' AND command='resolveConcern' AND c.kind='care' AND c.status='closed'
+   AND c.payload ? 'concern' AND actor NOT IN(c.owner_id,c.recipient) THEN
+   UPDATE public.promises_escalations SET reviewed_at=now() WHERE case_id=target AND handled_by=actor
+     AND handled_at>now()-interval '24 hours' AND reviewed_at IS NULL;
+   IF NOT FOUND THEN RETURN false; END IF;
+   UPDATE public.promises_cases SET payload=payload||'{"reviewed":true}'::jsonb WHERE id=target;
+   activity:='care.reviewed';
+ ELSIF scope='minister' AND command='returnCase' AND c.recipient=actor AND c.kind='care'
+   AND c.status IN ('open','accepted') AND NOT(c.payload ? 'returned') THEN
+   INSERT INTO public.promises_escalations(case_id,prompted_at) VALUES(target,now())
+     ON CONFLICT(case_id) DO UPDATE SET prompted_at=now();
+   UPDATE public.promises_cases SET payload=(payload-'message')||'{"returned":true}'::jsonb,turns='[]',reply=NULL,updated_at=now()
+     WHERE id=target;
+   activity:='care.returned';
+ ELSE RETURN false; END IF;
+ INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+   VALUES(CASE WHEN scope='member' THEN 'member' ELSE actor END,scope,activity,target::text);
+ RETURN true;
+END
+$step$;
+REVOKE ALL ON FUNCTION public.promises_case_step(uuid,text,jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.promises_case_step(uuid,text,jsonb) TO promises_runtime;
+-- Attestations only. Reference documents never enter the member application.
+-- Each account has at most one pending record. The consent FK covers account erasure.
+CREATE TABLE IF NOT EXISTS public.promises_ministry_applications(
+  owner_id text PRIMARY KEY REFERENCES public.promises_consents(owner_id) ON DELETE CASCADE,
+  id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  display_name text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 80),
+  ministry text NOT NULL CHECK (char_length(ministry) BETWEEN 1 AND 100),
+  proof text NOT NULL CHECK (proof IN ('letter','directory')),
+  correction text CHECK(correction IN ('affiliation','training','reference')),
+  accepted_conduct boolean NOT NULL CHECK (accepted_conduct),
+  completed_training boolean NOT NULL CHECK (completed_training),
+  submitted_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.promises_ministry_applications ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.promises_ministry_applications FROM PUBLIC,promises_runtime;
+GRANT SELECT,INSERT,DELETE,UPDATE(correction) ON public.promises_ministry_applications TO promises_runtime;
+DROP POLICY IF EXISTS ministry_forms_read ON public.promises_ministry_applications;
+CREATE POLICY ministry_forms_read ON public.promises_ministry_applications FOR SELECT TO promises_runtime
+ USING ((current_setting('app.ops_role',true)='member' AND owner_id=current_setting('app.user_id',true))
+   OR (current_setting('app.ops_role',true)='admin' AND owner_id<>current_setting('app.user_id',true)));
+DROP POLICY IF EXISTS ministry_forms_submit ON public.promises_ministry_applications;
+CREATE POLICY ministry_forms_submit ON public.promises_ministry_applications FOR INSERT TO promises_runtime
+ WITH CHECK (current_setting('app.ops_role',true)='member' AND owner_id=current_setting('app.user_id',true) AND correction IS NULL);
+DROP POLICY IF EXISTS ministry_forms_cancel ON public.promises_ministry_applications;
+CREATE POLICY ministry_forms_cancel ON public.promises_ministry_applications FOR DELETE TO promises_runtime
+ USING ((current_setting('app.ops_role',true)='member' AND owner_id=current_setting('app.user_id',true))
+   OR (current_setting('app.ops_role',true)='admin' AND owner_id<>current_setting('app.user_id',true)));
+DROP POLICY IF EXISTS ministry_forms_return ON public.promises_ministry_applications;
+CREATE POLICY ministry_forms_return ON public.promises_ministry_applications FOR UPDATE TO promises_runtime
+ USING (current_setting('app.ops_role',true)='admin' AND owner_id<>current_setting('app.user_id',true) AND correction IS NULL)
+ WITH CHECK(current_setting('app.ops_role',true)='admin' AND owner_id<>current_setting('app.user_id',true) AND correction IS NOT NULL);
 
 COMMIT;

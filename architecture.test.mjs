@@ -11,7 +11,7 @@ const files = (dir, recursive = true) => readdirSync(new URL(dir + '/', root), {
   .map(entry => path.relative(import.meta.dirname, path.join(entry.parentPath, entry.name)));
 const code = file => /\.[cm]?[jt]sx?$/.test(file) && !file.includes('.test.');
 const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations'];
-const shared = ['recommendations', 'checkin', 'cards', 'journey'].map(name => `modules/${name}/index.mjs`);
+const shared = ['recommendations', 'checkin', 'cards', 'journey', 'live'].map(name => `modules/${name}/index.mjs`);
 const server = domains.map(name => `server/modules/${name}/index.mjs`);
 const browser = ['identity', 'live', 'voice', 'billing', 'journal', 'listen', 'welcome', 'partners'].map(name => `web/${name}/index.mjs`);
 browser.push('web/prayer.mjs','web/operations.mjs','web/operations-ministry.mjs','web/operations-cockpit.mjs');
@@ -149,9 +149,9 @@ test('offline worker caches the public shell and bypasses account and API reques
   let installed;
   handlers.install({ waitUntil(promise) { installed = promise; } });
   await installed;
-  assert.deepEqual(cached, new Set(assets.filter(file => file !== 'sw.js').map(file => scope + file)));
+  assert.deepEqual(cached, new Set(assets.filter(file => file !== 'sw.js' && file !== 'web/operations-notices.html').map(file => scope + file)));
   for (const request of [
-    new Request(scope + 'api/me'), new Request(scope + 'api/live?code=ABC123'),
+    new Request(scope + 'web/operations-notices.html'), new Request(scope + 'v1/me'), new Request(scope + 'api/me'), new Request(scope + 'api/live?code=ABC123'),
     new Request(scope + 'app.mjs?x=1'), new Request(scope + 'app.mjs', { headers: { Authorization: 'Bearer fixture' } })
   ]) {
     handlers.fetch({ request, respondWith() { assert.fail('Sensitive request reached the static cache'); } });

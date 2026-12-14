@@ -38,8 +38,13 @@ export function snapshot(media, translation) {
   };
 }
 
-export async function saveEntry(entries, { moodId, day, ref, reflection, context }, api) {
+export async function saveEntry(entries, { moodId, day, ref, reflection, context }, api, revisions = false) {
   const data = { moodId, day, ref };
+  if (api && revisions) {
+    const old=entries.find(row=>row.day===day);
+    if (old && !/^[a-f0-9]{64}$/.test(old.revision)) throw new Error('Missing entry revision');
+    data.expectedRevision=old?.revision || 'new';
+  }
   if (context) {
     const {moodIds, ownFeeling = '', translation, prayer, source} = context;
     data.context = {moodIds, ownFeeling:ownFeeling.trim(), translation, prayer:prayer.trim(), source};
@@ -51,7 +56,8 @@ export async function saveEntry(entries, { moodId, day, ref, reflection, context
     }
   }
   const entry = api ? await api(entriesPath, 'POST', data) : data;
-  if (entry?.day !== day || entry.moodId !== moodId || entry.ref !== ref ||
+  if ((api && revisions && !/^[a-f0-9]{64}$/.test(entry?.revision)) ||
+      entry?.day !== day || entry.moodId !== moodId || entry.ref !== ref ||
       (data.reflection && entry.reflection !== data.reflection) ||
       (data.context && Object.entries(data.context).some(([key,value]) =>
         JSON.stringify(entry.context?.[key]) !== JSON.stringify(value)))) {
@@ -62,15 +68,22 @@ export async function saveEntry(entries, { moodId, day, ref, reflection, context
 
 export async function savePreferences(data, api) {
   const profile = {};
-  for (const key of ['name', 'goal', 'showScore', 'scene', 'tradition', 'translation']) {
+  for (const key of ['name', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'personalise']) {
     if (Object.hasOwn(data, key)) profile[key] = data[key];
   }
-  if (api) await api(profilePath, 'PUT', { profile });
+  if (api) {
+    const response = await api(profilePath, 'PUT', { profile });
+    if (!response?.profile || Object.keys(profile).some(key => response.profile[key] !== profile[key])) {
+      throw new Error('Could not verify the saved settings.');
+    }
+  }
   return profile;
 }
 
 export async function clearEntries(api) {
-  if (api) await api(entriesPath, 'DELETE');
+  if (api && (await api(entriesPath, 'DELETE'))?.deleted !== true) {
+    throw new Error('Could not verify the deletion.');
+  }
   return [];
 }
 
@@ -86,7 +99,12 @@ export async function downloadJourney(api, stillCurrent = () => true) {
       throw new Error('Could not complete the export.');
     }
     profile ??= page.profile;
-    history.push(...page.history);
+    for (const entry of page.history) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(entry?.day) ||
+          (history.length && history.at(-1).day<=entry.day)) throw new Error('Invalid export page');
+      const {revision,...row}=entry;
+      history.push(row);
+    }
     if (page.nextBefore && (!/^\d{4}-\d{2}-\d{2}$/.test(page.nextBefore) ||
         page.nextBefore !== page.history.at(-1)?.day || (before && page.nextBefore >= before))) {
       throw new Error('Invalid export page');

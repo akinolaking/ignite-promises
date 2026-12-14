@@ -16,9 +16,46 @@ function safeCheckout(provider, value, manage) {
       url.pathname.startsWith('/manage/subscriptions/')) return url.href;
 }
 
+const key='promises.plan.return';
+const safePage=page=>['you','journey','partners','voice'].includes(page)?page:'you';
+// Only an inert screen name and an expiry survive checkout. No member ID,
+// payment information, text draft or external destination goes into storage.
+export function checkoutReturn(view) {
+  try {
+    const data=view.sessionStorage.getItem(key);
+    view.sessionStorage.removeItem(key);
+    const {page,expires}=JSON.parse(data);
+    if (Number.isSafeInteger(expires) && expires>Date.now() && expires<=Date.now()+3600000) return safePage(page);
+  } catch {}
+  return 'you';
+}
+function setReturn(view,page) {
+  try { view.sessionStorage.setItem(key,JSON.stringify({page:safePage(page),expires:Date.now()+3600000})); }
+  catch {}
+}
+function planText(data,account) {
+  const end=Date.parse(data.until);
+  const parts=[];
+  if(data.plan==='pro') {
+    parts.push(account.access==='included'?'Access included with your account.':'Promises Pro is active.');
+    if(end>Date.now()) {
+      const label=new Date(end).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+      parts.push((data.endsAtPeriod?'Your subscription ends on ':'Payment covers access until ')+label+'.');
+    }
+  }
+  if(data.conflict) parts.push('You also have a separate subscription. Check both sources before making changes.');
+  if(data.awaitingEvent) parts.push('We’re waiting for payment confirmation. Keep using Free and refresh access in a moment. Please don’t pay twice.');
+  else if(data.state==='revoked') parts.push('The latest payment was reversed. Review your subscription before trying again.');
+  else if(data.manager==='googleplay' && data.plan!=='pro') parts.push('Check your subscription on Google Play and refresh access.');
+  else if(data.state==='elapsed') parts.push('The last verified period ended. Check for a renewal before paying again.');
+  else if(data.state==='paused') parts.push('Check your payment method in subscription settings, then refresh access.');
+  if(data.retry) parts.push('We couldn’t confirm the latest update. Refresh access shortly.');
+  return parts.join(' ') || 'Your subscription needs attention.';
+}
+
 // The account adapter owns the session. Navigating away invalidates pending
 // requests here too, including during a provider redirect or browser Back.
-export function mountCheckout({picker, api, account, notice, refresh, manageAccount}) {
+export function mountCheckout({picker, api, account, notice, refresh, manageAccount, back}) {
   const doc = picker.ownerDocument;
   const view = doc.defaultView;
   const owner = account?.userId;
@@ -47,6 +84,7 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
       if (!active() || request !== sequence) return;
       const url = safeCheckout(provider,result?.url,manage);
       if (!url) throw new Error('Invalid destination');
+      setReturn(view,back);
       view.location.assign(url);
     } catch (error) {
       if (!active() || request !== sequence) return;
@@ -90,18 +128,29 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
       actions.setAttribute('aria-label',live ? 'Subscription' : 'Test checkout');
       const managed = (test && Object.keys(hosts).includes(data.manager)) || (live && data.manager==='stripe');
       const awaiting = data.awaitingEvent === true;
+      const secondary=()=>{
+        if(data.secondaryManager!=='clerk' || !data.conflict || typeof manageAccount!=='function')return;
+        const item=doc.createElement('button');
+        item.type='button';
+        item.className='secondary';
+        item.textContent='Review Clerk subscription';
+        item.addEventListener('click',()=>{if(active() && !busy)manageAccount();});
+        actions.append(item);
+      };
       if (data.manager==='googleplay' && test) {
-        status.textContent = data.plan==='pro' ? 'Promises Pro is active.' : 'Restore your purchase in the Android app.';
+        status.textContent = planText(data,account);
         const link = doc.createElement('a');
         link.href = 'https://play.google.com/store/account/subscriptions?sku=promises_pro&package=com.onenetservers.ignitepromises';
         link.textContent = 'Manage with Google Play';
         actions.append(link);
-        if (data.plan === 'pro' && !account.adFree && account.access === 'free') await refresh?.();
+        secondary();
+        if ((data.plan==='pro' && !account.adFree && account.access==='free' && (!data.until || Date.parse(data.until)>Date.now())) ||
+            (data.plan==='free' && account.adFree && !data.retry)) await refresh?.();
         return;
       }
       if (data.plan === 'pro' || managed || awaiting) {
-        status.textContent = data.plan === 'pro' ? 'Promises Pro is active.' : 'Your subscription needs attention.';
-        if (awaiting) status.textContent = 'We’re waiting for payment confirmation. Keep using Free and refresh access in a moment. Please don’t pay twice.';
+        status.textContent = planText(data,account);
+        secondary();
         const includeClerk = data.manager === 'clerk' && typeof manageAccount === 'function';
         if (managed || includeClerk) {
           const item = doc.createElement('button');
@@ -115,7 +164,13 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
           });
           actions.append(item);
         }
-        if (data.plan === 'pro' && !account.adFree && account.access === 'free') await refresh?.();
+        if ((data.plan==='pro' && !account.adFree && account.access==='free' && (!data.until || Date.parse(data.until)>Date.now())) ||
+            (data.plan==='free' && account.adFree && !data.retry)) await refresh?.();
+        return;
+      }
+      if (data.state==='expired' && account.adFree && data.plan==='free' && !data.retry) {
+        status.textContent='Your last paid period ended. Updating your access…';
+        await refresh?.();
         return;
       }
       if (data.readOnly === true && data.plan === 'free') {
@@ -159,4 +214,33 @@ export function mountCheckout({picker, api, account, notice, refresh, manageAcco
     view.removeEventListener('pageshow',restored);
     if (picker.contains(status)) picker.replaceChildren();
   };
+}
+
+// A paid month can exceed the browser's maximum timeout. Recheck the wall
+// clock after sleep, a backgrounded tab or a back-forward cache restore.
+export function watchPlanEnd(view, until, expire) {
+  const end=Date.parse(until);
+  if (!Number.isFinite(end)) return ()=>{};
+  let timer,closed=false;
+  const dispose=()=>{
+    closed=true;
+    view.clearTimeout(timer);
+    view.removeEventListener('pageshow',tick);
+    view.document.removeEventListener('visibilitychange',tick);
+  };
+  function tick() {
+    if (closed) return;
+    view.clearTimeout(timer);
+    const remaining=end-Date.now();
+    if (remaining>0) {
+      timer=view.setTimeout(tick,Math.min(remaining,86400000));
+    } else {
+      dispose();
+      expire();
+    }
+  }
+  view.addEventListener('pageshow',tick);
+  view.document.addEventListener('visibilitychange',tick);
+  timer=view.setTimeout(tick,0);
+  return dispose;
 }

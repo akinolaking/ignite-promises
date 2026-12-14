@@ -1,9 +1,8 @@
-import { feelingNames, filterJourney, characterCount, journalLimit, recap, downloadJourney } from '../../modules/journey/index.mjs';
+import { feelingNames, filterJourney, characterCount, journalLimit, recap, periods, recapPrompt, downloadJourney } from '../../modules/journey/index.mjs';
 
 const dayLabel = day => new Date(day + 'T12:00:00').toLocaleDateString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric'
 });
-const periods = { week: '7 days', month: '30 days', year: 'This year' };
 
 export function journalUI({
   app, render, bar, icon, esc, button, api, notice, week, nav, match, iso,
@@ -220,21 +219,21 @@ export function journalUI({
     const trigger = app.querySelector('[data-act="journalRecap"][data-value="' + value + '"]');
     const today = iso(), { from } = recap([], value, today);
     const changingPeriod = app.dataset.screen === 'journal-review';
-    if (!trigger || !(await extend(trigger, from))) return;
+    if (!trigger || !(await extend(trigger, from)) || !pro() || !trigger.isConnected) return;
     summaryJob?.abort();
     period = value;
     const result = recap(entries(), period, today);
-    const { count, feelings, reference } = result;
+    const { count, feelings, reference, to } = result;
     render('journal-review', `${bar('Journey', 'journey')}<h1>Your time with God.</h1>
       <div class="seg journal-periods" role="group" aria-label="Recap period">
         ${Object.entries(periods).map(([key, title]) => button('journalRecap', title, 'plain', key, 'aria-pressed="' + (period === key) + '"')).join('')}
       </div>
-      <p class="journal-hint">${esc(dayLabel(from))} – ${esc(dayLabel(today))}</p>
+      <p class="journal-hint">${esc(dayLabel(from))} – ${esc(dayLabel(to))}</p>
       ${count ? `<h2>${count === 1 ? 'One day of reflection' : count + ' days of reflection'}</h2>
         <ul class="journal-feelings">${feelings.map(({ moodId, count: amount }) =>
           `<li><span>${esc(match(moodId)?.label || 'Other')}</span><meter aria-hidden="true" value="${amount}" max="${count}"></meter><b>${amount}</b></li>`).join('')}</ul>
         <section class="journal-panel">
-          <small>Pause and reflect</small><p>As you return to ${esc(reference)}, what would you like to bring to God today?</p>
+          <small>Pause and reflect</small><p>${esc(recapPrompt(result,label))}</p>${count>1&&reference?`<p class="journal-hint">Latest reading · ${esc(reference)}</p>`:''}
           ${generateRecap ? `<div data-recap-result role="status"></div>${button('journalSummary', 'Reflect with on-device AI', 'secondary')}` : ''}
         </section>`
         : '<p>No check-ins in this period yet.</p>'}
@@ -257,7 +256,7 @@ export function journalUI({
       text = await generateRecap({ counts, signal: job.signal });
     } catch { /* Keep the original totals available. */ }
     finally { clearTimeout(timer); }
-    if (summaryJob !== job || owner !== account() || !el.isConnected) return;
+    if (summaryJob !== job || owner !== account() || !el.isConnected || !pro()) return;
     if (text?.trim() && !job.signal.aborted) {
       result.textContent = text.trim();
       el.remove();

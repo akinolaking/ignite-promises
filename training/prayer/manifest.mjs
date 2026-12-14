@@ -1,5 +1,6 @@
 // Offline packaging only. The model's expected digest must come from the
 // independently reviewed quantised artifact. Never derive it from a URL.
+import { readReview } from './acceptance.mjs';
 import { createHash } from 'node:crypto';
 import { open, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -82,12 +83,14 @@ export function manifestFor(version, bytes, sha256, expected) {
   return {manifest,pin};
 }
 
-export async function stage(file, version, expected, output) {
+export async function stage(file, version, expected, output, evidence, reviewDigest) {
   requireThat(typeof output === 'string' && output.length > 0 && digest.test(expected),'Specify an approved model digest and output');
   const handle = await open(file,'r');
   try {
     const stat = await handle.stat();
     requireThat(stat.isFile() && stat.size >= 200000000 && stat.size <= 600000000,'Unexpected model size');
+    const review=await readReview(evidence,reviewDigest,expected);
+    requireThat(review.eligible,'Prayer release review did not meet acceptance criteria');
     const header = Buffer.alloc(32*1024*1024);
     let filled=0;
     const hash = createHash('sha256');
@@ -108,6 +111,6 @@ export async function stage(file, version, expected, output) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.length !== 6) throw Error('Expected model.gguf version approved-sha256 manifest.json');
+  if (process.argv.length !== 8) throw Error('Expected model.gguf version approved-sha256 manifest.json review.json review-sha256');
   console.log(JSON.stringify(await stage(...process.argv.slice(2))));
 }

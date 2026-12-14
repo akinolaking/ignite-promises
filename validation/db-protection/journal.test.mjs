@@ -45,6 +45,17 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
     api('/api/entries', 'POST', { ...entry, day: day(days), reflection }, status);
   const initial = await api('/api/me');
   assert.equal(initial.journalLimit, 140);
+  assert.equal(initial.entryRevisions, true);
+  const expectedRevision = initial.history[0].revision;
+  assert.match(expectedRevision,/^[a-f0-9]{64}$/);
+  const change = { ...entry, day:day(0), expectedRevision, reflection:'Two devices' };
+  const first = await api('/api/entries','POST',change);
+  assert.notEqual(first.revision,expectedRevision);
+  assert.deepEqual(await api('/api/entries','POST',change),first);
+  assert.equal((await api('/api/entries','POST',{...change,reflection:'Stale'},409)).code,'entry_changed');
+  assert.equal((await api('/api/entries','POST',{...change,expectedRevision:'new',reflection:'Stale'},409)).code,'entry_changed');
+  await api('/api/entries','POST',{...change,expectedRevision:'bad'},400);
+  await api('/api/entries','POST',{...change,expectedRevision:first.revision,reflection:'note 0'});
   assert.equal(initial.history.length, 30);
   assert.equal(initial.nextBefore, null);
   assert.equal(initial.lockedCount, 371);
@@ -67,12 +78,19 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
   assert.equal((await write(emoji)).reflection, emoji);
   assert.equal((await write('new note')).reflection, 'new note');
   await write('👨‍👩‍👧‍👧'.repeat(141), 0, 400);
+  await api('/api/me', 'PUT', { profile: { name:'Ada',goal:3,showScore:false,personalise:true } });
   await api('/api/me', 'PUT', { profile: { translation: 'AMP' } });
+  const preferences=(await api('/api/me')).profile;
+  assert.deepEqual(preferences,{name:'Ada',goal:3,showScore:false,personalise:true,translation:'AMP'});
+  assert.deepEqual((await api('/api/me','GET',undefined,200,'outsider')).profile,{});
+  await api('/api/me','PUT',{profile:{personalise:'true'}},400);
+  await api('/api/me','PUT',{profile:{training:true}},400);
   const data = await downloadJourney(api);
   assert.equal(data.history.length, 401);
   assert.equal(new Set(data.history.map(e => e.day)).size, 401);
   assert.equal(data.history.at(-1).day, day(400));
   assert.equal(data.profile.translation, 'AMP');
+  assert.ok(data.history.every(row=>!Object.hasOwn(row,'revision')));
   // A legacy client editing the reflection must preserve the saved prayer.
   assert.deepEqual(data.history[0].context, context);
   assert.ok(!JSON.stringify(data).includes('never share'));
@@ -89,6 +107,8 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
   paid = false;
   assert.equal((await write('')).reflection, longNote);
   assert.equal((await write('would replace', 0, 409)).code, 'reflection_locked');
+  const lockedRevision=(await api('/api/me')).history[0].revision;
+  assert.equal((await api('/api/entries','POST',{...change,expectedRevision:lockedRevision},409)).code,'reflection_locked');
   assert.equal((await api('/api/me')).history[0].reflection, longNote);
   // A replacement reading from a legacy client must not inherit a stale prayer.
   const replaced = await api('/api/entries','POST',{ moodId:'grateful',ref:'Psalm 107:1',day:day(0) });
@@ -96,6 +116,10 @@ test('real SQL on PostgreSQL enforces history, protects long reflections and pag
   assert.equal(replaced.reflection,longNote);
   await api('/api/entries', 'DELETE');
   assert.equal((await downloadJourney(api)).history.length, 0);
+  await api('/api/entries','POST',change,409);
+  const created=await api('/api/entries','POST',{...change,expectedRevision:'new'});
+  assert.equal(created.reflection,'Two devices');
+  assert.equal((await api('/api/entries','POST',{...change,expectedRevision:'new'})).revision,created.revision);
   const outsider = await api('/api/me', 'GET', undefined, 200, 'outsider');
   assert.equal(outsider.history[0].reflection, 'never share');
 });

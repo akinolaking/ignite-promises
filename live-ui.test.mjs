@@ -359,3 +359,95 @@ test('a theme change keeps audio mounted and preserves a pending listener report
   assert.equal(reason.value,'safety');
   assert.equal(reason.closest('details').open,true);
 });
+
+test('new-account handoff requires explicit acknowledgement and opens personal settings without guest details',async t=>{
+  const {app,find,click}=await openApp(t,{signed:true});
+  clerk.user=clerk.session=null;
+  await clerk.notify(clerk);
+  let opens=0;
+  clerk.openSignUp=()=>{opens++;};
+  t.after(()=>{delete clerk.openSignUp;});
+  await click('you');
+  find('#name').value='Previous guest';
+  await click('prefs');assert.equal(find('#name').value,'Previous guest');
+  await click('up');
+  assert.equal(app.dataset.screen,'signup');
+  assert.ok(find('[data-act=register]').disabled);
+  assert.equal(opens,0);
+  assert.ok(find('[href*="#terms"]'));
+  assert.ok(find('[href*="#privacy"]'));
+  find('#signup-check').click();await click('register');
+  assert.equal(opens,1);
+  clerk.user={id:'user_two',firstName:'Ada'};
+  clerk.session={id:'session_two',getToken:async()=>'member-token'};
+  await clerk.notify(clerk);
+  assert.equal(app.dataset.screen,'you');
+  assert.equal(find('#name').value,'Ada');
+  assert.equal(find('#signup-check'),null);
+});
+
+test('private host keeps passes off links, approves the right seat and previews the group cue before publishing',async t=>{
+  const {app,window,mock,click,find,calls,submit}=await openApp(t,{signed:true,consoleRoot:true});
+  const clipboard=[];
+  window.navigator.clipboard={writeText:async v=>clipboard.push(v)};
+  const visitor='e76372af-1790-4da5-8f61-0bcf9aff7ef4';
+  const until=new Date(Date.now()+1800000).toISOString();
+  mock.live=body=>{
+    if(body.action==='create')return Response.json({...room,admissionRequired:true,restricted:true,passUntil:until});
+    if(body.action==='roleInfo')return Response.json({listeners:[],guests:[],pending:[visitor],waiting:1});
+    if(body.action==='approveGuest')return Response.json({listeners:[],guests:[visitor],pending:[],waiting:0});
+    if(body.action==='rotatePass')return Response.json({ok:true,until});
+    return Response.json({code:room.code,ok:true});
+  };
+  await click('liveHost');
+  find('#live-title').value='Worship';
+  find('#live-restricted').checked=true;
+  await submit();
+  const pass=calls[0].data.pass;
+  assert.match(pass,/^[a-f0-9]{12}$/);
+  await click('liveCopy');
+  assert.equal(clipboard[0],'https://live.mypromises.xyz/j/'+room.code);
+  await click('liveCopyPass');
+  assert.equal(clipboard[1],pass);
+  await click('livePresent');
+  assert.ok(!app.innerHTML.includes(pass));
+  await click('liveRoom');
+  await click('liveRole');
+  assert.ok(app.textContent.includes('Guest e76372'));
+  await click('liveAdmit',visitor);
+  assert.equal(calls.at(-1).data.listener,visitor);
+  assert.equal(find('[data-delegate-seat]').options[1].value,visitor);
+  await click('liveDraftCue','hope');
+  assert.equal(calls.at(-1).data.action,'approveGuest');
+  assert.equal(find('[data-live-reading]').value,'hopeful');
+  await click('liveCue');
+  assert.equal(calls.at(-1).data.moodId,'hopeful');
+  assert.match(find('[data-live-cue]').textContent,/Romans 15:13/);
+  window.confirm=()=>true;
+  await click('liveRotate');
+  assert.notEqual(calls.at(-1).data.pass,pass);
+  assert.ok(!app.innerHTML.includes(pass));
+});
+
+test('a separate pass and pending approval keep listeners out until a host allows their seat',async t=>{
+  const {app,window,mock,click,find,calls,submit}=await openApp(t,{hash:'#live='+room.code});
+  const lobby={...room,admissionRequired:true,restricted:true,title:'Private gathering'};
+  let approved=false;
+  mock.live=body=>{
+    if(!body)return Response.json(lobby);
+    if(approved)return Response.json({...room,admissionRequired:true,admitted:true,restricted:true});
+    return Response.json({...lobby,...(body.pass==='abcde1234567'?{pendingApproval:true,visitor:'998aad'}:{needsPass:true})});
+  };
+  await submit();
+  assert.ok(!find('[data-act=liveListen]'));
+  find('[data-pass-entry]').value='abcde1234567';
+  await click('liveSubmitPass');
+  assert.match(app.textContent,/998aad/);
+  assert.ok(!find('[data-act=liveShare]'));
+  approved=true;
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  await wait(0);
+  assert.ok(find('[data-act=liveListen]'));
+  assert.ok(calls.filter(x=>x.data).every(x=>x.data.token===calls[1].data.token&&!x.options.headers.Authorization));
+  assert.equal(calls.at(-1).data.pass,undefined);
+});

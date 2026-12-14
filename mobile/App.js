@@ -1,6 +1,6 @@
 import React, {useState,useRef,useEffect,useCallback} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,Linking,ActivityIndicator,
-  AppState,Alert,KeyboardAvoidingView,Modal,Platform,Switch,BackHandler,useWindowDimensions} from 'react-native';
+  AppState,Alert,KeyboardAvoidingView,Modal,Platform,Switch,BackHandler,useWindowDimensions,Share} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {useFonts} from 'expo-font';
@@ -9,6 +9,7 @@ import {DMSans_500Medium} from '@expo-google-fonts/dm-sans/500Medium';
 import {Newsreader_400Regular} from '@expo-google-fonts/newsreader/400Regular';
 import Feather from '@expo/vector-icons/Feather';
 import {Accounts} from './Account';
+import {Billing} from './Billing';
 import {Today} from './Today';
 import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
@@ -21,7 +22,7 @@ import {journeyPages,visibleHistory} from './journeyPages.mjs';
 import {inviteCode} from './release.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {moods,chooseReading,localMedia,resolveMedia,readerUrl,translations,readingReason,loadChapter,preparePrayer,songSuggestions} from '../modules/recommendations/index.mjs';
-import {fallback, needsSupport} from '../modules/checkin/index.mjs';
+import {fallback, needsSupport, personaliseOptions} from '../modules/checkin/index.mjs';
 import {feelingNames,toggleFeeling,snapshot,saveEntry,savePreferences,clearEntries,journalLimit,characterCount} from '../modules/journey/index.mjs';
 
 const blue='#414FE7',ink='#121A34',mist='#F3F6FC',grey='#576580';
@@ -29,7 +30,7 @@ const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
 const sectionNames={check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
-  models:'Model settings',support:'Support'};
+  models:'Model settings',support:'Support',signup:'Create account'};
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
@@ -48,7 +49,8 @@ function Heading({children,white=false}){
 function Song({m}){
   return <Pressable onPress={()=>open(artistLink(m))} accessibilityRole="link" style={s.row}>
     <Feather name="music" size={24} color={blue}/><View style={s.grow}>
-    <Text style={s.bold}>{m.song}</Text><Text style={s.note}>{m.artist} · Spotify</Text></View>
+    <Text style={s.bold}>{m.song}</Text><Text style={s.note}>{m.artist} · Spotify</Text>
+    {!!m.songReason&&<Text style={s.note}>{m.songReason}</Text>}</View>
     <Feather name="arrow-up-right" size={20} color={grey}/></Pressable>;
 }
 function MoreSongs({media,api}){
@@ -60,7 +62,7 @@ function MoreSongs({media,api}){
     const local=songSuggestions(media);
     setSongs(local);
     Promise.all(local.map(song=>resolveMedia(song,request).catch(()=>song))).then(results=>{
-      if(current)setSongs(results);
+      if(current)setSongs(results.map((song,i)=>({...song,songReason:local[i].songReason})));
     });
     return ()=>{current=false;controller.abort();};
   },[media,api]);
@@ -106,12 +108,32 @@ function Chapter({media,api}){
   </>;
 }
 
-function Screen({account:a,home,setHome,invite,clearInvite}){
+const defaultDisplay={large:false,contrast:false,still:false};
+const displayKey='promises.display.v1';
+const guestMessage='Only for this session. Closing the app or signing in clears guest entries.';
+function DisplaySettings({display,change}){
+  return <View style={{gap:12}}>
+    <Text accessibilityRole="header" style={s.section}>Reading and display</Text>
+    <Text style={s.note}>On this device</Text>
+    {[['large','Larger reading text'],['contrast','Stronger contrast'],['still','Reduce motion']].map(([key,label])=>
+      <View key={key} style={s.spread}><Text style={[s.bold,s.grow]}>{label}</Text>
+      <Switch accessibilityLabel={label} value={display[key]} onValueChange={value=>change({...display,[key]:value})} trackColor={{true:blue}}/></View>)}
+    <View style={[s.sample,display.contrast&&{backgroundColor:ink}]}>
+      <Text style={[s.text,display.large&&s.largeText,display.contrast&&s.white]}>God is our refuge and strength, a very present help in trouble.</Text>
+      <Text style={[s.note,display.contrast&&s.white]}>Psalm 46:1 · WEB</Text>
+    </View>
+    <Btn text="Reset reading options" flat press={()=>change(defaultDisplay)}/>
+  </View>;
+}
+function Screen({account:a,home,setHome,invite,clearInvite,initialPage,returnPage,display,changeDisplay}){
+  const [accepted,setAccepted]=useState(false);
+  const [saveError,setSaveError]=useState('');
+  const [accessDraft,setAccessDraft]=useState(display);
   const {width,fontScale}=useWindowDimensions();
   const narrow=width/fontScale<315;
   const [editing,setEditing]=useState(false);
   const liveBack=useRef(null),careGuard=useRef(null),checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
-  const [page,setPage]=useState('today'), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
+  const [page,setPage]=useState(initialPage), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
   const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
   const [inputCode,setInputCode]=useState('');
@@ -140,7 +162,32 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   const versionLink=readerUrl(media,reader);
   const hasNewAPI=a.operations;
   const canCare=!!home;
-  const prefsChanged=['goal','scene','name','showScore','translation'].some(key=>prefs[key]!==profile[key]);
+  const prefsChanged=['goal','scene','name','showScore','translation','personalise'].some(key=>prefs[key]!==profile[key])||
+    Object.keys(defaultDisplay).some(k=>display[k]!==accessDraft[k]);
+  function guestAuth(mode, destination='you'){
+    const run=async()=>{
+      if(mode==='signup'){setAccepted(false);go('signup');return;}
+      const intent={page:destination,at:Date.now()};
+      returnPage.current=intent;
+      const ok=mode==='register'?await a.signUp():await a.signIn();
+      if(!ok&&returnPage.current===intent)returnPage.current=null;
+    };
+    if(mode!=='register'&&(entries.length||draft||prefsChanged)){
+      Alert.alert('Continue to your account?', 'Signing in clears guest entries and unfinished words. Cancel to keep editing or save your guest entries from You.',[
+        {text:'Cancel',style:'cancel'}, {text:'Continue',onPress:run}
+      ]);return;
+    }
+    return run();
+  }
+  function saveGuestCopy(){
+    if(a.sync||!entries.length)return;
+    const message=entries.map(e=>[e.day+' · '+e.ref,e.context?.prayer,e.reflection].filter(Boolean).join('\n')).join('\n\n');
+    Alert.alert('Save a guest copy?', 'This includes your guest prayers and reflections. Choose a private destination.',[
+      {text:'Cancel',style:'cancel'},{text:'Choose destination',onPress:async()=>{
+        try{await Share.share({message});}catch{Alert.alert('Unable to open sharing. Your guest entries are still here.');}
+      }}
+    ]);
+  }
   function chooseTab(next){
     if(next===page||busy)return;
     if(page==='you'&&prefsChanged){
@@ -217,8 +264,9 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   useEffect(()=>{
     if(!invite||busy||a.paused)return;
     const accept=()=>{setEditing(false);setLive(null);setInputCode(invite);go('live');};
+    const edits=editing||prefsChanged||draft||media?.edited||editionEdited||note!==(saved?.reflection||'')||careGuard.current?.dirty;
     if(['today','journey','listen'].includes(page)&&!live)accept();
-    else Alert.alert('Open this session?', 'You have an invite for '+invite+'.', [
+    else Alert.alert('Open this session?', 'You have an invite for '+invite+'.'+(edits?' Opening it discards unsaved changes.':''), [
       {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
     ]);
     clearInvite();
@@ -226,14 +274,14 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
   function go(next){
     generation.current++;setToday(iso());
-    cancel();setStatus('');
+    cancel();setStatus('');setSaveError('');
     if(next==='check'&&tabs[page])checkFrom.current=page;
     if(next==='type'&&['check','today'].includes(page))typeFrom.current=page;
     if(next==='voice'&&['check','type','today'].includes(page))voiceFrom.current=page;
     if(tabs[next]){
       checkFrom.current='today';typeFrom.current='check';voiceFrom.current='check';
       setDraft('');setVoice(false);resetSelection();setNote('');
-      if(next!=='you'||tabs[page])setPrefs(profile);
+      if(next!=='you'||tabs[page]){setPrefs(profile);setAccessDraft(display);}
     }
     if(next==='all'&&['check','options','type'].includes(page))allFrom.current=page;
     if(next==='loading')setWhy(false);
@@ -272,7 +320,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
       return;
     }
     go(({reading:previous.current,loading:previous.current,studio:'reading',check:checkFrom.current,reflection:'reading',report:'reading',
-      care:careSource,partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
+      care:careSource,signup:'you',partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -335,7 +383,8 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
     const result=fallback(draft);
     if(result.source==='support')return support();
     resetSelection();preferences.current=result.preferences||{};matchedWords.current=true;
-    setOptions(result.options);go(result.options.length?'options':'all');
+    const ranked=personaliseOptions(result,draft,entries,a.sync&&profile.personalise===true);
+    setOptions(ranked);go(ranked.length?'options':'all');
   }
   async function show(id,entry){
     if(!entry&&[ownFeeling,draft].some(t=>t&&fallback(t).source==='support'))return support();
@@ -350,9 +399,9 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
     if(generation.current!==version)return;
     const date=entry?.day||iso();
     setEditionEdited(false);setReader(context?.translation||profile.translation||'KJV');
-    const prayer=preparePrayer(selected,words,{moodIds});
+    const prayer=preparePrayer(selected,words,{moodIds,recent:entries.slice(0,6).map(e=>e.context?.prayer)});
     if(context?.prayer)Object.assign(prayer,{prayer:context.prayer,prayerSource:context.source});
-    setMedia({...item,...prayer,moodIds,ownFeeling:entry?context?.ownFeeling||'':ownFeeling.trim(),reopened:!!entry});
+    setMedia({...item,...prayer,moodIds,ownFeeling:entry?context?.ownFeeling||'':ownFeeling.trim(),reopened:!!entry,confirmedAt:entry?null:Date.now()});
     setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go('reading');
   }
   async function write(task){
@@ -360,16 +409,43 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
     const version=generation.current;
     const current=()=>generation.current===version;
     setBusy(true);
-    try{await task(current);}catch(err){if(current()&&!err.paused)Alert.alert('Couldn’t save your changes. Please try again.');}
+    try{await task(current);}catch(err){
+      if(current()&&!err.paused){
+        if(err.code==='entry_changed'||err.code==='reflection_locked'){
+          setSaveError(err.code==='entry_changed'?'Another device changed this day. Copy your edits before refreshing.':'A longer reflection is protected. Your edits are still here.');
+        }else Alert.alert('Couldn’t save your changes. Please try again.', 'Your edits are still here. Check your connection and retry.');
+      }
+    }
     finally{setBusy(false);}
   }
-  function save(){
+  function reloadJourney(){
+    Alert.alert('Refresh Journey?', 'This discards unsaved edits on this device.',[
+      {text:'Keep editing',style:'cancel'},
+      {text:'Refresh',style:'destructive',onPress:()=>write(async current=>{
+        const result=await journeyApi('/api/me');
+        if(!current())return;
+        if(!result?.sync||!Array.isArray(result.history))throw Error();
+        ++syncGeneration.current;
+        setEntries(visibleHistory(result.history,a.adFree&&result.adFree,iso()));
+        setBefore(result.nextBefore);setLocked(result.lockedCount||0);
+        filters.current={search:'',year:'',period:'week'};
+        go('journey');
+      })}
+    ]);
+  }
+  function save(confirmReplace=true){
     if(page==='reflection'&&(protectedEntry||noteCount>limit||!note.trim()||note.length>32000))return;
+    if(!media.reopened&&saved&&confirmReplace!==false){
+      Alert.alert('Replace today’s saved Promise?', 'Your existing reflection stays unless you save a new one.',[
+        {text:'Cancel',style:'cancel'}, {text:'Replace',style:'destructive',onPress:()=>save(false)}
+      ]);return;
+    }
+    setSaveError('');
     write(async current=>{
       const data={moodId:media.id,day,ref:media.ref};
       if(!journeyApi||hasNewAPI)data.context=snapshot(media,reader);
       if(page==='reflection'&&note.trim())data.reflection=note.trim();
-      const next=await saveEntry(entries,data,journeyApi);
+      const next=await saveEntry(entries,data,journeyApi,a.entryRevisions);
       if(!current())return;
       ++syncGeneration.current;
       filters.current={search:'',year:'',period:'week'};
@@ -380,7 +456,10 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   async function changePause(pause){
     if(busy)return;
     setBusy(true);
-    try { if(!await a.changePause(pause))Alert.alert('Account status could not be confirmed. Please refresh.'); }
+    try {
+      if(!await a.changePause(pause))Alert.alert('Account status could not be confirmed.',pause?'Refresh and try again.':'Sign out, sign in again and retry.');
+      else if(pause)await a.signOut();
+    }
     finally {setBusy(false);}
   }
   function clear(){
@@ -390,13 +469,14 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         if(current()){++syncGeneration.current;setEntries(next);setBefore(null);setLocked(0);filters.current={search:'',year:'',period:'week'};}
       })}]);
   }
+  const liveAccount=React.useMemo(()=>a.userId?a:{...a,signIn:()=>guestAuth('signin','live')},[a,draft,entries,prefsChanged]);
   function content(){
     switch(page){
       case 'today':return <Today {...profile} entries={entries} go={go} live={!!live} open={show}/>;
-      case 'live':return <Live backRef={liveBack} account={a} session={live} setSession={setLive} identifiers={identifiers}
+      case 'live':return <Live backRef={liveBack} account={liveAccount} session={live} setSession={setLive} identifiers={identifiers}
         key={inputCode} initialCode={inputCode} onBusy={setBusy}
         onExit={()=>{setInputCode('');go('today');}} onCheck={()=>go('check')} onCare={canCare?()=>care('live'):null}/>;
-      case 'partners':return <Partners account={a} media={media}/>;
+      case 'partners':return <Partners account={a} media={media} onSkip={()=>go('reading')}/>;
       case 'notices':case 'requests':case 'care':case 'report':
         return canCare?<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
           onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>:null;
@@ -427,7 +507,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
       </>;
       case 'gate':return <>
         <Heading>{!a.userId&&a.configured?'Sign in to use voice.':'Voice isn’t available on this account.'}</Heading>
-        {!a.userId&&a.configured&&<Btn text="Sign in" press={()=>a.signIn()}/>}
+        {!a.userId&&a.configured&&<Btn text="Sign in" press={()=>guestAuth('signin','gate')}/>}
         {!!a.userId&&<Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         <Btn text="Type instead" light press={()=>go('type')}/>
@@ -468,9 +548,9 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
       case 'loading':return <ActivityIndicator accessibilityLabel="Opening your Promise" color={blue} size="large"/>;
       case 'reading':return <>
         <View style={s.reading}>
-          <Landscape scene={profile.scene}/><View style={s.shade}/>
+          <Landscape scene={profile.scene}/><View style={display.contrast?s.contrastShade:s.shade}/>
           <Text style={[s.bold,s.white]}>{feelingNames({context:media},moodName)}</Text>
-          <Text style={s.verse} selectable>{media.verse}</Text>
+          <Text style={[s.verse,display.large&&s.largeVerse]} selectable>{media.verse}</Text>
           <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" onPress={()=>open(media.bibleUrl)}><Text style={[s.bold,s.white]}>{media.ref} · {media.version} ↗</Text></Pressable>
           <Btn text="Make a card" light press={()=>go('studio')}/>
         </View>
@@ -490,7 +570,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         <Text style={s.note}>{media.attribution}</Text>
         <Text accessibilityRole="header" style={s.section}>A prayer for today</Text>
         <Text style={s.note}>{media.prayerSource}{media.prayerSource!=='Your own words'&&media.prayerPattern?' · '+media.prayerPattern:''}</Text>
-        <Text accessibilityLiveRegion="polite" style={s.text} selectable>{media.prayer}</Text>
+        <Text accessibilityLiveRegion="polite" style={[s.text,display.large&&s.largeText,display.contrast&&s.black]} selectable>{media.prayer}</Text>
         <Btn text="Edit prayer" light icon="edit-3" disabled={busy} press={()=>{setEdit(media.prayer);setEditing(true);}}/>
         {editing&&<Modal visible transparent animationType="none" onRequestClose={closeEditor}>
           <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS==='ios'?'padding':undefined}>
@@ -520,15 +600,16 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         <Song m={media}/>
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
         {listening&&<MoreSongs media={media} api={a.api}/>}
+        {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
         {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
           <Btn text={media.reopened?'Save changes':saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'} press={save} disabled={busy}/>}
         <Btn text={saved?.reflection?'Read reflection':'Write a reflection'} disabled={busy} flat press={()=>go('reflection')}/>
-        {a.adFree&&canCare&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
+        {a.adFree&&canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
         {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
       </>;
       case 'reflection':return <><Heading>What stands out?</Heading><Text style={s.bold}>{media.ref}</Text>
-        <TextInput value={note} onChangeText={setNote} style={s.input} multiline textAlignVertical="top"
+        <TextInput value={note} onChangeText={setNote} style={[s.input,display.large&&s.largeText,display.contrast&&s.black]} multiline textAlignVertical="top"
           editable={!busy&&!protectedEntry} autoCorrect={false} spellCheck={false} accessibilityLabel="Reflection"/>
         {protectedEntry?<Text style={s.note}>This longer reflection is preserved. Editing it requires Pro.</Text>:<>
           <Text accessibilityLiveRegion="polite" style={[s.note,(noteCount>limit||note.length>32000)&&s.warning]}>
@@ -536,6 +617,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           </Text>
           {noteCount>limit&&<Text style={s.warning}>Shorten your reflection by {noteCount-limit} characters to save.</Text>}
           {note.length>32000&&<Text style={s.warning}>Reduce repeated symbols to save.</Text>}
+          {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
           <Btn text={a.sync?'Save to Journey':'Keep for this session'} press={save}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>
         </>}</>;
@@ -548,12 +630,29 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         })}
       </>;
       case 'models':return <ModelPack/>;
+      case 'signup':return <>
+        <Heading>Before you begin.</Heading>
+        <Text style={s.text}>Review how Promises handles your entries and uses AI. Sharing examples for training is optional and starts off.</Text>
+        <Notices account={a}/>
+        <Pressable style={s.row} accessibilityRole="checkbox" accessibilityLabel="I agree to the terms and acknowledge the privacy notice" accessibilityState={{checked:accepted}} onPress={()=>setAccepted(!accepted)}>
+          <Feather name={accepted?'check-square':'square'} size={24} color={blue}/>
+          <Text style={[s.text,s.grow]}>I agree to the terms and acknowledge the privacy notice.</Text>
+        </Pressable>
+        {!!a.error&&<Text accessibilityRole="alert" style={s.warning}>{a.error}</Text>}
+        <Btn text="Continue to sign up" disabled={!accepted} press={()=>guestAuth('register')}/>
+        <Btn text="Cancel" flat press={back}/>
+      </>;
       case 'you':return <>
         <Heading>{profile.name||'Your space'}</Heading>
-        {!a.userId&&a.configured&&<><Btn text="Sign in" press={()=>a.signIn()}/><Btn text="Sign up" light press={()=>a.signUp()}/></>}
+        {!a.userId&&a.configured&&<><Btn text="Sign in" press={()=>guestAuth('signin')}/><Btn text="Sign up" light press={()=>guestAuth('signup')}/>
+          <Btn text="Continue as guest" flat press={()=>chooseTab('today')}/></>}
+        {!a.sync&&!!entries.length&&<>
+          <Text style={s.note}>{guestMessage}</Text>
+          <Btn text="Save a copy of this session" icon="download" light press={saveGuestCopy}/>
+        </>}
         {!!a.userId&&<>
           <Text style={s.bold}>{plans[a.access]}</Text>
-          <Btn text={refreshing?'Checking…':'Refresh access'} icon="refresh-cw" light disabled={busy||refreshing} press={refresh}/>
+          <Billing account={a} refresh={refresh} refreshing={refreshing} busy={busy}/>
         </>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         <Text accessibilityRole="header" style={s.section}>Personal settings</Text>
@@ -568,16 +667,23 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           style={[s.day,(width<380||narrow)&&{flexBasis:'21%'},goal===prefs.goal&&s.selected]}><Text style={s.bold}>{goal}</Text></Pressable>)}</View>
         <View style={s.spread}><Text style={[s.bold,s.grow]}>Show weekly score</Text><Switch disabled={busy} accessibilityLabel="Show weekly score" value={prefs.showScore}
           onValueChange={showScore=>setPrefs({...prefs,showScore})} trackColor={{true:blue}}/></View>
+        {a.sync&&hasNewAPI&&<>
+          <View style={s.spread}><Text style={[s.bold,s.grow]}>Personalise feeling suggestions</Text>
+            <Switch disabled={busy} accessibilityLabel="Personalise feeling suggestions" value={prefs.personalise===true}
+              onValueChange={personalise=>setPrefs({...prefs,personalise})} trackColor={{true:blue}}/></View>
+          <Text style={s.note}>Use recent Journey choices and custom labels on this device. This is separate from training.</Text>
+        </>}
         <Text style={s.bold}>Card background</Text>
         <View style={s.spread}>{['blue','green','purple','night'].map(scene=>
           <Pressable key={scene} accessibilityRole="button" accessibilityLabel={scene}
             disabled={busy} accessibilityState={{selected:scene===prefs.scene,disabled:busy}} onPress={()=>setPrefs({...prefs,scene})}
             style={[s.tile,{width:'22%'},scene===prefs.scene&&s.selected]}><Landscape scene={scene}/>
             {scene===prefs.scene&&<Feather name="check-circle" color="white" size={22} style={{margin:7}}/>}</Pressable>)}</View>
+        <DisplaySettings display={accessDraft} change={setAccessDraft}/>
         <Btn text={a.sync?'Save settings':'Apply for this session'} disabled={busy} press={()=>write(async current=>{
           const next=await savePreferences(prefs,journeyApi);
           if(!current())return;
-          setProfile(next);go('today');
+          setProfile(next);changeDisplay(accessDraft);go('today');
         })}/>
         <Text accessibilityRole="header" style={s.section}>Support and privacy</Text>
         {canCare?<><Btn text={a.adFree?'Prayer partner and Ghost Mode':'Prayer partners'} light press={()=>go('partners')}/>
@@ -592,7 +698,7 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
           ])}/>}
         {(!!entries.length||!!locked)&&<Btn text="Clear Journey" light press={clear} disabled={busy}/>}
         {canCare&&<Btn text="Pause my account" flat disabled={busy} press={()=>Alert.alert('Pause your account?',
-          'Your saved entries will be kept. This does not cancel any subscription. You can resume after signing in.',[
+          'Your entries stay saved and subscriptions continue. All prayer partnerships end. Sign in again to resume. Sharing stays off.',[
             {text:'Cancel',style:'cancel'},{text:'Pause',style:'destructive',onPress:()=>changePause(true)}
           ])}/>}
         {!!a.userId&&<DeleteAccount account={a}/>}
@@ -625,6 +731,8 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
         </View>}
         <ScrollView key={page} style={s.grow} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'&&s.today]}>
           {content()}
+          {!!saveError&&<><Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>
+            <Btn text="Refresh saved Journey" light press={reloadJourney} disabled={busy}/></>}
         </ScrollView>
         {!!tabs[page]&&<View style={s.tabs}>{Object.entries(tabs).map(([id,icon])=>
           <Pressable accessibilityRole="tab" accessibilityState={{selected:page===id}} onPress={()=>chooseTab(id)} key={id} style={({pressed})=>[s.tab,narrow&&s.wideTab,pressed&&s.pressed]}>
@@ -635,11 +743,22 @@ function Screen({account:a,home,setHome,invite,clearInvite}){
   </SafeAreaView>;
 }
 const firstOpen='promises.welcome.v1';
-function Start({account}) {
+function Start({account,returnPage}) {
+  const [initialPage,setInitialPage]=useState(()=>{
+    const pending=returnPage.current;
+    return account.userId&&pending&&Date.now()-pending.at<600000?pending.page:'today';
+  });
+  const [display,setDisplay]=useState(defaultDisplay);
+  useEffect(()=>{if(account.userId)returnPage.current=null;},[account.userId]);
+  const changeDisplay=value=>{
+    setDisplay(value);
+    SecureStore.setItemAsync(displayKey,JSON.stringify(value)).catch(()=>Alert.alert('Reading options will last for this session.'));
+  };
   const [welcome,setWelcome]=useState(null);
   const [invite,setInvite]=useState('');
   const [busy,setBusy]=useState(true);
-  const done=useCallback(()=>{
+  const done=useCallback(destination=>{
+    if(destination==='you')setInitialPage('you');
     setWelcome(false);
     SecureStore.setItemAsync(firstOpen,'done').catch(()=>{});
   },[]);
@@ -651,8 +770,12 @@ function Start({account}) {
       return !!code;
     }
     const sub=Linking.addEventListener('url',receive);
-    Promise.all([SecureStore.getItemAsync(firstOpen).catch(()=>null),Linking.getInitialURL().catch(()=>null)])
-      .then(([seen,url])=>{
+    Promise.all([SecureStore.getItemAsync(firstOpen).catch(()=>null),Linking.getInitialURL().catch(()=>null),SecureStore.getItemAsync(displayKey).catch(()=>null)])
+      .then(([seen,url,settings])=>{
+        if(active&&settings)try{
+          const value=JSON.parse(settings);
+          setDisplay({large:value?.large===true,contrast:value?.contrast===true,still:value?.still===true});
+        }catch{}
         if(!active)return;
         if(!receive({url}))setWelcome(previous=>previous===false?false:seen!=='done');
         setBusy(false);
@@ -660,16 +783,20 @@ function Start({account}) {
     return ()=>{active=false;sub.remove();};
   },[account.production]);
   if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
-  if(welcome)return <Welcome done={done}/>;
+  if(welcome)return <Welcome done={done} options={!account.userId&&account.configured} still={display.still}/>;
   return <MemberGate account={account}>{(home,setHome)=><Screen account={account} home={home} setHome={setHome}
-    invite={invite} clearInvite={()=>setInvite('')}/>}</MemberGate>;
+    initialPage={initialPage} returnPage={returnPage} display={display} changeDisplay={changeDisplay} invite={invite} clearInvite={()=>setInvite('')}/>}</MemberGate>;
 }
 export default function App(){
+  const returnPage=useRef(null);
   const [fonts,error]=useFonts({DMSans:DMSans_400Regular,DMBold:DMSans_500Medium,Newsreader:Newsreader_400Regular,...Feather.font});
-  return <SafeAreaProvider><Accounts>{a=>a.ready&&(fonts||error)?<Start account={a}/>:
+  return <SafeAreaProvider><Accounts>{a=>a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage}/>:
     <View style={s.loading}><ActivityIndicator color={blue} size="large"/></View>}</Accounts></SafeAreaProvider>;
 }
 const s=StyleSheet.create({
+  sample:{padding:20,borderRadius:18,backgroundColor:mist,gap:12},
+  contrastShade:{...StyleSheet.absoluteFill,backgroundColor:'#030A22DB'},
+  black:{color:'#050816'},largeText:{fontSize:22,lineHeight:34},largeVerse:{fontSize:35,lineHeight:48},
   sheet:{width:'100%',maxWidth:600,maxHeight:'92%',alignSelf:'center',backgroundColor:'white',borderTopLeftRadius:26,borderTopRightRadius:26},
   overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#07133399'},
   sheetHead:{flexDirection:'row',paddingHorizontal:22,paddingTop:14,alignItems:'center',gap:12},

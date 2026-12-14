@@ -152,3 +152,44 @@ export function fallback(text) {
   return rank(normalize(text));
 }
 
+
+// Opt in per account. Derive this on the device from the current member's
+// already-visible saved choices. Never build a persistent copy of the draft,
+// infer an unconfirmed emotion, or pass a correction to a training provider.
+export function personaliseOptions(result, draft, history, enabled = false) {
+  if (result?.source === 'support') return [];
+  const cards = Array.isArray(result?.options) ? result.options : [];
+  if (enabled !== true || !Array.isArray(history) || !history.length || !cards.length) return cards;
+  const input = normalize(draft);
+  if (!input || needsSupport(input)) return [];
+  const {explicit, excluded} = lexical(input);
+  const first = cards[0].id, counts = new Map();
+  // Exact, self-authored labels are stronger than co-occurrences. Do not
+  // infer a link from a person's journal, third-party reports or free text.
+  const previous = history.slice(0,30);
+  const seen = new Set();
+  let correction;
+  for (const entry of previous) {
+    if (!entry?.day || seen.has(entry.day)) continue;
+    seen.add(entry.day);
+    const ids = Array.isArray(entry.context?.moodIds) ? entry.context.moodIds.slice(0,4) : [entry.moodId];
+    if (!correction && normalize(entry.context?.ownFeeling) === input) correction = entry.moodId;
+    if (!ids.includes(first)) continue;
+    for (const id of new Set(ids)) {
+      if (id !== first) counts.set(id,(counts.get(id) || 0)+1);
+    }
+  }
+  const output = [];
+  function add(id) {
+    if (!id || excluded.has(id) || output.some(row=>row.id===id) || output.length===4) return;
+    const known = moods.find(row=>row.id===id);
+    if (known) output.push({id, label:known.label, hint:known.hint});
+  }
+  for (const item of cards) if (explicit.has(item.id)) add(item.id);
+  add(correction);
+  add(first);
+  const association = [...counts].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1])[0];
+  if (association) add(association[0]);
+  for (const item of cards) add(item.id);
+  return output;
+}

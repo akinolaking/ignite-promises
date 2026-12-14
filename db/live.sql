@@ -27,6 +27,19 @@ ALTER TABLE public.promises_live_sessions
   ADD COLUMN IF NOT EXISTS locked boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS guest_limit smallint DEFAULT 5 CHECK (guest_limit = 5 OR guest_limit IS NULL);
 
+-- Keep the second factor out of URLs. A protected session can never become
+-- public on expiry. Rotating the pass invalidates requests still in the lobby.
+ALTER TABLE public.promises_live_sessions
+  ADD COLUMN IF NOT EXISTS host_label text CHECK (char_length(host_label) BETWEEN 1 AND 48),
+  ADD COLUMN IF NOT EXISTS pass_hash text CHECK (pass_hash ~ '^[a-f0-9]{64}$'),
+  ADD COLUMN IF NOT EXISTS pass_until timestamptz,
+  ADD COLUMN IF NOT EXISTS caption text CHECK (char_length(caption) BETWEEN 1 AND 240),
+  ADD COLUMN IF NOT EXISTS cue_at timestamptz,
+  ADD COLUMN IF NOT EXISTS original_mood text,
+  ADD COLUMN IF NOT EXISTS seats_released integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS plays_released integer NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS promises_live_host ON public.promises_live_sessions(owner_id,expires_at DESC);
+
 -- Admission and responses have different lifetimes. A visitor may withdraw a
 -- previous response even after leaving. Never store a raw key or a guest name.
 CREATE TABLE IF NOT EXISTS public.promises_live_visits (
@@ -41,6 +54,16 @@ CREATE TABLE IF NOT EXISTS public.promises_live_visits (
   PRIMARY KEY (code, token_hash),
   UNIQUE (code, visitor)
 );
+ALTER TABLE public.promises_live_visits
+  ADD COLUMN IF NOT EXISTS approved boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS audio_request timestamptz,
+  ADD COLUMN IF NOT EXISTS audio_poll timestamptz,
+  ADD COLUMN IF NOT EXISTS play_delay integer,
+  ADD COLUMN IF NOT EXISTS stalls integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS stalled_ms integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS heard_ms integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS packets_lost integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS reconnects integer NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS promises_live_queue ON public.promises_live_visits(code, waiting, ticket) WHERE NOT blocked;
 CREATE INDEX IF NOT EXISTS promises_live_heartbeat ON public.promises_live_visits(code, seen_at) WHERE NOT blocked;
 -- A report survives ordinary room expiry. There is no join to a user profile,
@@ -61,6 +84,11 @@ REVOKE ALL ON public.promises_live_visits, public.promises_live_reports FROM PUB
 CREATE OR REPLACE FUNCTION public.promises_clear_visits() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $clear$
 BEGIN
+  UPDATE public.promises_live_sessions SET caption=NULL,relay_stream=NULL,
+    seats_released=seats_released+(SELECT count(*) FROM public.promises_live_visits
+      WHERE code=new.code AND NOT waiting AND NOT blocked),
+    plays_released=plays_released+(SELECT count(*) FROM public.promises_live_visits
+      WHERE code=new.code AND play_delay IS NOT NULL AND NOT blocked) WHERE code=new.code;
   DELETE FROM public.promises_live_visits WHERE code = new.code;
   DELETE FROM public.promises_live_themes WHERE code = new.code;
   RETURN new;
@@ -70,6 +98,24 @@ REVOKE ALL ON FUNCTION public.promises_clear_visits() FROM PUBLIC;
 DROP TRIGGER IF EXISTS promises_release_visits ON public.promises_live_sessions;
 CREATE TRIGGER promises_release_visits AFTER UPDATE OF ended_at ON public.promises_live_sessions
 FOR EACH ROW WHEN (new.ended_at IS NOT NULL) EXECUTE FUNCTION public.promises_clear_visits();
+
+-- Keep counts when a connection ends; no identity, content or network
+-- description is copied to the room summary. Count leases, not unique people.
+CREATE OR REPLACE FUNCTION public.promises_live_release_count() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $release$
+BEGIN
+ IF NOT old.waiting AND NOT old.blocked THEN
+  UPDATE public.promises_live_sessions SET seats_released=seats_released+1,
+    plays_released=plays_released+(old.play_delay IS NOT NULL)::integer
+    WHERE code=old.code AND ended_at IS NULL;
+ END IF;
+ RETURN NULL;
+END
+$release$;
+REVOKE ALL ON FUNCTION public.promises_live_release_count() FROM PUBLIC;
+DROP TRIGGER IF EXISTS promises_count_leases ON public.promises_live_visits;
+CREATE TRIGGER promises_count_leases AFTER DELETE OR UPDATE OF blocked ON public.promises_live_visits
+FOR EACH ROW EXECUTE FUNCTION public.promises_live_release_count();
 
 -- This function also runs inside WebRTC admission. One lock and the same
 -- room-scoped digest cover screen, listener and co-host across all workers.
@@ -83,15 +129,16 @@ DECLARE
   stamp timestamptz;
   available integer;
   place integer;
+  metrics jsonb;
 BEGIN
   IF digest IS NULL OR digest !~ '^[a-f0-9]{64}$' OR nullif(current_setting('app.user_id',true),'') IS NOT NULL
-     OR op IS NULL OR op NOT IN ('join','share','depart','listen','report') THEN RETURN '{"error":"forbidden"}'; END IF;
+     OR op IS NULL OR op NOT IN ('join','share','depart','listen','report','quality','cancelAudioWait') THEN RETURN '{"error":"forbidden"}'; END IF;
   -- A Pro heartbeat has no last-seat race. A shared row lock permits
   -- different visitors to renew concurrently but excludes close, lock,
   -- revocation and plan changes. Lease expiry is also applied by readers.
   IF op='join' THEN
     SELECT * INTO session_row FROM public.promises_live_sessions
-      WHERE code=room AND guest_limit IS NULL FOR SHARE;
+      WHERE code=room AND guest_limit IS NULL AND pass_hash IS NULL FOR SHARE;
     IF FOUND THEN
       stamp:=clock_timestamp();
       IF session_row.ended_at IS NOT NULL OR session_row.expires_at<=stamp THEN RETURN '{"error":"ended"}'; END IF;
@@ -122,8 +169,24 @@ BEGIN
   IF op='depart' THEN
     DELETE FROM public.promises_live_visits WHERE code=room AND token_hash=digest AND NOT blocked;
     RETURN '{"departed":true}';
+  ELSIF op='quality' OR op='cancelAudioWait' THEN
+    IF guest.code IS NULL OR guest.blocked OR guest.waiting THEN RETURN '{"error":"forbidden"}'; END IF;
+    IF op='cancelAudioWait' THEN
+      UPDATE public.promises_live_visits SET audio_poll=NULL,audio_request=NULL WHERE code=room AND token_hash=digest;
+    ELSE
+      metrics:=detail::jsonb;
+      UPDATE public.promises_live_visits SET
+        play_delay=coalesce(play_delay,(metrics->>'delay')::int),
+        stalls=greatest(stalls,(metrics->>'stalls')::int),
+        stalled_ms=greatest(stalled_ms,(metrics->>'stalled')::int),
+        heard_ms=greatest(heard_ms,(metrics->>'heard')::int),
+        packets_lost=greatest(packets_lost,(metrics->>'loss')::int),
+        reconnects=greatest(reconnects,(metrics->>'reconnects')::int)
+        WHERE code=room AND token_hash=digest;
+    END IF;
+    RETURN '{"recorded":true}';
   ELSIF op='report' THEN
-    IF guest.code IS NULL OR guest.waiting THEN RETURN '{"error":"forbidden"}'; END IF;
+    IF guest.code IS NULL OR guest.blocked OR guest.waiting THEN RETURN '{"error":"forbidden"}'; END IF;
     INSERT INTO public.promises_live_reports(code,token_hash,reason) VALUES(room,digest,detail) ON CONFLICT DO NOTHING;
     RETURN '{"reported":true}';
   ELSIF op='share' AND detail IS NULL THEN
@@ -131,6 +194,22 @@ BEGIN
   END IF;
   IF guest.blocked THEN RETURN '{"error":"blocked"}'; END IF;
   IF session_row.locked AND (guest.code IS NULL OR guest.waiting) THEN RETURN '{"locked":true}'; END IF;
+  IF session_row.pass_hash IS NOT NULL THEN
+    IF guest.code IS NULL THEN
+      IF op<>'join' OR session_row.pass_until IS NULL OR session_row.pass_until<=stamp OR
+         detail IS DISTINCT FROM session_row.pass_hash THEN RETURN '{"needsPass":true}'; END IF;
+      INSERT INTO public.promises_live_visits(code,token_hash,seen_at,waiting)
+        VALUES(room,digest,stamp,true) RETURNING * INTO guest;
+    END IF;
+    IF NOT guest.approved THEN
+      IF session_row.pass_until<=stamp THEN
+        DELETE FROM public.promises_live_visits WHERE code=room AND token_hash=digest;
+        RETURN '{"needsPass":true}';
+      END IF;
+      UPDATE public.promises_live_visits SET seen_at=stamp WHERE code=room AND token_hash=digest;
+      RETURN jsonb_build_object('pendingApproval', true,'visitor',guest.visitor);
+    END IF;
+  END IF;
   IF guest.code IS NULL THEN
     INSERT INTO public.promises_live_visits(code,token_hash,seen_at,waiting,audio_only)
       VALUES(room,digest,stamp,session_row.guest_limit IS NOT NULL,op='listen') RETURNING * INTO guest;
@@ -145,7 +224,7 @@ BEGIN
         FROM public.promises_live_visits WHERE code=room AND NOT waiting AND NOT blocked;
     END IF;
     UPDATE public.promises_live_visits SET waiting=false WHERE code=room AND ticket IN
-      (SELECT ticket FROM public.promises_live_visits WHERE code=room AND waiting AND NOT blocked
+      (SELECT ticket FROM public.promises_live_visits WHERE code=room AND waiting AND NOT blocked AND (session_row.pass_hash IS NULL OR approved)
        ORDER BY ticket LIMIT available);
     IF EXISTS (SELECT 1 FROM public.promises_live_visits WHERE code=room AND token_hash=digest AND waiting) THEN
       IF op='listen' AND guest.audio_only THEN
@@ -153,7 +232,7 @@ BEGIN
         RETURN '{"error":"full"}';
       END IF;
       SELECT count(*) INTO place FROM public.promises_live_visits
-        WHERE code=room AND waiting AND NOT blocked AND ticket<=guest.ticket;
+        WHERE code=room AND waiting AND NOT blocked AND (session_row.pass_hash IS NULL OR approved) AND ticket<=guest.ticket;
       RETURN jsonb_build_object('waiting',true,'position',place);
     END IF;
   END IF;

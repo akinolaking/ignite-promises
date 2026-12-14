@@ -2,10 +2,9 @@ import React, {useMemo, useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import {moods} from '../modules/recommendations/index.mjs';
-import {downloadJourney, recap, feelingNames, filterJourney} from '../modules/journey/index.mjs';
+import {downloadJourney, recap, periods, recapPrompt, feelingNames, filterJourney} from '../modules/journey/index.mjs';
 
 const colours = {ink:'#121A34', blue:'#3343CA', mist:'#F3F6FC', muted:'#51607C'};
-const periods = {week:'7 days',month:'30 days',year:'This year'};
 const name = moodId => moods.find(m => m.id === moodId)?.label || 'Check-in';
 
 export function Journey({confirmation,filters,entries,day,pro,lockedCount,before,busy,load,open,check}) {
@@ -46,14 +45,8 @@ export function Journey({confirmation,filters,entries,day,pro,lockedCount,before
         <Text style={[s.label,s.grow]}>{name(item.moodId)}</Text>
         <Text style={s.label}>{item.count}</Text>
       </View>)}
-      {!!summary.reference && <>
-        <Text style={s.note}>Most recent reading · {summary.reference}</Text>
-        <Text style={s.prompt}>{
-          summary.feelings.length>1
-            ? 'When you felt '+name(summary.feelings[0].moodId).toLowerCase()+' or '+name(summary.feelings[1].moodId).toLowerCase()+', what helped you turn to God?'
-            : 'As you return to '+summary.reference+', what would you like to bring to God?'
-        }</Text>
-      </>}
+      {!!summary.reference && <Text style={s.note}>Most recent reading · {summary.reference}</Text>}
+      <Text style={s.prompt}>{recapPrompt(summary,name)}</Text>
     </View>}
     {!entries.length && <>
       <Text style={s.label}>Save a Promise to see it here.</Text>

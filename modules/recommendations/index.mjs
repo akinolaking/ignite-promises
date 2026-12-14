@@ -4,4 +4,4 @@ export { readings, chooseReading } from './pairings.mjs';
 export { localMedia, resolveMedia, loadChapter } from './service.mjs';
 export { readerUrl, translations } from './translations.mjs';
 
-export { preparePrayer, prayerContext, songSuggestions, readingReason } from './prayer.mjs';
+export { preparePrayer, prayerContext, songSuggestions, readingReason, draftFits } from './prayer.mjs';

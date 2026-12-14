@@ -12,7 +12,7 @@ const env={VERCEL_ENV:'production',DATABASE_URL:'postgresql://promises_runtime@d
   PROMISES_MINISTERS:JSON.stringify([{id:'user_minister',name:'Mary',ministry:'Church'},
     {id:'user_other',name:'James',ministry:'Second church'}])};
 const alice='user_alice',bob='user_bob',staff='user_admin',minister='user_minister';
-const consent={action:'consent',version:'2026-12-14',privacy:true,accepted:true,training:false};
+const consent={action:'consent',version:'2026-12-14.2',privacy:true,accepted:true,training:false};
 const receive=({authorization,age})=>({userId:authorization,factorAge:age});
 const fresh=()=>({action:'report',consent:true,requestId:randomUUID(),ref:'Matthew 6:9',
   model:'local',prayer:'Sample personal words for review.',reason:'alignment'});
@@ -99,7 +99,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await auth({...consent,training:true});
  assert.equal((await auth()).consent.training,true);
  assert.equal((await call(bob,'operations')).consent,null);
- const care={action:'care',minister:home.ministers[0].key,consent:true,message:'Personal note.',requestId:randomUUID()};
+ const care={action:'care',adult:true,minister:home.ministers[0].key,consent:true,message:'Personal note.',requestId:randomUUID()};
  const receipt=await auth(care);
  assert.deepEqual(await auth(care),receipt);
  const id=receipt.id;
@@ -124,6 +124,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  assert.deepEqual(before.trends.drafts,{'On-device AI draft':5});
  assert.deepEqual(before.trends.readings,{'John 1:1':5});
  assert.doesNotMatch(JSON.stringify(before),/journal do not display|Luke 12:2|Later worship/);
+ assert.equal(before.rooms[0].quality.samples,0);
  assert.equal(before.rooms[0].title,'Evening worship');
  assert.deepEqual(before.rooms[0].audience,{admitted:1,waiting:1});
  assert.equal(before.liveReports[0].reason,'sound');
@@ -144,10 +145,10 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await call(staff,'cockpit',{action:'grant',reviewer:bob},400);
  const invitation=await call(staff,'cockpit',{action:'invite',scope:'reviewer',user:bob,name:'Bob',verified:true,checked:false});
  assert.equal((await call(bob,'cockpit')).role,'invited');
- await call(bob,'cockpit',{action:'acceptInvite',id:invitation.id});
+ await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:invitation.id});
  assert.equal((await call(bob,'cockpit')).cases[0].payload.prayer,report.prayer);
  await call(bob,'cockpit',{action:'flag',id:result.id});
- await call(bob,'cockpit',{action:'resolve',id:result.id});
+ await call(bob,'cockpit',{action:'resolve',outcome:'reviewed',id:result.id});
  assert.equal((await call(staff,'cockpit')).metrics.reports,0);
  await call(staff,'cockpit',{action:'offboard',id:invitation.id});
  await call(bob,'cockpit',null,403);
@@ -166,7 +167,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await call(staff,'cockpit',{...appointee,verified:false},400);
  const role=await admin(appointee);
  await call(staff,'cockpit',appointee,409);
- const accept={action:'acceptInvite',id:role.id};
+ const accept={action:'acceptInvite',induction:true,id:role.id};
  assert.equal((await call(ana,'ministry')).invitation.name,'Ana');
  assert.equal((await auth()).ministers.length,2);
  await call(ana,'ministry',accept,403,61);
@@ -193,7 +194,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  assert.equal((await call(ana,'ministry')).cases[0].message,replace.message);
  await call(ana,'ministry',{action:'escalate',id:routed.id});
  const safeguarding=await admin(invite(careLead,'safeguarding','Sue'));
- await call(careLead,'cockpit',{action:'acceptInvite',id:safeguarding.id});
+ await call(careLead,'cockpit',{action:'acceptInvite',induction:true,id:safeguarding.id});
  const flagged=await call(careLead,'cockpit');
  assert.equal(flagged.alerts[0].id,routed.id);
  assert.deepEqual(Object.keys(flagged).sort(),['alerts','role']);
@@ -211,16 +212,132 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await auth({action:'withdraw',id:routed.id});
  assert.deepEqual((await call(careLead,'cockpit')).alerts,[]);
 
+ // A new case starts only after the member confirms adult eligibility and
+ // the intended recipient. Children, refused consent or injected options fail closed.
+ const m=payload=>call(minister,'ministry',payload);
+ const next={...care,requestId:randomUUID(),language:'Yoruba',window:'Evening'};
+ await call(alice,'operations',{...next,adult:false},400);
+ await call(alice,'operations',{...next,adult:undefined},400);
+ await call(alice,'operations',{...next,language:'unknown'},400);
+ const nextId=(await auth(next)).id;
+ assert.equal((await m()).cases[0].language,null);
+ await m({action:'accept',id:nextId});
+ assert.equal((await m()).cases[0].language,'Yoruba');
+ assert.equal((await m()).cases[0].window,'Evening');
+ await m({action:'reply',id:nextId,reply:'First response.'});
+ const follow={action:'followup',id:nextId,requestId:randomUUID(),consent:true,adult:true,
+    minister:care.minister,message:'A short follow-up.'};
+ await call(bob,'operations',follow,403);
+ await call(alice,'operations',{...follow,minister:home.ministers[1].key},409);
+ await call(alice,'operations',{...follow,adult:false},400);
+ assert.deepEqual(await auth(follow),{id:nextId});
+ assert.deepEqual(await auth(follow),{id:nextId});
+ await call(alice,'operations',{...follow,message:'Different content.'},409);
+ const assigned=(await m()).cases[0];
+ assert.equal(assigned.message,follow.message);
+ assert.equal(assigned.turns.length,1);
+ assert.equal(assigned.turns[0].reply,'First response.');
+ await m({action:'reply',id:nextId,reply:'Selected evidence.'});
+ const raise={action:'concern',id:nextId,consent:true,evidence:true,reason:'pressure'};
+ await call(bob,'operations',raise,409);
+ await call(alice,'operations',{...raise,evidence:'true'},400);
+ await auth(raise);
+ await auth(raise);
+ assert.equal((await m()).cases.some(c=>c.id===nextId),false);
+ await call(minister,'ministry',{action:'close',id:nextId},409);
+ await call(staff,'cockpit',{action:'claimAlert',id:nextId},409);
+ assert.equal((await admin()).alerts.some(a=>a.id===nextId),false);
+ const duty=body=>call(careLead,'cockpit',body);
+ let attention=(await duty()).alerts.find(r=>r.id===nextId);
+ assert.equal(attention.concern,'pressure');
+ assert.equal(attention.evidence,null);
+ assert.doesNotMatch(JSON.stringify(await duty()),/First response|Selected evidence|A short follow-up|Mary|user_alice/);
+ await call(careLead,'cockpit',{action:'resolveConcern',id:nextId},409);
+ await duty({action:'claimAlert',id:nextId});
+ attention=(await duty()).alerts.find(r=>r.id===nextId);
+ assert.equal(attention.evidence,'Selected evidence.');
+ assert.doesNotMatch(JSON.stringify(await duty()),/First response|A short follow-up|user_minister/);
+ assert.doesNotMatch(JSON.stringify(await admin()),/Selected evidence|A short follow-up/);
+ await duty({action:'resolveConcern',id:nextId});
+ assert.equal((await duty()).alerts.length,0);
+ assert.equal((await auth()).requests.find(r=>r.id===nextId).reviewed,true);
+ await auth({action:'withdraw',id:nextId});
+ assert.equal((await duty()).alerts.length,0);
+ const conflict=(await auth({...care,requestId:randomUUID()})).id;
+ await m({action:'returnCase',id:conflict});
+ assert.equal((await auth()).requests.find(c=>c.id===conflict).needsHandover,true);
+ assert.equal((await m()).cases.length,0);
+ await call(minister,'ministry',{action:'accept',id:conflict},409);
+ await auth({action:'withdraw',id:conflict});
+
+ // A second opinion cannot be reviewed by the original reviewer, even after
+ // a new assignment, or initiated by any member other than the report owner.
+ const second={action:'appeal',id:result.id,consent:true};
+ await call(bob,'operations',second,409);
+ await auth(second);
+ await call(alice,'operations',second,409);
+ const reappoint=await admin(invite(bob,'reviewer','Bob'));
+ await call(bob,'cockpit',{action:'acceptInvite',id:reappoint.id},400);
+ await call(bob,'cockpit',{action:'acceptInvite',id:reappoint.id,induction:true},403,6);
+ await call(bob,'cockpit',{action:'acceptInvite',id:reappoint.id,induction:true});
+ assert.deepEqual((await call(bob,'cockpit')).cases,[]);
+ const closeAppeal={action:'resolve',id:result.id,outcome:'reviewed'};
+ await call(bob,'cockpit',closeAppeal,409);
+ await admin({action:'offboard',id:reappoint.id});
+ await call(staff,'cockpit',invite('user_independent','reviewer','Rae',{days:999}),400);
+ const independent=await admin(invite('user_independent','reviewer','Rae',{days:1}));
+ assert.ok(new Date(independent.expires)-Date.now()<=86410000);
+ const check=body=>call('user_independent','cockpit',body);
+ await check({action:'acceptInvite',id:independent.id,induction:true});
+ const item=(await check()).cases[0];
+ assert.equal(item.appeal,true);
+ assert.equal(item.payload.decisionBy,undefined);
+ assert.equal(item.payload.appealed,undefined);
+ await check(closeAppeal);
+ assert.equal((await auth()).requests.find(r=>r.id===result.id).mayAppeal,false);
+ await admin({action:'offboard',id:independent.id});
+ assert.equal((await admin()).trends.activity.length,7);
+ assert.ok((await admin()).audit.some(x=>x.event==='staff.denied'));
+
+ const apply={action:'apply',name:'Peter',ministry:'Grace',training:true,conduct:true,proof:'letter'};
+ const candidate='user_peter';
+ const applicant=body=>call(candidate,'ministry',body);
+ await call(candidate,'ministry',apply,403);
+ await call(candidate,'operations',consent);
+ await call(candidate,'ministry',{...apply,conduct:false},400);
+ await call(candidate,'ministry',{...apply,ministry:'www.sensitive.test'},400);
+ const requested=await applicant(apply);
+ await call(candidate,'ministry',apply,409);
+ assert.equal((await applicant({action:'application'})).application.id,requested.id);
+ assert.equal((await admin()).applications[0].id,requested.id);
+ await call(alice,'ministry',{action:'cancelApplication',id:requested.id},409);
+ await admin({action:'returnApplication',reason:'training',id:requested.id});
+ assert.equal((await applicant({action:'application'})).application.correction,'training');
+ await applicant({action:'cancelApplication',id:requested.id});
+ const renewed=await applicant(apply);
+ const approved=invite(candidate,'minister',apply.name,{ministry:apply.ministry,application:renewed.id});
+ await call(staff,'cockpit',{...approved,application:undefined},409);
+ await call(staff,'cockpit',{...approved,name:'Imposter'},409);
+ const verified=await admin(approved);
+ assert.deepEqual((await admin()).applications,[]);
+ assert.ok(!(await auth()).ministers.some(m=>m.name==='Peter'));
+ await applicant({action:'acceptInvite',id:verified.id,induction:true});
+ assert.ok((await auth()).ministers.some(m=>m.name==='Peter'));
+ await admin({action:'offboard',id:verified.id});
+ assert.ok(!(await auth()).ministers.some(m=>m.name==='Peter'));
+
  const submit={action:'submitResource',title:'Learning to pray',content:'Start with the words of Jesus.'};
  await call(ana,'ministry',{...submit,content:'https://untrusted.test'},400);
  const material=await call(ana,'ministry',submit);
  assert.equal((await auth()).resources.length,0);
  assert.equal((await call(ana,'ministry')).resources[0].status,'pending');
- const review={action:'reviewResource',id:material.id,status:'published'};
+ const review={action:'reviewResource',id:material.id,status:'published',rights:true,accessible:true};
  await call(careLead,'cockpit',review,403);
+ await call(staff,'cockpit',{...review,rights:false},400);
+ await call(staff,'cockpit',{...review,accessible:false},400);
  await admin(review);
  assert.equal((await auth()).resources[0].content,submit.content);
- await admin({...review,status:'retired'});
+ await admin({action:'reviewResource',id:material.id,status:'retired'});
  assert.equal((await auth()).resources.length,0);
  await admin({action:'offboard',id:role.id});
  await call(ana,'ministry',null,403);
@@ -229,7 +346,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  // Only allowlisted request metadata is retained, never the request body.
  const technical=await admin(invite(technician,'technical','Tim'));
  const tech=payload=>call(technician,'cockpit',payload);
- await tech({action:'acceptInvite',id:technical.id});
+ await tech({action:'acceptInvite',induction:true,id:technical.id});
  const request={requestId:randomUUID(),route:'live',method:'POST',status:503,elapsedMs:123.6};
  await ops.recordRequest(request);await ops.recordRequest(request);
  await ops.recordRequest({...request,requestId:'sensitive',method:'bad',route:'/user_alice?request=secret',status:429});
@@ -241,11 +358,14 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  assert.equal(support.health.find(e=>e.route==='live').failures,1);
  assert.equal(support.health.find(e=>e.route==='unknown').throttled,1);
  assert.doesNotMatch(JSON.stringify(support),/sensitive|alice|secret|bad/);
- const issue=await tech({action:'incident',category:'audio',priority:'urgent'});
- await call(technician,'cockpit',{action:'resolveIncident',id:issue.id},409);
+ const trace=support.events.find(e=>e.route==='live').id;
+ await call(technician,'cockpit',{action:'incident',category:'audio',priority:'urgent',trace:randomUUID()},409);
+ const issue=await tech({action:'incident',category:'audio',priority:'urgent',trace});
+ assert.equal((await tech()).incidents[0].trace,trace);
+ await call(technician,'cockpit',{action:'resolveIncident',id:issue.id,resolution:'recovered'},409);
  await tech({action:'claimIncident',id:issue.id});
  assert.equal((await tech()).incidents[0].mine,true);
- await tech({action:'resolveIncident',id:issue.id});
+ await tech({action:'resolveIncident',id:issue.id,resolution:'recovered'});
  assert.deepEqual((await tech()).incidents,[]);
  const disable={action:'control',provider:'music',enabled:false};
  await call(technician,'cockpit',disable,403);
@@ -258,19 +378,20 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await admin({...disable,enabled:true});
  const declined=await admin(invite(bob,'reviewer','Bob'));
  await call(bob,'cockpit',{action:'declineInvite',id:declined.id});
- await call(bob,'cockpit',{action:'acceptInvite',id:declined.id},409);
+ await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:declined.id},409);
  const unaccepted=await admin(invite(bob,'reviewer','Bob'));
  await db.exec("RESET ROLE; UPDATE promises_assignments SET expires_at=now()-interval '1 minute' WHERE user_id IN ('user_bob','user_safeguarding'); SET ROLE promises_runtime;");
- await call(bob,'cockpit',{action:'acceptInvite',id:unaccepted.id},409);
+ await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:unaccepted.id},409);
  await call(careLead,'cockpit',null,403);
  await admin({action:'offboard',id:technical.id});
  await call(technician,'cockpit',null,403);
- for(const table of ['promises_assignments','promises_resources','promises_controls','promises_requests','promises_incidents','promises_cases','promises_ops_summary','promises_consents','promises_ops_audit'])
+ for(const table of ['promises_ministry_applications','promises_assignments','promises_resources','promises_controls','promises_requests','promises_incidents','promises_cases','promises_ops_summary','promises_consents','promises_ops_audit'])
    assert.equal((await db.query('SELECT * FROM '+table)).rows.length,0);
  await db.exec('RESET ROLE');
  assert.equal((await db.query('SELECT count(*)::int AS n FROM promises_live_audio')).rows[0].n,0);
  assert.equal((await db.query('SELECT count(*)::int AS n FROM promises_live_seats')).rows[0].n,0);
- assert.equal((await db.query('SELECT count(*)::int AS n FROM promises_consent_records')).rows[0].n,2);
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM promises_consent_records')).rows[0].n,3);
+ assert.deepEqual((await db.query('SELECT turns FROM promises_cases WHERE id=$1',[nextId])).rows,[{turns:[]}]);
  assert.deepEqual((await db.query('SELECT payload,reply FROM promises_cases WHERE id=$1',[id])).rows,[{payload:{},reply:null}]);
 });
 
@@ -347,11 +468,11 @@ test('member rerouting requires a new consent and excludes the previous recipien
   await openSupport({section:'care',api});
   assert.ok(document.querySelector('dialog').textContent.includes('<img src=x>'));
   assert.equal(document.querySelector('img'),null);
-  click('Choose another minister');
-  assert.equal(document.querySelectorAll('option').length,1);
+  click('Choose another minister');click('I’m 18 or older');
+  assert.equal(document.querySelectorAll('select')[0].options.length,1);
   assert.equal(document.querySelector('select').value,'b');
   assert.equal(document.querySelector('textarea').value,'');
-  document.querySelector('textarea').value='Please pray with me.';
+  document.querySelector('textarea').value='Please pray with me.';click('Review message');
   click('Send request');await tick();
   assert.equal(replacements.length,0);
   document.querySelector('input[type=checkbox]').click();click('Send request');await tick();
@@ -369,8 +490,9 @@ test('minister acknowledges invitation and can send plain teaching for approval'
     return posts.length?{cases:[],resources:[]}:{invitation:{id,name:'Ana',ministry:'Chapel',expires:new Date()}};
   };
   mountMinistry({api,account:{userId:minister}});click('Check for requests');await tick();
-  click('Accept invitation');await tick();
-  assert.deepEqual(posts,[{action:'acceptInvite',id}]);
+  click('Accept invitation');await tick();assert.equal(posts.length,0);
+  document.querySelector('#ministry input[type=checkbox]').click();click('Accept invitation');await tick();
+  assert.deepEqual(posts,[{action:'acceptInvite',induction:true,id}]);
   const title=document.querySelector('#ministry input'),content=document.querySelector('#ministry textarea');
   title.value='Teaching';content.value='Join https://example.org';
   click('Submit for review');await tick();
@@ -431,7 +553,7 @@ test('Cockpit renders verified counts, requires a reason to end a stream and cle
   fields.ministry.value='Church';fields.verified.click();click('Create invitation');await tick();
   assert.equal(stop.action,'control');
   fields.checked.click();click('Create invitation');await tick();
-  assert.deepEqual(stop,{action:'invite',scope:'minister',user:'user_assigned',name:'Ana',ministry:'Church',verified:true,checked:true});
+  assert.deepEqual(stop,{action:'invite',scope:'minister',days:30,user:'user_assigned',name:'Ana',ministry:'Church',verified:true,checked:true});
   assert.equal(document.querySelector('#feedback').textContent,'Invitation created.');
   fields.user.value='user_next';fields.scope.value='minister';fields.scope.dispatchEvent(new window.Event('input',{bubbles:true}));
   click('Clear form');
@@ -448,16 +570,66 @@ test('the care modal protects an unsent message, waits for save and restores foc
   const pending=Promise.withResolvers();
   const api=async(_,method)=>method==='POST'?pending.promise:{ministers:[{name:'Ana',ministry:'Chapel',key:'a'}],requests:[]};
   await openSupport({section:'care',api});
-  click('Talk with a minister');
+  click('Talk with a minister');click('I’m 18 or older');
   window.confirm=()=>false;
   document.querySelector('textarea').value='Sample message';
   click('Back');
   assert.equal(document.querySelector('textarea').value,'Sample message');
-  document.querySelector('input').click();click('Send request');await tick();
+  click('Review message');document.querySelector('input').click();click('Send request');await tick();
   click('Close');
   assert.equal(document.querySelector('dialog').getAttribute('aria-busy'),'true');
   pending.resolve({id:randomUUID()});await tick();
   click('Close');
   assert.equal(document.querySelector('dialog'),null);
   assert.equal(document.activeElement,start);
+});
+
+test('a current-policy gate lets a member silently stop partner sharing without accepting new notices',async t=>{
+  const click=page(t,'<main></main>');
+  const calls=[];
+  const api=async(path,method,data)=>{
+    if(method==='POST'){calls.push([path,data]);return {quiet:true}}
+    return {version:consent.version,consent:{version:'previous',training:true}};
+  };
+  await openSupport({api,section:'consent',required:true});
+  assert.match(document.querySelector('dialog').textContent,/2026-12-14\.2/);
+  window.confirm=()=>false;click('Stop partner sharing');assert.equal(calls.length,0);
+  window.confirm=()=>true;click('Stop partner sharing');await tick();
+  assert.deepEqual(calls,[['/api/partners',{action:'quiet'}]]);
+  assert.ok(document.querySelector('dialog').textContent.includes('Partner sharing stopped'));
+  assert.equal(document.querySelector('input[type=checkbox]').checked,false);
+});
+
+test('private prayer and a trusted-adult route cannot send a ministry message',async t=>{
+  const click=page(t,'<main/>');
+  let writes=0;
+  const api=async(_,method)=>{
+    if(method==='POST')writes++;
+    return {ministers:[{key:'test',name:'Mary',ministry:'Chapel'}],requests:[]};
+  };
+  await openSupport({section:'care',api});
+  click('Talk with a minister');
+  assert.equal(document.querySelector('textarea'),null);
+  click('I’m younger or unsure');
+  assert.equal(document.querySelector('select'),null);
+  assert.match(document.querySelector('dialog').textContent,/trusted adult/);
+  click('Back to prayer');click('Close');
+  assert.equal(writes,0);
+});
+
+test('a concern shares the selected reason only unless the member explicitly includes a reply',async t=>{
+  const click=page(t,'<main/>');
+  const writes=[],id=randomUUID();
+  const api=async(_,method,data)=>{
+    if(method==='POST'){writes.push(data);return {id}}
+    return {ministers:[],requests:[{kind:'care',id,status:'responded',reply:'Sample reply',createdAt:new Date()}]};
+  };
+  await openSupport({section:'care',api});
+  click('Raise a concern');
+  const [evidence,agree]=document.querySelectorAll('input[type=checkbox]');
+  assert.equal(evidence.checked,false);
+  agree.click();evidence.click();
+  assert.equal(agree.checked,false);
+  evidence.click();agree.click();click('Stop contact and report');await tick();
+  assert.deepEqual(writes,[{action:'concern',id,reason:'boundaries',evidence:false,consent:true}]);
 });

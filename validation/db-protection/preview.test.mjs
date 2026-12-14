@@ -49,13 +49,36 @@ test('isolated preview migrates twice and uses restricted scoping across context
  assert.equal(token?.length,64);
  assert.equal((await post(friend,{action:'accept',name:'Test',token})).code,200);
  assert.equal((await post(friend,{action:'accept',name:'Test',token})).code,409);
- assert.equal((await post(owner,{action:'share',moodId:'worried'})).code,200);
+ const link=(await post(friend)).data.links[0],id=link.linkId;
+ assert.equal((await post(owner,{action:'share',moodId:'worried'})).code,400);
+ assert.equal((await post(owner,{action:'verify',code:link.verificationCode,id})).code,200);
+ const feeling={moodId:'worried',id,scope:'once',confirmedAt:Date.now()};
+ const ready=await post(owner,{action:'prepare',...feeling});
+ assert.equal(ready.code,200);
+ assert.equal((await post(owner,{action:'share',...feeling,token:ready.data.token})).code,200);
  assert.equal((await post(friend)).data.links[0].feeling,'Worried');
  assert.equal((await post('user_other')).data.links.length,0);
  assert.equal((await post(owner,{action:'ghost'})).code,200);
  assert.equal((await post(friend)).data.links[0].feeling,null);
  assert.equal((await post(friend)).data.links[0].ghost,true);
+ // Removing consent must hide the shared notice and block responses while
+ // preserving every path that reduces exposure.
+ const noticeId=(await post(friend)).data.links[0].noticeId;
+ await db.exec("DELETE FROM promises_edge.promises_consents WHERE owner_id='user_friend'");
+ const redacted=(await post(friend)).data;
+ assert.equal(redacted.consentRequired,true);
+ assert.equal(redacted.links[0].linkId,id);
+ for(const field of ['noticeId','ghost','verificationCode','callState','feeling','moment'])
+   assert.equal(Object.hasOwn(redacted.links[0],field),false);
+ assert.equal((await post(friend,{action:'ack',id:noticeId})).data.code,'consent_required');
  assert.equal((await post(friend,{action:'stop',ownerId:owner})).code,200);
+ await db.exec("UPDATE promises_edge.promises_consents SET version='older' WHERE owner_id='user_owner'");
+ assert.equal((await post(owner,{action:'invite',name:'New'})).data.code,'consent_required');
+ assert.equal((await post(owner,{action:'quiet',moodId:'worried'})).code,400);
+ assert.equal((await post(owner,{action:'quiet'})).code,200);
+ assert.equal((await post(owner,{action:'return'})).data.code,'consent_required');
+ assert.equal((await post('user_new',{action:'quiet'})).code,200);
+ assert.equal((await post('user_new',{action:'accept',name:'Test',token})).data.code,'consent_required');
  assert.equal((await post(owner)).data.links.length,0);
  assert.equal((await db.query("SELECT to_regclass('public.promises_entries') AS id")).rows[0].id,null);
 });

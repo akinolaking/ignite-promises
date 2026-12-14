@@ -398,3 +398,73 @@ test('the three host roots use their intended shell and client entry',()=>{
     assert.ok(file.includes(host==='cockpit'?'web/operations-cockpit.mjs':'app.mjs'));
   }
 });
+
+test('You protects a changed profile, previews display choices and saves only presentation choices on this device',async t=>{
+  const {app,click,find}=await openApp(t,{enter:false});
+  await click('you');
+  const name=await find('#name');
+  name.value='A private name';
+  for(const key of ['large','contrast','still']){
+    const option=await find('[data-display='+key+']');option.click();
+    assert.ok(document.documentElement.classList.contains('read-'+key));
+  }
+  window.confirm=()=>false;
+  await click('today');
+  assert.equal(app.dataset.screen,'you');assert.equal(name.value,'A private name');
+  await click('prefs');
+  assert.deepEqual(JSON.parse(localStorage.getItem('promises.display')),{large:true,contrast:true,still:true});
+  assert.doesNotMatch(JSON.stringify(localStorage),/private name/);
+  await click('resetDisplay');
+  assert.ok(!document.documentElement.classList.contains('read-large'));
+  window.confirm=()=>true;
+  await click('journey');
+  assert.ok(document.documentElement.classList.contains('read-large'));
+  await click('you');await click('resetDisplay');await click('prefs');
+  assert.deepEqual(JSON.parse(localStorage.getItem('promises.display')),{large:false,contrast:false,still:false});
+});
+
+test('guest copy is private by default, requires confirmation and contains the kept note without the input',async t=>{
+  const {app,click,type,find}=await openApp(t);
+  await click('type');await type('I am worried, private123');await click('suggest');await click('pick','worried');
+  await click('show');await click('reflect');
+  const note=await find('#reflection');note.value='Only this reflection';
+  note.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.match(app.textContent,/Only for this session/);await click('save');await click('you');
+  let payload,downloads=0;
+  t.mock.method(URL,'createObjectURL',blob=>{payload=blob;return 'blob:local';});
+  t.mock.method(window.HTMLAnchorElement.prototype,'click',()=>{downloads++;});
+  window.confirm=()=>false;
+  await click('guestExport');assert.equal(downloads,0);
+  const original=setTimeout;
+  t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>original(fn,ms===30000?0:ms,...args));
+  window.confirm=()=>true;
+  await click('guestExport');assert.equal(downloads,1);
+  const text=await payload.text();assert.match(text,/Only this reflection/);assert.doesNotMatch(text,/private123/);
+});
+
+test('a quick navigation after explicit Back never creates a duplicate browser stop',async t=>{
+  const {app,click,find}=await openApp(t);
+  await click('manual','worried');await click('show');await find('[data-act=reflect]');
+  const start=history.state.promises;
+  app.querySelector('[data-act=backToCheck]').click();
+  app.querySelector('[data-act=all]').click();
+  await wait(80);assert.equal(app.dataset.screen,'all');
+  assert.ok(history.state.promises>start);
+  async function back(){
+    const done=new Promise(resolve=>window.addEventListener('popstate',resolve,{once:true}));
+    history.back();await done;
+  }
+  await back();assert.equal(app.dataset.screen,'check');
+  window.confirm=()=>true;
+  await back();assert.equal(app.dataset.screen,'today');
+});
+
+test('guest on a blocked-storage browser can finish the intro, save locally and reopen an entry',async t=>{
+  const {app,click,find}=await openApp(t,{firstVisit:true,enter:false});
+  t.mock.method(window.Storage.prototype,'setItem',()=>{throw new Error('Not available');});
+  app.querySelector('[data-intro=next]').click();app.querySelector('[data-intro=next]').click();
+  assert.match(app.textContent,/Continue as guest/);
+  app.querySelector('[data-intro=next]').click();
+  await click('check');await click('manual','grateful');await click('show');await find('[data-act=save]');
+  await click('save');await click('read');assert.match(app.textContent,/Psalm 107:1/);
+});

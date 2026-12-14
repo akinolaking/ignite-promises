@@ -16,7 +16,7 @@ const compiled = new Map();
 
 // Each mount gets its own Expo, Clerk, network and app-state boundaries. Import
 // the original JSX, shared ranking code and catalogue from the same checkout.
-function loadScreen(name, mocks, fetch) {
+function loadScreen(name, mocks, fetch, config=env) {
   if (!compiled.has(name)) {
     const sourcefile = path.join(mobile, name + '.js');
     const { code } = transformSync(readFileSync(sourcefile, 'utf8'), {
@@ -29,20 +29,21 @@ function loadScreen(name, mocks, fetch) {
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
-    if (['./Account', './Today','./ModelPack', './Live','./Welcome','./Journal','./MemberCare','./Partners'].includes(id)) return loadScreen(id, mocks, fetch);
+    if (['./Billing','./Account', './Today','./ModelPack', './Live','./Welcome','./Journal','./MemberCare','./Partners'].includes(id)) return loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
-  }, mod, fetch, { env });
+  }, mod, fetch, { env:config });
   return mod.exports;
 }
 
-async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, width=390, height=844, fontScale=1 }) {
+async function mount(t, { testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, width=390, height=844, fontScale=1 }) {
+  const config=testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env;
   const stateListeners = new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [],backHandlers=new Set();
-  const liveAudio=[];
+  const liveAudio=[], authLaunches=[],shares=[];
   const calls = [];
   const failures = [];
-  let speechLoads = 0;
+  let speechLoads = 0, alertActions=[];
   const appState = {
     currentState: 'active',
     addEventListener(event, callback) {
@@ -56,9 +57,11 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     Switch: 'Switch', KeyboardAvoidingView: 'KeyboardAvoidingView',
     Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
     Platform: { OS: platform },
+    Share:{share:async value=>{shares.push(value);return {action:'dismissedAction'};}},
     Alert: {
       alert(title, message, buttons) {
         alerts.push({ title, message });
+        alertActions=buttons||[];
         // Confirm the host's destructive end-session dialog.
         if(confirm)return buttons?.find(b => b.style === 'destructive')?.onPress();
       },
@@ -88,14 +91,14 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
   const mocks = {
     react: React,
     'react-native': rn,
-    expo: { isRunningInExpoGo: () => !signedIn },
+    expo: { isRunningInExpoGo: () => !configured },
     '@clerk/expo': {
       ClerkProvider: ({ children }) => children,
       useAuth: () => ({ isLoaded: true, isSignedIn: signedIn, userId: user.id, sessionId: session.id }),
       useSession: () => ({ session: signedIn ? session : null }),
       useUser: () => ({ user: signedIn ? user : null }),
     },
-    '@clerk/expo/hosted-auth': { useHostedAuth: () => ({}) },
+    '@clerk/expo/hosted-auth': { useHostedAuth: () => ({startHostedAuth:async options=>{authLaunches.push(options);return authSucceeds?{createdSessionId:session.id}:{};}}) },
     '@clerk/expo/token-cache': { tokenCache: {} },
     'expo-crypto': { randomUUID },
     'expo-audio': {
@@ -122,7 +125,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
   async function fetch(url, options) {
     try {
       const { origin, pathname, search } = new URL(url);
-      assert.equal(origin, env.EXPO_PUBLIC_API_URL);
+      assert.equal(origin, config.EXPO_PUBLIC_API_URL);
       const request = {
         url: pathname + search, method: options.method,
         headers: Object.fromEntries(new Headers(options.headers)),
@@ -138,7 +141,7 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
     }
   }
 
-  const App = loadScreen('App', mocks, fetch).default;
+  const App = loadScreen('App', mocks, fetch,config).default;
   let tree;
   await act(async () => { tree = create(React.createElement(App)); });
   t.after(async () => {
@@ -184,8 +187,21 @@ async function mount(t, { signedIn = false, platform = 'ios', respond, firstUse=
       for(const handler of [...backHandlers].reverse())if(handler())break;
     });
   }
+  async function changeIdentity(member) {
+    signedIn=!!member;
+    session.id='session-'+(member||'signed-out');
+    user.id='user-'+(member||'none');
+    user.firstName=member||'';
+    await act(async()=>tree.update(React.createElement(App)));
+  }
+  async function chooseAlert(label) {
+    const action=alertActions.find(item=>item.text===label);
+    assert.ok(action,'Missing alert choice '+label);
+    alertActions=[];
+    await act(async()=>{await action.onPress?.();});
+  }
   const field=()=>tree.root.findByType('TextInput').props.value;
-  return { root:tree.root,back,field,tap, input, has, screen, setAppState, calls, alerts, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { root:tree.root,back,field,tap, input, has, authLaunches, shares, screen, setAppState, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
-module.exports = { mount };
+module.exports = { mount, loadScreen };

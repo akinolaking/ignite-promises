@@ -1,3 +1,4 @@
+import { recap, journalLimit } from '../../modules/journey/index.mjs';
 import { apiCredentials, apiPath } from '../shared/request.mjs';
 // Clerk's browser bundles are hosted by the Frontend API encoded in its publishable key.
 // https://clerk.com/docs/js-frontend/getting-started/quickstart
@@ -68,6 +69,11 @@ export async function api(path, method = 'GET', data, signal) {
     if (Object.hasOwn(deletionErrors, code)) throw Object.assign(new Error(deletionErrors[code]),{code});
     throw new Error('Deletion status unavailable');
   }
+  if (reply.status === 409 && path==='/api/entries') {
+    const error=await reply.json().catch(()=>null);
+    if (!current(account)) throw new Error('Your session changed');
+    throw Object.assign(new Error('This day changed.'),{status:409, code:error?.code==='entry_changed'?'entry_changed':'reflection_locked'});
+  }
   if (reply.status === 403) {
     const result = await reply.json().catch(() => null);
     if (current(account) && ['mfa_required','staff_required','consent_required'].includes(result?.code)) {
@@ -105,15 +111,36 @@ function readAccess(result) {
     return { adFree: false, billingEnabled, access: 'unavailable' };
   }
   const access = result.adFree ? (result.access === 'subscription' ? 'subscription' : 'included') : 'free';
+  if (result.adFree && result.proUntil!=null) {
+    const deadline=Date.parse(result.proUntil);
+    if (!Number.isFinite(deadline) || deadline<=Date.now()) return {adFree:false,billingEnabled,access:'free'};
+    return { adFree:true, billingEnabled, access, proUntil:new Date(deadline).toISOString() };
+  }
   return { adFree: result.adFree, billingEnabled, access };
 }
 
-export async function refreshAccess() {
+// If a gateway month ends while the response is in transit, cap the
+// returned history as well as the badge. Never merge two snapshots that
+// could sit on opposite sides of a renewal or refund.
+export function scopedJourney(result) {
+  const access=readAccess(result);
+  const history=Array.isArray(result.history) ? result.history : [];
+  if (result.adFree===true && !access.adFree && result.proUntil!=null) {
+    const now=new Date();
+    const today=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+    const {from}=recap([], 'month', today);
+    const visible=history.filter(e=>e.day>=from && e.day<=today);
+    return {...access,history:visible,journalLimit:journalLimit(false),nextBefore:null,lockedCount:history.length-visible.length};
+  }
+  return {...access,history,journalLimit:result.journalLimit,nextBefore:result.nextBefore||null,lockedCount:result.lockedCount||0};
+}
+
+export async function refreshAccess(includeJourney=false) {
   const account = active;
-  const result = await api('/api/me?access=1');
+  const result = await api(includeJourney?'/api/me':'/api/me?access=1');
   if (!current(account)) throw new Error('Your session changed');
   account.plan = readAccess(result);
-  return account.plan;
+  return includeJourney ? scopedJourney(result) : account.plan;
 }
 
 export function mountPlans(element) {
@@ -199,13 +226,10 @@ export async function initAccount(callback) {
     try {
       const result = await api('/api/me');
       account.plan = readAccess(result);
-      Object.assign(state, account.plan);
+      Object.assign(state, scopedJourney(result));
       state.sync = result.sync === true;
-      state.journalLimit = result.journalLimit;
-      state.nextBefore = result.nextBefore || null;
-      state.lockedCount = result.lockedCount || 0;
+      state.entryRevisions = result.entryRevisions === true;
       state.profile = result.profile || {};
-      state.history = Array.isArray(result.history) ? result.history : [];
     } catch {
       Object.assign(state, readAccess({}));
       state.error = 'Could not load your account. Check your connection and reload.';

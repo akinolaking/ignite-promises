@@ -100,4 +100,60 @@ GRANT SELECT, INSERT, UPDATE (attempt_id,provider,state,session_id,redirect_url,
   plan_code,customer_id,payment_id,paid_until,revision,changed_at)
   ON public.promises_paid_checkouts TO promises_runtime;
 GRANT SELECT, INSERT ON public.promises_paid_billing_events TO promises_runtime;
+
+-- A verified Android message can locate only a receipt digest that was
+-- already bound by the authenticated member. Raw tokens never reach SQL.
+DROP POLICY IF EXISTS promises_play_lookup ON public.promises_test_checkouts;
+CREATE POLICY promises_play_lookup ON public.promises_test_checkouts FOR SELECT TO promises_runtime
+  USING (provider='googleplay' AND session_id ~ '^[a-f0-9]{64}$'
+    AND current_setting('app.user_id',true)='hook:play:'||session_id);
+
+-- Reconciliation claims only opaque attempt IDs from one ledger. The
+-- permission to claim never grants a member access to other owners' rows.
+-- A failed process leaves a short lease. Already verified grants have a
+-- separate hard expiry, independent of scheduler activity.
+DO $setup$
+DECLARE ledger text; rel text; context_key text; fn text;
+BEGIN
+  FOREACH ledger IN ARRAY ARRAY['test','paid'] LOOP
+    rel := 'promises_'||ledger||'_checkouts';
+    context_key := 'sweep:billing:'||ledger;
+    fn := 'promises_claim_'||ledger||'_checkouts';
+    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS next_review_at timestamptz NOT NULL DEFAULT now()',rel);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (next_review_at, attempt_id)
+       WHERE state IN (''open'',''paused'',''active'',''revoked'') AND provider IN (''stripe'',''paystack'')',rel||'_review',rel);
+    -- FORCE RLS also applies to the schema owner executing this narrowly
+    -- scoped function. The runtime cannot use this policy directly.
+    EXECUTE format('DROP POLICY IF EXISTS promises_claim_review ON public.%I',rel);
+    EXECUTE format('CREATE POLICY promises_claim_review ON public.%I TO %I
+       USING (current_setting(''app.user_id'',true)=%L AND state IN (''open'',''paused'',''active'',''revoked'')
+         AND provider IN (''stripe'',''paystack''))
+       WITH CHECK (current_setting(''app.user_id'',true)=%L)',rel,current_user,context_key,context_key);
+    EXECUTE format($create$
+      CREATE OR REPLACE FUNCTION public.%I()
+        RETURNS TABLE(gateway text, reference uuid)
+        LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $claim$
+        WITH due AS (
+          SELECT c.attempt_id FROM public.%I c
+          WHERE current_setting('app.user_id',true)=%L
+            AND c.state IN ('open','paused','active','revoked')
+            AND c.provider IN ('stripe','paystack')
+            AND c.next_review_at<=now()
+          ORDER BY c.next_review_at,c.attempt_id
+          LIMIT 12 FOR UPDATE SKIP LOCKED
+        )
+        UPDATE public.%I c
+          SET next_review_at=now()+CASE
+            WHEN c.state='active' AND c.paid_until>now()+interval '2 hours' THEN interval '1 hour'
+            WHEN c.state='revoked' OR (c.state='paused' AND c.changed_at<now()-interval '1 day') THEN interval '6 hours'
+            ELSE interval '10 minutes' END
+          FROM due WHERE c.attempt_id=due.attempt_id
+          RETURNING c.provider,c.attempt_id
+        $claim$
+    $create$,fn,rel,context_key,rel);
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%I() FROM PUBLIC',fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION public.%I() TO promises_runtime',fn);
+    EXECUTE format('GRANT UPDATE (next_review_at) ON public.%I TO promises_runtime',rel);
+  END LOOP;
+END; $setup$;
 COMMIT;

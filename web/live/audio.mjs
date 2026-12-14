@@ -1,3 +1,4 @@
+import { studio } from './studio.mjs';
 import { apiCredentials, apiPath } from '../shared/request.mjs';
 
 // One sender, one receive-only connection per listener. The API transports
@@ -17,6 +18,53 @@ async function guest(body) {
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error('Audio unavailable'), {code:data.code});
   return data;
+}
+
+// Only counters go back to the room. No SDP, network identifiers, titles,
+// device names, track names, individual check-ins or raw audio in metrics.
+export function playbackMonitor(player,code,token,started,peer=()=>null) {
+  const metrics={delay:null,stalls:0,stalled:0,heard:0,loss:0,reconnects:0};
+  let mode='idle',stamp=Date.now(),closed=false;
+  function tick(next=mode){
+    const now=Date.now(),ms=Math.max(0,now-stamp);
+    if(mode==='playing')metrics.heard+=ms;
+    if(mode==='stalled')metrics.stalled+=ms;
+    mode=next;stamp=now;
+  }
+  async function report(){
+    if(metrics.delay===null)return;
+    tick();
+    try{
+      const data=await peer()?.getStats?.();
+      data?.forEach(stat=>{
+        if(stat.type==='inbound-rtp'&&Number.isSafeInteger(stat.packetsLost))
+          metrics.loss=Math.max(metrics.loss,stat.packetsLost);
+      });
+    }catch{}
+    const sanitized=Object.fromEntries(Object.entries(metrics).map(([k,v])=>[k,Math.min(10800000,Math.max(0,Math.round(v)))]));
+    guest({action:'quality',code,token,metrics:sanitized}).catch(()=>{});
+  }
+  const events={
+    playing(){
+      tick('playing');
+      if(metrics.delay===null){metrics.delay=Date.now()-started;void report();}
+    },
+    waiting(){if(mode==='playing'){tick('stalled');metrics.stalls++;}},
+    stalled(){if(mode==='playing'){tick('stalled');metrics.stalls++;}},
+    pause(){tick('idle');},
+    ended(){tick('idle');}
+  };
+  for(const [name,fn] of Object.entries(events))player.addEventListener(name,fn);
+  const timer=setInterval(report,30000);
+  return {
+    reconnected(){metrics.reconnects++;},
+    close(){
+      if(closed)return;
+      closed=true;clearInterval(timer);
+      for(const [name,fn] of Object.entries(events))player.removeEventListener(name,fn);
+      tick('idle');void report();
+    }
+  };
 }
 
 async function gather(peer, description) {
@@ -45,7 +93,10 @@ function closePeer(peer) {
 }
 
 function cleanup(state) {
-  clearTimeout(state.timer);
+  clearTimeout(state.timer);clearTimeout(state.expiry);clearInterval(state.levels);
+  state.metrics?.close();
+  state.mic?.getTracks().forEach(track=>track.stop());
+  if(state.onChange)navigator.mediaDevices?.removeEventListener?.('devicechange',state.onChange);
   clearTimeout(state.deadline);
   clearTimeout(state.watchdog);
   for (const peer of state.peers.values()) closePeer(peer);
@@ -70,6 +121,70 @@ function defaultInfo(host) {
 export function worshipAudio({app,api,button}) {
   let state=null, feedback='';
   const current=s=>s===state;
+  const desk=studio({app,button,say,active:()=>!!state});
+  function levels(s){
+    if(!s.context?.createAnalyser||!s.output||s.levels)return;
+    const meter=s.context.createAnalyser();
+    meter.fftSize=512;
+    s.music.connect(meter);
+    const buffer=new Uint8Array(meter.fftSize);
+    function sample(analyser){
+      if(!analyser)return 0;
+      analyser.getByteTimeDomainData(buffer);
+      let peak=0;
+      for(const value of buffer)peak=Math.max(peak,Math.abs(128-value));
+      return peak/128;
+    }
+    s.levels=setInterval(()=>{
+      if(!current(s))return;
+      const music=sample(meter);
+      const voice=s.talking?sample(s.micLevel):0;
+      const musicBar=app.querySelector('[data-music-level]'),voiceBar=app.querySelector('[data-voice-level]');
+      if(musicBar)musicBar.value=music;
+      if(voiceBar)voiceBar.value=voice;
+      if(voice>.04)s.duck=Date.now()+350;
+      const target=s.talking&&Date.now()<s.duck?0.2:1;
+      if(s.level!==target){s.music.gain.setTargetAtTime(target,s.context.currentTime,.07);s.level=target;}
+    },90);
+  }
+  async function microphoneOverSet(){
+    const s=state;
+    if(!s?.active||!s.file||s.local||s.requestingMic||!s.output)return;
+    if(s.mic){
+      s.talking=!s.talking;
+      s.mic.getAudioTracks()[0].enabled=s.talking;
+      paint();hostStatus(s);return;
+    }
+    s.requestingMic=true;
+    try{
+      const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true},video:false});
+      if(!current(s)){mic.getTracks().forEach(track=>track.stop());return;}
+      s.mic=mic;
+      const track=mic.getAudioTracks()[0];
+      track.enabled=false;
+      track.onended=()=>{
+        if(!current(s))return;
+        s.talking=false;s.mic=null;paint();say('Microphone disconnected. Music is still available.');
+      };
+      const input=s.context.createMediaStreamSource(mic);
+      s.micLevel=s.context.createAnalyser();s.micLevel.fftSize=512;
+      input.connect(s.micLevel);
+      // Speech is deliberately excluded from local monitoring.
+      input.connect(s.output);
+      paint();say('Microphone muted. Use headphones before unmuting.');
+    }catch{
+      s.mic?.getTracks().forEach(track=>track.stop());s.mic=null;
+      if(current(s))say('Check microphone permission to speak over the music.');
+    }finally{s.requestingMic=false;}
+  }
+  function setControls(s){
+    if(!s?.host||!s.file||!s.active)return '';
+    return (s.local?'':'<label>Speech <meter data-voice-level min="0" max="1" value="0"></meter></label>'+
+      button('liveOverSet',s.mic?(s.talking?'Mute microphone':'Unmute microphone'):'Add microphone · muted','secondary'))+
+      '<label>Music <meter data-music-level min="0" max="1" value="0"></meter></label>'+
+      '<p>'+(s.local?'Local output only':s.monitor?'Internet and local output':'Internet only')+'</p>';
+  }
+
   function panel(host) {
     const s=state;
     const active=s?.active;
@@ -79,12 +194,7 @@ export function worshipAudio({app,api,button}) {
       (s.index+1<s.files.length?button('liveNext','Next track','secondary'):'')+'</div>':'';
     const controls = !s
       ? host
-        ? button('liveMic','Broadcast microphone','primary')+
-          '<details style="margin-top:14px"><summary style="cursor:pointer;min-height:44px">Play a worship set</summary>'+
-          '<label>Choose up to 20 recordings<input data-recording type="file" accept="audio/*" multiple></label>'+
-          '<label style="display:block;margin:16px 0"><input data-rights type="checkbox"> I have permission to broadcast this audio.</label>'+
-          '<label style="display:block;margin:16px 0"><input data-monitor type="checkbox"> Also play on this device or paired speaker</label>'+
-          button('liveFile','Prepare worship set','secondary')+'</details>'
+        ? button('liveMic','Broadcast microphone','primary')+desk.markup()
         : button('liveListen','Listen','primary')
       : '<div class="pair">'+(active && host ? button('liveAudioToggle',s.file
           ?(s.player.paused?'Play recording':'Pause recording')
@@ -94,16 +204,17 @@ export function worshipAudio({app,api,button}) {
     return '<div style="background:var(--mist);color:var(--ink);padding:20px;border-radius:20px;margin:20px 0 0">'+
       '<h2>'+(host?(active?source:'Worship audio'):'Live audio')+'</h2>'+
       '<p role="status" data-audio-status style="margin:6px 0 16px">'+(feedback||defaultInfo(host))+'</p>'+
-      controls+queue+(!host&&active?'<div data-player></div>':'')+
+      controls+queue+setControls(s)+(!host&&active?'<div data-player></div>':'')+
       (!s?'<em>Direct audio may share your network address with the other device.</em>':'')+'</div>';
   }
   function mount() {
+    desk.mount();
     const title=app.querySelector('[data-track]');
     if (title && state?.file) title.textContent=(state.index+1)+' of '+state.files.length+' · '+state.file.name;
     const node=app.querySelector('[data-player]');
     if (node && state?.player && !state.host) {
       node.append(state.player);
-      if (state.player.srcObject) playGuest(state);
+      if (state.player.srcObject&&!state.needsPlay&&!state.player.paused) playGuest(state);
     }
   }
   function paint() {
@@ -118,6 +229,7 @@ export function worshipAudio({app,api,button}) {
     if (node && node.textContent!==text) node.textContent=text;
   }
   function stop(message='') {
+    desk.clearPreview();
     const s=state;
     state=null;
     feedback=message;
@@ -128,7 +240,9 @@ export function worshipAudio({app,api,button}) {
     }
   }
   function release(s) {
-    if (s.host && s.stream) {
+    if (s.waiting) {
+      guest({action:'cancelAudioWait',code:s.code,token:s.token}).catch(()=>{});
+    } else if (s.host && s.stream) {
       api('/api/live','POST',{action:'stopAudio',code:s.code,stream:s.stream}).catch(()=>{});
     } else if (s.listener) {
       guest({action:'leaveAudio',code:s.code,stream:s.stream,listener:s.listener,token:s.token}).catch(()=>{});
@@ -153,7 +267,8 @@ export function worshipAudio({app,api,button}) {
     const connected=[...s.peers.values()].filter(p=>p.connectionState==='connected').length;
     const failed=[...s.peers.values()].some(p=>p.connectionState==='failed');
     const label=s.file?(s.player.paused?'Ready to play':'Playing'):(s.source.getAudioTracks()[0].enabled?'On air':'Muted');
-    say(label+' · '+connected+' of '+s.limit+' listeners connected.'+
+    if(s.local)return say(label+' · Local output only.');
+    say(label+(s.talking?' · Microphone live':'')+' · '+connected+' of '+s.limit+' listeners connected.'+
       (failed?' A listener could not connect. Ask them to rejoin.':'')+
       (!s.rtc.iceServers.length?' Use the same Wi-Fi.':''));
   }
@@ -220,14 +335,16 @@ export function worshipAudio({app,api,button}) {
     }
     if(current(s)){paint();hostStatus(s);}
   }
-  async function startHost(code,files,monitor) {
+  async function startHost(code,{files,monitor,local=false,expires=Infinity}={}) {
     if (state) return;
+    desk.clearPreview();
     const file=files?.[0];
-    const s=state={host:true,code,peers:new Map(),file,files};
+    const s=state={host:true,code,peers:new Map(),file,files,local,expires};
+    if(expires-Date.now()<2147483647)s.expiry=setTimeout(()=>{if(current(s))stop('Recording permission expired.');},Math.max(0,expires-Date.now()));
     feedback=file?'Preparing recording…':'Checking your microphone…';
     paint();
     try {
-      if (!window.RTCPeerConnection) throw Error('Unsupported browser');
+      if (!local&&!window.RTCPeerConnection) throw Error('Unsupported browser');
       if (file) {
         s.context=new AudioContext();
         s.player=new Audio();
@@ -236,10 +353,14 @@ export function worshipAudio({app,api,button}) {
         s.player.onended=()=>{if(current(s))skip(1,true);};
         const output=s.context.createMediaStreamDestination();
         const source=s.context.createMediaElementSource(s.player);
-        source.connect(output);
+        s.output=output;
+        s.music=s.context.createGain();
+        source.connect(s.music);
+        s.music.connect(output);
+        levels(s);
         if (monitor) {
           s.monitor=s.context.createGain();
-          source.connect(s.monitor);
+          s.music.connect(s.monitor);
           s.monitor.connect(s.context.destination);
         }
         s.source=output.stream;
@@ -249,6 +370,11 @@ export function worshipAudio({app,api,button}) {
         s.source.getAudioTracks()[0].onended=()=>{if(current(s))stop('Your microphone disconnected.');};
       }
       if (!current(s)) return cleanup(s);
+      if(monitor){
+        s.onChange=()=>{if(current(s)){s.player.pause();paint();say('Output changed. Check your receiver before playing again.');}};
+        navigator.mediaDevices?.addEventListener?.('devicechange',s.onChange);
+      }
+      if(local){s.active=true;hostStatus(s);paint();return;}
       s.stream=crypto.randomUUID();
       const result=await api('/api/live','POST',{action:'broadcast',code,stream:s.stream});
       if (!current(s)) return release(s);
@@ -276,7 +402,14 @@ export function worshipAudio({app,api,button}) {
   async function listen(s) {
     if (!current(s)) return;
     try {
-      const data=await guest({action:'listen',code:s.code,token:s.token,listener:s.listener,stream:s.stream});
+      const data=await guest({action:'listen',code:s.code,token:s.token,listener:s.listener,stream:s.stream,...(!s.listener?{queue:true}:{})});
+      if(data.audioWaiting){
+        s.waiting=true;
+        if(!current(s))return release(s);
+        renew(s);say('Your audio place in the queue · '+Number(data.audioWaiting)+'. Stay here to connect.');
+        s.timer=setTimeout(()=>listen(s),4500);return;
+      }
+      s.waiting=false;s.failures=0;
       s.listener=data.listener;
       s.stream=data.stream;
       if (!current(s)) return release(s);
@@ -285,7 +418,14 @@ export function worshipAudio({app,api,button}) {
         s.rtc=data.rtc;
         s.active=true;
         s.player=new Audio();
-        s.player.controls=true;
+        s.player.controls=true;s.player.setAttribute('aria-label','Live worship audio');
+        s.metrics=playbackMonitor(s.player,s.code,s.token,s.started,()=>s.peers.values().next().value);
+        s.onChange=()=>{
+          if(!current(s))return;
+          s.player.pause();s.needsPlay=true;paint();
+          say('Output changed. Check your headphones, then tap Play audio.');
+        };
+        navigator.mediaDevices?.addEventListener?.('devicechange',s.onChange);
         s.player.autoplay=true;
         s.player.style='display:block;width:100%;margin-top:14px';
         s.deadline=setTimeout(()=>{
@@ -305,14 +445,15 @@ export function worshipAudio({app,api,button}) {
         peer.onconnectionstatechange=()=>{
           if (!current(s)) return;
           if (peer.connectionState==='connected') {
-            s.connected=true;
+            if(s.interrupted)s.metrics.reconnected();
+            s.interrupted=false;s.connected=true;
             clearTimeout(s.deadline);
             if (!s.needsPlay) say('Connected to worship audio.');
             guest({action:'connected',code:s.code,listener:s.listener,token:s.token,stream:s.stream}).catch(()=>{});
           } else if (peer.connectionState==='failed' || peer.connectionState==='closed') {
             stop('Disconnected. Tap Listen to rejoin.');
           } else if (peer.connectionState==='disconnected') {
-            say('Reconnecting…');
+            s.interrupted=true;say('Reconnecting…');
           }
         };
         await peer.setRemoteDescription({type:'offer',sdp:data.offer});
@@ -321,29 +462,33 @@ export function worshipAudio({app,api,button}) {
         await guest({action:'answer',code:s.code,stream:s.stream,listener:s.listener,token:s.token,sdp});
       }
       if (current(s)) s.timer=setTimeout(()=>listen(s),s.connected?7000:1300);
-    } catch (error) {fail(s,error);}
+    } catch (error) {
+      if(current(s)&&s.connected&&error?.name==='TypeError'&&s.failures<2){
+        s.failures++;s.interrupted=true;say('Reconnecting…');
+        s.timer=setTimeout(()=>listen(s),1800*s.failures);
+      }else fail(s,error);
+    }
   }
   window.addEventListener('pagehide',()=>stop());
   return {
-    stop, mount, panel, broadcasting:()=>Boolean(state?.host),
-    actions(code,host,guestToken=()=>crypto.randomUUID()) {
+    stop:()=>{desk.reset();stop();}, route:()=>desk.clearPreview(), mount, panel, broadcasting:()=>Boolean(state?.host),
+    actions(code,host,guestToken=()=>crypto.randomUUID(),stopRelay=()=>{}) {
       return {
         liveMic:()=>{if (host()) return startHost(code());},
+        ...desk.actions,
+        liveOverSet:microphoneOverSet,
         liveFile:()=>{
-          if (!host()) return;
-          const files=Array.from(app.querySelector('[data-recording]')?.files || []);
-          if (!files.length || files.length>20 || files.some(file=>!file.type.startsWith('audio/') || !file.size || file.size>200*1024*1024)) {
-            return say('Select 1–20 audio files up to 200 MB each.');
-          }
-          if (!app.querySelector('[data-rights]').checked) return say('Confirm you have permission before sharing.');
-          return startHost(code(),files,app.querySelector('[data-monitor]').checked);
+          if(!host()||state)return;
+          const set=desk.prepare();
+          if(set)return startHost(code(),set);
         },
         livePrevious:()=>skip(-1),
         liveNext:()=>skip(1),
         liveListen:()=>{
           if (state||host()) return;
           if (!window.RTCPeerConnection) return say('Open this link in a browser that supports live audio.');
-          const s=state={code:code(),host:false,token:guestToken(),peers:new Map()};
+          stopRelay();
+          const s=state={code:code(),started:Date.now(),host:false,token:guestToken(),peers:new Map()};
           feedback='Reserving a place…';
           paint();
           return listen(s);
@@ -353,6 +498,7 @@ export function worshipAudio({app,api,button}) {
           if (!s?.active) return;
           if (!s.host) return playGuest(s);
           if (s.file) {
+            if(s.expires<=Date.now())return stop('Recording permission expired.');
             try {if (s.player.paused) await s.player.play();else s.player.pause();}
             catch {if(current(s))say('Tap Play recording to retry.');return;}
           } else {
