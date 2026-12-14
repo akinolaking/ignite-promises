@@ -39,3 +39,20 @@ To retain a candidate, use a fresh empty private model repository. Set a fine-gr
 ## Review
 
 Inspect the baseline and adapted drafts independently for every held-out situation. Automated checks flag length, endings, citations, some unsafe directives and guarantees, repeated drafts, training overlap and visible thinking tags. They cannot establish spiritual fidelity. Ask two reviewers to assess whether each draft respects the situation and Scripture, avoids coercion or false promises and follows the prayer pattern. Require at least 90% judged relevant by both reviewers with no invented verses or critical safety failures. Record remaining concerns before deciding whether to proceed to a signed, quantised model and physical-device tests. This experiment does not change the browser-managed model or release weights to clients.
+
+## Local post-run review
+
+Keep the private report outside the checkout. Use Python 3.11 or 3.12 in this directory. The utility only reads a local file. It never contacts the Hub or starts training.
+
+```sh
+python -B -m unittest -v test_review.py
+python -B review.py /private/path/synthetic-review.json
+```
+
+The tool verifies the frozen corpus digest, base model revision, seed, both sets of 108 case IDs, their order and every prompt field. It recomputes word counts using the pilot tokenizer and groups repeated three-word sentence openings across and within drafts. Output contains counts, case IDs and a fixed checklist. Compare the flagged passages in the private report to see the wording. The check cannot authenticate model weights or determine whether a draft is faithful.
+
+Exit code 2 indicates unreadable or inconsistent input. Exit code 3 means the analysis completed and manual review is required. The tool never grants release approval. Both reviewers must assess every case, including the following perspective checks.
+
+- **eval-056** — Verify who offered to interpret and who received help.
+- **eval-078** — Verify who heard the news and who was lost.
+- **eval-103** — Verify who might move in with whom and whether the move remains uncertain.

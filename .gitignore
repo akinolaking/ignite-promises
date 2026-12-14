@@ -12,3 +12,13 @@ dist/
 mobile/android/
 mobile/ios/
 public/
+
+# Private pilot artefacts and mobile signing material
+synthetic-review.json
+*.safetensors
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+*.p8
+credentials.json

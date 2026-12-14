@@ -30,7 +30,7 @@ jobs:
       - name: Synthetic corpus and held-out cases
         working-directory: training/prayer
         run: |
-          python -B -m unittest test_pilot.py
+          python -B -m unittest test_pilot.py test_review.py
           python -B fit_topics.py
           git diff --exit-code -- ../../modules/recommendations/topic-head.mjs
       - name: Mobile packages
