@@ -908,6 +908,7 @@ initAccount(next=>{
     else if(page==='gate'&&account.userId)voice();
     else if(workspace)live.home();
     else if(returnToSetup&&account.userId){you();notice('Choose your name and weekly rhythm, or return to Today.');}
+    else if(first&&account.userId&&Object.hasOwn(destinations,page))actions[page]();
     else if(account.userId&&page==='you'&&!first)you();
     else today();
   }else if(page==='gate')voice();

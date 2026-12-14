@@ -63,7 +63,7 @@ function mockSpeech(t, window) {
   return mic;
 }
 
-async function openApp(t, { adFree = false, modern = false, failSave = false, url = origin + '/Promises.html', firstVisit = false, enter = true } = {}) {
+async function openApp(t, { adFree = false, modern = false, failSave = false, url = origin + '/Promises.html', firstVisit = false, enter = true, waitForMember } = {}) {
   // jsdom does not load external resources or execute embedded scripts by default.
   const { window } = new JSDOM(html, { url, pretendToBeVisual: true });
   const { document } = window;
@@ -96,7 +96,10 @@ async function openApp(t, { adFree = false, modern = false, failSave = false, ur
       const key = adFree ? 'pk_test_' + btoa('example.clerk.accounts.dev$') : null;
       return Response.json({ clerkPublishableKey: key });
     }
-    if (adFree && url === origin + '/api/me') return Response.json({ adFree, sync: true, history: [], profile: {}, ...(modern?{journalLimit:2000}:{}) });
+    if (adFree && url === origin + '/api/me') {
+      if(waitForMember)await waitForMember;
+      return Response.json({ adFree, sync: true, history: [], profile: {}, ...(modern?{journalLimit:2000}:{}) });
+    }
     if (modern && url === origin + '/api/operations') return Response.json({version:'test',consent:{version:'test'}});
     if (modern && url === origin + '/api/entries' && failSave) {
       failSave = false;
@@ -426,6 +429,20 @@ test('returning members bypass onboarding on a direct link and settings retain t
   await click('today');await click('you');
   app.querySelector('#name').value='Guest';await click('prefs');
   assert.equal(app.dataset.screen,'you');assert.equal(app.querySelector('#name').value,'Guest');
+});
+
+test('a returning browser keeps the section chosen while account data loads',async t=>{
+  let accountLoaded;
+  const waitForMember=new Promise(resolve=>{accountLoaded=resolve;});
+  const {app,click,find}=await openApp(t,{adFree:true,enter:false,waitForMember});
+  await click('you');
+  assert.equal(app.dataset.screen,'you');
+  assert.match(app.textContent,/Loading account/);
+  accountLoaded();
+  await wait(0);
+  assert.equal(app.dataset.screen,'you');
+  await find('[data-act=account]');
+  assert.equal(app.querySelector('nav [aria-current=page]').textContent,'You');
 });
 
 test('Console root opens hosting, with independent routing for a personal app link',async t=>{
