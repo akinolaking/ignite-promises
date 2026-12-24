@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const {createHash}=require('node:crypto');
-const {mount}=require('./harness.cjs');
+const {mountMember}=require('./member-session.cjs');
 let manifestFor,pin,manifest;
 const {prayerPackRelease,releaseLocation,installPack,verifyModel,connectionAllowed,readManifest}=require('../../mobile/modelPack.mjs');
 
@@ -81,16 +81,18 @@ function fixture(missing=8){
   return {calls,deps,installed,partial,closed:()=>openHandles===0,bytesRead:()=>bytesRead};
 }
 
-test('no approved release is built in. You shows no download action and makes no network request',async t=>{
+test('offline files for signed-in members offer no prayer download and make no additional network requests without a release',async t=>{
   assert.equal(prayerPackRelease,null);
-  const app=await mount(t,{respond:()=>assert.fail('Unexpected network call')});
-  await app.tap('you');await app.tap('Offline files');
+  const app=await mountMember(t);
+  const calls=app.calls.length;
+  await app.tap('you');await app.tap('Account settings');await app.tap('Storage and offline use');await app.tap('Offline files');
   app.has('Guided prayers');
   app.has('Pray offline without downloading anything.');
   app.has('Your first voice check-in needs a 32 MB download.');
   assert.doesNotMatch(app.screen(),/model|Whisper|app version|Download prayer files|this build/i);
   assert.equal(app.speechLoads(),0);
-  await app.tap('Back');app.has('Your first name');
+  assert.equal(app.calls.length,calls);
+  await app.tap('Back');app.has('Storage and offline use');
   const work=fixture();
   await assert.rejects(installPack(null,work.deps,{signal:new AbortController().signal}),/unavailable/);
   assert.equal(work.calls.length,0);

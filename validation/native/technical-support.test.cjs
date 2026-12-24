@@ -60,8 +60,8 @@ async function mountSupport(t,respond,{initial={},backRef}={}){
 test('only scoped reads, redacted rows and explicit verified claim / resolve transitions',async t=>{
   const replies=[queue(),{id},queue([mine]),{id},queue([])];
   const ui=await mountSupport(t,()=>replies.shift());
-  assert.deepEqual(ui.bodies(),[read]);assert.match(ui.screen(),/p95 310 ms/);
-  assert.match(ui.screen(),/08:00 POST live  ·  504  ·  310 ms/);
+  assert.deepEqual(ui.bodies(),[read]);assert.match(ui.screen(),/95% within 310 ms/);
+  assert.match(ui.screen(),/08:00 POST Live  ·  504  ·  310 ms/);
   assert.doesNotMatch(ui.screen(),/PRIVATE|abcdef01|0000-4000/);
   await ui.tap('Audio');
   assert.match(ui.screen(),/Peak 310 ms/);

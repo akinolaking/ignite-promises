@@ -114,17 +114,12 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   }
 }
 
-const guest = {
+const signedOut = {
   ...empty, userId: null, name: '', configured: false, ready: true, error: '',
   connected: !!base, production, base,
   api: (path, method, data, operation) => request(path, method, data, null, null, operation),
   signIn: disabled, signUp: disabled, signOut: disabled, refreshAccess: disabled,
 };
-export const offlineGuest = {
-  ...guest, connected:false, base:null, offline:true,
-  api:async()=>{throw new Error('Return online to use this feature.');},
-};
-
 // This subtree is keyed by the Clerk session. Signing out or switching accounts
 // unmounts the previous journal, cancels its requests and discards its drafts.
 function AccountSession({ children, session, user, signOut, setup }) {
@@ -259,7 +254,7 @@ function AccountSession({ children, session, user, signOut, setup }) {
   }
   const ready = !session || !base || !!cloud;
   const account = {
-    ...guest, ...cloud, configured: true, ready, api, refreshAccess, changePause,
+    ...signedOut, ...cloud, configured: true, ready, api, refreshAccess, changePause,
     auth: session ? undefined : nativeAccess({signIn, signUp, startSSOFlow, setup,
       active: () => !!owner.current && !owner.current.signal.aborted && !owner.current.session}),
     email: user?.primaryEmailAddress?.emailAddress || '',
@@ -281,10 +276,10 @@ function HostedAccounts({ children }) {
     if (isLoaded && setup.current && setup.current.sessionId !== sessionId) setup.current = null;
   }, [isLoaded, sessionId]);
   if (!isLoaded || (isSignedIn && (session?.id !== sessionId || user?.id !== userId))) {
-    return children({ ...guest, configured: true, ready: false });
+    return children({ ...signedOut, configured: true, ready: false });
   }
   return (
-    <AccountSession key={isSignedIn ? sessionId : 'guest'} session={isSignedIn ? session : null}
+    <AccountSession key={isSignedIn ? sessionId : 'signed-out'} session={isSignedIn ? session : null}
       user={isSignedIn ? user : null} signOut={signOut} setup={setup}>
       {children}
     </AccountSession>
@@ -293,10 +288,10 @@ function HostedAccounts({ children }) {
 
 export function Accounts({ children }) {
   // Expo Go does not own the installed app's custom authentication scheme.
-  if (process.env.EXPO_PUBLIC_BUILD_CHANNEL==='production' && (!production || !key || isRunningInExpoGo())) {
-    return children({...offlineGuest,configurationError:true});
+  if (!key || !base || isRunningInExpoGo() ||
+      (process.env.EXPO_PUBLIC_BUILD_CHANNEL==='production' && !production)) {
+    return children({...signedOut,configurationError:true});
   }
-  if (!key || isRunningInExpoGo()) return children(guest);
   return (
     <ClerkProvider publishableKey={key} tokenCache={tokenCache}>
       <HostedAccounts>{children}</HostedAccounts>

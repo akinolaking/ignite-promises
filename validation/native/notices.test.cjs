@@ -12,6 +12,18 @@ const host='https://ignite-promises-testing.vercel.app';
 const noticeURL=section=>host+'/web/operations-notices.html#'+section;
 const unavailable=()=>Response.json({}, {status:503});
 
+test('the member gate blocks signed-out access even with stale account permissions',async t=>{
+  const {MemberGate}=loadScreen('MemberCare',{react:React,'./Arrival':{},'./MemberProfile':{},
+    './DeviceGate':{useDeviceVisible:()=>true},'expo-secure-store':{},'expo-crypto':{},
+    'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'react-native-svg':{},
+    '@expo/vector-icons/Feather':'Icon','react-native':{Text:'Text',StyleSheet:{create:value=>value}}});
+  let tree;
+  const account={userId:null,operations:true,api:()=>assert.fail('Signed-out members cannot load private notices')};
+  await act(async()=>{tree=create(React.createElement(MemberGate,{account},()=>assert.fail('Opened the member area')));});
+  t.after(async()=>{await act(async()=>tree.unmount());});
+  assert.equal(tree.root.findByType('Text').children.join(''),'Sign in to continue.');
+});
+
 for(const down of [true,false]){
   test('read-only data choices remain available with '+(down?'a failed account lookup':'a legacy account'),async t=>{
     const app=await mount(t,{signedIn:true,respond:({method,url})=>{
@@ -20,9 +32,10 @@ for(const down of [true,false]){
     }});
     if(!down){await app.tap('you');await app.tap('Privacy and data');}
     if(down){
-      app.has('Your account is unavailable');
-      app.has('Closing the app clears them.');
-      app.has('Reconnect and try again to open your account.');
+      app.has('We couldn’t verify this account');
+      app.has('You can still read the notices here.');
+      app.has('Reconnect to verify your account.');
+      assert.doesNotMatch(app.screen(), /Continue .*guest/);
     }else app.has('you can’t change your data choices right now');
     await app.tap(sections.privacy);
     app.has('Guest check-ins use the current session.');
@@ -34,12 +47,13 @@ for(const down of [true,false]){
   });
 }
 
-test('offline guest notices match every published paragraph, heading, address and edition without opening a browser',async t=>{
+test('offline signed-in notices match every published paragraph, heading, address and edition without opening a browser',async t=>{
   const file=readFileSync(join(__dirname,'../../web/operations-notices.html'),'utf8');
   const edition=file.match(/<small>(.*?)<\/small>/)[1];
-  const app=await mount(t,{testingHost:true,configured:true,authLoaded:false,online:false,firstUse:true,
-    respond:()=>assert.fail('Offline mode must not request the notices')});
-  await app.tap('Continue offline as guest');await app.tap('you');
+  const app=await mount(t,{signedIn:true,online:false,respond:unavailable});
+  app.has('We couldn’t verify this account');
+  assert.doesNotMatch(app.screen(), /Continue .*guest/);
+  const callsAtOpen=app.calls.length;
   for(const [section,label] of Object.entries(sections)){
     const expanded=()=>app.root.findByProps({accessibilityLabel:label}).props.accessibilityState.expanded;
     assert.equal(expanded(),false);
@@ -60,7 +74,7 @@ test('offline guest notices match every published paragraph, heading, address an
     assert.equal(expanded(),false);
   }
   assert.deepEqual(app.links,[]);
-  assert.deepEqual(app.calls,[]);
+  assert.equal(app.calls.length,callsAtOpen);
 });
 
 test('a trusted preview opens exactly the requested public notices',async t=>{
@@ -92,7 +106,7 @@ test('without any account configuration all four notices remain available locall
   for(const label of Object.values(sections)){
     await press(label);
     assert.match(screen(),/Close notice/);
-    assert.doesNotMatch(screen(),/Try the online notice again|Your account is unavailable/);
+    assert.doesNotMatch(screen(),/Try the online notice again|You can still read the notices here/);
     await press('Close notice');
   }
   assert.deepEqual(links,[]);
@@ -123,6 +137,7 @@ test('a failed consent status request allows reading notices before retrying wit
     return ++attempts===1?unavailable():Response.json({version:'current',consent:{version:'current'}});
   }});
   app.has('Your notices couldn’t load.');
+  assert.doesNotMatch(app.screen(), /Continue .*guest/);
   await app.tap(sections.privacy);
   app.has('Guest check-ins use the current session.');
   assert.equal(attempts,1);

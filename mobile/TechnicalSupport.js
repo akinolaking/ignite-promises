@@ -9,7 +9,12 @@ import {useDeviceVisible} from './DeviceGate';
 const blue='#4148E8',green='#186860',soft='#60677D',ink='#11162B',rule='#E2E4EE';
 const categories={audio:'Audio',accounts:'Accounts',billing:'Billing',ai:'AI',sync:'Sync',security:'Security'};
 const outcomes={recovered:'Recovered',mitigated:'Mitigated',duplicate:'Duplicate','false-alarm':'False alarm'};
-const routes=new Set(['config','account','me','entries','operations','cockpit','ministry','partners','billing','stripeWebhook','paystackWebhook','live','media','unknown']);
+const services=Object.freeze({
+  config:'App settings',account:'Account',me:'Profile',entries:'Journey',operations:'Care',
+  cockpit:'Staff Console',ministry:'Ministry',partners:'Prayer partners',billing:'Billing',
+  stripeWebhook:'Stripe payments',paystackWebhook:'Paystack payments',live:'Live',media:'Media',unknown:'Other'
+});
+const knownRoute=route=>typeof route==='string'&&Object.hasOwn(services,route);
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const natural=value=>Number.isSafeInteger(value)&&value>=0;
 const incidentLabel=item=>'Incident '+item.id.slice(0,8).toUpperCase();
@@ -17,7 +22,7 @@ const time=ms=>new Date(ms).toISOString().slice(11,16);
 const assignment=item=>item.mine?'Assigned to you':item.claimed?'Assigned to a colleague':'Unassigned';
 const refused='This account doesn’t have technical support access.';
 const stale='This view has expired. Refresh to check your access.';
-const uncertain='Couldn’t verify that change. Refresh the queue before trying again.';
+const uncertain='Couldn’t verify your changes. Refresh to check.';
 
 // The cockpit also serves other workspaces. Never retain the raw response,
 // arbitrary log text, staff names, case payloads or member information.
@@ -31,10 +36,10 @@ function readQueue(value){
     return {id:row.id,category:categories[row.category],urgent:row.priority==='urgent',
       claimed:row.claimed,mine:row.mine===true,trace:uuid(row.trace)?row.trace:null};
   });
-  const health=value.health.filter(row=>routes.has(row?.route)&&
+  const health=value.health.filter(row=>knownRoute(row?.route)&&
     [row.total,row.failures,row.p95,row.ok,row.denied,row.throttled].every(natural))
     .map(({route,total,failures,p95,ok,denied,throttled})=>({route,total,failures,p95,ok,denied,throttled}));
-  const events=value.events.filter(row=>routes.has(row?.route)&&['GET','POST','PUT','DELETE','OTHER'].includes(row.method)&&
+  const events=value.events.filter(row=>knownRoute(row?.route)&&['GET','POST','PUT','DELETE','OTHER'].includes(row.method)&&
     natural(row.status)&&row.status>=100&&row.status<600&&natural(row.ms)&&uuid(row.id)&&
     typeof row.at==='string'&&Number.isFinite(Date.parse(row.at)))
     .map(({id,at,route,method,status,ms})=>({id,at:Date.parse(at),route,method,status,ms}))
@@ -46,7 +51,7 @@ function failure(error,writing){
   if(error?.status===401)return 'Your session ended. Sign in again.';
   if(error?.code==='mfa_required')return 'Sign in again with two-step verification.';
   if(error?.status===403)return refused;
-  if(error?.status===409)return 'This incident changed. Refresh to see its current assignment.';
+  if(error?.status===409)return 'This incident changed. Refresh to see who’s handling it.';
   if(error?.status===429)return 'Too many requests. Wait a moment before refreshing.';
   return writing?uncertain:'Couldn’t load support data. Check your connection and retry.';
 }
@@ -60,12 +65,12 @@ function Action({children,onPress,quiet=false}){
 
 function Events({rows,limit}){
   return <>
-    <Text style={s.logTitle}>Redacted event log</Text>
-    {!rows.length&&<Text style={s.note}>No requests to show.</Text>}
+    <Text style={s.logTitle}>Recent requests</Text>
+    {!rows.length&&<Text style={s.note}>No recent requests.</Text>}
     {rows.slice(0,limit).map(row=><View key={row.id} style={s.logRow}>
       <Text style={[s.note,{width:78}]}>{time(row.at)}</Text>
       <Text style={[s.body,s.flex,row.status<300&&row.status>=200&&s.green]}>
-        {row.method} {row.route}  ·  {row.status}  ·  {row.ms} ms
+        {row.method} {services[row.route]}  ·  {row.status}  ·  {row.ms} ms
       </Text>
     </View>)}
   </>;
@@ -87,7 +92,7 @@ function Overview({data,open,refresh}){
     <Text style={s.logTitle}>Service health  ·  Last 15 minutes</Text>
     {!data.health.length&&<Text style={s.note}>No recent traffic.</Text>}
     {data.health.map(row=><View key={row.route} style={s.health}>
-      <Text style={s.body}>{row.route}  ·  {row.total} requests  ·  p95 {row.p95} ms</Text>
+      <Text style={s.body}>{services[row.route]}  ·  {row.total} {row.total===1?'request':'requests'}  ·  95% within {row.p95} ms</Text>
       <Text style={s.note}>{row.ok} OK  ·  {row.denied} denied  ·  {row.throttled} limited  ·  {row.failures} failed</Text>
     </View>)}
     <Events rows={data.events}/>
@@ -98,7 +103,7 @@ function Overview({data,open,refresh}){
 // Only a matching request ID connects an incident to a route. The API reports
 // elapsed times, not reconnect attempts. Keep the plot and its units explicit.
 function Trend({rows}){
-  if(rows.length<2)return <Text style={s.noChart}>Two or more requests are needed to compare response times.</Text>;
+  if(rows.length<2)return <Text style={s.noChart}>Response times appear after two requests.</Text>;
   const peak=Math.max(...rows.map(row=>row.ms));
   const points=rows.slice().reverse().map((row,i)=>[5+344*i/(rows.length-1),128-120*row.ms/(peak||1)]);
   const path='M'+points.map(point=>point.join(' ')).join('L');
@@ -121,7 +126,7 @@ function Detail({data,item,act,choose}){
     <Text style={s.title}>{item.category} incident</Text>
     <Text style={s.subtitle}>{incidentLabel(item)}  ·  {item.urgent?'Urgent':'Standard'}</Text>
     <View style={s.range}>
-      <Text style={[s.section,s.flex,s.green]}>{route||'All routes'}</Text>
+      <Text style={[s.section,s.flex,s.green]}>{route?services[route]:'All services'}</Text>
       {!!rows.length&&<Text style={s.note}>{time(rows.at(-1).at)} – {time(rows[0].at)} UTC</Text>}
     </View>
     <Trend rows={rows}/>
@@ -142,7 +147,7 @@ function Resolution({item,act}){
       <Text style={[s.body,s.flex]}>{label}</Text>
       <MaterialIcons size={22} color={blue} name={value===outcome?'radio-button-checked':'radio-button-unchecked'}/>
     </Pressable>)}
-    <Text style={s.explain}>Confirming removes the incident from the open queue.</Text>
+    <Text style={s.explain}>This closes the incident.</Text>
     {!!outcome&&<Action onPress={()=>act({action:'resolveIncident',id:item.id,resolution:outcome})}>Confirm resolution</Action>}
   </>;
 }
@@ -150,17 +155,17 @@ function Resolution({item,act}){
 function Receipt({item,close}){
   return <>
     <Text style={s.title}>{incidentLabel(item)}</Text>
-    <Text style={s.subtitle}>{item.category} operations</Text>
+    <Text style={s.subtitle}>{item.category} incident</Text>
     <Svg width="100%" height={103} viewBox="0 0 354 103" style={{marginTop:59}} accessible={false}>
       <Path d="M1 55H38L50 43L60 85L74 11L87 53L116 53L129 38L140 65L150 51H350"
         stroke="#287963" strokeLinejoin="round" strokeLinecap="round" fill="none" strokeWidth={2}/>
       <Circle cx={347} cy={51} r={6} fill={green}/>
     </Svg>
     <Text accessibilityLiveRegion="polite" style={s.result}>Resolved  ·  {outcomes[item.resolution]}</Text>
-    <Text style={s.explain}>The incident has left the open queue. The redacted event log is available to the support team.</Text>
+    <Text style={s.explain}>Support staff can still review recent requests.</Text>
     <View style={s.lock}>
       <MaterialIcons name="lock" size={20} color={soft}/>
-      <Text style={[s.note,s.flex]}>No account details or care messages are included in this record.</Text>
+      <Text style={[s.note,s.flex]}>This record excludes account details and care messages.</Text>
     </View>
     <Action quiet onPress={close}>Return to incidents</Action>
   </>;

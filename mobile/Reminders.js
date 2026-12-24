@@ -99,7 +99,7 @@ function ReminderForm({userId}) {
 
 export function Reminders({account}) {
   const userId=account?.paused||account?.expired?null:account?.userId;
-  return <ReminderForm key={userId||'guest'} userId={userId}/>;
+  return <ReminderForm key={userId||'signed-out'} userId={userId}/>;
 }
 
 const text={fontFamily:sansFamily,color:ink,letterSpacing:-.3};

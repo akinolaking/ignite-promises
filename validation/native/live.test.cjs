@@ -9,6 +9,25 @@ const { act } = require('react-test-renderer');
 const { liveHandler } = require('../../server/modules/live/index.mjs');
 const { mount } = require('./harness.cjs');
 
+// Both hosts and listeners enter through the same verified member gate. The
+// room's participant token stays separate from the member's Clerk session.
+const version='2026-12-14.2';
+function memberRead(req,adFree=false) {
+  if(!['/v1/me','/v1/me?access=1','/v1/operations'].includes(req.url))return;
+  assert.equal(req.method,'GET');
+  assert.equal(req.headers.authorization,'Bearer test-token');
+  if(req.url==='/v1/operations')return Response.json({
+    version,consent:{version,training:false},ministers:[],requests:[]
+  });
+  return Response.json({profile:{name:'Ada',age:27,gender:'undisclosed'},history:[],
+    sync:true,adFree,access:adFree?'included':'free',journalLimit:adFree?2000:140});
+}
+
+function memberEntry(app){
+  assert.deepEqual(app.calls.map(req=>req.url),['/v1/me','/v1/operations']);
+  assert.ok(app.calls.every(req=>req.headers.authorization==='Bearer test-token'));
+}
+
 // Adapt Neon tagged templates to PostgreSQL parameters. Keep statements lazy so
 // the server's transaction([...]) executes every operation on one transaction.
 function postgres(db) {
@@ -38,9 +57,8 @@ function backend(db,{userId='host',adFree=false,env={},allowErrors=false}={}) {
   const shares = [];
   let room;
   async function respond(req) {
-    if (req.url === '/v1/me' || req.url === '/v1/me?access=1') {
-      return Response.json({ profile: {}, history: [], sync: true, adFree, access: adFree?'included':'free' });
-    }
+    const account=memberRead(req,adFree);
+    if(account)return account;
     assert.ok(req.url.startsWith('/v1/live'));
     if (req.method === 'GET' || ['share','join','report','depart'].includes(req.body?.action)) {
       assert.equal(req.headers.authorization, undefined);
@@ -61,7 +79,7 @@ function backend(db,{userId='host',adFree=false,env={},allowErrors=false}={}) {
   return { respond, shares, room: () => room };
 }
 
-test('a host and three participants share, change, withdraw and end a Live session', { timeout: 45000 }, async t => {
+test('a host and three signed-in participants share, change, withdraw and end a Live session', { timeout: 45000 }, async t => {
   const db = new PGlite();
   try {
     await db.exec(readFileSync(path.resolve(__dirname, '../../db/live.sql'), 'utf8'));
@@ -78,29 +96,30 @@ test('a host and three participants share, change, withdraw and end a Live sessi
     host.has('0 responses');
     assert.equal(room().moodId, 'sad');
 
-    const guests = [];
+    const listeners = [];
     for (let i = 0; i < 3; i++) {
-      const guest = await mount(t, { respond, platform: i % 2 ? 'ios' : 'android' });
-      guests.push(guest);
-      await guest.tap('Go live');
-      await guest.input(room().code.toLowerCase());
-      await guest.tap('Join session');
-      guest.has('Morning service');
-      guest.has('Psalm 147:3');
-      await guest.tap('Hope');
-      await guest.tap('Share theme');
-      guest.has('Shared');
+      const listener = await mount(t, { signedIn:true, respond, platform: i % 2 ? 'ios' : 'android' });
+      memberEntry(listener);
+      listeners.push(listener);
+      await listener.tap('Go live');
+      await listener.input(room().code.toLowerCase());
+      await listener.tap('Join session');
+      listener.has('Morning service');
+      listener.has('Psalm 147:3');
+      await listener.tap('Hope');
+      await listener.tap('Share theme');
+      listener.has('Shared');
       assert.equal(shares.at(-1).total, i + 1);
       assert.deepEqual(shares.at(-1).counts, i < 2 ? {} : { hope: 3 });
     }
 
-    const guest = guests.at(-1);
-    await guest.tap('Comfort');
-    await guest.tap('Update theme');
-    guest.has('3 responses');
+    const listener = listeners.at(-1);
+    await listener.tap('Comfort');
+    await listener.tap('Update theme');
+    listener.has('3 responses');
     assert.deepEqual(shares.at(-1).counts, {});
-    await guest.tap('Withdraw my theme');
-    guest.has('2 responses');
+    await listener.tap('Withdraw my theme');
+    listener.has('2 responses');
     const rowCount = async () => (await db.query('SELECT count(*)::int AS n FROM promises_live_themes')).rows[0].n;
     assert.equal(await rowCount(), 2);
 
@@ -108,22 +127,22 @@ test('a host and three participants share, change, withdraw and end a Live sessi
     host.has('This session has ended');
     assert.equal(await rowCount(), 0);
     // Leave the real nine-second refresh timer running to exercise the
-    // guest polling path independently of the host's POST response.
+    // listener polling path independently of the host's POST response.
     const deadline = Date.now() + 15000;
-    while (Date.now() < deadline && guests.some(g => !g.screen().includes('This session has ended'))) {
+    while (Date.now() < deadline && listeners.some(g => !g.screen().includes('This session has ended'))) {
       await act(async () => wait(200));
     }
-    for (const g of guests) g.has('This session has ended');
+    for (const g of listeners) g.has('This session has ended');
   } finally {
     await db.close();
   }
 });
 
-test('a relay guest starts the approved player explicitly, then releases it and their seat',async t=>{
+test('a signed-in listener starts the approved player explicitly, then releases it and their seat',async t=>{
   const room={code:'AB1234',title:'Outdoor worship',counts:{},total:0,ended:false,admissionRequired:true};
   const playback='https://media.mypromises.xyz/v1/AB1234/'+randomUUID()+'.mp3?ticket=sample';
-  const guest=await mount(t,{respond:async req=>{
-    if(req.url==='/v1/me')return Response.json({});
+  const listener=await mount(t,{signedIn:true,respond:async req=>{
+    const account=memberRead(req);if(account)return account;
     assert.equal(req.headers.authorization,undefined);
     if(req.method==='GET')return Response.json(room);
     if(req.body.action==='depart')return Response.json({code:room.code,ok:true});
@@ -131,16 +150,17 @@ test('a relay guest starts the approved player explicitly, then releases it and 
     assert.equal(req.body.action,'join');
     return Response.json({...room,admitted:true,playback});
   }});
-  await guest.tap('Go live');
-  await guest.input(room.code);
-  await guest.tap('Join session');
-  assert.deepEqual(guest.liveAudio,[]);
-  await guest.tap('Listen to worship audio');
-  guest.has('Listening to worship audio');
-  assert.deepEqual(guest.liveAudio,[{play:playback}]);
-  await guest.tap('Leave session');
-  assert.deepEqual(guest.liveAudio,[{play:playback},{release:playback}]);
-  assert.equal(guest.calls.at(-1).body.action,'depart');
+  memberEntry(listener);
+  await listener.tap('Go live');
+  await listener.input(room.code);
+  await listener.tap('Join session');
+  assert.deepEqual(listener.liveAudio,[]);
+  await listener.tap('Listen to worship audio');
+  listener.has('Listening to worship audio');
+  assert.deepEqual(listener.liveAudio,[{play:playback}]);
+  await listener.tap('Leave session');
+  assert.deepEqual(listener.liveAudio,[{play:playback},{release:playback}]);
+  assert.equal(listener.calls.at(-1).body.action,'depart');
 });
 
 test('protected native gatherings keep the pass separate, display a QR and require a host decision',async t=>{
@@ -148,7 +168,7 @@ test('protected native gatherings keep the pass separate, display a QR and requi
   let pass,admitted=false;
   const visitor=randomUUID();
   const respond=async req=>{
-    if(req.url==='/v1/me')return Response.json({profile:{},sync:true,history:[]});
+    const account=memberRead(req);if(account)return account;
     if(req.method==='GET')return Response.json(room);
     const {action}=req.body;
     if(action==='create'){pass=req.body.pass;return Response.json(room);}
@@ -167,14 +187,15 @@ test('protected native gatherings keep the pass separate, display a QR and requi
   await host.tap('Show QR code');
   host.has('Hide QR code');
   assert.ok(!host.screen().includes(pass));
-  const guest=await mount(t,{respond});
-  await guest.tap('Go live');await guest.input(room.code);await guest.tap('Join session');
-  guest.has('Private gathering');await guest.input(pass);await guest.tap('Request entry');
-  guest.has('Waiting for the host');
+  const listener=await mount(t,{signedIn:true,respond});
+  memberEntry(listener);
+  await listener.tap('Go live');await listener.input(room.code);await listener.tap('Join session');
+  listener.has('Private gathering');await listener.input(pass);await listener.tap('Request entry');
+  listener.has('Waiting for the host');
   await host.tap('Manage gathering');await host.tap('Admit guest '+visitor.slice(0,6));
   assert.ok(admitted);
-  await guest.setAppState('background');await guest.setAppState('active');
-  guest.has('Choose a theme');
+  await listener.setAppState('background');await listener.setAppState('active');
+  listener.has('Choose a theme');
 });
 
 test('native Host studio manages an encoder and an admitted co-host without opening Console in a browser', {timeout:45000}, async t=>{
@@ -220,12 +241,12 @@ test('native Host studio manages an encoder and an admitted co-host without open
   await helper.input(code);
   await helper.tap('Join session');
   const joined=helper.calls.find(call=>call.body?.action==='join');
-  assert.equal(joined.headers.Authorization,undefined);
+  assert.equal(joined.headers.authorization,undefined);
   await host.tap('Refresh guest list');
-  const guest=host.root.findAllByType('Pressable').find(node=>node.props.accessibilityRole==='checkbox'&&
+  const attendee=host.root.findAllByType('Pressable').find(node=>node.props.accessibilityRole==='checkbox'&&
     node.findAllByType('Text').some(label=>label.children.join('').startsWith('Guest ')));
-  assert.ok(guest,'Admitted guest can be selected as co-host');
-  await act(async()=>guest.props.onPress());
+  assert.ok(attendee,'Admitted listener can be selected as co-host');
+  await act(async()=>attendee.props.onPress());
   await host.tap('Allow updates to the reading and caption');
   await host.tap('Create co-host code');
   const invitation=host.calls.find(call=>call.body?.action==='delegate');
@@ -272,7 +293,7 @@ test('the Host studio schedules in local time, reopens an owned room and returns
     startsAt:startsAt.toISOString(),scheduled:true};
   let scheduled=false;
   const respond=async req=>{
-    if(req.url==='/v1/me')return Response.json({profile:{},sync:true,history:[]});
+    const account=memberRead(req);if(account)return account;
     if(req.body.action==='rooms')return Response.json({rooms:scheduled?[room,{...room,code:'ZX5678',title:'Expired gathering'}]:[]});
     if(req.body.action==='create'){
       assert.equal(req.body.startsAt,startsAt.toISOString());
@@ -316,4 +337,136 @@ test('the Host studio schedules in local time, reopens an owned room and returns
   await host.tap('Close host controls');
   host.has('Your gatherings');
   assert.deepEqual(host.links,[]);
+});
+
+// Exercise the release branch of the real URL parser. The harness intercepts
+// all requests locally, including the simulated Clerk session transition.
+const release={
+  EXPO_PUBLIC_BUILD_CHANNEL:'production',
+  EXPO_PUBLIC_API_URL:'https://api.mypromises.xyz',
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_live_'+Buffer.from('clerk.mypromises.xyz$').toString('base64')
+};
+function noLiveAccess(app){
+  assert.doesNotMatch(app.screen(),/Continue (offline )?as guest|Join session|Join a gathering|Host a session|Sunday worship|Open journey|How are you feeling\?/i);
+  assert.equal(app.root.findAllByProps({accessibilityRole:'tab'}).length,0);
+  assert.ok(!app.calls.some(call=>call.url.startsWith('/v1/live')));
+  assert.deepEqual(app.liveAudio,[]);
+}
+
+for(const cold of [true,false]){
+  test((cold?'a launch link':'an invitation received during sign-in')+' waits for a verified member and an explicit join',async t=>{
+    const invite=cold?'https://live.mypromises.xyz/j/ab1234':'ignitepromises://live/ab1234';
+    const app=await mount(t,{environment:release,signedIn:false,configured:true,platform:'android',
+      authSucceeds:true,initialURL:cold?invite:null,
+      respond:req=>{
+        const account=memberRead(req);if(account)return account;
+        assert.equal(req.url,'/v1/live?code=AB1234');
+        assert.equal(req.method,'GET');
+        assert.equal(req.headers.authorization,undefined);
+        return Response.json({code:'AB1234',title:'Sunday worship',total:0,counts:{},ended:false});
+      }});
+    if(!cold)await app.link(invite);
+    noLiveAccess(app);
+    await app.tap('Continue with Google');
+    assert.equal(app.authLaunches.length,1);
+    assert.equal(app.authLaunches[0].strategy,'oauth_google');
+    assert.doesNotMatch(JSON.stringify(app.authLaunches),/ab1234/i);
+    assert.deepEqual(app.calls,[]);
+    noLiveAccess(app);
+    await app.changeIdentity('Ada');
+    memberEntry(app);
+    app.has('Join session');
+    assert.equal(app.field(),'AB1234');
+    await app.tap('Join session');
+    app.has('Sunday worship');
+    assert.deepEqual(app.calls.map(req=>req.url),['/v1/me','/v1/operations','/v1/live?code=AB1234']);
+    await app.tap('Leave session');
+    app.has('How are you feeling?');
+  });
+}
+
+test('cancelled authentication and repeated QR links never open a gathering or send a lookup',async t=>{
+  const app=await mount(t,{configured:true,signedIn:false,authSucceeds:false,
+    initialURL:'ignitepromises://live/AB1234',respond:()=>assert.fail('Signed-out network request')});
+  noLiveAccess(app);
+  await app.tap('Continue with Google');
+  assert.equal(app.authLaunches.length,1);
+  await app.link('ignitepromises://live/CD1234');
+  await app.back();
+  noLiveAccess(app);
+  assert.deepEqual(app.calls,[]);
+  assert.deepEqual(app.links,[]);
+});
+
+for(const [reason,status,code] of [['failed lookup',503],['session that expired',401],['paused account',403,'account_paused']]){
+  test('an invitation cannot bypass a '+reason,async t=>{
+    const app=await mount(t,{signedIn:true,initialURL:'ignitepromises://live/AB1234',
+      respond:req=>{
+        assert.equal(req.url,'/v1/me');
+        assert.equal(req.headers.authorization,'Bearer test-token');
+        return Response.json({error:'Unavailable',code},{status});
+      }});
+    noLiveAccess(app);
+    await app.link('ignitepromises://live/CD1234');
+    noLiveAccess(app);
+    assert.deepEqual(app.calls.map(req=>req.url),['/v1/me']);
+  });
+}
+
+test('a signed-in listener must finish required notices before opening an invitation',async t=>{
+  const app=await mount(t,{signedIn:true,initialURL:'ignitepromises://live/AB1234',
+    respond:req=>{
+      if(req.url==='/v1/operations'){
+        assert.equal(req.headers.authorization,'Bearer test-token');
+        if(req.method==='GET')return Response.json({version,consent:null,ministers:[],requests:[]});
+        assert.equal(req.method,'POST');
+        assert.deepEqual(req.body,{action:'consent',version,accepted:true,privacy:true,training:false});
+        return Response.json({version,training:false});
+      }
+      return memberRead(req);
+    }});
+  noLiveAccess(app);
+  app.has('Before you begin');
+  await app.tap('I accept the terms');
+  noLiveAccess(app);
+  await app.tap('I’ve read');
+  await app.tap('Continue');
+  app.has('Join session');
+  assert.equal(app.field(),'AB1234');
+  assert.deepEqual(app.calls.map(req=>req.url),['/v1/me','/v1/operations','/v1/operations']);
+});
+
+test('a launch invitation belongs only to the first verified session and never follows an account switch',async t=>{
+  const app=await mount(t,{environment:release,platform:'android',initialURL:'https://live.mypromises.xyz/j/AB1234',
+    configured:true,signedIn:false,authSucceeds:true,respond:req=>{
+      const account=memberRead(req);assert.ok(account);return account;
+    }});
+  noLiveAccess(app);
+  await app.tap('Continue with Google');await app.changeIdentity('Ada');
+  memberEntry(app);app.has('Join session');
+  assert.equal(app.field(),'AB1234');
+  await app.back();app.has('How are you feeling?');
+  await app.changeIdentity(null);
+  noLiveAccess(app);
+  await app.tap('Continue with Google');await app.changeIdentity('Levi');
+  app.has('How are you feeling?');
+  assert.doesNotMatch(app.screen(),/Join session|AB1234/);
+  await app.tap('Go live');
+  assert.equal(app.field(),'');
+  assert.deepEqual(app.calls.map(req=>req.url),['/v1/me','/v1/operations','/v1/me','/v1/operations']);
+});
+
+test('a newer valid invitation replaces the startup code without reopening the old one after login',async t=>{
+  const app=await mount(t,{configured:true,signedIn:false,authSucceeds:true,
+    initialURL:'ignitepromises://live/AB1234',
+    respond:req=>{
+      const account=memberRead(req);assert.ok(account);return account;
+    }});
+  await app.link('ignitepromises://live/EF9012');
+  await app.link('ignitepromises://auth-callback?code=CD5678');
+  noLiveAccess(app);
+  await app.tap('Continue with Google');await app.changeIdentity('Ada');
+  memberEntry(app);app.has('Join session');
+  assert.equal(app.field(),'EF9012');
+  assert.deepEqual(app.alerts,[]);
 });

@@ -1,7 +1,7 @@
 import {sansFamily} from './typography';
 import React, {useState,useRef,useEffect,useCallback} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,Linking,ActivityIndicator,
-  AppState,Alert,KeyboardAvoidingView,Modal,Platform,Switch,BackHandler,useWindowDimensions,Share} from 'react-native';
+  AppState,Alert,KeyboardAvoidingView,Modal,Platform,Switch,BackHandler,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {useFonts} from 'expo-font';
@@ -12,7 +12,7 @@ import Feather from '@expo/vector-icons/Feather';
 import {SvgXml} from 'react-native-svg';
 import {morning} from './readingArt.mjs';
 import {dayLabel} from './historyCalendar.mjs';
-import {Accounts,offlineGuest} from './Account';
+import {Accounts} from './Account';
 import {Billing} from './Billing';
 import {Today,FirstJourney} from './Today';
 import {Glyph} from './Glyph';
@@ -25,7 +25,7 @@ import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
 import {Live} from './Live';
 import {Partners} from './Partners';
-import {Arrival,Registration} from './Arrival';
+import {Arrival} from './Arrival';
 import {MemberProfile} from './MemberProfile';
 import {Feelings} from './Feelings';
 import {stopRoomMusic,useInstrumental} from './RoomMusic';
@@ -60,7 +60,7 @@ const sectionNames={reminders:'Reminders',ministryApplication:'Ministry applicat
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
-  models:'Offline files',support:'Support',signup:'Create account',offlineDraft:'Offline draft'};
+  models:'Offline files',support:'Support',offlineDraft:'Offline draft'};
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
@@ -142,7 +142,6 @@ function Chapter({media,api}){
 
 const defaultDisplay={large:false,contrast:false,still:false};
 const displayKey='promises.display.v1';
-const guestMessage='Only for this session. Closing the app or signing in clears guest entries.';
 function DisplaySettings({display,change}){
   return <View style={{gap:12}}>
     <Text accessibilityRole="header" style={s.section}>Reading and display</Text>
@@ -157,7 +156,7 @@ function DisplaySettings({display,change}){
     <Btn text="Reset reading options" flat press={()=>change(defaultDisplay)}/>
   </View>;
 }
-function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPage,display,changeDisplay,chooseOffline}){
+function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,changeDisplay}){
   const deviceVisible=useDeviceVisible();
   const scroll=useRef(null),prayerY=useRef(0);
   const playerQueue=useRef(null),journeyBack=useRef(null);
@@ -220,7 +219,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   const versionLink=readerUrl(media,reader);
   const hasNewAPI=a.operations;
   const offlineEnabled=keepOffline&&a.sync&&a.entryRevisions;
-  const localOnly=a.offline||(offlineEnabled&&disconnected);
   const offlineOutsidePlan=!!offlineDraft&&(characterCount(offlineDraft.data.reflection||'')>limit||
     !visibleHistory([offlineDraft.data],a.adFree,today).length);
   const canCare=!!home;
@@ -238,7 +236,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   }
   const prefsChanged=['goal','scene','name','showScore','translation','personalise'].some(key=>prefs[key]!==profile[key])||
     Object.keys(defaultDisplay).some(k=>display[k]!==accessDraft[k]);
-  const [authPage,setAuthPage]=useState(null);
   const [reading,setReading]=useState(null);
   const todayEntry=entries.find(row=>row.day===today);
   const todayMoment=React.useMemo(()=>savedMoment(todayEntry),[todayEntry]);
@@ -252,7 +249,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   const editingMoment=page==='prayer'&&passage!==dailyVerse&&passage!==defaultVerse;
   const passageDraft=passage===dailyVerse?dailyDraftRef:draftRef;
   const privatePrayer=passage===dailyVerse||passage===defaultVerse?passageDraft.current?.editedPrayer:null;
-  const guestWords=()=>[draftRef,dailyDraftRef].some(ref=>ref.current?.note||ref.current?.editedPrayer);
   const [bookmarked,setBookmarked]=useState(false);
   const verseKey=bookmarkKey(a.userId);
   const verseRevision=useRef(0);
@@ -269,51 +265,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     const version=++verseRevision.current;
     if(!verseKey)return;
     withBookmark(verseKey,k=>SecureStore.setItemAsync(k,next?'saved':'',{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY})).catch(()=>{
-      if(version===verseRevision.current)Alert.alert('This change will only last for this session.');
+      if(version===verseRevision.current)Alert.alert('We couldn’t save this bookmark. It will reset when you close Promises.');
     });
-  }
-  function guestAuth(mode, destination='you', liveCode=''){
-    const run=async()=>{
-      if(returnPage.current)return;
-      const intent={page:destination,at:Date.now()};
-      if(destination==='host'){
-        intent.audio=hostSource.current;
-        if(intent.audio==='music'&&Object.hasOwn(movements,piece))intent.piece=piece;
-      }
-      if(destination==='live'){
-        // Keep the public route only. The guest seat, pass and draft belong to
-        // the prior session and must not follow the authenticated account.
-        intent.code=/^[A-Z0-9]{6}$/.test(liveCode)?liveCode:inputCode;
-        intent.from=liveFrom.current;
-      }
-      setAuthPage({mode:mode==='signup'?'signup':'login',destination:intent,from:page});
-      go('signup');
-    };
-    if(entries.length||draft||guestWords()||prefsChanged){
-      Alert.alert('Continue to your account?', 'Signing in clears guest entries and unfinished words. Cancel to keep editing or save your guest entries from You.',[
-        {text:'Cancel',style:'cancel'}, {text:'Continue',onPress:run}
-      ]);return;
-    }
-    return run();
-  }
-  function saveGuestCopy(){
-    if(a.sync||!entries.length)return;
-    const message=entries.map(e=>[e.day+' · '+e.ref,e.context?.prayer,e.reflection].filter(Boolean).join('\n')).join('\n\n');
-    Alert.alert('Save a guest copy?', 'This includes your guest prayers and reflections. Choose a private destination.',[
-      {text:'Cancel',style:'cancel'},{text:'Choose destination',onPress:async()=>{
-        try{await Share.share({message});}catch{Alert.alert('Unable to open sharing. Your guest entries are still here.');}
-      }}
-    ]);
-  }
-  function switchOffline(){
-    if(!entries.length&&!draft&&!guestWords()&&!prefsChanged)return chooseOffline(!a.offline);
-    Alert.alert('Leave this guest session?', 'Guest check-ins, private notes and prayer edits will be cleared.',[
-      {text:'Stay here',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>chooseOffline(!a.offline)}
-    ]);
   }
   function changeOfflineDrafts(value){
     if(value||!offlineDraft)return setKeepOffline(value);
-    Alert.alert('Discard your offline draft?', 'This draft hasn’t been confirmed in Journey.',[
+    Alert.alert('Discard your offline draft?', 'You haven’t saved this draft to Journey yet.',[
       {text:'Keep draft',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>{
         setOfflineDraft(null);setOfflineError('');setKeepOffline(false);
       }}
@@ -480,7 +437,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   function back(){
     if(busy)return;
     if(editing)return closeEditor();
-    if(page==='signup')return go(authPage?.from||'you');
     if(['history','journey'].includes(page)&&journeyBack.current)return journeyBack.current();
     if(page==='history')return go('journey');
     if(page==='profile')return go('today');
@@ -527,12 +483,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       return;
     }
     go(({reading:previous.current,loading:previous.current,studio:'reading',check:checkFrom.current,reflection:'reading',report:'reading',
-      care:careSource,signup:'you',host:'you',ministry:'you',ministryApplication:'you',partners:media?'reading':'you',requests:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
+      care:careSource,host:'you',ministry:'you',ministryApplication:'you',partners:media?'reading':'you',requests:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!deviceVisible)return true;
-      if(['today','reviewer','profile','profileEdit','signup','prayer','explore','note'].includes(page))return false;
+      if(['today','reviewer','profile','profileEdit','prayer','explore','note'].includes(page))return false;
       back();return true;
     });
     return ()=>sub.remove();
@@ -609,7 +565,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     const selected=entry?restored:chooseReading(id,entries,preferences.current[id],undefined,{draft:words,moodIds});
     if(!selected)return Alert.alert('This passage is unavailable.', 'Your saved entry is unchanged.');
     go('loading');const version=generation.current;
-    const item=localOnly?localMedia(selected):await resolveMedia(selected,a.api).catch(()=>localMedia(selected));
+    const item=disconnected?localMedia(selected):await resolveMedia(selected,a.api).catch(()=>localMedia(selected));
     if(generation.current!==version)return;
     const date=entry?.day||iso();
     setEditionEdited(false);setReader(context?.translation||profile.translation||'KJV');
@@ -637,7 +593,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     finally{setBusy(false);}
   }
   function reloadJourney(keepPending=false){
-    Alert.alert('Refresh Journey?', keepPending===true?'Your offline draft stays in this session.':'This discards unsaved edits on this device.',[
+    Alert.alert('Refresh Journey?', keepPending===true?'You’ll keep your offline draft.':'You’ll lose any changes you haven’t saved.',[
       {text:'Keep editing',style:'cancel'},
       {text:'Refresh',style:'destructive',onPress:()=>write(async current=>{
         const result=await journeyApi('/api/me');
@@ -692,7 +648,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           clearCheckIn();go('live');setStatus('Offline draft kept for this session. Open Journey to review it.');
         }else go('offlineDraft');
       };
-      if(offlineDraft)Alert.alert('Replace your offline draft?', 'Only one offline draft is kept in this session.',[
+      if(offlineDraft)Alert.alert('Replace your offline draft?', 'You can keep one offline draft at a time.',[
         {text:'Keep previous draft',style:'cancel'},{text:'Replace draft',style:'destructive',onPress:stage}
       ]);else stage();
       return;
@@ -701,14 +657,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       const next=await saveEntry(entries,data,journeyApi,a.entryRevisions);
       if(!current())return;
       ++syncGeneration.current;
-      setEntries(stampGuest(next,data.day));
+      setEntries(next);
       if(checkFrom.current==='live'&&live?.room&&!live.room.ended&&!media.reopened){
         clearCheckIn();go('live');
       }else{
         filters.current={search:'',year:'',period:'week'};
         go('journey');
       }
-      setStatus(a.sync?'Saved to Journey.':'Saved on this device until you close the app.');
+      setStatus('Saved to Journey.');
     });
   }
   async function changePause(pause){
@@ -727,7 +683,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         if(current()){++syncGeneration.current;setEntries(next);setBefore(null);setLocked(0);setReading(null);filters.current={search:'',year:'',period:'week'};}
       })}]);
   }
-  const liveAccount=a.userId?a:{...a,signIn:code=>guestAuth('signin','live',code)};
   function openMusic(key){
     if(typeof key==='string'){
       if(Object.hasOwn(movements,key)&&!selectPiece(key))return Alert.alert('Stop sharing before changing the music.');
@@ -738,14 +693,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   const miniPlayer=selected==='spotify:Still'&&!hearing?null:<MiniPlayer selected={selected} onOpen={openMusic}/>;
   function fromSong(source){
     if(disconnected||!a.connected)return Alert.alert('Live is unavailable','Return online to start a gathering.');
-    if(!a.userId&&!a.configured)return Alert.alert('Sign in to host','Hosting needs a connected account.');
     hostSource.current=source;
-    if(!a.userId)return guestAuth('signin','host');
     go('host');
-  }
-  function stampGuest(next,date){
-    if(journeyApi)return next;
-    return next.map(row=>row.day!==date||row.createdAt?row:{...row,createdAt:new Date().toISOString()});
   }
   function quickCheck(id){
     const date=iso();
@@ -769,8 +718,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       const next=await saveEntry(entries,data,journeyApi,a.entryRevisions);
       if(!current())return;
       ++syncGeneration.current;
-      setEntries(stampGuest(next,date));setToday(date);setSaveError('');
-      setStatus(a.sync?'Saved to Journey.':'Saved on this device until you close the app.');
+      setEntries(next);setToday(date);setSaveError('');
+      setStatus('Saved to Journey.');
     });
   }
   function continuePromise(route){
@@ -789,7 +738,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
       case 'live':case 'host':return <>
         {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
-        <Live backRef={liveBack} account={liveAccount} session={live} setSession={setLive} identifiers={identifiers}
+        <Live backRef={liveBack} account={a} session={live} setSession={setLive} identifiers={identifiers}
           key={page==='host'?'host':inputCode} initialCode={page==='live'?inputCode:''}
           initialConsole={page==='host'} miniPlayer={miniPlayer} audioSource={page==='host'?hostSource.current:null} onBusy={setBusy}
           exitLabel={page==='host'?(hostSource.current?'Back to music':'Back to You'):'Back to '+tabLabels[liveFrom.current]}
@@ -837,8 +786,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         {!!draft&&<Btn text="Discard my words" flat press={()=>{setDraft('');setVoice(false);resetSelection();go('check');}}/>}
       </>;
       case 'gate':return <>
-        <Heading>{!a.userId&&a.configured?'Sign in to use voice.':'Voice isn’t available on this account.'}</Heading>
-        {!a.userId&&a.configured&&<Btn text="Sign in" press={()=>guestAuth('signin','gate')}/>}
+        <Heading>Voice isn’t available on this account.</Heading>
         {!!a.userId&&<Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         <Btn text="Type instead" light press={()=>go('type')}/>
@@ -885,9 +833,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         <View style={s.reading}>
           <Text style={[s.note,{color:'#5952B0'}]}>{feelingNames({context:media},moodName)}</Text>
           <Text style={[s.verse,display.large&&s.largeVerse,display.contrast&&s.black]} selectable>{media.verse}</Text>
-          <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" disabled={disconnected||a.offline}
-            accessibilityState={{disabled:disconnected||a.offline}} onPress={()=>open(media.bibleUrl)}>
-            <Text style={[s.bold,{color:blue}]}>{media.ref} · {media.version}{disconnected||a.offline?'':' ↗'}</Text>
+          <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" disabled={disconnected}
+            accessibilityState={{disabled:disconnected}} onPress={()=>open(media.bibleUrl)}>
+            <Text style={[s.bold,{color:blue}]}>{media.ref} · {media.version}{disconnected?'':' ↗'}</Text>
           </Pressable>
         </View>
         <View style={s.reflectionLinks}>
@@ -900,9 +848,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           </Pressable>
         </View>
         {hearing?miniPlayer:<MiniPlayer selected={'spotify:'+media.song} onOpen={openMusic}/>}
-        {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
         {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
-          <Btn text={offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'}
+          <Btn text={offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':'Save to Journey'}
             press={save} disabled={busy}/>}
         {offlineEnabled&&!disconnected&&(!media.reopened||media.edited||editionEdited)&&
           <Btn text="Keep as offline draft" flat press={()=>save(true,true)} disabled={busy}/>}
@@ -917,7 +864,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
             if(current())setProfile({...profile,translation:choice});
           });
         }} disabled={busy}/>
-        {disconnected||a.offline?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
+        {disconnected?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
         <Text style={s.note}>{media.attribution}</Text>
         <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>{day===today?'A prayer for today':'A prayer for this moment'}</Text>
@@ -949,11 +896,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         {!!media.prayerTopic&&<Btn text="Pray about the feeling alone" flat
           disabled={busy} press={()=>renewPrayer(true)}/>}
         <Text accessibilityRole="header" style={s.section}>Music for this moment</Text>
-        {(localOnly||disconnected)&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
-        <Song m={media} available={!localOnly&&!disconnected}/>
+        {(disconnected)&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
+        <Song m={media} available={!disconnected}/>
         <Btn text="Open music queue" light icon="headphones" press={()=>go('listen')}/>
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
-        {listening&&<MoreSongs media={media} api={a.api} available={!localOnly&&!disconnected}/>}
+        {listening&&<MoreSongs media={media} api={a.api} available={!disconnected}/>}
         {a.adFree&&canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
         {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
@@ -970,8 +917,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           </Text>
           {noteCount>limit&&<Text style={s.warning}>Shorten your reflection by {noteCount-limit} characters to save.</Text>}
           {note.length>32000&&<Text style={s.warning}>Reduce repeated symbols to save.</Text>}
-          {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
-          <Btn text={offlineEnabled&&disconnected?'Keep offline draft':a.sync?'Save to Journey':'Keep for this session'} press={save}
+          <Btn text={offlineEnabled&&disconnected?'Keep offline draft':'Save to Journey'} press={save}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>
           {offlineEnabled&&!disconnected&&<Btn text="Keep as offline draft" flat press={()=>save(true,true)}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
@@ -986,7 +932,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       </>;
       case 'offlineDraft':return offlineDraft&&<>
         <Heading>Offline draft</Heading>
-        <Text style={s.note}>Kept in this session. Closing the app or signing out clears this draft.</Text>
+        <Text style={s.note}>Closing the app or signing out clears this draft.</Text>
         <Text style={s.bold}>{offlineDraft.data.ref} · {offlineDraft.data.day}</Text>
         {!!offlineDraft.data.reflection&&<Text style={s.text} selectable>{offlineDraft.data.reflection}</Text>}
         {!!offlineDraft.data.context?.prayer&&<Text style={s.text} selectable>{offlineDraft.data.context.prayer}</Text>}
@@ -996,13 +942,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         <Btn text="Sync offline draft" disabled={busy||disconnected||offlineDraft.conflict||offlineOutsidePlan} press={syncOfflineDraft}/>
         {offlineDraft.conflict&&<Btn text="Refresh saved Journey" light disabled={busy||disconnected} press={()=>reloadJourney(true)}/>}
         <Btn text="Discard offline draft" flat disabled={busy} press={()=>Alert.alert('Discard your offline draft?',
-          'This draft hasn’t been confirmed in Journey.',[
+          'You haven’t saved this draft to Journey yet.',[
             {text:'Keep draft',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>{
               setOfflineDraft(null);setOfflineError('');go('journey');
             }}
           ])}/>
       </>;
-      case 'activity':return <Activity account={a} musicHistory={musicHistory} offline={disconnected||a.offline}
+      case 'activity':return <Activity account={a} musicHistory={musicHistory} offline={disconnected}
         onListen={openMusic} onPlan={()=>go('plan')} onToday={()=>go('today')}/>;
       case 'plan':return <>
         <Text style={s.bold}>{plans[a.access]}</Text>
@@ -1012,7 +958,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       case 'reminders':return <Reminders account={a}/>;
       case 'protection':return <ProtectionSettings/>;
       case 'you':
-        if(a.userId)return <SettingsMenu workspaces={workspaces}
+        return <SettingsMenu workspaces={workspaces}
           onApplyMinistry={()=>{ministryOrigin.current='you';go('ministryApplication');}} go={go} account={a} profile={profile} busy={busy} disconnected={disconnected} canCare={canCare}
           onCare={()=>care('you')} onSignOut={()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
             {text:'Stay signed in',style:'cancel'},{text:'Sign out',style:'destructive',onPress:a.signOut}])}
@@ -1020,25 +966,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
             'Your entries stay saved and subscriptions continue. All prayer partnerships end. Sign in again to resume. Sharing stays off.',[
               {text:'Cancel',style:'cancel'},{text:'Pause',style:'destructive',onPress:()=>changePause(true)}])} onHost={()=>chooseTab('host')}
           onMinistry={()=>{ministryOrigin.current='you';chooseTab('ministry');}}/>;
-        // Guests have no server profile or subscription.
       case 'storage':case 'settings':return <>
         {page!=='storage'&&<Heading>{profile.name||'Your space'}</Heading>}
-        {!a.userId&&<Btn text="Explore faith" light press={()=>go('explore')}/>}
-        {!a.userId&&a.configured&&<><Btn text="Sign in" press={()=>guestAuth('signin')}/><Btn text="Sign up" light press={()=>guestAuth('signup')}/>
-          <Btn text="Continue as guest" flat press={()=>chooseTab('today')}/></>}
-        {!a.sync&&!!entries.length&&<>
-          <Text style={s.note}>{guestMessage}</Text>
-          <Btn text="Save a copy of this session" icon="download" light press={saveGuestCopy}/>
-        </>}
         {!!a.userId&&page==='settings'&&<ProtectionSettings/>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
-        {(a.offline||!a.userId&&a.configured||a.userId&&!a.sync&&a.access==='unavailable')&&
-          <Btn text={a.offline?'Return online':'Use offline guest mode'} light press={switchOffline}/>}
         {a.sync&&a.entryRevisions&&<>
           <View style={s.spread}><Text style={[s.bold,s.grow]}>Keep drafts offline</Text>
             <Switch accessibilityLabel="Keep drafts offline" value={keepOffline} onValueChange={changeOfflineDrafts}
               disabled={busy} trackColor={{true:blue}}/></View>
-          <Text style={s.note}>One unsynced draft can stay in this session. Saving to Journey needs a connection.</Text>
+          <Text style={s.note}>Keep one draft while you’re offline. Reconnect to save it to Journey before closing Promises.</Text>
           {offlineDraft&&<Btn text="Review offline draft" light press={()=>chooseTab('offlineDraft')} disabled={busy}/>}
         </>}
         {page!=='storage'&&<>
@@ -1058,7 +994,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           <View style={s.spread}><Text style={[s.bold,s.grow]}>Personalise feeling suggestions</Text>
             <Switch disabled={busy} accessibilityLabel="Personalise feeling suggestions" value={prefs.personalise===true}
               onValueChange={personalise=>setPrefs({...prefs,personalise})} trackColor={{true:blue}}/></View>
-          <Text style={s.note}>Use recent Journey choices and custom labels on this device.</Text>
+          <Text style={s.note}>Suggest feelings based on your recent check-ins and the words you use.</Text>
         </>}
         <Text style={s.bold}>Card background</Text>
         <View style={s.spread}>{['blue','green','purple','night'].map(scene=>
@@ -1126,8 +1062,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       </Pressable>;
     })}
   </View></View>;
-  if(page==='signup')return <Registration account={a} returnPage={returnPage} mode={authPage?.mode}
-    destination={authPage?.destination} busy={busy} setBusy={setBusy} back={back}/>;
   if((page==='profile'||page==='profileEdit')&&a.userId)return <MemberProfile key={page}
     profile={profile} account={a} entries={entries} initialEdit={page==='profileEdit'} bottomNav={bottomNav}
     onSave={v=>{setProfile(v);setPrefs(v);if(page==='profileEdit')go('profile');}}
@@ -1135,11 +1069,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     onReminders={()=>go('reminders')} onPrivacy={()=>go('notices')} onClose={()=>go(page==='profileEdit'?parentPage.current.profileEdit:'today')}/>;
   if(page==='player'||page==='listen')return <WorshipPlayer selected={selected} select={setSelected} backRef={playerBack}
     api={a.api} queueRef={playerQueue} moment={currentPromise?.moodIds?currentPromise:null} readingLabel={'Read '+passage.ref.split(':')[0]}
-    initialQueue={page==='listen'} exit={()=>go(playerFrom.current,null,true)} onHost={fromSong} offline={localOnly||disconnected}
+    initialQueue={page==='listen'} exit={()=>go(playerFrom.current,null,true)} onHost={fromSong} offline={disconnected}
     onPray={()=>go('prayer')} onCard={()=>go('songCard')} onRead={()=>go('psalm')}/>;
   if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:passage.verse,ref:passage.ref,version:passage.version}}
     scene={profile.scene} name={profile.name} backRef={studioBack} onBack={()=>go('player')}/></SafeAreaView>;
-  if(page==='psalm')return <ScriptureInvitation bottomNav={bottomNav} api={a.api} pro={a.adFree} offline={localOnly||disconnected}
+  if(page==='psalm')return <ScriptureInvitation bottomNav={bottomNav} api={a.api} pro={a.adFree} offline={disconnected}
     moment={privatePrayer?{...passage,prayer:privatePrayer}:passage} display={display} onBack={back} onListen={()=>openMusic('spotify:'+passage.song)}
     miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
   if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null}
@@ -1168,7 +1102,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           {busy&&<ActivityIndicator accessibilityLabel="Working"  color={blue}/>}
         </View>}
         <ScrollView key={page} ref={scroll} style={[s.grow,page==='reflection'&&{backgroundColor:mist}]} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'?s.today:page==='reading'?{paddingTop:0}:null]}>
-          {a.offline&&tabs[page]&&<Text style={s.note}>Offline guest mode. Check-ins stay in this session. Live and Spotify playback need a connection.</Text>}
           {content()}
           {!!saveError&&<><Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>
             <Btn text="Refresh saved Journey" light press={reloadJourney} disabled={busy}/></>}
@@ -1182,15 +1115,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   </SafeAreaView>;
 }
 const firstOpen='promises.welcome.v1';
-function Start({account,returnPage,chooseOffline}) {
-  const [initialRoute,setInitialRoute]=useState(()=>{
+function Start({account,returnPage,initialLinkRead}) {
+  const [initialRoute]=useState(()=>{
     const pending=returnPage.current;
     return account.userId&&pending&&Date.now()-pending.at<600000?pending:{page:'today'};
   });
   const [display,setDisplay]=useState(defaultDisplay);
   useEffect(()=>{
-    if(!account.offline)void reconcileReminder(account.paused||account.expired||account.unverified?null:account.userId||null);
-  },[account.offline,account.userId,account.paused,account.expired,account.unverified]);
+    if(account.userId)void reconcileReminder(account.paused||account.expired||account.unverified?null:account.userId||null);
+  },[account.userId,account.paused,account.expired,account.unverified]);
   useEffect(()=>{
     if(!account.userId)return;
     returnPage.current=null;
@@ -1198,63 +1131,76 @@ function Start({account,returnPage,chooseOffline}) {
   },[account.userId,initialRoute.at]);
   const changeDisplay=value=>{
     setDisplay(value);
-    SecureStore.setItemAsync(displayKey,JSON.stringify(value)).catch(()=>Alert.alert('Reading options will last for this session.'));
+    SecureStore.setItemAsync(displayKey,JSON.stringify(value)).catch(()=>Alert.alert('Your reading preferences will reset when you close Promises.'));
   };
   const [welcome,setWelcome]=useState(null);
-  const [entered,setEntered]=useState(false);
   const [invite,setInvite]=useState('');
   const [busy,setBusy]=useState(true);
-  const done=useCallback(destination=>{
-    if(['you','check','listen','journey','live','type','psalm','player','today','note','prayer','explore'].includes(destination))setInitialRoute({page:destination});
-    setEntered(true);setWelcome(false);
-    SecureStore.setItemAsync(firstOpen,'done').catch(()=>{});
-  },[]);
   useEffect(()=>{
     let active=true;
     function receive({url},initial=false){
-      if(account.offline)return false;
       const code=inviteCode(url,account.production);
       if(code&&active){
+        initialLinkRead.current=true;
         if(!initial||code!==initialRoute.code)setInvite(code);
-        setEntered(true);setWelcome(false);
+        setWelcome(false);
       }
       return !!code;
     }
     const sub=Linking.addEventListener('url',receive);
-    Promise.all([SecureStore.getItemAsync(firstOpen).catch(()=>null),Linking.getInitialURL().catch(()=>null),SecureStore.getItemAsync(displayKey).catch(()=>null)])
+    Promise.all([SecureStore.getItemAsync(firstOpen).catch(()=>null),initialLinkRead.current?null:Linking.getInitialURL().catch(()=>null),SecureStore.getItemAsync(displayKey).catch(()=>null)])
       .then(([seen,url,settings])=>{
         if(active&&settings)try{
           const value=JSON.parse(settings);
           setDisplay({large:value?.large===true,contrast:value?.contrast===true,still:value?.still===true});
         }catch{}
         if(!active)return;
-        if(account.offline)setWelcome(false);
-        else if(!receive({url},true))setWelcome(previous=>previous===false?false:!initialRoute.at&&seen!=='done');
+        const opened=!initialLinkRead.current&&receive({url},true);
+        initialLinkRead.current=true;
+        if(!opened)setWelcome(previous=>previous===false?false:!initialRoute.at&&seen!=='done');
         setBusy(false);
       });
     return ()=>{active=false;sub.remove();};
-  },[account.production,account.offline,initialRoute.code,initialRoute.at]);
+  },[account.production,initialRoute.code,initialRoute.at,initialLinkRead]);
   if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
-  if(!account.userId&&(welcome||(!entered&&!invite&&account.configured&&!account.offline&&initialRoute.page==='today')))return <Arrival initialPage={welcome?undefined:'login'} onOffline={()=>chooseOffline(true)} done={done} account={account} returnPage={returnPage} still={display.still}/>;
-  return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account} onOffline={()=>chooseOffline(true)}>{(home,setHome,profile)=><Screen account={profile?{...account,profile}:account} home={home} setHome={setHome}
-    initialRoute={initialRoute} returnPage={returnPage} display={display} changeDisplay={changeDisplay} invite={invite}
-    clearInvite={()=>setInvite('')} chooseOffline={chooseOffline}/>}</MemberGate></DeviceGate>;
+  if(!account.userId)return <Arrival initialPage={welcome?undefined:'login'} account={account}
+    destination={invite?{page:'live',code:invite,from:'today'}:undefined} returnPage={returnPage}/>;
+  return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account}>{(home,setHome,profile)=><Screen account={profile?{...account,profile}:account} home={home} setHome={setHome}
+    initialRoute={initialRoute} display={display} changeDisplay={changeDisplay} invite={invite}
+    clearInvite={()=>setInvite('')}/>}</MemberGate></DeviceGate>;
 }
 export default function App(){
   const returnPage=useRef(null);
-  const [offline,setOffline]=useState(false);
+  const initialLinkRead=useRef(false);
+  const [attempt,retry]=useState(0);
   const [fonts,error]=useFonts({
     ...(sansFamily==='sans-serif'?{}:{[sansFamily]:Inter_400Regular}),
     Newsreader:Fraunces_400Regular,...Feather.font,
   });
-  const chooseOffline=value=>{returnPage.current=null;setOffline(value);};
-  return <SafeAreaProvider>{offline?<Start account={offlineGuest} returnPage={returnPage} chooseOffline={chooseOffline}/>:
-    <Accounts>{a=>a.configurationError?<View style={[s.loading,{padding:24}]}><Text style={s.h}>Sign-in is unavailable</Text><Text style={s.text}>We couldn’t connect to your account. Update Promises or continue offline.</Text><Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/></View>:a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage} chooseOffline={chooseOffline}/>:
-      <View style={[s.loading,{padding:24}]}>
-        <Text accessibilityRole="header" style={s.h}>Welcome to Promises.</Text>
-        <ActivityIndicator accessibilityLabel="Connecting to Promises" color={blue} style={{marginVertical:14}}/>
-        <Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/>
-      </View>}</Accounts>}</SafeAreaProvider>;
+  return <SafeAreaProvider>
+    <Accounts key={attempt}>{account=>{
+      if(account.configurationError)return <View style={[s.loading,{padding:24}]}>
+        <Text style={s.h}>Sign-in is unavailable</Text>
+        <Text style={s.text}>Update Promises to sign in.</Text>
+      </View>;
+      if(!account.ready||!(fonts||error))return <Connecting retry={()=>{returnPage.current=null;retry(n=>n+1);}}/>;
+      return <Start account={account} returnPage={returnPage} initialLinkRead={initialLinkRead}/>;
+    }}</Accounts>
+  </SafeAreaProvider>;
+}
+
+function Connecting({retry}){
+  const [waiting,setWaiting]=useState(false);
+  useEffect(()=>{
+    const timer=setTimeout(()=>setWaiting(true),10000);
+    return ()=>clearTimeout(timer);
+  },[]);
+  return <View style={[s.loading,{padding:24}]}>
+    <Text accessibilityRole="header" style={s.h}>Welcome to Promises.</Text>
+    {waiting?<><Text style={[s.text,{textAlign:'center'}]}>We’re having trouble connecting. Check your connection and try again.</Text>
+      <Btn text="Try again" flat press={retry}/></>:
+      <ActivityIndicator accessibilityLabel="Connecting to Promises" color={blue} style={{marginVertical:14}}/>}
+  </View>;
 }
 const s=StyleSheet.create({
   sample:{padding:20,borderRadius:18,backgroundColor:mist,gap:12},

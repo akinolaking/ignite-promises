@@ -1,3 +1,4 @@
+const {mountMember}=require('./member-session.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const React=require('react');
@@ -126,7 +127,7 @@ test('the verse prayer never covers the device privacy curtain',async t=>{
 });
 
 test('Today → Scripture → prayer → Today never creates a mood or a Journey entry',async t=>{
-  const app=await mount(t,{platform:'android',respond:()=>assert.fail('Guest Scripture is local')});
+  const app=await mountMember(t,{platform:'android'});
   await app.tap('Bible');app.has('World English Bible');
   await app.tap('Pray with this verse');app.has('Amen.');
   await app.tap('Finish prayer');
@@ -134,7 +135,7 @@ test('Today → Scripture → prayer → Today never creates a mood or a Journey
   await app.tap('Share Psalm 46:1');assert.equal(app.shares.length,1);
   await app.tap('Back');app.has('How are you feeling?');
   await app.tap('journey');app.has('Choose a feeling to start your Journey.');
-  assert.equal(app.calls.length,0);
+  assert.equal(app.calls.length,2);
 });
 
 test('a signed-in chapter uses authenticated GET and leaves Journey untouched',async t=>{
@@ -156,10 +157,11 @@ test('a signed-in chapter uses authenticated GET and leaves Journey untouched',a
 });
 
 test('Scripture opens the approved player and a verse reached from the player returns there',async t=>{
-  const app=await mount(t,{respond:()=>assert.fail('Opening a player must not start a request')});
+  const app=await mountMember(t);
   await app.tap('Bible');await app.tap('Open player · Still');
   app.has('Hillsong Worship');await app.tap('Read Psalm 46');app.has('World English Bible');
   await app.tap('Back');app.has('Hillsong Worship');
   await app.tap('Minimise');app.has('How are you feeling?');
   assert.deepEqual(app.links,[]);assert.deepEqual(app.shares,[]);
+  assert.equal(app.calls.length,2);
 });

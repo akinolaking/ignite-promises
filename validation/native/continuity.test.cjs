@@ -1,3 +1,4 @@
+const {mountMember}=require('./member-session.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {mount}=require('./harness.cjs');
@@ -37,8 +38,8 @@ test('every legacy catalogue reference consistently restores its own prayer and 
 });
 
 test('an offline daily reading is stable across Today, Bible and Pray, without inventing a feeling or a saved day',async t=>{
-  const app=await mount(t,{platform:'android',configured:true,online:false,respond:()=>assert.fail('Offline')});
-  await app.tap('Continue offline as guest');
+  const app=await mountMember(t,{platform:'android'});
+  await app.setOnline(false);
   await app.tap('Read & pray');app.has('Psalm 56:3');
   assert.doesNotMatch(app.screen(),/Uncertain|Save to Journey|Your first check-in/);
   await app.tap('Pray with this verse');app.has('Lord, walk with me');
@@ -47,12 +48,11 @@ test('an offline daily reading is stable across Today, Bible and Pray, without i
   await app.tap('Psalm 56:3');await app.tap('Pray with this verse');app.has(custom);
   await app.back();await app.back();app.has(custom);
   await app.tap('Finish prayer');app.has('Choose a feeling to start your Journey.');
-  assert.deepEqual(app.calls,[]);
+  assert.equal(app.calls.length,2);
 });
 
-test('guest check-in survives the player, scripture, nested prayer, Android Back and an explicit Journey save',async t=>{
-  const app=await mount(t,{platform:'android',configured:true,online:false,confirm:false,respond:()=>assert.fail('Offline')});
-  await app.tap('Continue offline as guest');
+test('member check-in survives the player, scripture, nested prayer, Android Back and an explicit Journey save',async t=>{
+  const app=await mountMember(t,{platform:'android',confirm:false,save:true});
   await app.tap('Check in');await app.tap('Choose feelings');await app.tap('Peaceful');
   await app.tap('Review my feelings');await app.tap('Open my Promise');
   await app.tap('Edit prayer');await app.input(custom);await app.tap('Use my words');
@@ -63,12 +63,14 @@ test('guest check-in survives the player, scripture, nested prayer, Android Back
   await app.back();await app.back();app.has('Peace Be Still');
   await app.tap('Pray');app.has(custom);await app.tap('Finish prayer');
   await app.tap('Minimise');app.has('Your Promise');app.has(custom);
-  await app.tap('Keep for this session');app.has('Your first check-in');
+  await app.tap('Save to Journey');app.has('Your first check-in');
   await app.tap('Today');app.has('Isaiah 26:3');await app.tap('Pray');app.has(custom);
   await app.back();await app.tap('Read & pray');app.has(custom);
   await app.back();await app.tap('Check in');await app.tap('Choose feelings');await app.tap('Peaceful');
   await app.tap('Review my feelings');await app.tap('Open my Promise');app.has(custom);
-  assert.deepEqual(app.calls,[]);assert.deepEqual(app.links,[]);assert.deepEqual(app.shares,[]);
+  const edits=app.calls.filter(c=>c.method!=='GET');
+  assert.equal(edits.length,1);assert.equal(edits[0].body.context.prayer,custom);
+  assert.deepEqual(app.links,[]);assert.deepEqual(app.shares,[]);
   assert.ok(!JSON.stringify([...app.stored]).includes(custom));
 });
 
@@ -110,9 +112,9 @@ test('an older entry keeps its own passage and private prayer, then returns to t
   await app.tap('Today');await app.tap('Pray');assert.ok(!app.screen().includes(custom));
 });
 
-test('a bookmarked daily passage remains distinct from the check-in on both guest dashboards',async t=>{
-  const app=await mount(t,{platform:'android',configured:true,online:false,respond:()=>assert.fail('Offline')});
-  await app.tap('Continue offline as guest');await app.tap('Save verse');await app.tap('Grateful');
+test('a bookmarked daily passage remains distinct from the check-in on Today and Journey',async t=>{
+  const app=await mountMember(t,{platform:'android',save:true});
+  await app.tap('Save verse');await app.tap('Grateful');
   app.has('Psalm 107:1');await app.tap('Saved verse, Psalm 56:3');app.has('Psalm 56:3');
   await app.back();await app.tap('Read & pray');app.has('Psalm 107:1');
   await app.back();await app.tap('Pray');app.has('Psalm 107:1');
@@ -120,5 +122,5 @@ test('a bookmarked daily passage remains distinct from the check-in on both gues
   app.has('Continue in Bible.com');await app.back();app.has('Finish prayer');await app.back();app.has('Today so far');
   await app.tap('Journey');await app.tap('Saved verse, Psalm 56:3');app.has('Psalm 56:3');
   await app.back();app.has('Your first check-in');await app.tap('Grateful');app.has('Psalm 107:1');
-  assert.deepEqual(app.calls,[]);
+  assert.deepEqual(app.calls.filter(c=>c.method!=='GET').map(c=>c.body.moodId),['grateful']);
 });

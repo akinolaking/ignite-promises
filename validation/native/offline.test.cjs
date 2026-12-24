@@ -49,25 +49,23 @@ async function keepDraft(app) {
   assert.doesNotMatch(JSON.stringify([...app.stored]),/private offline edit|Earlier note/);
 }
 
-test('cold start can use the bundled guest check-in while Clerk is still loading',async t=>{
-  const app=await mount(t,{configured:true,authLoaded:false,online:false,firstUse:true,respond:()=>{
-    assert.fail('Offline guest should make no network request');
-  }});
-  await app.tap('Continue offline as guest');
-  app.has('Offline guest mode');
-  await app.tap('Go live');app.has('Return online to join or host');await app.back();
-  await app.tap('Check in');await app.tap('Type it out');
-  await app.input('I am worried about tomorrow');
-  await app.tap('Find my feeling');await app.tap('Worried');await app.tap('See my Promise');
-  app.has('Psalm 46');app.has('Spotify playback needs a connection');
-  assert.equal(app.root.findAllByProps({accessibilityRole:'link'}).some(link=>link.props.disabled===true),true);
-  await app.tap('Write a reflection');await app.input('Only in this session');
-  await app.tap('Keep for this session');
-  app.has('Saved on this device until you close the app');
-  assert.equal(app.calls.length,0);
-  assert.doesNotMatch(JSON.stringify([...app.stored]),/Only in this session/);
-  await app.tap('you');await app.tap('Return online');await app.chooseAlert('Leave');
-  app.has('Continue offline as guest');
+test('offline launch and connection retries never bypass pending Clerk authentication',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const app=await mount(t,{configured:true,authLoaded:false,online:false,firstUse:true,
+    initialURL:'ignitepromises://live/AB1234',respond:()=>assert.fail('Unauthenticated network request')});
+  const locked=()=>{
+    assert.doesNotMatch(app.screen(),/guest|Continue offline|Check in|Open journey|Join session|AB1234/i);
+    assert.equal(app.root.findAllByProps({accessibilityRole:'tab'}).length,0);
+    assert.equal(app.calls.length,0);
+    assert.equal(app.authLaunches.length,0);
+    assert.equal(app.stored.has('promises.welcome.v1'),false);
+  };
+  app.has('Welcome to Promises.');locked();
+  await act(async()=>t.mock.timers.tick(10000));app.has('Try again');locked();
+  await app.tap('Try again');locked();
+  await app.link('ignitepromises://live/AB1234');await app.setOnline(true);locked();
+  await app.changeIdentity(null);app.has('Welcome back');locked();
+  await app.back();locked();
 });
 
 test('signed-in offline draft is not saved until explicitly retried and acknowledged',async t=>{

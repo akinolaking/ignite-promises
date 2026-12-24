@@ -29,11 +29,11 @@ for (const platform of ['android','ios']) {
     } else assert.ok(!screen().includes('Manage with Google Play'));
     billing={plan:'pro',manager:'<script>',conflict:true};
     await tap('Check plan again');
-    has('Two sources');
+    has('Check both subscriptions');
     assert.ok(!screen().includes('<script>'));
     assert.ok(!screen().includes('Manage with Google Play'));
     await tap('Refresh access');
-    assert.ok(!screen().includes('Two sources'));
+    assert.ok(!screen().includes('Check both subscriptions'));
   });
 }
 

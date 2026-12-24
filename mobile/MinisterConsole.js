@@ -15,6 +15,7 @@ const receipts = {
   apply:'Application submitted.', cancelApplication:'Application withdrawn.'
 };
 const labels = { open:'Awaiting acceptance', accepted:'Awaiting reply', responded:'Replied' };
+const resourceStates={pending:'Awaiting review',published:'Published',rejected:'Changes needed',retired:'No longer published'};
 
 function Button({ label, onPress, disabled=false, quiet=false }) {
   return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
@@ -146,14 +147,14 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
           setStatus('Sign in again with two-step verification to continue.');
         }else if(error.code==='consent_required'){
           setEntry('refresh');
-          setStatus('Review Terms and data in You before applying.');
+          setStatus('Review the terms and privacy notice under Privacy and AI before applying.');
         }else if(error.code==='staff_required'){
           accessChange.current?.();
           setEntry(next==='application'?'restricted':'unassigned');
           setStatus(next==='application'?'Ministry applications are unavailable for this account.':'This account has no current ministry assignment.');
         }else{
           setEntry('refresh');
-          setStatus('Access or request status changed. Refresh to check your inbox.');
+          setStatus('Your inbox has changed. Refresh to see the latest requests.');
         }
       }else if(command&&![400,429].includes(error?.status)){
         forget();
@@ -279,7 +280,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
     </>}
     {view==='inbox'&&!invitation&&!applicationOnly&&<>
       <Text accessibilityRole="header" style={s.title}>Your assignments</Text>
-      {data?.cases?.length===0&&<Text style={s.body}>No assigned requests are awaiting your response.</Text>}
+      {data?.cases?.length===0&&<Text style={s.body}>No requests need a reply.</Text>}
       {data?.cases?.map(row=><Pressable key={row.id} accessibilityRole="button" disabled={busy} style={s.panel}
         onPress={()=>{setCaseId(row.id);setReply('');setStatus('');setView('case');}}>
         <Text style={s.label}>{'Request '+row.id.slice(0,8).toUpperCase()}</Text>
@@ -322,7 +323,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
     </>}
     {view==='reply'&&currentCase?.status==='accepted'&&<>
       <Text accessibilityRole="header" style={s.title}>Review your reply</Text>
-      <Text style={s.note}>This reply will be sent to the person who asked for support.</Text>
+      <Text style={s.note}>Your reply goes to the person who asked for support.</Text>
       <View style={s.panel}><Text style={s.body}>{reply}</Text></View>
       <Button label="Send reply" disabled={busy||!reply.trim()} onPress={()=>send('reply',{id:currentCase.id,reply:reply.trim()})}/>
       <Button label="Back to reply" quiet disabled={busy} onPress={back}/>
@@ -333,12 +334,12 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
         <Text style={s.label}>{application.name} · {application.ministry}</Text>
         <Text style={s.note}>{application.correction?
           'A reviewer asked you to check your '+application.correction+'. Withdraw this application before applying again.':
-          'Awaiting independent checks. Once approved, reopen Ministry application to review your invitation.'}</Text>
+          'Awaiting independent checks. Check here for your invitation.'}</Text>
         <Button label={application.correction?'Withdraw and correct':'Withdraw application'} quiet disabled={busy}
           onPress={()=>confirm('Withdraw this application?','A reviewer will no longer see it.','Withdraw application',
             ()=>run({action:'cancelApplication',id:application.id},'application'))}/>
       </>:<>
-        <Text style={s.note}>Keep names of referees, documents and contact details out of this form. Supply evidence separately to an authorised reviewer.</Text>
+        <Text style={s.note}>Leave out referee names, documents and contact details. Send proof separately to an authorised reviewer.</Text>
         <Field label="Display name" value={applicationDraft.name} change={value=>applicationField('name',value)} limit={80} disabled={busy}/>
         <Field label="Ministry or church" value={applicationDraft.ministry} change={value=>applicationField('ministry',value)} limit={100} disabled={busy}/>
         <Text style={s.label}>How can a reviewer verify your affiliation?</Text>
@@ -355,13 +356,13 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
     </>}
     {view==='resource'&&<>
       <Text accessibilityRole="header" style={s.title}>Share a resource</Text>
-      <Text style={s.note}>Offer a short teaching or reflection for review. Use your own words without links or contact details.</Text>
+      <Text style={s.note}>Write a short reflection or teaching in your own words. Leave out links and contact details.</Text>
       <Field label="Title" value={resource.title} change={title=>setResource(value=>({...value,title}))} limit={100} disabled={busy}/>
       <Field label="Reflection" value={resource.content} change={content=>setResource(value=>({...value,content}))}
         limit={3000} disabled={busy} multiline/>
       <Button label="Submit for review" disabled={busy||!resource.title.trim()||!resource.content.trim()} onPress={sendResource}/>
       {data?.resources?.map(item=><View key={item.id} style={s.panel}>
-        <Text style={s.label}>{item.title}</Text><Text style={s.note}>{item.status}</Text>
+        <Text style={s.label}>{item.title}</Text><Text style={s.note}>{Object.hasOwn(resourceStates,item.status)?resourceStates[item.status]:'Status unavailable'}</Text>
         {item.status==='rejected'&&!!item.revision&&<Button label="Revise" quiet disabled={busy} onPress={()=>{
           const edit=()=>setResource({title:item.title,content:item.revision});
           if(resource.title.trim()||resource.content.trim())confirm('Replace this draft?','Your unsent changes will be discarded.','Replace draft',edit);

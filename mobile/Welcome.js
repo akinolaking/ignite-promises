@@ -14,7 +14,7 @@ const scenes=[
 ];
 const duration=5400;
 
-export function Welcome({done,options=false,still=false}) {
+export function Welcome({done,still=false}) {
   const {width,height,fontScale}=useWindowDimensions();
   // Short screens and larger fonts need time to read and scroll each scene.
   const compact=height<520||width/fontScale<300;
@@ -115,9 +115,6 @@ export function Welcome({done,options=false,still=false}) {
             <Text style={s.kicker}>{step+1} of {scenes.length}</Text>
             <Text accessibilityLiveRegion="polite" accessibilityRole="header" style={s.title}>{page.title}</Text>
             <Text style={s.body}>{page.description}</Text>
-            {options&&step===2&&<Pressable accessibilityRole="button" onPress={()=>done('you')} style={s.touch}>
-              <Text style={[s.label,{textAlign:'center'}]}>Sign in or create an account</Text>
-            </Pressable>}
           </View>
         </ScrollView>
         <View style={[s.actions,compact&&{paddingBottom:0}]}>
@@ -125,7 +122,7 @@ export function Welcome({done,options=false,still=false}) {
             <Feather name="arrow-left" size={21} color="white"/>
           </Pressable>}
           <Pressable accessibilityRole="button" style={({pressed})=>[s.button,pressed&&s.pressed]} onPress={()=>advance(1)}>
-            <Text style={[s.label,{color:'#152251'}]}>{step===2?options?'Begin as guest':'Begin':'Next'}</Text>
+            <Text style={[s.label,{color:'#152251'}]}>{step===2?'Begin':'Next'}</Text>
           </Pressable>
         </View>
       </View>

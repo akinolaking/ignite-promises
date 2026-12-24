@@ -100,7 +100,7 @@ const noticeSections = {
     ['Payments during the pilot','Use test payment details only. A test checkout does not create a paid subscription.'],
   ],
   privacy: [
-    ['What you save','Guest entries last for this session. When you save to Journey, we keep the date, confirmed feelings, Scripture reference and translation, prayer, source and reflection. We leave out the original draft and voice transcript.'],
+    ['What you save','When you save to Journey, we keep the date, confirmed feelings, Scripture reference and translation, prayer, source and reflection. We leave out the original draft and voice transcript.'],
     ['Your choices','We record the version and time of your agreement and privacy acknowledgement. Training is optional and only applies to examples you separately submit for review.'],
     ['Who sees what','Partners see your chosen name and only the feelings you share. Clerk handles sign-in. Neon stores account and session records.'],
     ['', 'You can export or remove entries in Journey. Clearing entries leaves support requests and consent records in place.'],
@@ -178,8 +178,8 @@ const errors = {
   shortPassword:'Choose a longer password. Use at least 15 characters.',
   unsafePassword:'That password may be easy to guess or has appeared in a data breach. Choose another one.',
   password:'Please try a different password.',
-  additional:'Your account needs an extra verification step.',
-  address:'Check your address and whether you need to sign in or create an account.',
+  additional:'One more step to verify your identity.',
+  address:'Check your email address. If you already have an account, sign in.',
   pending:'A sign-in is already in progress.',
   cancelled:'You closed sign-in. You can try again.',
   failed:'We couldn’t connect to your account. Check your connection and try again.',
@@ -275,7 +275,7 @@ function PasswordStep({busy,issue,clear,submit,change}) {
   </>;
 }
 
-function Access({account, returnPage, mode, destination, back, busy, setBusy, onOffline, onGuest}) {
+function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
   const [creating,setCreating]=useState(mode==='signup');
   const [email,setEmail]=useState('');
   const [age,setAge]=useState('');
@@ -432,14 +432,6 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy, on
           <Button label={busy?'Please wait…':'Continue with email'} disabled={busy||!available} press={()=>start('email')}/>
         </View>
         {issue!=='invalidAge'&&<Problem issue={!available?'unavailable':issue}/>}
-        {!creating&&(onGuest||onOffline)&&<View style={[s.row,s.guests]}>
-          {onGuest&&<Pressable accessibilityRole="button" disabled={busy} style={s.textButton} onPress={onGuest}>
-            <Text style={[s.small,s.center,s.blue]}>Continue as guest</Text>
-          </Pressable>}
-          {onOffline&&<Pressable accessibilityRole="button" disabled={busy} style={s.textButton} onPress={onOffline}>
-            <Text style={[s.small,s.center,s.blue]}>Continue offline as guest</Text>
-          </Pressable>}
-        </View>}
         <View style={s.spring}/>
         {available&&<View style={[s.row,s.switch]}>
           <Text style={[s.small,s.soft]}>{creating?'Already have an account?':'Don’t have an account?'}</Text>
@@ -467,14 +459,12 @@ function EntryFrame({step=3,children}) {
   </SafeAreaView>;
 }
 
-// A guest returning from Live or Journey keeps the same native login. A
-// secondary provider challenge can explicitly open Clerk's recovery UI.
 export function Registration({mode='signup', ...props}) {
   const [busy,setBusy]=useState(false);
   return <EntryFrame><Access mode={mode} busy={busy} setBusy={setBusy} {...props}/></EntryFrame>;
 }
 
-export function Arrival({done,account,returnPage,initialPage,onOffline}) {
+export function Arrival({account,returnPage,initialPage,destination}) {
   const [step,setStep]=useState(initialPage==='login'?3:0);
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
@@ -485,8 +475,7 @@ export function Arrival({done,account,returnPage,initialPage,onOffline}) {
   return <EntryFrame step={step}>
     {step<3?<Introduction step={step} change={setStep} signIn={()=>setStep(3)}/>:
       <Access account={account} returnPage={returnPage} mode="login" back={()=>setStep(2)}
-        busy={busy} setBusy={setBusy} onGuest={account.configured?()=>done('today'):undefined}
-        onOffline={()=>{done('today');onOffline?.();}}/>}
+        busy={busy} setBusy={setBusy} destination={destination}/>}
   </EntryFrame>;
 }
 
@@ -534,7 +523,6 @@ const s = StyleSheet.create({
   active:{borderWidth:1.5,borderColor:blue},
   textButton:{minHeight:44,justifyContent:'center',alignItems:'center'},
   spring:{flexGrow:1,minHeight:24},
-  guests:{flexWrap:'wrap',justifyContent:'center',columnGap:22,marginTop:10},
   switch:{justifyContent:'center',flexWrap:'wrap',gap:5},
   address:{justifyContent:'space-between',gap:12},
   codes:{marginTop:36,gap:10},

@@ -105,11 +105,7 @@ export function Notices({account={},additionalOnly=false}) {
     }
   }
   return <View>
-    {unavailable&&<View style={s.noticeText}>
-      <Text accessibilityRole="header" style={c.section}>Your account is unavailable</Text>
-      <Text style={s.note}>You can still read the notices. Save a private copy of any session entries first. Closing the app clears them.</Text>
-      <Text style={s.body}>Reconnect and try again to open your account.</Text>
-    </View>}
+    {unavailable&&<Text style={s.note}>You can still read the notices here.</Text>}
     {legacy&&<Text style={s.note}>You can read the notices, but you can’t change your data choices right now.</Text>}
     {Object.entries(labels).map(([section,label])=>{
       if(additionalOnly&&(section==='terms'||section==='privacy'))return null;
@@ -252,7 +248,7 @@ function QuietExit({account}){
       [{text:'Cancel',style:'cancel'},{text:'Stop sharing',style:'destructive',onPress:stop}])}/>;
 }
 
-export function MemberGate({account,children,onOffline}) {
+export function MemberGate({account,children}) {
   const visible=useDeviceVisible();
   const [home,setHome]=useState(null);
   const [confirmed,setConfirmed]=useState(null);
@@ -265,7 +261,7 @@ export function MemberGate({account,children,onOffline}) {
   const [retry,setRetry]=useState(0);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
-    if(!account.operations||account.paused) return;
+    if(!account.userId||!account.operations||account.paused) return;
     const controller=new AbortController();
     setFailed(false);
     account.api(path,'GET',undefined,controller.signal).then(result=>{
@@ -273,13 +269,13 @@ export function MemberGate({account,children,onOffline}) {
       if(!controller.signal.aborted)setHome(result);
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
     return ()=>controller.abort();
-  },[account.operations,account.api,account.paused,retry]);
+  },[account.userId,account.operations,account.api,account.paused,retry]);
+  if(!account.userId)return <SafeAreaView style={s.page}><Text style={s.body}>Sign in to continue.</Text></SafeAreaView>;
   if(account.unverified)return <SafeAreaView style={s.page}>
     <ScrollView contentContainerStyle={s.wrap}>
       <Text accessibilityRole="header" style={s.title}>We couldn’t verify this account</Text>
       <Text style={s.body}>{account.error}</Text>
       <Action label="Try again" onPress={account.refreshAccess}/>
-      {onOffline&&<Action plain label="Continue offline as guest" onPress={onOffline}/>}
       <Action plain label="Sign out" onPress={account.signOut}/>
       <Notices account={account}/>
     </ScrollView>
@@ -332,8 +328,7 @@ export function MemberGate({account,children,onOffline}) {
     <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     {failed?<><Text style={s.body}>Your notices couldn’t load.</Text>
       <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/>
-      <Notices account={account}/>
-      {onOffline&&<Action label="Continue offline as guest" plain onPress={onOffline}/>}</>:
+      <Notices account={account}/></>:
       home?<Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>:<ActivityIndicator color={iris}/>}
     <Action label="Sign out" plain onPress={account.signOut}/>
     {!!account.userId&&<QuietExit account={account} key={account.userId}/>}
@@ -380,15 +375,15 @@ function MessageHistory({row}) {
 
 function RequestProgress({row}) {
   const states={open:'Awaiting review',accepted:'Waiting for a reply',responded:'Reply received',
-    closed:'Closed',flagged:'Under review',resolved:'Review complete'};
+    closed:'Closed',flagged:'Under review',resolved:'Review complete',withdrawn:'Withdrawn'};
   const stage=row.stopped?(row.reviewed?'Review complete':'Awaiting independent review'):
     row.appealed&&row.status!=='resolved'?'Awaiting independent review':
-    row.status==='open'&&row.kind==='care'?'Waiting for a reply':states[row.status]||row.status;
+    row.status==='open'&&row.kind==='care'?'Waiting for a reply':Object.hasOwn(states,row.status)?states[row.status]:'Status unavailable';
   const title=row.kind==='care'?'Pastoral care':'Prayer report';
   const when=Date.parse(row.createdAt);
   return <>
     <Text style={c.title} accessibilityRole="header">{title}</Text>
-    <Text selectable style={c.muted}>{row.id}</Text>
+    <Text selectable style={c.muted}>Reference {row.id}</Text>
     <View style={c.timeline}>
       <View style={c.dot}/>
       <Text style={c.body}>{row.minister?'Sent to '+row.minister:'Request received'}</Text>
@@ -482,7 +477,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
       setHome(updated);
     } catch {
       if(controller.signal.aborted||!active.current)return;
-      if(saved)setNotice('Saved. Refresh Your requests when you’re connected.');
+      if(saved)setNotice('Saved. Refresh Your requests when you’re back online.');
       else Alert.alert('Couldn’t complete your request.', 'Try again when you’re connected.');
     } finally {
       if(inFlight.current===controller)inFlight.current=null;
@@ -629,7 +624,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
         <Text style={c.muted}>Keep personal contact details out of your message.</Text>
         {!follow&&<Action label={preferences?'Hide reply preferences':'Reply preferences (optional)'} plain onPress={()=>setPreferences(!preferences)}/>}
         {!follow&&preferences&&<>
-          <Text style={s.note}>Preferred language and time of day (UTC). Tap a choice again to clear it. Response times vary.</Text>
+          <Text style={s.note}>Choose a language and time (UTC). Tap again to clear. Reply times vary.</Text>
           <Preferences choices={['English','French','Yoruba','Igbo','Hausa','Portuguese','Spanish']} value={language} setValue={setLanguage}/>
           <Preferences choices={['Morning','Afternoon','Evening']} value={period} setValue={setPeriod}/>
         </>}

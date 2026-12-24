@@ -1,3 +1,4 @@
+const {mountMember}=require('./member-session.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {mount}=require('./harness.cjs');
@@ -36,7 +37,7 @@ test('calendar distinguishes locked, unloaded and future days at exact history c
 });
 
 test('all catalogue feelings toggle, four is the maximum, and the confirmed lead guides the reading',async t=>{
-  const app=await mount(t,{width:320,fontScale:1.5,respond:()=>Response.json(null,{status:503})});
+  const app=await mountMember(t,{width:320,fontScale:1.5});
   await app.tap('Check in');app.has('How are you feeling today?');
   await app.tap('Choose feelings');
   const checkboxes=()=>app.root.findAllByProps({accessibilityRole:'checkbox'});
@@ -55,9 +56,9 @@ test('all catalogue feelings toggle, four is the maximum, and the confirmed lead
   app.has('You can keep both feelings in Journey.');
   await app.tap('Change feelings');app.has('2 of 4');
   await app.tap('Worried');await app.tap('Grateful');await app.tap('Review my feelings');
-  app.has('Grateful and tired');assert.equal(app.calls.length,0);
+  app.has('Grateful and tired');assert.equal(app.calls.length,2);
   await app.tap('Open my Promise');assert.equal(typeof app.root.findByProps({accessibilityLabel:'Make a card'}).props.onPress,'function');
-  assert.match(app.calls[0].url,/^\/v1\/media\?id=grateful/);
+  assert.match(app.calls[2].url,/^\/v1\/media\?id=grateful/);
 });
 
 function backend(entries,pro,older=[]) {
@@ -162,10 +163,11 @@ test('listening history forwards the selected session track key without guessing
 });
 
 test('choosing a song without playing it does not add a false listening record',async t=>{
-  const app=await mount(t,{respond:()=>assert.fail('A local selection should make no network request')});
+  const app=await mountMember(t);
   await app.tap('journey');await app.tap('History');await app.tap('Music');await app.tap('Open player');
   await app.tap('Choose Still waters');app.has('Still waters');
   await app.tap('Minimise');app.has('Listening history');app.has('Open player');
   assert.doesNotMatch(app.screen(),/Still waters/);
+  assert.equal(app.calls.length,2);
   assert.deepEqual(app.links,[]);
 });

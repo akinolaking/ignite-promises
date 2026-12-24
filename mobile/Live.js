@@ -225,7 +225,7 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
       browser&&!room.playback?<AudioLine label="Listen in browser" detail="Open room audio on the web"
         disabled={busy} icon="north-east" press={openAudio}/>:null}
     {(playback||browser)&&output&&<Text accessibilityLiveRegion="polite" style={styles.note}>
-      Connect headphones or a Bluetooth device, then choose it in your phone’s audio controls. Check your volume before listening.
+      Choose your headphones or Bluetooth device in your phone’s audio settings. Check the volume before listening.
     </Text>}
     <View style={s.identity}>
       <View style={s.avatar} accessible={false}>{host?<Text style={s.heading}>{Array.from(host)[0].toUpperCase()}</Text>:
@@ -465,7 +465,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       if(!room||host&&!room.ended){onExit();return;}
       if(room.ended){leave();return;}
       Alert.alert(room.admitted?'Leave this session?':room.admissionRequired?'Leave the queue?':'Leave this session?',
-        room.admissionRequired?'Your place will be released. You can rejoin using the same code.':'You can rejoin using the same code.',[
+        room.restricted?'You’ll need a pass and host approval to rejoin.':room.admissionRequired?'You’ll lose your place. Use the same code to rejoin.':'You can rejoin using the same code.',[
           {text:'Stay',style:'cancel'},{text:'Leave',style:'destructive',onPress:leave}
         ]);
     };
@@ -501,7 +501,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <Text accessibilityLiveRegion="polite" style={styles.bold}>
       {room.pendingApproval?'Waiting for the host · guest '+room.visitor.slice(0,6):room.scheduled?'Starting '+new Date(room.startsAt).toLocaleString():room.locked?'Admissions paused':'You’re number '+room.position+' in the queue'}
     </Text>
-    <Text style={styles.note}>We’ll let you in automatically when a place opens.</Text>
+    <Text style={styles.note}>You’ll join when a place opens.</Text>
     {error}
     <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
   </>;
@@ -552,7 +552,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   return <>
     <Text accessibilityRole="header" style={creating?styles.title:s.heading}>{creating?'Host a session':'Join a gathering'}</Text>
     {creating ? <>
-      {!!audioSource&&<Text style={styles.note}>{audioSource==='music'?'Your instrumental stays private until you choose Share music in the room.':audioSource==='mic'?'Your microphone stays off until you explicitly start sharing it.':'Connect your encoder after creating the room.'}</Text>}
+      {!!audioSource&&<Text style={styles.note}>{audioSource==='music'?'Your instrumental stays private until you choose Share music in the room.':audioSource==='mic'?'Your microphone stays off until you turn it on.':'Connect your encoder after creating the room.'}</Text>}
       <Text style={styles.bold}>Session name</Text>
       <TextInput value={title} accessibilityLabel="Session name" maxLength={80} editable={!busy} style={styles.input}
         placeholder="Sunday service" placeholderTextColor={grey} onChangeText={setTitle}/>

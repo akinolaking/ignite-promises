@@ -20,13 +20,13 @@ function checkPlan(data,account) {
   const pro=data.plan==='pro';
   const until=typeof data.until==='string'?Date.parse(data.until):NaN;
   const expired=pro&&data.until!=null&&!(until>Date.now());
-  if(data.conflict)return ['Review both plans','Two sources of access are linked. Review both before making any changes.'];
-  if(data.state==='revoked')return ['Payment reversed','Review the original subscription with your provider.'];
-  if(data.awaitingEvent)return ['Waiting for confirmation','We haven’t received confirmation yet. Please don’t pay again.'];
-  if(data.retry)return ['Verification is delayed','Refresh access shortly.'];
-  if(data.pending)return ['Payment pending','Review the existing payment with its provider before trying again.'];
+  if(data.conflict)return ['Review both plans','Check both subscriptions before changing either.'];
+  if(data.state==='revoked')return ['Payment reversed','Contact your payment provider about this reversal.'];
+  if(data.awaitingEvent)return ['Waiting for confirmation','Please don’t pay again while we check your payment.'];
+  if(data.retry)return ['Verification is delayed','Try again in a moment.'];
+  if(data.pending)return ['Payment pending','Check with your payment provider before paying again.'];
   if(expired||pro!==account.adFree||account.access==='unavailable'){
-    return ['Check your access','Your account and plan could not be confirmed together. Refresh access before continuing.'];
+    return ['Check your access','Refresh access to confirm your plan.'];
   }
   return null;
 }
@@ -63,7 +63,7 @@ function Free() {
     <Comparison title="Your history" free="30 days" pro="All days"/>
     <Comparison title="Journal characters" free={String(journalLimit(false))} pro={characters}/>
     <Comparison title="Check-in" free="Text" pro="Text or voice"/>
-    <Comparison title="Recaps" free="—" pro="Included"/>
+    <Comparison title="Recaps in Journey" free="—" pro="Included"/>
     <Text style={[s.muted,s.center,s.space]}>Already subscribed? Refresh your access.</Text>
   </>;
 }
@@ -91,18 +91,18 @@ function ProDetails({back,refresh,disabled}) {
     </View>
     <View style={s.path}>
       <Benefit icon="history" tint="#E9ECFF" title="Go further back">
-        Read past the last 30 days. Search your notes or browse a whole year.
+        Search your notes or revisit any year.
       </Benefit>
       <Benefit icon="edit" tint="#E8EFFC" title="Write a longer reflection">
         Keep up to {characters} characters in each journal entry.
       </Benefit>
       <Benefit last icon="mic" tint="#DFF4EC" color={green} title="Check in by voice">
-        Speak, review your words and see how your week unfolded.
+        Speak your check-in and review the text before saving.
       </Benefit>
     </View>
     <View style={s.summary}>
       <Text style={[s.body,s.center]}>Already subscribed?</Text>
-      <Text style={[s.note,s.center,s.description]}>Refresh access with the Promises account you used to subscribe.</Text>
+      <Text style={[s.note,s.center,s.description]}>Sign in with the account you used to subscribe, then refresh access.</Text>
     </View>
     <View style={[s.footer,s.inset]}>
       <Action disabled={disabled} onPress={refresh}>Refresh access</Action>
@@ -185,7 +185,7 @@ export function Billing({account,refresh,refreshing,busy,onJourney}) {
     <Action kind="quiet" disabled={disabled} onPress={recheck}>{refreshing?'Checking…':'Refresh access'}</Action>
     {!!owner&&<Action kind="quiet" disabled={disabled} onPress={lookup}>{loading?'Checking plan…':'Plan details'}</Action>}
   </View>;
-  const issue=data.plan?checkPlan(data,account):['Couldn’t verify your plan. Please try again.','Check your connection and try again.'];
+  const issue=data.plan?checkPlan(data,account):['Couldn’t verify your plan.','Please try again.'];
   const free=!issue&&data.plan==='free';
   const active=!issue&&data.plan==='pro';
   const play=data.manager==='googleplay'&&Platform.OS==='android';

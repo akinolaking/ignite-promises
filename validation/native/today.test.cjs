@@ -1,3 +1,4 @@
+const {mountMember}=require('./member-session.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const React=require('react');
@@ -68,10 +69,10 @@ test('first visit uses the actual daily verse and five distinct single-tap check
   assert.ok(vectors.every(n=>n.props.xml.includes('viewBox')&&!/undefined|<text/.test(n.props.xml)));
 });
 
-test('first check-in respects guest privacy and only opens the actual saved entry',async t=>{
-  const home=await render(t,{entries:[peaceful],synced:false});
-  assert.match(home.screen(),/Felt peaceful 9:12 am Saved for this session/);
-  assert.doesNotMatch(home.screen(),/private note|Saved to your journey|Your feelings/);
+test('first check-in respects member privacy and only opens the actual saved entry',async t=>{
+  const home=await render(t,{entries:[peaceful],synced:true});
+  assert.match(home.screen(),/Felt peaceful 9:12 am Saved to your journey/);
+  assert.doesNotMatch(home.screen(),/private note|Saved for this session|Your feelings/);
   await home.tap('Felt peaceful');
   assert.deepEqual(home.actions,[['open',peaceful]]);
   await home.update({synced:true,bookmarked:true});
@@ -150,13 +151,14 @@ test('full feelings journey has named controls and preserves the selected lead',
   assert.deepEqual(shown,['hopeful']);
 });
 
-test('offline guest quick check-in and a saved verse stay in this session',async t=>{
-  const app=await mount(t,{online:false,configured:true,respond:()=>assert.fail('Offline session should not call the server')});
-  await app.tap('Continue offline as guest');
+test('a member quick check-in and a saved verse stay distinct after losing connectivity',async t=>{
+  const app=await mountMember(t,{save:true});
   await app.tap('Save verse');
   await app.tap('Peaceful');
   app.has('Felt peaceful');
-  app.has('Saved for this session');
+  app.has('Saved to your journey');
+  await app.setOnline(false);
+  const requests=app.calls.length;
   await app.tap('Open my journey');
   app.has('Your first check-in');
   app.has('Psalm 56:3');
@@ -169,7 +171,8 @@ test('offline guest quick check-in and a saved verse stay in this session',async
   await app.tap('Remove saved verse');
   await app.tap('Journey');
   assert.doesNotMatch(app.screen(),/Psalm 56:3/);
-  assert.deepEqual(app.calls,[]);
+  assert.deepEqual(app.calls.slice(requests).map(call=>call.url),[]);
+  assert.deepEqual(app.calls.filter(call=>call.method!=='GET').map(call=>call.body.moodId),['peaceful']);
   assert.doesNotMatch(JSON.stringify([...app.stored]),/peaceful|Psalm 56:3|Isaiah 26:3/i);
 });
 

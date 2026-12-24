@@ -12,11 +12,11 @@ const active=row=>row.status==='assigned'||row.status==='in_review';
 const short=id=>'Case '+id.slice(0,8).toUpperCase();
 const failure={
   denied:['Access unavailable','Only independent reviewers with an active assignment can open this list.'],
-  mfa:['Two-step verification required','Sign out and sign in again with two-step verification to reopen your assignments.'],
+  mfa:['Two-step verification required','Sign out, then sign in with two-step verification.'],
   disabled:['Reviews unavailable','You can’t open your assignments right now. Please try again later.'],
-  stale:['Assignment changed','Reload your assignments to see what is still available to you.'],
+  stale:['Assignment changed','Reload to see your current assignments.'],
   network:['Unable to load assignments','Check your connection and try again.'],
-  uncertain:['Update not confirmed','Reload your assignments to check the current status before trying again.']
+  uncertain:['Update not confirmed','Reload to check the status before trying again.']
 };
 const denied=()=>{throw Object.assign(Error(),{status:403});};
 const stale=()=>{throw Object.assign(Error(),{status:409});};
@@ -109,7 +109,7 @@ function Liaison({row}){
       <MaterialIcons name="mail-outline" size={20} color={soft}/>
       <Text selectable style={[s.text,s.flex]}>{row.liaison.email}</Text>
     </View>
-    <Text style={[s.note,s.section]}>Use the case reference when writing to the liaison. Keep member details out.</Text>
+    <Text style={[s.note,s.section]}>Share the case reference only. Leave out member details.</Text>
     <Text selectable style={[s.note,s.gap]}>{row.id}</Text>
   </View>;
 }
@@ -178,7 +178,7 @@ function Recorded({row,exit}){
           <Text style={[s.note,s.label,row.level===level&&s.blue]}>Level {level}</Text>
         </View>)}
       </View>
-      <Text style={s.heading}>Who takes it from here?</Text>
+      <Text style={s.heading}>What happens next?</Text>
       <Text style={[s.body,s.section]}>{row.liaison.name} is the safeguarding liaison. The safeguarding team coordinates the next step.</Text>
     </>:<>
       <Text style={[s.body,s.section]}>Your review is recorded. Safeguarding will decide what happens next.</Text>
@@ -200,7 +200,7 @@ function Case({row,name,choice,choose,send,exit}){
     {choice?<View style={s.section}>
       <Text style={s.heading}>Confirm outcome</Text>
       <Text style={[s.body,s.section]}>{stages[choice]}</Text>
-      <Text style={[s.note,s.label]}>This records your decision for safeguarding. You cannot edit it here afterwards.</Text>
+      <Text style={[s.note,s.label]}>Safeguarding will receive your decision. You can’t edit it afterwards.</Text>
       <View style={s.section}>
         <Button onPress={()=>send({action:'outcome',id:row.id,outcome:choice})}>Record outcome</Button>
         <Button kind="quiet" onPress={()=>choose(null)}>Cancel</Button>

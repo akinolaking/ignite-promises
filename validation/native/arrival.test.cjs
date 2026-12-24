@@ -70,14 +70,14 @@ test('three manual introductions support next, swipe, back, skip and a sign-in s
   assert.deepEqual(app.routes,[]);assert.deepEqual(app.launches,[]);
 });
 
-test('guest remains usable without Clerk or a cloud connection',async t=>{
+test('no valid account service means no entry into member content',async t=>{
   const app=await entry(t,{configured:false});
   await app.tap('Sign in');
   assert.equal(app.button('Continue with email').props.disabled,true);
   assert.equal(app.button('Continue with Google').props.disabled,true);
   assert.ok(!app.button('Create an account'));
-  await app.tap('Continue offline as guest');
-  assert.deepEqual(app.routes,['today']);assert.equal(app.ref.current,null);
+  assert.doesNotMatch(app.screen(),/guest|today|dashboard/i);
+  assert.deepEqual(app.routes,[]);assert.equal(app.ref.current,null);
 });
 
 test('email sign-in validates input, checks a pasted code, supports retry and activates exactly once',async t=>{
@@ -151,7 +151,7 @@ test('Google account transfer asks for age on the native screen before restoring
   assert.deepEqual(app.ref.current,{page:'live',code:'0AB543',at:app.ref.current.at});
 });
 
-test('cancelled sign-in and declined fallback preserve the guest and never claim the destination',async t=>{
+test('cancelled sign-in and declined fallback leave the visitor signed out and never claim the destination',async t=>{
   const app=await entry(t,{registration:true,mode:'login',
     startSSOFlow:async()=>({authSessionResult:{type:'cancel'}})});
   await app.tap('Continue with Google');assert.match(app.screen(),/closed sign-in/);
@@ -196,46 +196,69 @@ test('changing address starts over, cooldown holds, and a superseded identifier 
   assert.match(app.screen(),/code expired/);assert.equal(app.ref.current,null);
 });
 
-async function visit(t,offline=false) {
-  const app=await mount(t,{firstUse:true,configured:true,confirm:false,
-    respond:()=>assert.fail('First-use reading, listening and drafts are local')});
-  await app.tap('Skip');await app.tap(offline?'Continue offline as guest':'Continue as guest');
-  assert.equal(app.stored.get('promises.welcome.v1'),'done');
+const profileResponse=req=>{
+  assert.equal(req.url,'/v1/me');assert.equal(req.headers.authorization,'Bearer test-token');
+  return Response.json({sync:true,profile:{name:'Jordan',age:28,gender:'undisclosed'},history:[]});
+};
+async function visit(t) {
+  const app=await mount(t,{configured:true,signedIn:true,online:false,confirm:false,respond:profileResponse});
+  app.has('How are you feeling?');
+  assert.equal(app.calls.length,1);
   assert.equal(app.authLaunches.length,0);
   return app;
 }
 
+for(const options of [
+  {configured:false},
+  {configured:true,authLoaded:false},
+  {configured:true,firstUse:true},
+  {configured:true,online:false},
+  {configured:true,initialURL:'ignitepromises://live/ABC123'}
+]){
+  test('account gate exposes no dashboard or guest action '+JSON.stringify(options),async t=>{
+    const app=await mount(t,{...options,respond:()=>assert.fail('No public member requests')});
+    const locked=()=>assert.doesNotMatch(app.screen(),/guest|today’s promise|how are you feeling|check in|join live|open journey/i);
+    locked();
+    if(options.firstUse){await app.tap('Skip');locked();}
+    if(options.configured&&options.authLoaded!==false){
+      app.has('Welcome back');await app.tap('Create an account');locked();
+      await app.back();locked();
+    }
+    assert.equal(app.calls.length,0);
+  });
+}
+
 test('first offline prayer returns from Scripture with its private edit intact',async t=>{
-  const app=await visit(t,true);
+  const app=await visit(t);
   await app.tap('Pray');app.has('Heavenly Father');
   await app.tap('Edit prayer');await app.input('Lord, help me today.');await app.tap('Save');
   await app.tap('Psalm 46:1');app.has('World English Bible');app.has('God is our refuge and strength');
   await app.tap('Back');app.has('Lord, help me today.');
   await app.tap('Finish prayer');app.has('Journey');
-  assert.equal(app.calls.length,0);assert.equal(app.shares.length,0);
+  assert.equal(app.calls.length,1);assert.equal(app.shares.length,0);
 });
 
 test('music opens a catalogue item and Scripture without starting playback or joining Live',async t=>{
-  const app=await visit(t,true);
+  const app=await visit(t);
   await app.tap('Music');await app.tap('Choose Still');
   app.has('Hillsong Worship');app.has('Read Psalm 46');
   await app.tap('Read Psalm 46');app.has('World English Bible');
   await app.tap('Back');app.has('Hillsong Worship');
   await app.tap('Minimise');app.has('How are you feeling?');
-  assert.equal(app.links.length,0);assert.equal(app.calls.length,0);
+  assert.equal(app.links.length,0);assert.equal(app.calls.length,1);
 });
 
-test('guest reflection survives a cancelled sign-in and never enters local storage',async t=>{
+test('member reflection survives a cancelled sign-out and never enters local storage',async t=>{
   const app=await visit(t);
   await app.tap('Pray');await app.tap('Write a note');
   await app.input('Private first reflection');await app.tap('Done');
   app.has('This note stays in this session.');
   await app.tap('Back');await app.tap('Back');
-  await app.tap('you');await app.tap('Sign in');await app.chooseAlert('Cancel');
+  await app.tap('you');await app.tap('Sign out');await app.chooseAlert('Stay signed in');
   assert.equal(app.authLaunches.length,0);
   await app.tap('today');await app.tap('Pray');await app.tap('Read my note');
   app.has('Private first reflection');
-  assert.equal(app.calls.length,0);assert.equal(app.shares.length,0);
+  assert.equal(app.calls.length,1);assert.equal(app.shares.length,0);
   assert.doesNotMatch(JSON.stringify([...app.stored.entries()]),/Private first reflection/);
 });
 
@@ -298,7 +321,7 @@ for(const code of ['factor_not_found','captcha_missing_token']) {
       error:{errors:[{code,message:'never show the raw provider error'}]}
     })}}});
     await app.input('Email address','member@example.org');await app.tap('Continue with email');
-    assert.match(app.screen(),/extra verification step/);assert.doesNotMatch(app.screen(),/raw provider error/);
+    assert.match(app.screen(),/One more step to verify your identity/);assert.doesNotMatch(app.screen(),/raw provider error/);
     assert.deepEqual(app.launches,[]);assert.equal(app.ref.current,null);
     await app.tap('Continue secure verification');assert.deepEqual(app.launches,['login']);
   });
@@ -334,8 +357,8 @@ test('required password finishes the same verified email attempt, with a safe re
 });
 
 for(const [apiLevel,family] of [[25,'sans-serif'],[27,'sans-serif'],[28,'InterRegular'],[36,'InterRegular']]){
-  test('Android '+apiLevel+' renders guest labels and reading controls with one regular family', async t=>{
-    const app=await mount(t,{platform:'android',apiLevel,firstUse:true,configured:true});
+  test('Android '+apiLevel+' renders login and member labels and reading controls with one regular family', async t=>{
+    const app=await mount(t,{platform:'android',apiLevel,firstUse:true,configured:true,respond:profileResponse});
     const hasLabel=(label)=>{
       const node=app.root.findAllByType('Text').find(x=>x.children.join('')===label);
       assert.ok(node,'Missing '+label);
@@ -344,8 +367,8 @@ for(const [apiLevel,family] of [[25,'sans-serif'],[27,'sans-serif'],[28,'InterRe
     };
     hasLabel('Welcome to');
     await app.tap('Skip');
-    hasLabel('Continue offline as guest');
-    await app.tap('Continue offline as guest');
+    hasLabel('Create an account');
+    await app.changeIdentity('Jordan');
     hasLabel('Today’s promise');
     hasLabel('Read & pray');
     await app.tap('Bible');

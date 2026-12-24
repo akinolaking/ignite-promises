@@ -79,7 +79,7 @@ for(const [selection,outcome,label] of [
     await app.tap(selection);
     await app.twice('Record outcome');
     assert.match(app.text(),new RegExp(label));
-    if(outcome==='intervention')assert.match(app.text(),/Who takes it from here/);
+    if(outcome==='intervention')assert.match(app.text(),/What happens next/);
     assert.doesNotMatch(app.text(),/secret|Record the outcome|Begin review/);
     assert.deepEqual(app.calls.filter(c=>c.body).map(c=>c.body),[{action:'start',id},{action:'outcome',id,outcome}]);
     assert.equal(app.calls.at(-1).method,'GET');

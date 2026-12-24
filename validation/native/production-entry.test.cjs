@@ -69,7 +69,7 @@ for (const [cause, status, message] of [
     await app.release(rejectedAccount, status);
     app.has('We couldn’t verify this account');
     app.has(message);
-    app.has('Continue offline as guest');
+    assert.doesNotMatch(app.screen(),/guest|Continue offline/i);
     app.has('Sign out');
     await app.back();
     noMemberScreen(app);
@@ -88,42 +88,39 @@ for (const [cause, status, message] of [
   });
 }
 
-test('failed member lookup allows an isolated offline guest visit with no account or live traffic', async t => {
+test('a failed lookup stays closed across network recovery, foregrounding and Live invitations', async t => {
   const app = await heldMember(t);
   await app.release(rejectedAccount, 503);
   noMemberScreen(app);
-  await app.tap('Continue offline as guest');
-  app.has('Offline guest mode');
-  app.has('Your first check-in will appear here');
-  assert.doesNotMatch(app.screen(), /UnverifiedName|PrivateNote|Ella|Ada/);
-  assert.equal(app.root.findAllByProps({ accessibilityLabel: 'Edit profile' }).length, 0);
-  await app.tap('Peaceful');
-  app.has('Saved for this session');
   await app.setOnline(false);
   await app.setOnline(true);
   await app.setAppState('background');
   await app.setAppState('active');
   await app.link('ignitepromises://live/AB1234');
-  app.has('Offline guest mode');
-  app.has('Felt peaceful');
-  app.calls(me);
+  app.has('We couldn’t verify this account');
+  noMemberScreen(app);
+  assert.doesNotMatch(app.screen(), /guest|Continue offline|Join session|AB1234/i);
+  app.calls(me, me);
+  await app.release(rejectedAccount, 503);
+  noMemberScreen(app);
+  app.calls(me, me);
   assert.deepEqual(app.authLaunches, []);
   assert.deepEqual(app.links, []);
 });
 
-test('a late retry cannot bring member data into an offline guest session', async t => {
+test('a late retry cannot restore a signed-out account or reveal its history', async t => {
   const app = await heldMember(t);
   await app.release(rejectedAccount, 503);
   await app.press('Try again');
   await app.press('Try again');
   app.calls(me, me);
   noMemberScreen(app);
-  await app.tap('Continue offline as guest');
-  await app.tap('Peaceful');
+  await app.changeIdentity(null);
+  app.has('Welcome back');
   await app.release({ ...rejectedAccount, sync: true });
-  app.has('Offline guest mode');
-  app.has('Felt peaceful');
-  assert.doesNotMatch(app.screen(), /UnverifiedName|PrivateNote|Felt worried/);
+  app.has('Welcome back');
+  noMemberScreen(app);
+  assert.doesNotMatch(app.screen(), /guest|Continue offline|Felt worried/i);
   app.calls(me, me);
 });
 
@@ -174,12 +171,14 @@ for (const stale of [false, true]) {
   });
 }
 
-test('invalid production configuration requires explicit offline entry and sends no requests',async t=>{
+test('invalid production configuration blocks all access and sends no requests',async t=>{
   const app=await mount(t,{signedIn:true,environment:{EXPO_PUBLIC_BUILD_CHANNEL:'production',
     EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake'}});
   app.has('Sign-in is unavailable');
   assert.doesNotMatch(app.screen(), /How are you feeling/);
-  await app.tap('Continue offline as guest');
-  app.has('How are you feeling?');
+  app.has('Update Promises to sign in.');
+  await app.link('ignitepromises://live/AB1234');
+  noMemberScreen(app);
+  assert.doesNotMatch(app.screen(),/guest|Continue offline|Join session/i);
   assert.equal(app.calls.length,0);
 });

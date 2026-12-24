@@ -279,7 +279,7 @@ function ProfileSession(props) {
 
 // Neither unverified changes nor a pending request may follow a Clerk session change.
 export function MemberProfile(props) {
-  return <ProfileSession key={(props.account.userId||'guest')+'-'+String(props.account.sync)} {...props}/>;
+  return <ProfileSession key={props.account.userId+'-'+String(props.account.sync)} {...props}/>;
 }
 
 const body={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink,letterSpacing:-.3};

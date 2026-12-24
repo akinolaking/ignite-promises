@@ -46,12 +46,12 @@ function intakeData(reviews,cockpit){
 }
 
 function failure(error,writing){
-  if(error?.status===401||error?.code==='mfa_required')return 'Sign in again with two-step verification. Assignments need verification within the last five minutes.';
-  if(error?.code==='consent_required')return 'Review your terms and privacy choices in You before continuing.';
+  if(error?.status===401||error?.code==='mfa_required')return 'Sign in with two-step verification, then assign the case within five minutes.';
+  if(error?.code==='consent_required')return 'Review your terms and privacy choices under Privacy and AI.';
   if(error?.status===403||error?.status===404)return denied;
-  if(error?.status===409||error?.status===400)return 'The referral or reviewer has changed. Refresh intake before choosing again.';
+  if(error?.status===409||error?.status===400)return 'The referral or reviewer has changed. Refresh intake to continue.';
   if(error?.status===429)return 'Please wait before refreshing intake.';
-  return writing?'The assignment couldn’t be confirmed. Refresh intake to check its status before trying again.':'Couldn’t load intake. Check your connection and try again.';
+  return writing?'The assignment couldn’t be confirmed. Refresh intake before retrying.':'Couldn’t load intake. Check your connection and try again.';
 }
 
 function Action({title,onPress,disabled=false}){
@@ -112,7 +112,7 @@ function Review({row}){
     <Text style={s.group}>Safeguarding liaison</Text>
     <Text style={s.subtitle}>{row.liaison?.name||'Contact unavailable'}</Text>
     {!!row.liaison?.email&&<View style={s.choice}><MaterialIcons name="mail-outline" size={21} color={soft}/><Text selectable style={[s.body,s.flex]}>{row.liaison.email}</Text></View>}
-    <Text style={s.empty}>Use the case reference when writing to the liaison. Keep member details out.</Text>
+    <Text style={s.empty}>Share the case reference only. Leave out member details.</Text>
   </>;
 }
 
@@ -132,7 +132,7 @@ function Referral({row,reviewers,assign,confirming,setConfirming}){
       <Step number="2" title="Escalate to level 2" note="Keep the original case reference."/>
       <Step icon="person" title={reviewer.name} note="Independent reviewer"/>
       <Step icon="contact-mail" title="Safeguarding liaison" note="Contact details appear after assignment." last/>
-      <Text style={s.privacy}>Only the assigned reviewer receives access. This referral shares the category and case reference. No replies or journal entries are included.</Text>
+      <Text style={s.privacy}>Only the assigned reviewer can see the referral. They see the category and reference. Replies and journal entries stay private.</Text>
       <Action title="Escalate and assign case" onPress={()=>assign({action:'assign',id:row.id,reviewer:chosen,reason})}/>
     </View>:<>
       <Text style={s.group}>Referral reason</Text>
@@ -141,7 +141,7 @@ function Referral({row,reviewers,assign,confirming,setConfirming}){
       <Text style={s.group}>Independent reviewer</Text>
       {reviewers.map(r=><Choice key={r.key} title={r.name} selected={chosen===r.key} choose={()=>pick(r.key)}/>)}
       {!reviewers.length&&<Text style={s.note}>No independent reviewers are available.</Text>}
-      <Text style={s.privacy}>Confirm the referral is authorised before assigning it. Two-step verification must be less than five minutes old.</Text>
+      <Text style={s.privacy}>Check that the referral is authorised. Assign it within five minutes of two-step verification.</Text>
       <Action title="Review referral" disabled={!ready} onPress={()=>setConfirming(true)}/>
     </>}
   </>;

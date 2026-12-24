@@ -223,7 +223,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
     <Text accessibilityRole="header" style={styles.title}>{host?'Manage gathering':'Co-host access'}</Text>
     <Action label={host?'Close host controls':'Close co-host controls'} subtle disabled={busy} onPress={close}/>
     {!host&&!canManage&&<>
-      <Text style={styles.note}>Enter the code your host sent you. It works once for this account in this gathering.</Text>
+      <Text style={styles.note}>Enter your host’s one-time code for this gathering.</Text>
       <TextInput value={input} onChangeText={setInput} accessibilityLabel="Co-host invitation code" maxLength={36}
         autoCapitalize="none" autoCorrect={false} secureTextEntry style={styles.input} placeholder="One-time invitation" placeholderTextColor={grey}/>
       <Action label="Accept and enter" disabled={busy||!uuid.test(input.trim())} onPress={()=>act('acceptRole',{token:input.trim()})}/>
@@ -241,7 +241,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       <Text accessibilityLiveRegion="polite" style={styles.note}>{role.quality?.present??guests.length} present · {role.waiting||0} waiting</Text>
       {role.quality&&<Text style={styles.note}>Audio · {role.quality.started||0} playback starts · {role.quality.stalls||0} pauses reported</Text>}
       {host&&<Action disabled={busy} label={role.locked?'Reopen to guests':'Lock new admissions'} onPress={()=>act(role.locked?'unlock':'lock')} subtle/>}
-      {host&&requests.length>0&&<Text style={styles.note}>Confirm the guest number with the person before admitting them.</Text>}
+      {host&&requests.length>0&&<Text style={styles.note}>Check each guest’s number before letting them in.</Text>}
       {host&&requests.map(visitor=><View key={visitor} style={styles.section}>
         <Action disabled={busy||role.locked} label={'Admit guest '+visitor.slice(0,6)} onPress={()=>act('approveGuest',{listener:visitor})}/>
         <Action disabled={busy} label={'Decline guest '+visitor.slice(0,6)} subtle onPress={()=>confirm('Decline this request?','The guest won’t be admitted.','Decline',()=>act('removeGuest',{listener:visitor}))}/>
@@ -258,7 +258,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
     {(ownControls||role?.mayCue&&canManage)&&<Cue room={room} submit={act} busy={busy}/>}
     {ownControls&&<>
       <Text accessibilityRole="header" style={styles.bold}>Invite a co-host</Text>
-      <Text style={styles.note}>{role?.accepted?'A co-host is active. A new invitation replaces their access.':'Choose an admitted, signed-in guest. The invitation expires in 10 minutes.'}</Text>
+      <Text style={styles.note}>{role?.accepted?'A co-host is active. A new invitation replaces their access.':'Choose a guest in the room. The invitation expires in 10 minutes.'}</Text>
       {guests.map(visitor=><Choice key={visitor} label={'Guest '+visitor.slice(0,6)} value={recipient===visitor} disabled={busy}
         onPress={()=>selectRecipient(recipient===visitor?null:visitor)}/>)}
       <Choice label="Allow updates to the reading and caption" value={mayCue} disabled={busy} onPress={()=>setMayCue(!mayCue)}/>
@@ -272,14 +272,14 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
         catch{notify('Couldn’t share the code. Try again.');}
       }}/>}
       {role&&<Action disabled={busy} label="Revoke co-host access" subtle
-        onPress={()=>confirm('Revoke co-host access?','This invalidates the invitation and withdraws the role.','Revoke',()=>act('revokeRole'))}/>}
+        onPress={()=>confirm('Revoke co-host access?','The invitation will expire and co-host access will end.','Revoke',()=>act('revokeRole'))}/>}
     </>}
     {ownControls&&!phoneAvailable&&<Text style={styles.note}>
       {account.adFree?'Music sharing is unavailable for this gathering. Your music stays on this phone.':'Sharing an instrumental with a gathering requires Pro.'}
     </Text>}
     {ownControls&&(room.relayAvailable||room.relayActive||phoneAvailable)&&<>
       <Text accessibilityRole="header" style={styles.bold}>Share audio</Text>
-      <Text style={styles.note}>{phoneAvailable?'Share an original instrumental, use the phone microphone or connect an external encoder.':
+      <Text style={styles.note}>{phoneAvailable?'Share an original instrumental, use your microphone or connect an encoder.':
         'Connect an Icecast 2 encoder to broadcast MP3 audio over HTTPS.'}</Text>
       {(room.relayAvailable||phoneAvailable)&&<Choice label="I have permission to broadcast this audio" value={licensed}
         disabled={busy||phoneActive||musicActive} onPress={()=>setLicensed(!licensed)}/>}

@@ -121,8 +121,8 @@ export function Partners({account,media,onSkip}) {
     } catch(err) {
       if(!ctrl.signal.aborted){
         setLinks([]);setBlocks([]);
-        setStatus(body?.action==='verify'&&err.status===409?'Check the code and confirmation expiry.':
-          body?.action==='share'&&err.status===409?'Your partner or sharing permission changed. Confirm a new check-in.':
+        setStatus(body?.action==='verify'&&err.status===409?'Check the code. It may have expired.':
+          body?.action==='share'&&err.status===409?'Your sharing settings changed. Confirm a new check-in.':
           err.status===409?'Check the invitation or refresh your partners.':
           err.status===400?'Check the name or invitation and try again.':'Couldn’t confirm your partnership. Refresh to try again.');
       }
@@ -153,18 +153,18 @@ export function Partners({account,media,onSkip}) {
     Alert.alert(title,message,[{text:'Cancel',style:'cancel'},{text:'Confirm',style:destructive?'destructive':'default',
       onPress:()=>{if(session.current===shown)return load(action);}}]);
   }
-  const end=p=>confirm('Stop sharing?', 'This clears the shared status and ends this invitation or partnership.',
+  const end=p=>confirm('Stop sharing?', 'This ends the invitation or partnership and clears your shared feeling.',
     {action:'stop',id:p.linkId},true);
-  const block=p=>confirm('Block '+p.name+'?', 'This ends partnerships in both directions and prevents new invitations between these accounts until you unblock them.',
+  const block=p=>confirm('Block '+p.name+'?', 'Your partnerships will end. Neither of you can send the other an invitation until you unblock them.',
     {action:'block',id:p.linkId},true);
   const share=scope=>confirm('Share with '+owner.name+'?', 'Only “'+media.label+'” will be visible for up to 24 hours. Your notes stay private.'+
     (scope==='week'?' Permission lasts seven days. You still choose each feeling and may skip any check-in.':''),
     {action:'share',id:owner.linkId,moodId:media.id,confirmedAt:media.confirmedAt,scope});
-  const verify=item=>Date.parse(item.expiresAt)<=Date.now()?<Text style={s.body}>The confirmation period has expired.</Text>:
+  const verify=item=>Date.parse(item.expiresAt)<=Date.now()?<Text style={s.body}>This confirmation code has expired.</Text>:
     item.owner?<>
       <View style={s.identity}><Feather name="link" size={22} color="#4148E8"/><Initial name={item.name}/></View>
       <Text style={[s.title,s.center]}>Is this {item.name}?</Text>
-      <Text style={[s.body,s.center]}>Ask for their code through a contact you already trust. Names alone can be copied.</Text>
+      <Text style={[s.body,s.center]}>Ask for their code using contact details you trust. Anyone can copy a name.</Text>
       <Text style={[s.note,s.center]}>Confirmation code</Text>
       <TextInput accessibilityLabel="Confirmation code" style={[s.input,s.code]} autoCorrect={false} autoCapitalize="characters"
         placeholder="Eight-character code" placeholderTextColor="#586788" value={code} maxLength={8} onChangeText={v=>setCode(v.trim())}/>
@@ -173,7 +173,7 @@ export function Partners({account,media,onSkip}) {
         onPress={()=>load({action:'verify',id:item.linkId,code})}/>
     </>:<>
       <Text style={s.label}>Waiting for {item.name}</Text>
-      <Text style={s.body}>Give this code to the person you know through a trusted channel. It expires {when(item.expiresAt)}. No feelings are shared yet.</Text>
+      <Text style={s.body}>Send this code using contact details you trust. It expires {when(item.expiresAt)}. No feelings are shared yet.</Text>
       <Text selectable style={s.label}>{item.verificationCode?.toUpperCase()}</Text>
     </>;
   if(hidden)return <Text style={s.note}>Prayer partner</Text>;
@@ -266,9 +266,9 @@ export function Partners({account,media,onSkip}) {
       {!quiet&&prefix&&<Action label="I have an invitation" soft onPress={()=>{setName('');setAccepting(true);}}/>}
       {!quiet&&<View style={s.divider}>
         <Text style={s.section}>Leave quietly</Text>
-        <Text style={s.note}>All links, feelings and call requests will be removed. Nobody will be notified. People may notice the link is gone.</Text>
+        <Text style={s.note}>This removes all partner links, shared feelings and call requests without notifying anyone. Partners may notice the link is gone.</Text>
         <Action label="End all connections quietly" danger onPress={()=>confirm('End all connections?',
-          'All links, feelings and call requests close without a notice. Friends may notice the connection is gone.',{action:'quiet'},true)}/>
+          'All links, shared feelings and call requests will be cleared. Friends may notice the link is gone.',{action:'quiet'},true)}/>
       </View>}
     </>}
     {!busy&&(!accepting||status!=='ready')&&<Action label="Refresh partners" plain onPress={()=>load()}/>}
