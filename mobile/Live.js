@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -625,14 +626,14 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
 const row={flexDirection:'row',alignItems:'center',gap:12};
 const s=StyleSheet.create({
   row,fill:{flex:1},center:{textAlign:'center'},dim:{opacity:.5},
-  heading:{fontFamily:'DMSans',fontSize:21,lineHeight:28,color:ink},
-  quote:{fontFamily:'DMSans',fontSize:19,lineHeight:28,color:ink},
-  small:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:grey},
-  link:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:blue},
-  rose:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#A33249'},
+  heading:{fontFamily:sansFamily,fontSize:21,lineHeight:28,color:ink},
+  quote:{fontFamily:sansFamily,fontSize:19,lineHeight:28,color:ink},
+  small:{fontFamily:sansFamily,fontSize:14,lineHeight:21,color:grey},
+  link:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:blue},
+  rose:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:'#A33249'},
   green:{color:tea},pale:{color:'#DEE5FC'},mint:{backgroundColor:'#E1F4EF'},
   inputBar:{...row,minHeight:53,paddingHorizontal:19,borderRadius:27,backgroundColor:mist},
-  input:{flex:1,minWidth:0,minHeight:50,fontFamily:'DMSans',fontSize:15,color:ink,paddingVertical:10},
+  input:{flex:1,minWidth:0,minHeight:50,fontFamily:sansFamily,fontSize:15,color:ink,paddingVertical:10},
   typed:{letterSpacing:5,fontSize:19},
   invitation:{gap:17,paddingTop:8},
   art:{width:'100%',aspectRatio:358/156,overflow:'hidden',borderRadius:23,backgroundColor:'#14234C'},
@@ -645,7 +646,7 @@ const s=StyleSheet.create({
   audio:{...row,minHeight:69,paddingVertical:12,paddingHorizontal:17,borderRadius:18,backgroundColor:'#EDF6F1'},
   identity:{...row,minHeight:74,flexWrap:'wrap'},
   avatar:{width:60,height:60,borderRadius:30,alignItems:'center',justifyContent:'center',backgroundColor:'#E1F4EF'},
-  code:{fontFamily:'DMSans',fontSize:15,lineHeight:22,letterSpacing:2,color:ink},
+  code:{fontFamily:sansFamily,fontSize:15,lineHeight:22,letterSpacing:2,color:ink},
   quick:{...row,justifyContent:'space-evenly',borderTopColor:'#E2E4EE',borderTopWidth:1,paddingTop:19,gap:6,flexWrap:'wrap'},
   shortcut:{flex:1,minWidth:56,alignItems:'center',gap:8},
   circle:{height:50,width:50,borderRadius:25,backgroundColor:mist,alignItems:'center',justifyContent:'center'},

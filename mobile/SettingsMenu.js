@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {Glyph} from './Glyph';
@@ -74,7 +75,7 @@ export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry
   </View>;
 }
 
-const body={fontFamily:'DMSans',fontSize:15.5,lineHeight:23,color:ink,letterSpacing:-.3};
+const body={fontFamily:sansFamily,fontSize:15.5,lineHeight:23,color:ink,letterSpacing:-.3};
 const s=StyleSheet.create({
   backdrop:{marginHorizontal:-20,marginTop:-14,paddingTop:19,backgroundColor:'#E8EBFF'},
   sheet:{backgroundColor:'#FFFFFF',borderTopLeftRadius:26,borderTopRightRadius:26,paddingHorizontal:22},

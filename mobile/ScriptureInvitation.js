@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useEffect, useRef, useState} from 'react';
 import {Alert, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -180,7 +181,7 @@ export function ScriptureInvitation({moment:passage=defaultPassage,bottomNav,api
   </SafeAreaView>;
 }
 
-const body={fontFamily:'DMSans',fontSize:16,lineHeight:23,color:ink};
+const body={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink};
 const s=StyleSheet.create({
   safe:{flex:1,backgroundColor:'#FFFFFF'},page:{flex:1,maxWidth:600,width:'100%',alignSelf:'center'},
   grow:{flex:1},body,light:{color:'#FFFFFF'},dark:{color:'#000000'},center:{textAlign:'center'},muted:{color:soft},

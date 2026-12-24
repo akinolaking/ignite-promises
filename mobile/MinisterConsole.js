@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
@@ -373,13 +374,13 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
 }
 
 const s=StyleSheet.create({
-  content:{gap:14},field:{gap:7},flex:{flex:1},title:{fontFamily:'DMSans',fontSize:21,lineHeight:28,color:'#11162B'},
-  body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#11162B'},
-  note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#51607C'},
+  content:{gap:14},field:{gap:7},flex:{flex:1},title:{fontFamily:sansFamily,fontSize:21,lineHeight:28,color:'#11162B'},
+  body:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:'#11162B'},
+  note:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:'#51607C'},
   panel:{padding:14,gap:8,borderRadius:18,backgroundColor:'#F1F3F9'},
-  input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#11162B',padding:14,minHeight:52,
+  input:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:'#11162B',padding:14,minHeight:52,
     borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
-  multiline:{minHeight:120},label:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:'#11162B'},
+  multiline:{minHeight:120},label:{fontFamily:sansFamily,fontSize:16,lineHeight:23,color:'#11162B'},
   button:{alignItems:'center',justifyContent:'center',backgroundColor:iris,padding:14,minHeight:52,borderRadius:26},
   check:{flexDirection:'row',gap:12,alignItems:'center',paddingVertical:10,minHeight:48},
   white:{color:'#FFF'},accent:{color:iris},quiet:{backgroundColor:'#F1F3F9'},disabled:{opacity:.55}

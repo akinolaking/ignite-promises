@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
@@ -407,7 +408,7 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
   </>;
 }
 
-const regular={fontFamily:'DMSans',fontSize:16,lineHeight:23,color:ink};
+const regular={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink};
 const touch={minHeight:44,alignItems:'center',justifyContent:'center',paddingVertical:7};
 const s=StyleSheet.create({
   total:{textAlign:'right',marginBottom:14},result:{gap:12,borderBottomWidth:1,borderColor:'#E2E4EE',paddingVertical:15},

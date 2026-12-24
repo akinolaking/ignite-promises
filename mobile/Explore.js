@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useEffect,useRef,useState} from 'react';
 import {
   Alert, BackHandler, KeyboardAvoidingView, PixelRatio, Platform, Pressable,
@@ -292,7 +293,7 @@ export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRe
   </SafeAreaView>;
 }
 
-const base={fontFamily:'DMSans',color:ink};
+const base={fontFamily:sansFamily,color:ink};
 const s=StyleSheet.create({
   flex:{flex:1},screen:{flex:1,backgroundColor:'#FFFFFF'},tint:{backgroundColor:'#F3F5FA'},
   scroll:{flexGrow:1,alignItems:'center'},

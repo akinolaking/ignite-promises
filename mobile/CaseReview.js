@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -320,7 +321,7 @@ export function CaseReview({account,onBack}){
   if(!account?.userId||account.paused||account.expired||account.offline)return null;
   return <Session key={account.userId} account={account} onBack={onBack}/>;
 }
-const body={fontFamily:'DMSans',fontSize:16,lineHeight:23,color:ink};
+const body={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink};
 const text={...body,fontSize:15,lineHeight:22};
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:'white'},content:{flexGrow:1,paddingHorizontal:24,paddingBottom:20},

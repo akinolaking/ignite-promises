@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator, Alert, Modal, AppState, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {SvgXml} from 'react-native-svg';
@@ -643,22 +644,22 @@ const s=StyleSheet.create({
   flex:{flex:1},page:{flex:1,backgroundColor:'#FFF'},wrap:{alignSelf:'center',width:'100%',maxWidth:580,padding:24,gap:16,flexGrow:1,justifyContent:'center'},
   title:{fontFamily:'Newsreader',fontSize:23,lineHeight:30,color:'#121A34',marginVertical:12},
   row:{flexDirection:'row',gap:12,alignItems:'center',paddingVertical:10,minHeight:48},
-  body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34'},
-  input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34',padding:14,minHeight:120,borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
-  note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#51607C'},panel:{padding:14,gap:12,borderRadius:18,backgroundColor:'#F3F6FC'},
-  label:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#11162B',textAlign:'center'},white:{color:'#FFF'},colour:{color:iris},
+  body:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:'#121A34'},
+  input:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:'#121A34',padding:14,minHeight:120,borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
+  note:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:'#51607C'},panel:{padding:14,gap:12,borderRadius:18,backgroundColor:'#F3F6FC'},
+  label:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:'#11162B',textAlign:'center'},white:{color:'#FFF'},colour:{color:iris},
   button:{alignItems:'center',justifyContent:'center',backgroundColor:iris,padding:14,minHeight:54,borderRadius:27},
   plain:{backgroundColor:'#F1F3F9'},disabled:{opacity:.55}
 });
 
 const c=StyleSheet.create({
   landscape:{aspectRatio:402/208,marginHorizontal:-20,marginTop:-14},
-  title:{fontFamily:'DMSans',fontSize:21,lineHeight:29,color:'#11162B'},
-  section:{fontFamily:'DMSans',fontSize:17,lineHeight:24,color:'#11162B',marginTop:12},
-  body:{fontFamily:'DMSans',fontSize:16,lineHeight:25,color:'#11162B'},
-  muted:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:'#60677D'},
-  link:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:iris},
-  stage:{fontFamily:'DMSans',fontSize:16,lineHeight:23,color:'#186860'},
+  title:{fontFamily:sansFamily,fontSize:21,lineHeight:29,color:'#11162B'},
+  section:{fontFamily:sansFamily,fontSize:17,lineHeight:24,color:'#11162B',marginTop:12},
+  body:{fontFamily:sansFamily,fontSize:16,lineHeight:25,color:'#11162B'},
+  muted:{fontFamily:sansFamily,fontSize:14,lineHeight:21,color:'#60677D'},
+  link:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:iris},
+  stage:{fontFamily:sansFamily,fontSize:16,lineHeight:23,color:'#186860'},
   row:{alignItems:'center',flexDirection:'row',gap:14,minHeight:48},
   links:{borderTopWidth:1,borderTopColor:'#E2E4EE',paddingVertical:8,gap:4},
   choice:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,minHeight:54,
@@ -666,7 +667,7 @@ const c=StyleSheet.create({
   chosen:{backgroundColor:'#E8EBFF'},
   option:{minHeight:44,justifyContent:'center',paddingHorizontal:13,borderWidth:1,borderRadius:22,borderColor:'#E2E4EE'},
   wrap:{gap:8,flexDirection:'row',flexWrap:'wrap'},
-  editor:{fontFamily:'DMSans',color:'#11162B',fontSize:18,lineHeight:27,minHeight:183,paddingVertical:21,
+  editor:{fontFamily:sansFamily,color:'#11162B',fontSize:18,lineHeight:27,minHeight:183,paddingVertical:21,
     borderTopWidth:1,borderBottomWidth:1,borderColor:'#E2E4EE'},
   paper:{backgroundColor:'#F3F6FF',borderRadius:17,padding:21,gap:15,minHeight:214},
   sprig:{alignSelf:'flex-end'},

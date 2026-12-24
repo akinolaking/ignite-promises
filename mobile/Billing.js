@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useEffect, useRef, useState} from 'react';
 import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -221,7 +222,7 @@ export function Billing({account,refresh,refreshing,busy,onJourney}) {
     </SafeAreaView>
   </Modal>;
 }
-const body={fontFamily:'DMSans',fontSize:16,lineHeight:23,color:ink};
+const body={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink};
 const text={...body,fontSize:15,lineHeight:21};
 const title={...body,fontSize:22,lineHeight:29};
 const rule={borderBottomWidth:1,borderBottomColor:line};

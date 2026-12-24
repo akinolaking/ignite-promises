@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   Text, TextInput, useWindowDimensions, View} from 'react-native';
@@ -281,7 +282,7 @@ export function MemberProfile(props) {
   return <ProfileSession key={(props.account.userId||'guest')+'-'+String(props.account.sync)} {...props}/>;
 }
 
-const body={fontFamily:'DMSans',fontSize:16,lineHeight:23,color:ink,letterSpacing:-.3};
+const body={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink,letterSpacing:-.3};
 const title={fontFamily:'Newsreader',fontSize:25,lineHeight:32,color:ink,letterSpacing:-.9};
 const s=StyleSheet.create({
   page:{flex:1,backgroundColor:white},

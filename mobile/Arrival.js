@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Alert, BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable,
@@ -56,7 +57,7 @@ function Introduction({step, change, signIn}) {
     else if (step>0) prev();
   }
   const line = (text,size,height,letterSpacing,serif=false,color=foreground) =>
-    <Text style={[s.center,{fontFamily:serif?'Newsreader':'DMSans',color,
+    <Text style={[s.center,{fontFamily:serif?'Newsreader':sansFamily,color,
       fontSize:size*scale,lineHeight:height*scale,letterSpacing:letterSpacing*scale}]}>{text}</Text>;
   return <>
     <View style={[s.row,s.introTop]}>
@@ -489,7 +490,7 @@ export function Arrival({done,account,returnPage,initialPage,onOffline}) {
   </EntryFrame>;
 }
 
-const base = {fontFamily:'DMSans',color:ink,letterSpacing:-0.3};
+const base = {fontFamily:sansFamily,color:ink,letterSpacing:-0.3};
 const s = StyleSheet.create({
   flex:{flex:1},
   scroll:{flexGrow:1,alignItems:'center'},

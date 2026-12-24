@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{createContext,useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,BackHandler,Keyboard,Platform,Pressable,ScrollView,StyleSheet,Text,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -244,16 +245,16 @@ const s=StyleSheet.create({
   back:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',position:'absolute',left:-2,backgroundColor:mist},
   wordmark:{textAlign:'center',fontFamily:'Newsreader',fontSize:25,lineHeight:32,letterSpacing:-.9,color:ink},
   content:{marginTop:105,marginBottom:30},shortContent:{marginTop:52},
-  title:{fontFamily:'DMSans',fontSize:29,lineHeight:38,color:ink,marginTop:28,letterSpacing:-1.2},
-  setupNote:{fontFamily:'DMSans',fontSize:15,lineHeight:24,color:grey,marginTop:18,letterSpacing:-.3},
-  changeLater:{fontFamily:'DMSans',fontSize:15,lineHeight:24,color:grey,marginTop:34,letterSpacing:-.3},
+  title:{fontFamily:sansFamily,fontSize:29,lineHeight:38,color:ink,marginTop:28,letterSpacing:-1.2},
+  setupNote:{fontFamily:sansFamily,fontSize:15,lineHeight:24,color:grey,marginTop:18,letterSpacing:-.3},
+  changeLater:{fontFamily:sansFamily,fontSize:15,lineHeight:24,color:grey,marginTop:34,letterSpacing:-.3},
   unlock:{alignItems:'center',marginTop:56},
   unlockTitle:{fontSize:28,letterSpacing:-1.1,textAlign:'center'},
-  unlockNote:{fontFamily:'DMSans',fontSize:16,lineHeight:25,color:grey,marginTop:19,letterSpacing:-.3,textAlign:'center'},
+  unlockNote:{fontFamily:sansFamily,fontSize:16,lineHeight:25,color:grey,marginTop:19,letterSpacing:-.3,textAlign:'center'},
   middle:{flex:1,justifyContent:'center',alignItems:'center',gap:22},actions:{marginTop:'auto',gap:16},
-  heading:{fontFamily:'DMSans',fontSize:19,lineHeight:27,color:ink},center:{textAlign:'center'},
-  body:{fontFamily:'DMSans',fontSize:16,lineHeight:23,color:ink,letterSpacing:-.3},
-  note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey},
+  heading:{fontFamily:sansFamily,fontSize:19,lineHeight:27,color:ink},center:{textAlign:'center'},
+  body:{fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink,letterSpacing:-.3},
+  note:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:grey},
   row:{flexDirection:'row',alignItems:'center',gap:12},
   action:{minHeight:55,borderRadius:28,paddingHorizontal:14,paddingVertical:12,
     justifyContent:'center',alignItems:'center',backgroundColor:blue},

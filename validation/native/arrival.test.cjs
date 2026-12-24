@@ -332,3 +332,25 @@ test('required password finishes the same verified email attempt, with a safe re
   assert.deepEqual(app.setup.current,{sessionId:'new-user',age:22});
   assert.deepEqual(app.ref.current,{page:'firstProfile',at:app.ref.current.at});
 });
+
+for(const [apiLevel,family] of [[25,'sans-serif'],[27,'sans-serif'],[28,'InterRegular'],[36,'InterRegular']]){
+  test('Android '+apiLevel+' renders guest labels and reading controls with one regular family', async t=>{
+    const app=await mount(t,{platform:'android',apiLevel,firstUse:true,configured:true});
+    const hasLabel=(label)=>{
+      const node=app.root.findAllByType('Text').find(x=>x.children.join('')===label);
+      assert.ok(node,'Missing '+label);
+      const style=Object.assign({},...[node.props.style].flat(Infinity).filter(Boolean));
+      assert.equal(style.fontFamily,family,label);
+    };
+    hasLabel('Welcome to');
+    await app.tap('Skip');
+    hasLabel('Continue offline as guest');
+    await app.tap('Continue offline as guest');
+    hasLabel('Today’s promise');
+    hasLabel('Read & pray');
+    await app.tap('Bible');
+    hasLabel('Bible');
+    await app.back();
+    hasLabel('Today’s promise');
+  });
+}

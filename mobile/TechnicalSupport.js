@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{useCallback,useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -275,7 +276,7 @@ function Workspace({api,onBack,backRef}){
   </SafeAreaView>;
 }
 
-const body={fontFamily:'DMSans',fontSize:15,lineHeight:21,color:ink};
+const body={fontFamily:sansFamily,fontSize:15,lineHeight:21,color:ink};
 const note={...body,fontSize:14,lineHeight:20,color:soft};
 const section={...body,fontSize:17,lineHeight:24};
 const s=StyleSheet.create({

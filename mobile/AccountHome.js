@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -129,7 +130,7 @@ export function Activity({account,musicHistory,offline=false,onListen,onPlan,onT
   </View>;
 }
 
-const label={fontFamily:'DMSans',fontSize:15,lineHeight:21,color:ink};
+const label={fontFamily:sansFamily,fontSize:15,lineHeight:21,color:ink};
 const note={...label,fontSize:14,lineHeight:20,color:soft};
 const s=StyleSheet.create({
   flex:{flex:1},row:{flexDirection:'row',alignItems:'center'},pressed:{opacity:0.65},

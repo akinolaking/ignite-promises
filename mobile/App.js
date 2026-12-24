@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useState,useRef,useEffect,useCallback} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,Linking,ActivityIndicator,
   AppState,Alert,KeyboardAvoidingView,Modal,Platform,Switch,BackHandler,useWindowDimensions,Share} from 'react-native';
@@ -801,7 +802,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           applicationOnly={page==='ministryApplication'} hasInvitation={home?.ministryInvitation===true}
           onAccessChange={refreshWorkspaces} onBack={()=>go(ministryOrigin.current)}/>;
       case 'staff':return <View style={{paddingTop:22,gap:14}}>
-        <Text style={{fontFamily:'DMSans',fontSize:21,lineHeight:30,color:ink}}>Staff access</Text>
+        <Text style={{fontFamily:sansFamily,fontSize:21,lineHeight:30,color:ink}}>Staff access</Text>
         <Text style={s.note}>Only your assigned role can open its workspace.</Text>
         {a.userId&&a.operations&&hasStaff&&!disconnected?<>{[
           ['Care and review',[['ministry','mail','Minister inbox'],['safeguarding','shield','Safeguarding'],['reviewer','user-check','Independent reviewer']]],
@@ -1242,12 +1243,16 @@ function Start({account,returnPage,chooseOffline}) {
 export default function App(){
   const returnPage=useRef(null);
   const [offline,setOffline]=useState(false);
-  // Preserve the old component aliases while loading the approved regular faces.
-  const [fonts,error]=useFonts({DMSans:Inter_400Regular,DMBold:Inter_400Regular,Newsreader:Fraunces_400Regular,...Feather.font});
+  const [fonts,error]=useFonts({
+    ...(sansFamily==='sans-serif'?{}:{[sansFamily]:Inter_400Regular}),
+    Newsreader:Fraunces_400Regular,...Feather.font,
+  });
   const chooseOffline=value=>{returnPage.current=null;setOffline(value);};
   return <SafeAreaProvider>{offline?<Start account={offlineGuest} returnPage={returnPage} chooseOffline={chooseOffline}/>:
     <Accounts>{a=>a.configurationError?<View style={[s.loading,{padding:24}]}><Text style={s.h}>Sign-in is unavailable</Text><Text style={s.text}>We couldn’t connect to your account. Update Promises or continue offline.</Text><Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/></View>:a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage} chooseOffline={chooseOffline}/>:
-      <View style={s.loading}><ActivityIndicator color={blue} size="large"/>
+      <View style={[s.loading,{padding:24}]}>
+        <Text accessibilityRole="header" style={s.h}>Welcome to Promises.</Text>
+        <ActivityIndicator accessibilityLabel="Connecting to Promises" color={blue} style={{marginVertical:14}}/>
         <Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/>
       </View>}</Accounts>}</SafeAreaProvider>;
 }
@@ -1260,19 +1265,19 @@ const s=StyleSheet.create({
   sheetHead:{flexDirection:'row',paddingHorizontal:22,paddingTop:14,alignItems:'center',gap:12},
   sheetContent:{padding:22,gap:14},
   topbar:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:6,gap:12,flexDirection:'row',alignItems:'center'},
-  navTitle:{fontFamily:'DMBold',fontSize:15,lineHeight:21,color:ink},
-  section:{fontFamily:'DMSans',fontSize:18,lineHeight:25,color:ink,marginTop:20},
+  navTitle:{fontFamily:sansFamily,fontSize:15,lineHeight:21,color:ink},
+  section:{fontFamily:sansFamily,fontSize:18,lineHeight:25,color:ink,marginTop:20},
   pressed:{opacity:.68},
   wideMood:{width:'100%'},
   wrap:{flexDirection:'row',gap:6,flexWrap:'wrap'},chip:{minHeight:46,minWidth:46,justifyContent:'center',alignItems:'center',
     padding:10,borderWidth:2,borderColor:'transparent',borderRadius:24,backgroundColor:mist},
-  warning:{fontFamily:'DMBold',fontSize:15,color:'#A02237'},
+  warning:{fontFamily:sansFamily,fontSize:15,color:'#A02237'},
   grow:{flex:1},loading:{flex:1,backgroundColor:'white',alignItems:'center',justifyContent:'center'},
   today:{gap:12,paddingTop:12,paddingHorizontal:20,paddingBottom:24,backgroundColor:'#FFFFFF'},
   main:{flexGrow:1,gap:14,paddingHorizontal:20,paddingTop:14,paddingBottom:24,maxWidth:600,width:'100%',alignSelf:'center'},
-  bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
-  note:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
-  h:{fontFamily:'DMSans',fontSize:21,lineHeight:28,letterSpacing:-.35,marginVertical:4,color:ink},
+  bold:{fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink},text:{fontFamily:sansFamily,fontSize:17,color:ink,lineHeight:26},
+  note:{fontFamily:sansFamily,fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
+  h:{fontFamily:sansFamily,fontSize:21,lineHeight:28,letterSpacing:-.35,marginVertical:4,color:ink},
   btn:{flexDirection:'row',gap:10,minHeight:56,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     paddingVertical:12,paddingHorizontal:20,borderRadius:16,overflow:'hidden'},
   soft:{backgroundColor:mist},flat:{backgroundColor:'transparent',minHeight:44},
@@ -1286,7 +1291,7 @@ const s=StyleSheet.create({
   option:{backgroundColor:'#FFFFFF',borderWidth:2,borderColor:'#E1E8F5',borderRadius:16,padding:10,
     alignItems:'center',flexDirection:'row',gap:12,overflow:'hidden'},
   tile:{width:58,height:76,borderRadius:14,overflow:'hidden'},
-  input:{fontFamily:'DMSans',borderRadius:16,padding:16,minHeight:200,fontSize:17,borderWidth:1,borderColor:'#7888A6',lineHeight:25,color:ink,backgroundColor:'#FFFFFF'},
+  input:{fontFamily:sansFamily,borderRadius:16,padding:16,minHeight:200,fontSize:17,borderWidth:1,borderColor:'#7888A6',lineHeight:25,color:ink,backgroundColor:'#FFFFFF'},
   voice:{flex:1,justifyContent:'center',alignItems:'center',gap:32},
   mic:{width:100,height:100,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     borderColor:'#CCD6FF',borderWidth:2,borderRadius:50,marginTop:26},
@@ -1294,9 +1299,9 @@ const s=StyleSheet.create({
   reflectionLinks:{flexDirection:'row',borderTopWidth:1,borderColor:'#E2E4EE',paddingTop:10,marginTop:4},
   readingLink:{flex:1,minHeight:46,paddingHorizontal:6,gap:10,alignItems:'center',justifyContent:'center',flexDirection:'row',flexWrap:'wrap'},
   paper:{backgroundColor:surface,borderRadius:22,gap:10,paddingHorizontal:18,paddingTop:22,paddingBottom:18},
-  paperInput:{fontFamily:'DMSans',fontSize:17,lineHeight:26,borderTopWidth:1,borderColor:'#E2E4EE',color:ink,paddingTop:18,minHeight:242},
+  paperInput:{fontFamily:sansFamily,fontSize:17,lineHeight:26,borderTopWidth:1,borderColor:'#E2E4EE',color:ink,paddingTop:18,minHeight:242},
 
-  verse:{fontFamily:'DMSans',fontSize:21,lineHeight:31,letterSpacing:-.2,textAlign:'center',color:ink},
+  verse:{fontFamily:sansFamily,fontSize:21,lineHeight:31,letterSpacing:-.2,textAlign:'center',color:ink},
   shade:{...StyleSheet.absoluteFill,backgroundColor:'#071333AB'},
   spread:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   days:{flexDirection:'row',gap:4,flexWrap:'wrap'},
@@ -1308,6 +1313,6 @@ const s=StyleSheet.create({
   tabs:{flexDirection:'row',flexWrap:'wrap',width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:0,paddingVertical:0},
   wideTab:{width:'50%'},
   tab:{width:'25%',minHeight:64,alignItems:'center',justifyContent:'center',padding:5,paddingTop:12,gap:5},
-  tabLabel:{fontFamily:'DMSans',fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:grey},
-  activeTab:{position:'absolute',top:0,width:32,height:3,borderRadius:2,backgroundColor:blue},activeTabLabel:{fontFamily:'DMBold',color:blue},
+  tabLabel:{fontFamily:sansFamily,fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:grey},
+  activeTab:{position:'absolute',top:0,width:32,height:3,borderRadius:2,backgroundColor:blue},activeTabLabel:{fontFamily:sansFamily,color:blue},
 });

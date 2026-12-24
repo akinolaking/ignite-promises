@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,Linking,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -101,7 +102,7 @@ export function Reminders({account}) {
   return <ReminderForm key={userId||'guest'} userId={userId}/>;
 }
 
-const text={fontFamily:'DMSans',color:ink,letterSpacing:-.3};
+const text={fontFamily:sansFamily,color:ink,letterSpacing:-.3};
 const s=StyleSheet.create({
   page:{paddingHorizontal:6,paddingTop:8,gap:16},
   row:{flexDirection:'row',alignItems:'center',gap:14,minHeight:64},

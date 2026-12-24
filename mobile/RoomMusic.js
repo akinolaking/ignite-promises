@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{useEffect,useRef,useSyncExternalStore} from 'react';
 import { AppState,Pressable,StyleSheet,Text,View } from 'react-native';
 import { createAudioPlayer,setAudioModeAsync } from 'expo-audio';
@@ -116,12 +117,12 @@ export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=
 }
 
 const s=StyleSheet.create({
-  deck:{gap:12,paddingVertical:14},heading:{fontFamily:'DMSans',fontSize:18,lineHeight:26,color:ink},
+  deck:{gap:12,paddingVertical:14},heading:{fontFamily:sansFamily,fontSize:18,lineHeight:26,color:ink},
   options:{flexDirection:'row',gap:6},option:{minHeight:46,flex:1,alignItems:'center',justifyContent:'center',
     paddingVertical:8,paddingHorizontal:3,borderRadius:24,backgroundColor:mist},
-  chosen:{backgroundColor:blue},text:{fontFamily:'DMSans',fontSize:15,lineHeight:21,color:ink,textAlign:'center'},
+  chosen:{backgroundColor:blue},text:{fontFamily:sansFamily,fontSize:15,lineHeight:21,color:ink,textAlign:'center'},
   selected:{color:'#FFFFFF'},progress:{flexDirection:'row',alignItems:'center',gap:14,marginVertical:4},
-  time:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:13,color:grey},
+  time:{fontFamily:sansFamily,fontVariant:['tabular-nums'],fontSize:13,color:grey},
   rail:{height:4,borderRadius:2,backgroundColor:'#DDE3F5',flex:1},fill:{height:4,borderRadius:2,backgroundColor:blue},
-  note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:grey}
+  note:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:grey}
 });

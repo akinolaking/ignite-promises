@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{useEffect,useRef,useState} from 'react';
 import {View,Pressable,Text,ScrollView,StyleSheet,Linking,Alert,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -200,8 +201,8 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
 const s=StyleSheet.create({
   grow:{flex:1},white:{backgroundColor:white},center:{textAlign:'center'},dim:{opacity:.5},
   page:{flexGrow:1,maxWidth:520,width:'100%',alignSelf:'center',paddingHorizontal:22,paddingVertical:14,gap:18},
-  heading:{fontSize:21,lineHeight:28,marginTop:16,fontFamily:'DMSans',color:ink},
-  copy:{fontSize:16,lineHeight:24,color:ink,fontFamily:'DMSans',flexShrink:1},secondary:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:soft},
+  heading:{fontSize:21,lineHeight:28,marginTop:16,fontFamily:sansFamily,color:ink},
+  copy:{fontSize:16,lineHeight:24,color:ink,fontFamily:sansFamily,flexShrink:1},secondary:{fontFamily:sansFamily,fontSize:14,lineHeight:21,color:soft},
   cover:{height:206,marginTop:16,borderRadius:24,overflow:'hidden',backgroundColor:navy},
   row:{flexDirection:'row',alignItems:'center',gap:12},link:{minHeight:70,borderTopWidth:1,borderTopColor:'#E4E7EE',paddingVertical:8},
   pill:{minHeight:54,padding:12,alignItems:'center',justifyContent:'center',backgroundColor:blue,borderRadius:28},
@@ -210,8 +211,8 @@ const s=StyleSheet.create({
   play:{backgroundColor:white,width:76,height:76,borderRadius:38},
   spotify:{flexDirection:'row',marginHorizontal:16,minHeight:44,alignItems:'center',justifyContent:'center',gap:9},
   meta:{alignItems:'center',paddingHorizontal:32,paddingTop:12,gap:19,flexGrow:1,justifyContent:'space-evenly'},
-  title:{fontSize:23,lineHeight:30},text:{fontFamily:'DMSans',color:white,fontSize:15,lineHeight:22,flexShrink:1},
-  muted:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#E1E7FF'},small:{fontFamily:'DMSans',fontSize:13,color:'#E4E9FF'},
+  title:{fontSize:23,lineHeight:30},text:{fontFamily:sansFamily,color:white,fontSize:15,lineHeight:22,flexShrink:1},
+  muted:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:'#E1E7FF'},small:{fontFamily:sansFamily,fontSize:13,color:'#E4E9FF'},
   timeline:{gap:10,width:'100%',paddingTop:10},track:{height:4,backgroundColor:'#637394',borderRadius:2},fill:{backgroundColor:'#DED8FF',height:4,borderRadius:2},
   transport:{flexDirection:'row',width:'100%',justifyContent:'space-evenly',alignItems:'center'},
   tray:{backgroundColor:'#1A294F',borderRadius:22,paddingHorizontal:19,marginHorizontal:20},

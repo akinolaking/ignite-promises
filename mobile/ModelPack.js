@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { connectionAllowed, installPack, prayerPackRelease, releaseLocation, voiceFiles } from './modelPack.mjs';
@@ -136,8 +137,8 @@ export function ModelPack() {
 
 const s=StyleSheet.create({
   panel:{padding:18,gap:14,borderRadius:20,backgroundColor:'#F3F6FC'},
-  label:{fontFamily:'DMBold',fontSize:16,lineHeight:22,color:'#121A34'},
-  body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#374665',flexShrink:1},
+  label:{fontFamily:sansFamily,fontSize:16,lineHeight:22,color:'#121A34'},
+  body:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:'#374665',flexShrink:1},
   row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12},
   btn:{minHeight:48,borderRadius:26,backgroundColor:'#3343CA',alignItems:'center',justifyContent:'center',padding:12},
   white:{color:'white'},quiet:{backgroundColor:'white'}

@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Svg, {Path, SvgXml} from 'react-native-svg';
@@ -186,7 +187,7 @@ export function Feelings({choices,choose,go,show,busy,entries=[],day=localDay(),
   </>;
 }
 
-const regular={fontFamily:'DMSans',color:ink,fontSize:16,lineHeight:23};
+const regular={fontFamily:sansFamily,color:ink,fontSize:16,lineHeight:23};
 const s=StyleSheet.create({
   label:regular, centered:{textAlign:'center'}, heading:{...regular,fontSize:21,lineHeight:29},
   note:{...regular,color:soft,fontSize:15,lineHeight:22},blue:{color:blue},muted:{color:soft},

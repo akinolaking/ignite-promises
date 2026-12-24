@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo, Animated, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
@@ -139,13 +140,13 @@ const s=StyleSheet.create({
   track:{flex:1,height:3,borderRadius:3,overflow:'hidden',backgroundColor:'#FFFFFF59'},
   fill:{backgroundColor:'#BFCFFF',height:3},bar:{minHeight:48,gap:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   touch:{minWidth:72,minHeight:48,paddingHorizontal:12,paddingVertical:10,borderRadius:15,backgroundColor:'#1A2A53',alignItems:'center',justifyContent:'center'},
-  name:{color:'white',flexShrink:1,fontFamily:'DMBold',fontSize:20,lineHeight:26},label:{color:'white',fontFamily:'DMBold',fontSize:17},
+  name:{color:'white',flexShrink:1,fontFamily:sansFamily,fontSize:20,lineHeight:26},label:{color:'white',fontFamily:sansFamily,fontSize:17},
   art:{gap:20,paddingTop:5,paddingBottom:14},
   illustration:{width:'100%',overflow:'hidden',borderRadius:26,backgroundColor:'#1A2A53'},
   copy:{gap:10,paddingHorizontal:2},
   title:{fontFamily:'Newsreader',fontSize:27,lineHeight:34,letterSpacing:-.45,color:'#FFF'},
-  body:{fontFamily:'DMSans',fontSize:17,lineHeight:26,color:'#D5E2FF'},
-  kicker:{fontFamily:'DMBold',fontSize:13,lineHeight:19,fontVariant:['tabular-nums'],color:'#AFC2FA'},
+  body:{fontFamily:sansFamily,fontSize:17,lineHeight:26,color:'#D5E2FF'},
+  kicker:{fontFamily:sansFamily,fontSize:13,lineHeight:19,fontVariant:['tabular-nums'],color:'#AFC2FA'},
   actions:{flexDirection:'row',alignItems:'center',gap:12,paddingTop:10,paddingBottom:6},
   button:{backgroundColor:'#E8EDFF',padding:14,borderRadius:16,minHeight:56,justifyContent:'center',alignItems:'center',flex:1},
   circle:{width:56,height:56,borderRadius:16,alignItems:'center',justifyContent:'center',backgroundColor:'#1A2A53'}

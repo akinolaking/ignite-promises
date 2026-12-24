@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React,{useEffect,useState,useRef} from 'react';
 import {Alert,AppState,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SvgXml} from 'react-native-svg';
@@ -276,20 +277,20 @@ export function Partners({account,media,onSkip}) {
   </>;
 }
 const s=StyleSheet.create({
-  title:{fontFamily:'DMSans',fontSize:22,lineHeight:30,color:'#11162B'},
-  section:{fontFamily:'DMSans',fontSize:18,lineHeight:25,color:'#11162B',marginTop:12},
-  label:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#11162B',textAlign:'center'},
-  body:{fontFamily:'DMSans',fontSize:16,color:'#11162B',lineHeight:24},
-  note:{fontFamily:'DMSans',fontSize:15,color:'#60677D',lineHeight:22},
+  title:{fontFamily:sansFamily,fontSize:22,lineHeight:30,color:'#11162B'},
+  section:{fontFamily:sansFamily,fontSize:18,lineHeight:25,color:'#11162B',marginTop:12},
+  label:{fontFamily:sansFamily,fontSize:15,lineHeight:22,color:'#11162B',textAlign:'center'},
+  body:{fontFamily:sansFamily,fontSize:16,color:'#11162B',lineHeight:24},
+  note:{fontFamily:sansFamily,fontSize:15,color:'#60677D',lineHeight:22},
   white:{color:'#FFFFFF'},blue:{color:'#4148E8'},center:{textAlign:'center'},flex:{flex:1},
   box:{gap:15,paddingBottom:8},
   horizon:{aspectRatio:402/224,marginTop:-14,marginHorizontal:-20},ghost:{aspectRatio:402/290},
   btn:{minHeight:54,padding:14,backgroundColor:'#4148E8',alignItems:'center',justifyContent:'center',borderRadius:27},
   disabled:{opacity:.55},soft:{backgroundColor:'#F1F3F9'},plain:{backgroundColor:'transparent'},danger:{backgroundColor:'#A4384E'},
-  input:{fontFamily:'DMSans',fontSize:17,paddingVertical:14,color:'#11162B',borderBottomWidth:1,borderColor:'#ADB8D5'},
+  input:{fontFamily:sansFamily,fontSize:17,paddingVertical:14,color:'#11162B',borderBottomWidth:1,borderColor:'#ADB8D5'},
   code:{letterSpacing:3,fontSize:18,backgroundColor:'#F6F8FF',borderRadius:15,borderWidth:1,textAlign:'center',paddingHorizontal:9},
   initial:{width:54,height:54,borderRadius:27,backgroundColor:'#FEE7DB',alignItems:'center',justifyContent:'center'},
-  name:{fontFamily:'DMSans',fontSize:20,lineHeight:26,color:'#754838'},
+  name:{fontFamily:sansFamily,fontSize:20,lineHeight:26,color:'#754838'},
   identity:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingVertical:9},
   preview:{alignItems:'center',backgroundColor:'#EEF3FA',marginHorizontal:-20,paddingVertical:38,gap:12},
   reply:{backgroundColor:'#E1F4ED',borderRadius:19,padding:17,alignSelf:'flex-start'},

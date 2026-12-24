@@ -1,3 +1,4 @@
+import {sansFamily} from './typography';
 import React, {useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Glyph} from './Glyph';
@@ -303,7 +304,7 @@ export function FirstJourney({entries=[],today=localDay(),go,busy,onQuickCheck,o
   </View>;
 }
 
-const text={fontFamily:'DMSans',fontWeight:'400',color:ink,letterSpacing:-.3};
+const text={fontFamily:sansFamily,fontWeight:'400',color:ink,letterSpacing:-.3};
 const serif={fontFamily:'Newsreader',fontWeight:'400',letterSpacing:-.7,color:ink};
 const body={...text,fontSize:15,lineHeight:21};
 const small={...text,fontSize:14,lineHeight:20};
