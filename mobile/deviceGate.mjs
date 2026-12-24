@@ -5,7 +5,7 @@ export const lockIntervals=Object.freeze([0,1,5,15]);
 export const policyKey=id=>'promises.lock.v1.'+bytesToHex(sha256('member:'+id));
 export const initialGate=Object.freeze({phase:'loading',active:false,minutes:null,pending:false,mounted:false,message:''});
 const failed='Couldn’t check app lock. Your information stays hidden. Try again.';
-const absent='Set up a screen lock or strong biometrics in your phone settings, then try again.';
+const absent='Set up a screen lock in your phone settings. Some phones need fingerprint or face unlock.';
 function decode(value){
   if(value===null)return null;
   const policy=JSON.parse(value);

@@ -145,13 +145,14 @@ function FormPage({children,footer,overview=false}) {
 }
 
 function Agreement({checked,toggle,open,disabled}) {
+  const {height,fontScale}=useWindowDimensions();
   const notice=(kind,label)=>(
     <Pressable accessibilityRole="link" accessibilityLabel={label} disabled={disabled}
       onPress={()=>open(kind)} hitSlop={4}>
       <Text style={[s.legal,s.link]}>{label}</Text>
     </Pressable>
   );
-  return <View style={s.agreement}>
+  return <View style={[s.agreement,height/fontScale<790&&{marginTop:22}]}>
     <Pressable accessibilityRole="checkbox" accessibilityLabel="I agree to the Terms and have read the Privacy Notice"
       accessibilityState={{checked,disabled}} disabled={disabled}
       onPress={toggle} style={s.hitArea}>

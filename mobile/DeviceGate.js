@@ -146,8 +146,8 @@ export function DeviceSetup({userId,onDone,onBack}){
     </>}>
       <Glyph name="LockKeyhole" size={48} strokeWidth={1.5} color={blue}/>
       <Text accessibilityRole="header" style={s.title}>Keep Promises private</Text>
-      <Text style={s.setupNote}>{oldAndroid?'Use strong biometrics to unlock Promises on this device.':
-        'Use your phone’s PIN or biometrics\nto unlock Promises on this device.'}</Text>
+      <Text style={s.setupNote}>{oldAndroid?'Unlock Promises with your fingerprint or face on supported phones.':
+        'Use your PIN, fingerprint or face\nto unlock Promises on this device.'}</Text>
       <Text style={s.changeLater}>You can change this later in your profile.</Text>
       {!!lock.message&&<Text accessibilityLiveRegion="polite" style={s.changeLater}>{lock.message}</Text>}
     </DevicePage>
@@ -188,7 +188,7 @@ function Curtain({onSignOut}){
             {failed?'Check app lock':state.phase==='open'?'Confirm app lock':'Welcome back'}
           </Text>
           {!(exitError||state.message||failed)&&<Text style={s.unlockNote}>
-            {oldAndroid?'Use strong biometrics to open Promises.':'Use your phone’s PIN or biometrics\nto open Promises.'}
+            {oldAndroid?'Use your fingerprint or face to open Promises.':'Use your PIN, fingerprint or face\nto open Promises.'}
           </Text>}
           {!!(exitError||state.message)&&<Text style={s.unlockNote} accessibilityLiveRegion="polite">{exitError||state.message}</Text>}
         </View>
@@ -209,8 +209,8 @@ export function ProtectionSettings(){
       <Text style={s.heading} accessibilityRole="header">App lock</Text>
       <Text style={[s.note,{marginLeft:'auto'}]}>{enabled?'On':'Off'}</Text>
     </View>
-    <Text style={s.note}>{oldAndroid?'Use a strong biometric check on this phone.':
-      'Use your phone’s biometrics or device passcode to open Promises.'}</Text>
+    <Text style={s.note}>{oldAndroid?'Unlock Promises with your fingerprint or face on supported phones.':
+      'Use your phone’s screen lock to open Promises.'}</Text>
     <Text style={s.note}>{Platform.OS==='android'?
       'While app lock is on, Android hides the app preview and blocks screenshots and screen recordings.':
       'While app lock is on, your phone blurs the preview when you switch apps.'}</Text>

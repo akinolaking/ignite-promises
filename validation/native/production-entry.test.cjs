@@ -52,6 +52,25 @@ function noMemberScreen(app) {
   assert.equal(app.root.findAllByProps({ accessibilityLabel: 'Edit profile' }).length, 0);
 }
 
+test('a returning member sees only the wordmark while the privacy notice check is pending', async t => {
+  const app = await heldMember(t);
+  await app.release(account);
+  app.calls(me, operations);
+  noMemberScreen(app);
+  assert.equal(app.screen().trim(), 'Promises');
+  assert.equal(app.root.findAllByType('Pressable').length, 0);
+  await app.release({}, 503);
+  app.has('Try again');
+  app.has('Sign out');
+  app.has('Stop partner sharing');
+  app.has('Delete account');
+  await app.press('Try again');
+  assert.equal(app.root.findAllByType('Pressable').length, 0);
+  await app.release(notices);
+  app.has('How are you feeling?');
+  app.calls(me, operations, operations);
+});
+
 const rejectedAccount = {
   ...account, sync: false, adFree: true, profile: { ...profile, name: 'UnverifiedName' },
   history: [{ day: localDay(), moodId: 'worried', reflection: 'PrivateNote' }],

@@ -323,13 +323,19 @@ export function MemberGate({account,children}) {
     </Modal>}
   </>;
   if(currentVersion)return children(home,setHome,confirmed);
+  if(!failed&&!home)return <SafeAreaView style={s.page}>
+    <View style={[s.wrap,{alignItems:'center'}]}>
+      <Text accessibilityRole="header" style={s.title}>Promises</Text>
+      <ActivityIndicator accessibilityLabel="Opening Promises" color={iris}/>
+    </View>
+  </SafeAreaView>;
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
     <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     {failed?<><Text style={s.body}>Your notices couldn’t load.</Text>
       <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/>
       <Notices account={account}/></>:
-      home?<Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>:<ActivityIndicator color={iris}/>}
+      <Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>}
     <Action label="Sign out" plain onPress={account.signOut}/>
     {!!account.userId&&<QuietExit account={account} key={account.userId}/>}
     {!!account.userId&&<DeleteAccount account={account}/>}
