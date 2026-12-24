@@ -309,6 +309,10 @@ export function operationsRepository(connect) {
         SELECT 1 FROM public.promises_reviewers WHERE reviewer_id=${ctx.userId} AND expires_at > now()`]);
       return Boolean(row);
     },
+    async subscriptionCounts(ctx) {
+      const [rows]=await run(ctx,sql=>[sql`SELECT provider,status,count FROM public.promises_ops_billing ORDER BY provider,status`]);
+      return rows;
+    },
     async dashboard(ctx) {
       const [[metrics],audit,staff,[streams],assignments,alerts,resources,incidents,health,events,controls,[trends],[live],applications] = await run(ctx, sql=>[
         sql`SELECT members,entries,rooms,reports,observed FROM public.promises_ops_summary`,

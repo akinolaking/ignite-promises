@@ -7,4 +7,7 @@ tweaks-panel.jsx
 
 mobile/
 validation/
-public/
+/public/
+site/.next/
+site/out/
+site/node_modules/

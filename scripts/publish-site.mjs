@@ -1,0 +1,21 @@
+import {cp,mkdir,readFile,rename,rm,writeFile,readdir} from 'node:fs/promises'
+import {publishContracts} from './contracts.mjs'
+import {fileURLToPath} from 'node:url'
+import {join} from 'node:path'
+const root=fileURLToPath(new URL('../',import.meta.url))
+const out=join(root,'public')
+const source=join(root,'site','out')
+const pages={index:'Website',cockpit:'Cockpit',console:'Console',join:'Invite'}
+const files=await readdir(source)
+for(const page of [...Object.keys(pages),'privacy','terms'])if(!files.includes(page+'.html'))throw Error('Missing page '+page)
+await rm(out,{recursive:true,force:true})
+await cp(source,out,{recursive:true})
+for(const [slug,name] of Object.entries(pages))await rename(join(out,slug+'.html'),join(out,name+'.html'))
+await mkdir(join(out,'web'),{recursive:true})
+await cp(join(root,'web/operations-notices.html'),join(out,'web/operations-notices.html'))
+for(const file of ['icon.png','brand.svg','sw.js'])await cp(join(root,'site/public',file),join(out,file))
+await publishContracts(root,out)
+for(const file of await readdir(out,{recursive:true})){
+ if(/(?:^|\/)(?:Promises\.html|Landing\.html|Auth\.html|engine\.mjs|app\.mjs|.*\.map|\.env.*)$/.test(file))throw Error('Unexpected published file '+file)
+}
+console.log('Published landing, legal, live invitations, Cockpit and Console')

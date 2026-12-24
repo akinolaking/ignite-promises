@@ -30,7 +30,7 @@ function requireMfa({factorAge},maxAge=60) {
   if(!Number.isInteger(factorAge)||factorAge<0||factorAge>maxAge)
     throw new Problem(403,'Sign in again with two-step verification.','mfa_required');
 }
-export function operationsService(store,env) {
+export function operationsService(store,env,gateways) {
   const has=(key,userId)=>validId(userId) && (env[key]||'').split(',').map(x=>x.trim()).includes(userId);
   const admin=id=>has('PROMISES_SUPER_ADMINS',id);
   const reviewer=id=>has('PROMISES_REVIEWERS',id);
@@ -180,7 +180,15 @@ export function operationsService(store,env) {
     if(['acceptInvite','declineInvite'].includes(body?.action))return join(userId,body);
     let ctx={userId,role:'admin'};
     if(isAdmin){
-      if(!body)return {role:'admin',...await store.dashboard(ctx)};
+      if(!body){
+        const result={role:'admin',...await store.dashboard(ctx)};
+        if(gateways&&store.subscriptionCounts){
+          const summary=await store.subscriptionCounts(ctx).catch(()=>null);
+          result.finance={providers:gateways,summary,subscriptions:summary?
+            summary.filter(row=>row.status==='active').reduce((n,row)=>n+row.count,0):null};
+        }
+        return result;
+      }
       if(body.action==='returnApplication'){
         allowed(body,['reason','id']);
         if(!['affiliation','training','reference'].includes(body.reason))bad();

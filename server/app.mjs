@@ -13,8 +13,8 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
   const readOnlyTest = isolatedTestProject(env);
   const policy=env.VERCEL==='1'?()=>operations.mediaPolicy():undefined;
   const identity=createIdentity(clerk,{readOnlyTest,connect,env,policy});
-  const operations=createOperations({connect,authenticate:identity.authenticate,env});
   const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher});
+  const operations=createOperations({connect,authenticate:identity.authenticate,env,gateways:billing.gateways});
   async function authenticate(headers,withBilling=false) {
     const principal=await identity.authenticate(headers,withBilling);
     return withBilling ? billing.access(principal) : principal;

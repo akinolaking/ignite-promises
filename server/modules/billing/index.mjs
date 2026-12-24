@@ -76,7 +76,10 @@ export function createBilling({ connect, authenticate, env = process.env, fetche
   const mode=live?'live':'test';
   const scheduled=env.PROMISES_BILLING_RECONCILE===mode && !restricted &&
     (live || (testing && preview)) && Object.keys(providers).length>0;
-  return { access:service.access, routes:billingRoutes({service, authenticate, restricted}),
+  const gateways=['stripe','paystack','googleplay'].map(provider=>({
+    provider,configured:live&&!!providers[provider],enabled:live&&enabled.includes(provider)
+  }));
+  return { gateways, access:service.access, routes:billingRoutes({service, authenticate, restricted}),
     ...(scheduled ? { sweep:service.sweep } : {}),
     ...(preview && testing && play?.consume && env.PROMISES_PLAY_TEST_NOTIFICATIONS==='enabled'
       ? { playUpdates:service.playUpdates } : {}) };

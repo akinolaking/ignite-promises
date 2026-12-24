@@ -1,6 +1,26 @@
 {
   "rewrites": [
     {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
+      "source": "/join",
+      "destination": "/Invite.html"
+    },
+    {
+      "source": "/cockpit",
+      "destination": "/Cockpit.html"
+    },
+    {
+      "source": "/console",
+      "destination": "/Console.html"
+    },
+    {
       "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews)",
       "destination": "/api?__action=:action"
     },
@@ -62,7 +82,7 @@
           "value": "app.mypromises.xyz"
         }
       ],
-      "destination": "/Promises.html"
+      "destination": "/Website.html"
     },
     {
       "source": "/",
@@ -136,7 +156,7 @@
     },
     {
       "source": "/",
-      "destination": "/Promises.html"
+      "destination": "/Website.html"
     }
   ],
   "headers": [
@@ -207,5 +227,22 @@
     }
   ],
   "outputDirectory": "public",
-  "buildCommand": "npm run build"
+  "buildCommand": "npm run build",
+  "redirects": [
+    {
+      "source": "/Promises.html",
+      "destination": "https://mypromises.xyz/",
+      "permanent": false
+    },
+    {
+      "source": "/Landing.html",
+      "destination": "https://mypromises.xyz/",
+      "permanent": false
+    },
+    {
+      "source": "/Auth.html",
+      "destination": "https://mypromises.xyz/",
+      "permanent": false
+    }
+  ]
 }

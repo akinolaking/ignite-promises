@@ -156,4 +156,16 @@ BEGIN
     EXECUTE format('GRANT UPDATE (next_review_at) ON public.%I TO promises_runtime',rel);
   END LOOP;
 END; $setup$;
+-- Read only aggregate billing states through the migration owner's view.
+-- Direct checkout access for the application role remains owner-scoped.
+DROP POLICY IF EXISTS promises_paid_counts ON public.promises_paid_checkouts;
+CREATE POLICY promises_paid_counts ON public.promises_paid_checkouts FOR SELECT TO CURRENT_USER
+ USING (current_setting('app.ops_role',true)='admin' AND nullif(current_setting('app.user_id',true),'') IS NOT NULL);
+CREATE OR REPLACE VIEW public.promises_ops_billing WITH (security_barrier=true) AS
+ SELECT provider,CASE WHEN state='active' AND paid_until<=now() THEN 'expired' ELSE state END AS status,
+ count(*)::int AS count FROM public.promises_paid_checkouts
+ WHERE current_setting('app.ops_role',true)='admin' AND nullif(current_setting('app.user_id',true),'') IS NOT NULL
+ GROUP BY 1,2;
+REVOKE ALL ON public.promises_ops_billing FROM PUBLIC;
+GRANT SELECT ON public.promises_ops_billing TO promises_runtime;
 COMMIT;

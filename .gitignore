@@ -11,7 +11,7 @@ training/*.npz
 dist/
 mobile/android/
 mobile/ios/
-public/
+/public/
 
 # Private pilot artefacts and mobile signing material
 synthetic-review.json
@@ -23,3 +23,7 @@ synthetic-review.json
 *.p8
 credentials.json
 validation/browser/results/
+site/.next/
+site/out/
+site/*.tsbuildinfo
+site/next-env.d.ts

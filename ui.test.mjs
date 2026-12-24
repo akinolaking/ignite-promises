@@ -457,14 +457,18 @@ test('a personal app path on a Console origin remains a member view',async t=>{
   assert.ok(app.querySelector('nav [aria-current=page]'));
 });
 
-test('the three host roots use their intended shell and client entry',()=>{
-  const routes=JSON.parse(readFileSync(new URL('./vercel.json',import.meta.url),'utf8')).rewrites;
-  for(const [host,shell] of [['app','Promises'],['console','Console'],['cockpit','Cockpit']]){
+test('public and member hosts use the landing page while workspace hosts retain their own apps',()=>{
+  const config=JSON.parse(readFileSync(new URL('./vercel.json',import.meta.url),'utf8'));
+  const routes=config.rewrites;
+  for(const [host,shell] of [['app','Website'],['www','Website'],['console','Console'],['cockpit','Cockpit'],['live','Invite']]){
     const root=routes.find(rule=>rule.source==='/'&&rule.has?.some(c=>c.type==='host'&&c.value===host+'.mypromises.xyz'));
     assert.equal(root?.destination,'/'+shell+'.html');
-    const file=readFileSync(new URL('./'+shell+'.html',import.meta.url),'utf8');
-    assert.ok(file.includes(host==='cockpit'?'web/operations-cockpit.mjs':'app.mjs'));
   }
+  assert.ok(!routes.some(route=>route.destination==='/Promises.html'));
+  assert.equal(config.redirects.find(x=>x.source==='/Promises.html').destination,'https://mypromises.xyz/');
+  const publishing=readFileSync(new URL('./scripts/publish-site.mjs',import.meta.url),'utf8');
+  assert.ok(publishing.includes("join(root,'site','out')"));
+  assert.ok(!publishing.includes('web/assets.mjs'));
 });
 
 test('You protects a changed profile, previews display choices and saves only presentation choices on this device',async t=>{
