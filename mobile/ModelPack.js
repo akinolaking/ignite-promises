@@ -96,6 +96,7 @@ export function ModelPack() {
         {text:'Remove',style:'destructive',onPress:()=>{
           if(job.current)return;
           try{
+            if(voice)require('./voiceInstall').stopAutomaticVoice(require('expo-secure-store')).catch(()=>{});
             const {partial,installed}=voice?voiceFiles(fileSystem()):modelFiles(pin);
             if(partial.exists)partial.delete();
             if(installed.exists)installed.delete();
@@ -108,7 +109,7 @@ export function ModelPack() {
   return <>
     <View style={s.panel}>
       <Text style={s.label} accessibilityRole="header">Guided prayers</Text>
-      {!pin?<Text style={s.body}>Pray offline without downloading anything.</Text>:
+      {!pin?<Text style={s.body}>Prayer and Scripture suggestions work offline. Your words stay on this phone unless you choose to save them.</Text>:
         status.unavailable?<Text style={s.body}>Device storage is unavailable.</Text>:<>
           <Text style={s.body}>{size(pin.modelBytes)}</Text>
           <Text style={s.body}>{status.stored?'Stored on this device':status.partial?size(status.bytes)+' downloaded':'Optional download'}</Text>
@@ -129,7 +130,7 @@ export function ModelPack() {
     </View>
     <View style={s.panel}>
       <Text style={s.label} accessibilityRole="header">English voice check-ins</Text>
-      <Text style={s.body}>Your first voice check-in needs a 32 MB download. Your recording stays on this phone.</Text>
+      <Text style={s.body}>English voice files download over Wi-Fi (32 MB). Your recording stays on this phone.</Text>
       {status.voice&&!running&&<Action quiet press={()=>remove(true)}>Remove voice files</Action>}
     </View>
   </>;

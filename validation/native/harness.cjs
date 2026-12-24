@@ -26,11 +26,16 @@ function loadScreen(name, mocks, fetch, config=env) {
   }
   const mod = {};
   compiled.get(name)(id => {
+    if(id==='expo-network'&&!mocks[id])return {};
+    if(id==='@clerk/expo/google')return {useSignInWithGoogle:()=>({})};
+    if(id==='@clerk/expo/resource-cache')return {resourceCache:()=>({})};
+    if(id==='@clerk/expo'&&mocks[id])return {useClerk:()=>null,...mocks[id]};
+    if((id==='expo-secure-store'||id==='expo-web-browser')&&!mocks[id])return {};
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
-    if (['./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (['./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;

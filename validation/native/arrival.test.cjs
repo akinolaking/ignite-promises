@@ -154,10 +154,10 @@ test('Google account transfer asks for age on the native screen before restoring
 test('cancelled sign-in and declined fallback leave the visitor signed out and never claim the destination',async t=>{
   const app=await entry(t,{registration:true,mode:'login',
     startSSOFlow:async()=>({authSessionResult:{type:'cancel'}})});
-  await app.tap('Continue with Google');assert.match(app.screen(),/closed sign-in/);
+  await app.tap('Continue with Google');assert.match(app.screen(),/Sign-in wasn’t completed/);
   await app.input('Email address','someone@example.org');await app.tap('Continue with email');
   assert.deepEqual(app.launches,[]);
-  await app.tap('Continue secure verification');assert.match(app.screen(),/closed sign-in/);
+  await app.tap('Continue secure verification');assert.match(app.screen(),/Sign-in wasn’t completed/);
   await app.tap('Back');
   assert.deepEqual(app.launches,['login']);assert.deepEqual(app.routes,['back']);assert.equal(app.ref.current,null);
 });

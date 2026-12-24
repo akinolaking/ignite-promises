@@ -35,6 +35,7 @@
         }
       ],
       "@clerk/expo",
+      "@clerk/expo-google-signin",
       "expo-font",
       [
         "expo-audio",

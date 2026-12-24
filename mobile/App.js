@@ -12,6 +12,7 @@ import Feather from '@expo/vector-icons/Feather';
 import {SvgXml} from 'react-native-svg';
 import {morning} from './readingArt.mjs';
 import {dayLabel} from './historyCalendar.mjs';
+import {isGoogleReturn} from './googleReturn.mjs';
 import {Accounts} from './Account';
 import {Billing} from './Billing';
 import {Today,FirstJourney} from './Today';
@@ -178,9 +179,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   useEffect(()=>()=>stopRoomMusic(),[a.userId]);
   useEffect(()=>{if(a.paused||a.expired)stopRoomMusic();},[a.paused,a.expired]);
   const [saveError,setSaveError]=useState('');
-  const [keepOffline,setKeepOffline]=useState(false);
-  const [disconnected,setDisconnected]=useState(false);
-  const [offlineDraft,setOfflineDraft]=useState(null);
+  const [keepOffline,setKeepOffline]=useState(!!a.cache&&a.cacheState?.enabled!==false);
+  const [disconnected,setDisconnected]=useState(!!a.fromCache);
+  const [offlineDraft,setOfflineDraft]=useState(a.cacheState?.draft||null);
   const [offlineError,setOfflineError]=useState('');
   const [accessDraft,setAccessDraft]=useState(display);
   const {width,fontScale}=useWindowDimensions();
@@ -219,6 +220,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const versionLink=readerUrl(media,reader);
   const hasNewAPI=a.operations;
   const offlineEnabled=keepOffline&&a.sync&&a.entryRevisions;
+  useEffect(()=>{
+    if(!a.cache||!home?.version||home.consent?.version!==home.version||!a.sync)return;
+    let live=true;
+    a.cache.save({profile,rows,draft:offlineDraft,enabled:keepOffline,version:home.version,
+      issued:a.cacheIssued,entryRevisions:a.entryRevisions}).catch(()=>{
+      if(live&&keepOffline)setOfflineError('Keep Promises open until you can save your draft online.');
+    });
+    return ()=>{live=false;};
+  },[a.cache,a.cacheIssued,a.entryRevisions,a.sync,home?.version,home?.consent?.version,keepOffline,profile,rows,offlineDraft]);
   const offlineOutsidePlan=!!offlineDraft&&(characterCount(offlineDraft.data.reflection||'')>limit||
     !visibleHistory([offlineDraft.data],a.adFree,today).length);
   const canCare=!!home;
@@ -244,7 +254,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const inScripture=page==='psalm'||(['listen','player','songCard'].includes(page)&&playerFrom.current==='psalm')||
     (page==='prayer'&&prayerFrom.current==='player'&&playerFrom.current==='psalm');
   const explicit=inScripture&&reading?.invitation;
-  const currentPromise=explicit||media||todayMoment||(reading?.day===today?reading.invitation:null);
+  const pendingMoment=React.useMemo(()=>offlineDraft?.data.day===today?savedMoment(offlineDraft.data):null,[offlineDraft,today]);
+  const currentPromise=explicit||media||pendingMoment||todayMoment||(reading?.day===today?reading.invitation:null);
   const passage=currentPromise||defaultVerse;
   const editingMoment=page==='prayer'&&passage!==dailyVerse&&passage!==defaultVerse;
   const passageDraft=passage===dailyVerse?dailyDraftRef:draftRef;
@@ -344,7 +355,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   useEffect(()=>{
     let active=true,updated=false;
     const apply=state=>{
-      if(active)setDisconnected(state.isConnected===false||state.isInternetReachable===false);
+      if(active)setDisconnected(!!a.fromCache||state.isConnected===false||state.isInternetReachable===false);
     };
     const subscription=addNetworkStateListener(state=>{updated=true;apply(state);});
     getNetworkStateAsync().then(state=>{if(!updated)apply(state);}).catch(()=>{});
@@ -645,7 +656,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         setOfflineDraft({data,base:saved?{day,revision:saved.revision}:null});
         setOfflineError('');
         if(checkFrom.current==='live'&&live?.room&&!live.room.ended&&!media.reopened){
-          clearCheckIn();go('live');setStatus('Offline draft kept for this session. Open Journey to review it.');
+          clearCheckIn();go('live');setStatus(a.cache?'Open Journey to review your offline draft.':'Offline draft kept for this session. Open Journey to review it.');
         }else go('offlineDraft');
       };
       if(offlineDraft)Alert.alert('Replace your offline draft?', 'You can keep one offline draft at a time.',[
@@ -932,7 +943,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       </>;
       case 'offlineDraft':return offlineDraft&&<>
         <Heading>Offline draft</Heading>
-        <Text style={s.note}>Closing the app or signing out clears this draft.</Text>
+        <Text style={s.note}>{a.cache?'Save this draft before signing out.':'Closing the app or signing out clears this draft.'}</Text>
         <Text style={s.bold}>{offlineDraft.data.ref} · {offlineDraft.data.day}</Text>
         {!!offlineDraft.data.reflection&&<Text style={s.text} selectable>{offlineDraft.data.reflection}</Text>}
         {!!offlineDraft.data.context?.prayer&&<Text style={s.text} selectable>{offlineDraft.data.context.prayer}</Text>}
@@ -974,7 +985,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           <View style={s.spread}><Text style={[s.bold,s.grow]}>Keep drafts offline</Text>
             <Switch accessibilityLabel="Keep drafts offline" value={keepOffline} onValueChange={changeOfflineDrafts}
               disabled={busy} trackColor={{true:blue}}/></View>
-          <Text style={s.note}>Keep one draft while you’re offline. Reconnect to save it to Journey before closing Promises.</Text>
+          <Text style={s.note}>{a.cache?'Keep one draft and your seven most recent entries on this phone. Reconnect to save a draft to Journey.':'Keep one draft while you’re offline. Reconnect to save it to Journey before closing Promises.'}</Text>
           {offlineDraft&&<Btn text="Review offline draft" light press={()=>chooseTab('offlineDraft')} disabled={busy}/>}
         </>}
         {page!=='storage'&&<>
@@ -1139,6 +1150,9 @@ function Start({account,returnPage,initialLinkRead}) {
   useEffect(()=>{
     let active=true;
     function receive({url},initial=false){
+      if(initial&&active&&account.receiveGoogle&&isGoogleReturn(url)){
+        account.receiveGoogle(url);setWelcome(false);return true;
+      }
       const code=inviteCode(url,account.production);
       if(code&&active){
         initialLinkRead.current=true;
@@ -1170,6 +1184,21 @@ function Start({account,returnPage,initialLinkRead}) {
     clearInvite={()=>setInvite('')}/>}</MemberGate></DeviceGate>;
 }
 export default function App(){
+  useEffect(()=>{
+    if(process.env.EXPO_PUBLIC_BUILD_CHANNEL!=='production')return;
+    let mounted=true,seen=false,installer;
+    const check=state=>{
+      if(!mounted)return;
+      if(state?.type!=='WIFI'||!state.isConnected||state.isInternetReachable===false){
+        installer?.pauseAutomaticVoice();return;
+      }
+      installer=require('./voiceInstall');
+      installer.automaticVoice(SecureStore).catch(()=>{});
+    };
+    const watch=addNetworkStateListener(state=>{seen=true;check(state);});
+    getNetworkStateAsync().then(state=>{if(!seen)check(state);}).catch(()=>{});
+    return ()=>{mounted=false;watch.remove();installer?.pauseAutomaticVoice();};
+  },[]);
   const returnPage=useRef(null);
   const initialLinkRead=useRef(false);
   const [attempt,retry]=useState(0);

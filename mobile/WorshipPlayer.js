@@ -1,6 +1,6 @@
 import {sansFamily} from './typography';
 import React,{useEffect,useRef,useState} from 'react';
-import {View,Pressable,Text,ScrollView,StyleSheet,Linking,Alert,useWindowDimensions} from 'react-native';
+import {View,TextInput,Pressable,Text,ScrollView,StyleSheet,Linking,Alert,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
@@ -8,7 +8,8 @@ import Icon from '@expo/vector-icons/MaterialIcons';
 import {playerArt} from './playerArt.mjs';
 import {movements} from './roomMusic.mjs';
 import {useInstrumental} from './RoomMusic';
-import {featuredSongs,findSong,musicPlan,buildListeningList,formatDuration} from './spotifyQueue.mjs';
+import {selectedAudio,privateQueue} from './privateQueue.mjs';
+import {allSongs,searchSongs,featuredSongs,findSong,musicPlan,buildListeningList,formatDuration} from './spotifyQueue.mjs';
 
 const navy='#0C1433',ink='#11162B',blue='#4148E8',mist='#F1F3F9',soft='#60677D',white='#FFFFFF';
 const originals=Object.entries(movements).map(([key,title])=>({key,title,artist:'Promises'}));
@@ -43,6 +44,53 @@ export function MiniPlayer({selected,onOpen}){
     </Pressable>
     <Control label={active?'Pause music':t.link?'Open player':'Play '+t.title} icon={active?'pause':'play-arrow'} tap={active?m.pause:t.link?()=>onOpen(t.key):()=>{if(m.select(t.key))m.play();}}/>
   </View>;
+}
+
+function PersonalMusic(){
+  const [state,setState]=useState(null);
+  const [picking,setPicking]=useState(false);
+  const queue=useRef(null),alive=useRef(true);
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;queue.current?.close();};},[]);
+  async function pick(){
+    if(picking)return;
+    setPicking(true);
+    try{
+      const result=await require('expo-document-picker').getDocumentAsync({type:'audio/*',multiple:true,copyToCacheDirectory:false});
+      if(!alive.current||result.canceled)return;
+      const files=selectedAudio(result);
+      if(!files.length)return Alert.alert('Choose an audio file saved on your phone.');
+      const audio=require('expo-audio');
+      await audio.setAudioModeAsync({playsInSilentMode:true,allowsRecording:false,shouldPlayInBackground:false,interruptionMode:'doNotMix'});
+      if(!alive.current)return;
+      queue.current?.close();
+      queue.current=privateQueue(files,audio.createAudioPlayer,setState);
+    }catch{if(alive.current)Alert.alert('Couldn’t open your music','Try another audio file saved on this phone.');}
+    finally{if(alive.current)setPicking(false);}
+  }
+  return <>
+    <Text style={s.heading}>From this phone</Text>
+    <Text style={s.secondary}>Choose songs to play here for up to 15 minutes. Your music stays private.</Text>
+    {!!state?.title&&<Text style={s.copy}>{state.title}</Text>}
+    {!!state?.message&&<Text accessibilityLiveRegion="polite" style={s.secondary}>{state.message}</Text>}
+    {!!state?.skipped&&<Text style={s.secondary}>Some songs couldn’t play or didn’t fit in the time left.</Text>}
+    {!!state?.title&&<View style={s.row}>
+      <Control light disabled={!state.ready} icon={state.playing?'pause':'play-arrow'} label={state.playing?'Pause song':'Resume song'} tap={()=>queue.current.toggle()}/>
+      <Control light icon="skip-next" label="Skip song" tap={()=>queue.current.next()}/>
+      <Control light icon="stop" label="Stop listening" tap={()=>{queue.current.close();setState(null);}}/>
+    </View>}
+    {!picking&&<Link icon="folder-open" label="Choose audio files" caption="Play the songs you select" tap={pick}/>}
+  </>;
+}
+
+function BrowseMusic({row}){
+  const [query,change]=useState('');
+  const songs=searchSongs(query);
+  return <>
+    <TextInput accessibilityLabel="Search songs and artists" placeholder="Song or artist" placeholderTextColor={soft}
+      value={query} onChangeText={change} autoCorrect={false} style={[s.copy,{padding:14,borderRadius:14,backgroundColor:mist}]}/>
+    {!songs.length&&<Text style={s.secondary}>Try another title or artist.</Text>}
+    {songs.map(item=>row(item))}
+  </>;
 }
 
 export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard,onHost,backRef,initialQueue=false,
@@ -86,7 +134,8 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
   const active=own&&(m.playing||m.loading);
   const {width,height}=useWindowDimensions();
   const w=Math.min(width,510),h=Math.min(w*(local ? .82 : .90),Math.max(218,height*.41));
-  const back=()=>panel==='main'||panel==='library'?exit():setPanel(panel==='track'?'source':'main');
+  const libraryPanel=useRef(initialQueue?'library':'queue');
+  const back=()=>panel==='browse'||panel==='files'?setPanel(libraryPanel.current):panel==='main'||panel==='library'?exit():setPanel(panel==='track'?'source':'main');
   useEffect(()=>{backRef.current=back;return ()=>{backRef.current=null;};});
   function choose(item){
     if(m.broadcasting)return Alert.alert('Sharing music','End sharing before changing the music.');
@@ -102,7 +151,7 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
     Linking.openURL(t.link).catch(()=>Alert.alert('Couldn’t open Spotify','You can still play Promises music here.'));
   }
   const begin=source=>offline?Alert.alert('You’re offline','Return online to host a gathering. You can keep listening privately.'):onHost(source);
-  const heading=panel==='source'?'Go Live':panel==='track'?'Promises music':panel==='queue'?'Music queue':'Listen';
+  const heading=panel==='browse'?'All songs':panel==='files'?'Your music':panel==='source'?'Go Live':panel==='track'?'Promises music':panel==='queue'?'Music queue':'Listen';
   const trackRow=(item,queued=false)=><Pressable key={item.key} onPress={()=>choose(item)} accessibilityRole="button"
     accessibilityLabel={(queued?'Select queued song ':'Choose ')+item.title}
     style={a=>[s.row,s.link,pressed(a)]}>
@@ -111,10 +160,10 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
     <Icon name={queued&&item.key===current.key?'check-circle':'chevron-right'} size={22} color={blue}/>
   </Pressable>;
   if(panel!=='main')return <SafeAreaView style={[s.grow,s.white]}><StatusBar style="dark"/>
-    <ScrollView contentContainerStyle={s.page}>
+    <ScrollView key={panel} keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
       <View style={s.row}><Control tap={back} label="Back" icon="arrow-back" light/>
         <Text style={[s.copy,s.center,s.grow]}>{heading}</Text><View style={{width:46}}/></View>
-      {panel==='queue'||panel==='library'?<>
+      {panel==='browse'?(offline?<Text style={s.secondary}>Reconnect to browse Spotify.</Text>:<BrowseMusic row={trackRow}/>):panel==='files'?<PersonalMusic/>:panel==='queue'||panel==='library'?<>
         {!offline&&api&&<>
           <Text style={s.heading}>{plan.first?'For this moment':'A quiet pause'}</Text>
           {!!queue.length?<>
@@ -129,6 +178,10 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
             </Pressable>
           </>}
         </>}
+        {!offline&&<Link icon="search" label={'Browse all '+allSongs.length+' songs'} caption="Find a song or artist on Spotify"
+          tap={()=>{libraryPanel.current=panel;setPanel('browse');}}/>}
+        {!m.broadcasting&&<Link icon="folder-open" label="Play from this phone" caption="Listen privately, even offline"
+          tap={()=>{m.stop();libraryPanel.current=panel;setPanel('files');}}/>}
         <Text style={s.heading}>Promises music</Text>
         <Text style={s.secondary}>Listen offline or share an instrumental in a gathering.</Text>
         {originals.map(item=>trackRow(item))}

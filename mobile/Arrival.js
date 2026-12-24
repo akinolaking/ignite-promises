@@ -181,7 +181,7 @@ const errors = {
   additional:'One more step to verify your identity.',
   address:'Check your email address. If you already have an account, sign in.',
   pending:'A sign-in is already in progress.',
-  cancelled:'You closed sign-in. You can try again.',
+  cancelled:'Sign-in wasn’t completed. Try again or use email.',
   failed:'We couldn’t connect to your account. Check your connection and try again.',
   unavailable:'Sign-in isn’t available right now.',
 };
@@ -192,23 +192,13 @@ function Problem({issue}) {
 }
 
 function CodeField({code,setCode,invalid,disabled}) {
-  const [focus,setFocus]=useState(false);
-  return <View style={[s.row,s.codes]}>
-    {Array.from({length:6},(_,i)=>{
-      const active=focus && i===code.length;
-      return <View key={i} accessible={false} accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants" style={[s.digit,active&&s.active,invalid&&s.invalid]}>
-        {active?<View style={s.caret}/>:<Text style={s.numeral}>{code[i]||''}</Text>}
-      </View>;
-    })}
-    {/* One native field preserves paste, OS code suggestions and screen reader editing. */}
-    <TextInput value={code} accessibilityLabel="Six-digit email code" keyboardType="number-pad"
-      autoComplete={Platform.OS==='android'?'sms-otp':'one-time-code'} textContentType="oneTimeCode"
-      onChangeText={value=>setCode(value.replace(/\D/g,'').slice(0,6))}
-      onFocus={()=>setFocus(true)} onBlur={()=>setFocus(false)}
-      caretHidden selectionColor="transparent" style={s.codeInput} editable={!disabled}
-      selection={{start:code.length,end:code.length}}/>
-  </View>;
+  return <TextInput value={code} accessibilityLabel="Six-digit email code"
+    keyboardType="number-pad" inputMode="numeric" autoCorrect={false}
+    autoComplete={Platform.OS==='android'?'sms-otp':'one-time-code'} textContentType="oneTimeCode"
+    underlineColorAndroid="transparent"
+    onChangeText={value=>setCode(value.replace(/\D/g,'').slice(0,6))}
+    selectTextOnFocus={invalid} editable={!disabled}
+    style={[s.codeInput,invalid&&s.invalid]}/>;
 }
 
 function Verify({challenge,creating,email,busy,change,verify,resend,issue,clear,code,setCode,deadline}) {
@@ -320,6 +310,11 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
       if (active.current) setBusy(false);
     }
   }
+  useEffect(()=>{
+    if(!account.auth?.resumeGoogle)return;
+    const pending=account.auth.resumeGoogle();
+    if(pending)void run(async()=>{const result=await pending;if(result)await finish(result);});
+  },[]);
   function checkAge() {
     if (registrationAge(age)) return true;
     if (/^\d{1,3}$/.test(age) && Number(age)<16) setBlocked(true);
@@ -338,7 +333,10 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
   function start(provider) {
     if (creating&&!checkAge()) return;
     if (!account.auth) return setIssue('additional');
-    if (provider==='google') return run(async()=>finish(await account.auth.google()));
+    if (provider==='google'||provider==='browser') return run(async()=>{
+      const result=await account.auth.google(provider==='browser');
+      await finish(result);
+    });
     const address=email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setIssue('invalidEmail');
     return run(async()=>{
@@ -414,6 +412,8 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
         <View style={{marginTop:creating?44:49}}>
           <Button kind="google" label="Continue with Google" icon={<SvgXml width={24} height={24} xml={googleMark}/>}
             disabled={busy||!available} press={()=>start('google')}/>
+          {account.auth?.browserAvailable&&['cancelled','failed','additional'].includes(issue)&&
+            <Button kind="bare" label="Try Google in your browser" disabled={busy||!available} press={()=>start('browser')}/>}
         </View>
         <View style={[s.row,s.or]}>
           <View style={s.rule}/><Text style={[s.small,s.soft]}>or</Text><View style={s.rule}/>
@@ -525,11 +525,9 @@ const s = StyleSheet.create({
   spring:{flexGrow:1,minHeight:24},
   switch:{justifyContent:'center',flexWrap:'wrap',gap:5},
   address:{justifyContent:'space-between',gap:12},
-  codes:{marginTop:36,gap:10},
-  digit:{flex:1,borderWidth:1,borderColor:rule,minHeight:62,borderRadius:13,alignItems:'center',justifyContent:'center'},
-  caret:{width:1.5,height:25,backgroundColor:blue},
-  numeral:{...base,fontSize:23,lineHeight:30},
-  codeInput:{position:'absolute',left:0,right:0,top:0,bottom:0,color:'transparent',backgroundColor:'transparent'},
+  codeInput:{...base,marginTop:36,borderWidth:1,borderColor:rule,minHeight:62,borderRadius:13,
+    paddingHorizontal:10,paddingVertical:10,textAlign:'center',fontVariant:['tabular-nums'],
+    fontSize:23,letterSpacing:8,writingDirection:'ltr'},
   codeHint:{minHeight:62},
   resend:{minHeight:44,marginTop:16,justifyContent:'center',alignItems:'center'},
 });

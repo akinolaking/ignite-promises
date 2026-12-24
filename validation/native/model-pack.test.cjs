@@ -87,8 +87,8 @@ test('offline files for signed-in members offer no prayer download and make no a
   const calls=app.calls.length;
   await app.tap('you');await app.tap('Account settings');await app.tap('Storage and offline use');await app.tap('Offline files');
   app.has('Guided prayers');
-  app.has('Pray offline without downloading anything.');
-  app.has('Your first voice check-in needs a 32 MB download.');
+  app.has('Prayer and Scripture suggestions work offline.');
+  app.has('English voice files download over Wi-Fi (32 MB).');
   assert.doesNotMatch(app.screen(),/model|Whisper|app version|Download prayer files|this build/i);
   assert.equal(app.speechLoads(),0);
   assert.equal(app.calls.length,calls);

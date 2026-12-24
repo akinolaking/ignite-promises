@@ -139,7 +139,7 @@ test('an offline launch and cancelled sign-in keep listening and hosting locked 
   locked();
   await app.setOnline(true);locked();
   await app.changeIdentity(null);locked();
-  await app.tap('Continue with Google');app.has('You closed sign-in');locked();
+  await app.tap('Continue with Google');app.has('Sign-in wasn’t completed');locked();
   assert.equal(app.authLaunches.length,1);
 });
 
@@ -316,5 +316,17 @@ test('a signed-in listening list starts from the saved passage, hides prayer tex
   assert.doesNotMatch(app.screen(),/Keep these words private/);
   await app.changeIdentity('Sam');await app.tap('Music');app.has('Build my queue');
   assert.doesNotMatch(app.screen(),/15:00|Keep these words private/);
+  assert.deepEqual(app.links,[]);
+});
+
+test('searching the full library and choosing the private player never starts audio or opens Spotify without a tap',async t=>{
+  const app=await mountMember(t,{environment:release,platform:'android'});
+  await app.tap('Music');await app.tap('Browse all 38 songs');
+  await app.input('Jireh');
+  app.has('Jireh');assert.doesNotMatch(app.screen(),/Way Maker/);
+  await app.tap('Choose Jireh');assert.equal(app.disabled('Play Jireh in Spotify'),false);
+  assert.deepEqual(app.links,[]);
+  await app.tap('Music queue');await app.tap('Play from this phone');app.has('Choose audio files');
+  await app.back();app.has('Music queue');
   assert.deepEqual(app.links,[]);
 });

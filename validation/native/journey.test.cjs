@@ -277,7 +277,7 @@ test('a live deep link waits for sign-in, requires a tap and sends only the room
 test('cancelled sign-in leaves Live invitations behind the login gate, including on resume',async t=>{
   const app=await mount(t,{configured:true,authSucceeds:false,initialURL:'ignitepromises://live/AB1234',
     respond:()=>assert.fail('An unauthenticated invitation cannot start an API request')});
-  await app.tap('Continue with Google');app.has('You closed sign-in.');
+  await app.tap('Continue with Google');app.has('Sign-in wasn’t completed.');
   await app.setAppState('background');
   await app.link('ignitepromises://live/XY1234');
   await app.setAppState('active');
@@ -779,11 +779,11 @@ test('first visit offers native account choices and explicit verification withou
   const app=await mount(t,{firstUse:true,configured:true,respond:backend().respond});
   await app.tap('Sign in');app.has('Welcome back');
   assert.doesNotMatch(app.screen(),/Facebook|Terms/);
-  await extraStep(app);app.has('You closed sign-in.');
+  await extraStep(app);app.has('Sign-in wasn’t completed.');
   await app.tap('Create an account');app.has('You must be 16 or older');
   await fillEntry(app,'Your age','16');
   await app.tap('Continue with email');await app.tap('Continue secure verification');
-  app.has('You closed sign-in.');
+  app.has('Sign-in wasn’t completed.');
   assert.deepEqual(app.authLaunches,[
     {mode:'sign-in',redirectUrl:'ignitepromises://auth-callback'},
     {mode:'sign-up',redirectUrl:'ignitepromises://auth-callback'},

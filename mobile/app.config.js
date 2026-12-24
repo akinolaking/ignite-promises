@@ -6,6 +6,9 @@ module.exports = ({config}) => {
   if (!host) return config;
   return {
     ...config,
+    extra:{...config.extra,...(channel==='production'?{
+      EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID:'27105491188-jcine0v0ftsbc5cbbfaaplif0a945sn9.apps.googleusercontent.com'
+    }:{})},
     ios: {...config.ios, associatedDomains: ['applinks:' + host]},
     android: {...config.android, intentFilters: [{
       action: 'VIEW', autoVerify: true, category: ['BROWSABLE','DEFAULT'],

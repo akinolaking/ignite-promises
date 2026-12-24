@@ -5,10 +5,51 @@ const direct=/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/;
 const byTitle=new Map(readings.map(row=>[row.song.toLowerCase(),row]));
 const byKey=new Map(readings.map(row=>[row.key,row]));
 
+// Public track identifiers only. Live durations still come from the media API.
+const catalogueIds={
+  "worried": "524KQvc46Y1X6HRomMKoBJ",
+  "worried-2": "6iMzeLAXynEt62vhtZhiPd",
+  "grateful": "4VI7berVSzuaBt1BGrBksC",
+  "worried-3": "6pMnEX2iBcqQtUyIl1L6Oo",
+  "grateful-3": "14HrSWGYPCDwqAcVFUYKsq",
+  "grateful-2": "4lFtyR5WB62O6dsFK02iqP",
+  "peaceful": "1OAAWiqcdvXWEiMWFs3yB7",
+  "peaceful-2": "4Rntee5GvdW2UNmYlOg6hX",
+  "peaceful-3": "5QesHmwGaGWN4afSDPHfbN",
+  "lost": "4WBGWowkttFkVlxULnCWKP",
+  "lost-3": "5VMPBdWTXlBkTOinoxfhHI",
+  "lost-2": "0Iahiy5y1VEmuwTFb65tG8",
+  "tired-2": "4bBcbuFQXJHxvyTLPCZaWm",
+  "tired": "7kfGUkFvi8d5KPsaKdSXgs",
+  "tired-3": "6iha1ZUpCGUJrrQLDSFYux",
+  "sad": "1JChWDE8DVlmZ9NbzLqeXj",
+  "sad-3": "6lV8cAancMB859zfBUqpPZ",
+  "sad-2": "05OD2x7K0pMZNLfFBUasmp",
+  "overwhelmed-2": "3g7bn09uvp9jkMAW0jXOms",
+  "overwhelmed": "7rHwhX0karMlTmXNjEXg3l",
+  "overwhelmed-3": "62M9yafZsSRzlsphzeJPGo",
+  "uncertain": "3iOpiHDobxZO7S4p9Y2Fgu",
+  "uncertain-3": "4908mwb34dqgcaxHeFjitw",
+  "uncertain-2": "0XmK2zPgY1t1msdf1jyhHw",
+  "financial": "7yu4816uyIqXiPvALxL44y",
+  "financial-2": "6afR9jLXusVj7HJMvP8Rt9",
+  "lonely": "48LRu8wJeDbUaAlZMg7fBF",
+  "financial-3": "6o0ScYentB1u59uQVz8dCI",
+  "lonely-2": "0rybuLvGmGWAbdKQGZMlSp",
+  "lonely-3": "6qG3v7oYN1oLsD80tTykVc",
+  "hopeful-2": "0CJjzOsUXKb99TQA7zFJfQ",
+  "hopeful": "5d9RSSwDvlTyuwfmeafUah",
+  "angry": "4EHWldZTas5KUyFtT0rQlY",
+  "hopeful-3": "7l6tddi3pQA3E9UXJUBpsZ",
+  "angry-3": "6KcKrUPxaf7NRH1zFasw55",
+  "angry-2": "5sIpifr43qTdWgphA9caLK"
+};
+
 function track(row){
+  const id=row.trackId||catalogueIds[row.key];
   return {
     title:row.song,artist:row.artist,key:'spotify:'+row.song,
-    link:row.trackId?'https://open.spotify.com/track/'+row.trackId:
+    link:id?'https://open.spotify.com/track/'+id:
       'https://open.spotify.com/search/'+encodeURIComponent(row.song+' '+row.artist)
   };
 }
@@ -18,6 +59,13 @@ export const featuredSongs=[
   track({song:'Goodness of God',artist:'Bethel Music',trackId:'1hDgFA6aEFjbSxab5krJOx'}),
   track({song:'Promises',artist:'Maverick City Music',trackId:'0aZFEiDKLK2B4gzPaGCZVm'})
 ];
+
+export const allSongs=[...readings.map(track),...featuredSongs.slice(2)]
+  .sort((a,b)=>a.title.localeCompare(b.title));
+export function searchSongs(input){
+  const words=input.trim().toLowerCase().split(/\s+/);
+  return allSongs.filter(t=>words.every(w=>(t.title+' '+t.artist).toLowerCase().includes(w)));
+}
 
 export function findSong(key){
   if(typeof key!=='string'||!key.startsWith('spotify:'))return;

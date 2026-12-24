@@ -261,7 +261,7 @@ export function MemberGate({account,children}) {
   const [retry,setRetry]=useState(0);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
-    if(!account.userId||!account.operations||account.paused) return;
+    if(!account.userId||!account.operations||account.paused||account.fromCache) return;
     const controller=new AbortController();
     setFailed(false);
     account.api(path,'GET',undefined,controller.signal).then(result=>{
@@ -269,12 +269,16 @@ export function MemberGate({account,children}) {
       if(!controller.signal.aborted)setHome(result);
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
     return ()=>controller.abort();
-  },[account.userId,account.operations,account.api,account.paused,retry]);
+  },[account.userId,account.operations,account.api,account.paused,account.fromCache,retry]);
   if(!account.userId)return <SafeAreaView style={s.page}><Text style={s.body}>Sign in to continue.</Text></SafeAreaView>;
-  if(account.unverified)return <SafeAreaView style={s.page}>
+  if(account.fromCache&&account.cache?.allowed(account.cacheState)&&noticeEdition.endsWith('Version '+account.cacheState.version)){
+    const {version}=account.cacheState;
+    return children({version,consent:{version},workspaces:[]},setHome);
+  }
+  if(account.unverified||account.fromCache)return <SafeAreaView style={s.page}>
     <ScrollView contentContainerStyle={s.wrap}>
       <Text accessibilityRole="header" style={s.title}>We couldn’t verify this account</Text>
-      <Text style={s.body}>{account.error}</Text>
+      <Text style={s.body}>{account.error||'Reconnect to check your account.'}</Text>
       <Action label="Try again" onPress={account.refreshAccess}/>
       <Action plain label="Sign out" onPress={account.signOut}/>
       <Notices account={account}/>

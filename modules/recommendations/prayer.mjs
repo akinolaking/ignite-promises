@@ -231,10 +231,11 @@ export function preparePrayer(selection, draft = '', options = {}) {
   const extra = list ? 'I also bring you ' + list + '.' : '';
   const [, pattern, practice, first, second] = plans[reading.key];
   const lines = [...openings[reading.id], ...invocations[reading.id]];
-  const starts=Math.floor(Math.random()*lines.length);
+  // Keep a suggestion stable across reopens, without retaining members' words.
+  const seed=[reading.key,topic,...feelings.map(item=>item.id)].join('/');
+  const starts=Array.from(seed).reduce((n,c)=>(n*31+c.codePointAt(0))%lines.length,0);
   const ends=[first,second].sort((a,b)=>Number(options.previous?.includes(a))-Number(options.previous?.includes(b)));
-  // Alternate both the petition and the opening, including on a device
-  // with deterministic randomness. Avoid repeating a recent saved prayer.
+  // A deliberate refresh can change both the opening and the petition.
   const recent=new Set([options.previous,...(Array.isArray(options.recent) ? options.recent.slice(0,6) : [])]);
   const prayers=[];
   for (const ending of ends) {

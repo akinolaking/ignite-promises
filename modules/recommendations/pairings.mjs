@@ -1,3 +1,4 @@
+import {prayerTopic} from './topic-head.mjs';
 import { moods } from './catalogue.mjs';
 import { alternatives } from './alternatives.mjs';
 import { contextual, contextMatches, clarifyChoice } from './context.mjs';
@@ -24,6 +25,15 @@ export function chooseReading(id, history=[], preference, savedRef, context={}) 
   // confirmed money pressure. Require a food cue for the literal request.
   if (id==='financial') return options[0];
   if (typeof preference === 'boolean') return options[Number(preference)];
+  // The on-device topic classifier may rank only general passages for the
+  // confirmed feeling. Never infer a loss, crisis or material need from a score.
+  const topic=prayerTopic(context.draft);
+  const alternate={
+    bereavement:['sad','lonely'],change:['lost','uncertain'],faith:['lost','hopeful'],
+    friendship:['angry','lonely'],health:['tired','worried'],home:['peaceful','grateful'],
+    provision:['hopeful','uncertain'],study:['overwhelmed','worried'],work:['tired','overwhelmed']
+  };
+  if(alternate[topic]?.includes(id))return options[1];
   // A context-specific passage may assume mourning or generosity. Without
   // affirmative evidence vary only the two more general alternatives.
   const recent = history.find(item => item.moodId === id);

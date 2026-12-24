@@ -64,7 +64,7 @@ export function authIssue(error) {
       code === 'captcha_invalid' || code === 'captcha_not_enabled' ||
       code === 'form_param_missing' || code === 'form_param_not_allowed') return 'additional';
   if (code === 'form_identifier_exists' || code === 'form_identifier_not_found') return 'address';
-  if (code === 'cancelled') return 'cancelled';
+  if (['cancelled','SIGN_IN_CANCELLED','ERR_CANCELED'].includes(code)) return 'cancelled';
   return 'failed';
 }
 
@@ -76,7 +76,7 @@ const checked = async request => {
 
 // The resources are from the active ClerkProvider only. A challenge is owned
 // by the mounted screen and cannot be used to sign in after the user leaves.
-export function nativeAccess({signIn, signUp, startSSOFlow, setup, active}) {
+export function nativeAccess({signIn, signUp, startSSOFlow, browserSSO, resumeSSO, setup, active}) {
   function valid() {
     if (!active()) throw failure('cancelled');
   }
@@ -105,16 +105,9 @@ export function nativeAccess({signIn, signUp, startSSOFlow, setup, active}) {
     };
   }
 
-  return {
-    async google() {
+  function googleResult(result,priorSignup) {
       valid();
-      if (!startSSOFlow) throw failure('additional_step');
-      const priorSignup = signUp?.createdSessionId;
-      const result = await startSSOFlow({
-        strategy:'oauth_google', oidcPrompt:'select_account',
-        redirectUrl:'ignitepromises://auth-callback'
-      });
-      valid();
+      if (!result) return;
       if (['cancel','dismiss'].includes(result?.authSessionResult?.type)) throw failure('cancelled');
       const session = result?.createdSessionId;
       if (!session || !result.setActive) throw failure('additional_step');
@@ -133,6 +126,23 @@ export function nativeAccess({signIn, signUp, startSSOFlow, setup, active}) {
       const resource = creating ? result.signUp : result.signIn;
       if (resource?.createdSessionId !== session) throw failure('additional_step');
       return completed(resource, creating, () => result.setActive({session}));
+  }
+  return {
+    resumeGoogle(){
+      const restored=resumeSSO?.();
+      if(restored)return restored.then(result=>googleResult(result,undefined));
+    },
+    browserAvailable:!!browserSSO,
+    async google(throughBrowser=false) {
+      valid();
+      if (!startSSOFlow) throw failure('additional_step');
+      const priorSignup = signUp?.createdSessionId;
+      const result = await (throughBrowser&&browserSSO||startSSOFlow)({
+        strategy:'oauth_google', oidcPrompt:'select_account',
+        redirectUrl:'ignitepromises://auth-callback'
+      });
+      if(!result)throw failure('cancelled');
+      return googleResult(result,priorSignup);
     },
     async send(mode, emailAddress, years) {
       valid();

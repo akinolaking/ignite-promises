@@ -1,59 +1,13 @@
 import { AppState } from 'react-native';
 import { AudioModule, requestRecordingPermissionsAsync } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
-import { sha256 } from '@noble/hashes/sha256';
-import { voicePack, voiceFiles, verifyModel } from './modelPack.mjs';
+import {VoiceNotice,modelPath} from './voiceInstall';
 import { initWhisper, installJsi } from 'whisper.rn/index';
 
-const {revision:REVISION,name:MODEL,modelBytes:SIZE}=voicePack;
-const hasher=()=>sha256.create();
 const RATE = 16000;
 const LIMIT = 60;
 const NO_SPEECH = 'No clear speech detected. Try again or type your check-in.';
 const UNAVAILABLE = 'Voice is unavailable. Please type instead.';
-// Only prompts written for members may reach the alert. Native errors can contain file paths.
-class VoiceNotice extends Error {}
 let busy = false;
-
-// The only network operation is a fixed model download, before the mic opens.
-/** @param {AbortSignal} signal @param {(message: string) => void} progress */
-async function modelPath(signal, progress) {
-  const {installed:saved, partial} = voiceFiles({File,Paths});
-  if (saved.exists) {
-    progress('Checking voice files…');
-    try {
-      await verifyModel(saved,voicePack,hasher,signal);
-      return saved.uri;
-    } catch(error) {
-      if (signal.aborted) throw error;
-      if (error.message !== 'integrity') throw new VoiceNotice('Couldn’t open the voice files. Try again or type instead.');
-      saved.delete();
-    }
-  }
-  try {
-    progress('Downloading English voice files · 32 MB');
-    let last = 0;
-    await File.downloadFileAsync(
-      `https://huggingface.co/ggerganov/whisper.cpp/resolve/${REVISION}/${MODEL}`,
-      partial, {
-        signal, idempotent: true,
-        onProgress({ bytesWritten }) {
-          const percent = Math.min(100, Math.floor(100 * bytesWritten / SIZE));
-          if (percent > last) progress(`Downloading English voice files · ${percent}%`);
-          last = percent;
-        },
-      },
-    );
-    if (signal.aborted || partial.size !== SIZE) throw Error('Incomplete model');
-    progress('Checking voice files…');
-    await verifyModel(partial,voicePack,hasher,signal);
-    await partial.move(saved, { overwrite: true });
-    return saved.uri;
-  } catch {
-    if (partial.exists) partial.delete();
-    throw new VoiceNotice('We couldn’t download the voice files. Check your connection and storage, or type instead.');
-  }
-}
 
 // whisper.rn 0.7.4's native requireAudioBufferArgument decodes signed PCM16.
 // Keep samples in memory only. Android may fall back to a different hardware rate.

@@ -1,8 +1,15 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
-import { ClerkProvider, useAuth, useSession, useUser, useSignIn, useSignUp, useSSO } from '@clerk/expo';
+import { ClerkProvider, useClerk, useAuth, useSession, useUser, useSignIn, useSignUp, useSSO } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
+import {sessionCache} from './memberCache.mjs';
+import {getNetworkStateAsync,addNetworkStateListener} from 'expo-network';
+import { googleFlow } from './googleReturn.mjs';
+import { useSignInWithGoogle } from '@clerk/expo/google';
+import { resourceCache } from '@clerk/expo/resource-cache';
+import * as authStore from 'expo-secure-store';
+import * as browser from 'expo-web-browser';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { versionedRequest, mobileConfig } from './release.mjs';
 import { nativeAccess } from './arrivalRoute.mjs';
@@ -122,15 +129,28 @@ const signedOut = {
 };
 // This subtree is keyed by the Clerk session. Signing out or switching accounts
 // unmounts the previous journal, cancels its requests and discards its drafts.
-function AccountSession({ children, session, user, signOut, setup }) {
+function AccountSession({ children, session, user, signOut, setup, callback }) {
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
   const { startSSOFlow } = useSSO();
+  const clerk=useClerk();
+  const {startGoogleAuthenticationFlow}=useSignInWithGoogle();
+  const active=()=>!!owner.current&&!owner.current.signal.aborted&&!owner.current.session;
+  const google=production&&Platform?.OS==='android'&&clerk?.client?
+    googleFlow({clerk,store:authStore,linking:Linking,browser,active,
+      native:Platform.Version>=28?startGoogleAuthenticationFlow:null}):null;
   const { startHostedAuth } = useHostedAuth();
   const [cloud, setCloud] = useState(null);
   const [error, setError] = useState('');
   const busy = useRef(false);
   const owner = useRef(null);
+  const cache=React.useMemo(()=>production&&session?.status==='active'?
+    sessionCache(authStore,user?.id,session):null,[user?.id,session?.id]);
+  const verified=async result=>{
+    const account=loadedAccount(result);
+    const old=cache&&await cache.restore().catch(()=>null);
+    return {...account,cacheState:old,cacheIssued:Date.now()};
+  };
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -143,25 +163,43 @@ function AccountSession({ children, session, user, signOut, setup }) {
     if (!current || current.signal.aborted) return Promise.reject(changed());
     return request(path, method, data, current.session, current.signal, operation).catch(err => {
       if (!current.signal.aborted) {
+        if(err.paused||err.authenticated&&err.status===401)void cache?.discard().catch(()=>{});
         if (err.paused) setCloud(pauseState(err));
         else if (err.authenticated && err.status===401) setCloud(expired);
       }
       throw err;
     });
-  }, []);
+  }, [cache]);
 
   useEffect(() => {
     if (!session || !base) return;
     let mounted = true;
-    api('/api/me').then(result => {
-      if (!mounted) return;
-      setCloud(loadedAccount(result));
-    }).catch(err => {
-      if (mounted && !(err.authenticated && err.status===401)) setCloud(err.paused ? pauseState(err) : { ...empty, unverified:true, error: err.status === 403
+    async function load(){
+      if(cache){
+        const network=await getNetworkStateAsync().catch(()=>null);
+        if(!mounted)return;
+        if(network?.isConnected===false||network?.isInternetReachable===false){
+          const data=await cache.restore().catch(()=>null);
+          if(!mounted)return;
+          if(data?.enabled&&cache.allowed(data)){
+            setCloud({...empty,sync:true,operations:true,entryRevisions:data.entryRevisions,
+              profile:data.profile,history:data.history,cacheIssued:data.issued,cacheState:data,fromCache:true});
+            return;
+          }
+          throw changed();
+        }
+      }
+      const next=await verified(await api('/api/me'));
+      if(mounted)setCloud(next);
+    }
+    load().catch(err => {
+      if(!mounted)return;
+      if(err.status===403)void cache?.discard().catch(()=>{});
+      if(!(err.authenticated && err.status===401)) setCloud(err.paused ? pauseState(err) : { ...empty, unverified:true, error: err.status === 403
         ? 'Account access is restricted.' : 'Reconnect to verify your account.' });
     });
     return () => { mounted = false; };
-  }, [api, session?.id]);
+  }, [api, session?.id,cache]);
 
   // Recheck the signed account after renewal or cancellation. Never grant a
   // plan locally or replace the person's current journal when refreshing.
@@ -173,22 +211,27 @@ function AccountSession({ children, session, user, signOut, setup }) {
     refreshing.current = (async () => {
       try {
         if (!base) return false;
-        const result = await api(cloud?.paused || cloud?.expired || cloud?.unverified ? '/api/me' : '/api/me?access=1');
+        const result = await api(cloud?.fromCache || cloud?.paused || cloud?.expired || cloud?.unverified ? '/api/me' : '/api/me?access=1');
         if (current.signal.aborted) return false;
         const next = plan(result);
         if (base && typeof result?.adFree !== 'boolean') throw changed();
-        if (cloud?.paused || cloud?.expired || cloud?.unverified) setCloud(loadedAccount(result));
+        if (cloud?.fromCache || cloud?.paused || cloud?.expired || cloud?.unverified) setCloud(await verified(result));
         else setCloud(old => old?.paused || old?.expired ? old : { ...old, proUntil:null, ...next });
         return next.access;
       } catch (err) {
         if (!current.signal.aborted && base && !err.paused && err.status===403) {
+          if(cache){
+            await cache.discard().catch(()=>{});
+            setCloud({...empty,unverified:true,error:'Account access is restricted.'});
+            return false;
+          }
           setCloud(old => old?.paused || old?.expired ? old : { ...old, access:'unavailable', adFree:false });
         }
         return false;
       }
     })().finally(() => { refreshing.current = null; });
     return refreshing.current;
-  }, [api,user,cloud?.paused,cloud?.expired,cloud?.unverified]);
+  }, [api,user,cloud?.paused,cloud?.expired,cloud?.unverified,cloud?.fromCache]);
 
   useEffect(() => {
     if (!session || (base && !cloud)) return;
@@ -197,6 +240,22 @@ function AccountSession({ children, session, user, signOut, setup }) {
     });
     return () => subscription.remove();
   }, [refreshAccess, session?.id, !!cloud]);
+
+  useEffect(()=>{
+    if(!cache||!cloud?.fromCache)return;
+    const untilExpired=()=>{
+      if(cache.allowed(cloud.cacheState))return;
+      setCloud({...empty,unverified:true,error:'Reconnect to verify your account.'});
+    };
+    const reconnect=state=>{
+      if(state?.isConnected===true&&state.isInternetReachable!==false)void refreshAccess();
+    };
+    const listener=addNetworkStateListener(reconnect);
+    const foreground=AppState.addEventListener('change',state=>{if(state==='active')untilExpired();});
+    const timer=setInterval(untilExpired,15000);
+    getNetworkStateAsync().then(reconnect).catch(()=>{});
+    return ()=>{clearInterval(timer);listener.remove();foreground.remove();};
+  },[cloud?.fromCache,cloud?.cacheState,cache,refreshAccess]);
 
   // Keep drafts and settings intact. The app already hides past entries,
   // stops voice and reloads scoped history whenever adFree changes.
@@ -224,6 +283,7 @@ function AccountSession({ children, session, user, signOut, setup }) {
     setError('');
     try {
       if (session) {
+        await cache?.discard().catch(()=>{});
         await signOut({ sessionId: session.id });
         return true;
       }
@@ -243,7 +303,7 @@ function AccountSession({ children, session, user, signOut, setup }) {
     try {
       const result=await api('/api/account','POST',{action:pause?'pause':'resume'});
       if(current.signal.aborted || result.paused!==pause)return false;
-      if(pause)setCloud({...paused,selfPaused:true});
+      if(pause){await cache?.discard().catch(()=>{});setCloud({...paused,selfPaused:true});}
       else {
         const restored=await api('/api/me');
         if(current.signal.aborted)return false;
@@ -254,9 +314,15 @@ function AccountSession({ children, session, user, signOut, setup }) {
   }
   const ready = !session || !base || !!cloud;
   const account = {
-    ...signedOut, ...cloud, configured: true, ready, api, refreshAccess, changePause,
-    auth: session ? undefined : nativeAccess({signIn, signUp, startSSOFlow, setup,
-      active: () => !!owner.current && !owner.current.signal.aborted && !owner.current.session}),
+    ...signedOut, ...cloud, cache, configured: true, ready, api, refreshAccess, changePause,
+    auth: session ? undefined : nativeAccess({signIn, signUp, startSSOFlow:google?.launch||startSSOFlow, setup, active,
+      browserSSO:google&&Platform.Version>=28?options=>google.launch(options,true):null,
+      resumeSSO:google?()=>{
+        const url=callback.current;
+        callback.current=null;
+        return url?google.resume(url):undefined;
+      }:undefined}),
+    receiveGoogle:google?(url)=>{callback.current=url;}:undefined,
     email: user?.primaryEmailAddress?.emailAddress || '',
     setupAge: session && setup.current?.sessionId === session.id ? setup.current.age : undefined,
     userId: user?.id || null, name: user?.firstName || user?.fullName || '',
@@ -268,7 +334,7 @@ function AccountSession({ children, session, user, signOut, setup }) {
 }
 
 function HostedAccounts({ children }) {
-  const setup = useRef(null);
+  const setup = useRef(null), callback=useRef(null);
   const { isLoaded, isSignedIn, userId, sessionId, signOut } = useAuth();
   const { session } = useSession();
   const { user } = useUser();
@@ -280,7 +346,7 @@ function HostedAccounts({ children }) {
   }
   return (
     <AccountSession key={isSignedIn ? sessionId : 'signed-out'} session={isSignedIn ? session : null}
-      user={isSignedIn ? user : null} signOut={signOut} setup={setup}>
+      user={isSignedIn ? user : null} signOut={signOut} setup={setup} callback={callback}>
       {children}
     </AccountSession>
   );
@@ -293,7 +359,7 @@ export function Accounts({ children }) {
     return children({...signedOut,configurationError:true});
   }
   return (
-    <ClerkProvider publishableKey={key} tokenCache={tokenCache}>
+    <ClerkProvider publishableKey={key} tokenCache={tokenCache} __experimental_resourceCache={resourceCache}>
       <HostedAccounts>{children}</HostedAccounts>
     </ClerkProvider>
   );
