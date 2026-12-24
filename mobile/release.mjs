@@ -67,7 +67,7 @@ export function publicPage(base, path) {
 // Validate the operation in Account before mapping it to the public wire path.
 // Query strings remain byte-for-byte identical for pagination and room links.
 export function versionedRequest(path) {
-  const matched=typeof path==='string'&&/^\/api\/(config|me|entries|live|media|partners|operations|ministry|account|billing)(\?[^#\s]*)?$/.exec(path);
+  const matched=typeof path==='string'&&/^\/api\/(config|me|entries|live|media|partners|operations|ministry|reviews|cockpit|account|billing)(\?[^#\s]*)?$/.exec(path);
   if(!matched)throw new Error('Unknown account endpoint.');
   const [,endpoint,query='']=matched;
   return '/v1/'+(endpoint==='billing'?'billing/checkout':endpoint)+query;

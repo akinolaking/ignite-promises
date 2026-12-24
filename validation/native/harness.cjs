@@ -29,19 +29,20 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.startsWith('@expo-google-fonts/')) return {};
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
-    if (['./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./MinisterConsole','./Partners'].includes(id)) return loadScreen(id, mocks, fetch,config);
+    if (id.endsWith('.ttf')) return 1;
+    if (['./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
 }
 
-async function mount(t, { testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, authLoaded=true, online=true,
+async function mount(t, { environment, testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, authLoaded=true, online=true,
   platform = 'ios', respond, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
-  const config=testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env;
+  const config=environment|| (testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env);
   const stateListeners = new Set(), networkListeners=new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [],backHandlers=new Set();
-  const liveAudio=[], authLaunches=[],shares=[];
+  const deckEvents=[],liveAudio=[], authLaunches=[],shares=[];
   const calls = [];
   const failures = [];
   let speechLoads = 0, alertActions=[];
@@ -91,9 +92,18 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
   const user = { id: 'test-user', firstName: 'Ella' };
   const mocks = {
     react: React,
+    'expo-notifications':{getAllScheduledNotificationsAsync:async()=>[],getPermissionsAsync:async()=>({status:'undetermined'})},
     'react-native': rn,
     expo: { isRunningInExpoGo: () => !configured },
     '@clerk/expo': {
+      useSignIn:()=>({}), useSignUp:()=>({}),
+      useSSO:()=>({startSSOFlow:async options=>{
+        authLaunches.push(options);
+        if(!authSucceeds)return {authSessionResult:{type:'cancel'}};
+        const createdSessionId=session.id;
+        return {createdSessionId,signIn:{createdSessionId,status:'complete'},
+          setActive:async args=>assert.deepEqual(args,{session:createdSessionId})};
+      }}),
       ClerkProvider: ({ children }) => children,
       useAuth: () => ({ isLoaded: authLoaded, isSignedIn: signedIn, userId: user.id, sessionId: session.id }),
       useSession: () => ({ session: signedIn ? session : null }),
@@ -106,7 +116,26 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
       addNetworkStateListener(fn){networkListeners.add(fn);return {remove:()=>networkListeners.delete(fn)};},
     },
     'expo-crypto': { randomUUID },
+    'expo-file-system':{Paths:{cache:'memory:/'},File:class {
+      constructor(root,name){this.uri=root+name;}
+      create(){this.exists=true;}
+      write(bytes){assert.ok(this.exists&&bytes.byteLength>44);deckEvents.push('write');}
+      delete(){this.exists=false;deckEvents.push('delete');}
+    }},
     'expo-audio': {
+      async setAudioModeAsync(mode){assert.equal(mode.allowsRecording,false);},
+      createAudioPlayer(source){
+        assert.match(source.uri,/^memory:\/promises-score-/);
+        let listener;
+        return {isLoaded:true,isBuffering:false,currentTime:2,playing:false,addListener(name,callback){
+            assert.equal(name,'playbackStatusUpdate');listener=callback;return {remove:()=>{listener=null;}};
+          },
+          setActiveForLockScreen(active,metadata){assert.equal(metadata.title,'Instrumental');},
+          clearLockScreenControls(){},remove(){deckEvents.push('release');},
+          play(){this.playing=true;deckEvents.push('play');listener?.({isLoaded:true,playing:true,currentTime:2});},
+          pause(){this.playing=false;deckEvents.push('pause');listener?.({isLoaded:true,playing:false,currentTime:2});}
+        };
+      },
       requestRecordingPermissionsAsync:()=>audioCapture?.permission()??{granted:false},
       useAudioStream(options){
         assert.ok(audioCapture,'Unexpected microphone capture');
@@ -125,10 +154,11 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
       },
       useAudioPlayerStatus(){return {playing:true};}
     },
-    'expo-secure-store':{getItemAsync:async k=>stored.get(k),setItemAsync:async(k,v)=>stored.set(k,v)},
+    'expo-secure-store':{getItemAsync:async k=>stored.get(k),setItemAsync:async(k,v)=>stored.set(k,v),deleteItemAsync:async k=>{stored.delete(k);}},
     'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
-    'react-native-svg': { __esModule: true, default: 'Svg', Defs:'defs',LinearGradient:'linearGradient',Rect:'rect',Stop:'stop', G: 'g', Path: 'path' },
+    'react-native-svg': { __esModule: true, default: 'Svg', SvgXml:'SvgXml',Circle:'circle',Ellipse:'ellipse',Line:'line',ClipPath:'clipPath', Defs:'defs',LinearGradient:'linearGradient',Rect:'rect',Stop:'stop', G: 'g', Path: 'path' },
     '@expo/vector-icons/Feather': 'Icon',
+    '@expo/vector-icons/MaterialIcons': 'Icon',
     'expo-font': { useFonts: () => [true, null] },
     'expo-status-bar': { StatusBar: 'StatusBar' },
     './Art': { Landscape: 'Landscape', CardStudio: 'CardStudio' },
@@ -173,10 +203,10 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
   const screen = () => text(tree.root);
   const has = value => assert.ok(screen().includes(value), 'Missing ' + value + ' on ' + screen());
   async function tap(label) {
-    const button = tree.root.findAllByType('Pressable').find(n =>
-      n.props.accessibilityLabel === label ||
-      (n.props.accessibilityRole === 'tab' && n.props.accessibilityLabel?.toLowerCase() === label.toLowerCase()) ||
-      text(n).trim().startsWith(label));
+    const controls=tree.root.findAllByType('Pressable');
+    const button=controls.find(n=>n.props.accessibilityLabel===label) ||
+      controls.find(n=>n.props.accessibilityRole==='tab'&&n.props.accessibilityLabel?.toLowerCase()===label.toLowerCase()) ||
+      controls.find(n=>text(n).trim()===label) || controls.find(n=>text(n).trim().startsWith(label));
     assert.ok(button, 'Missing button ' + label + ' on ' + screen());
     assert.ok(!button.props.disabled, 'Disabled button ' + label);
     await act(async () => { await button.props.onPress(); });
@@ -225,7 +255,7 @@ async function mount(t, { testingHost=false, authSucceeds=false, signedIn = fals
     await act(async()=>{await action.onPress?.();});
   }
   const field=()=>tree.root.findByType('TextInput').props.value;
-  return { root:tree.root,back,field,tap, input, has, authLaunches, shares, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { root:tree.root,deckEvents,back,field,tap, input, has, authLaunches, shares, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount, loadScreen };

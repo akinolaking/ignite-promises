@@ -1,6 +1,8 @@
 # Promises on Firebase Test Lab
 
-Use a physical Android phone in [Firebase Test Lab](https://firebase.google.com/docs/test-lab) to explore the guest interface and detect launch failures. Keep the existing GitHub browser checks and the deterministic [Android emulator journey](../android/README.md). Robo explores automatically and may miss important routes. Test signed-in recovery, headset routing, Bluetooth interruptions and two-person worship separately. Run load tests on dedicated infrastructure.
+Use a tall portrait Android phone in [Firebase Test Lab](https://firebase.google.com/docs/test-lab) to check the guest interface and detect launch failures. Keep the existing GitHub browser checks and the deterministic [Android emulator journey](../android/README.md). Test signed-in recovery, headset routing, Bluetooth interruptions and two-person worship separately. Run load tests on dedicated infrastructure.
+
+The [Robo script](https://firebase.google.com/docs/test-lab/android/robo-scripts-reference) checks all three introduction screens, opens **Sign in**, chooses **Continue as guest**, visits the empty Journey, then returns to Today and opens **Check in**. It checks the voice access message, opens **Type instead**, goes back, then chooses **Choose feelings** and **Worried**. It reviews that selection and checks the reading and card action. Strict execution stops on a missing selector and requests termination after the final assertion. The script enters no personal data and does not submit credentials or start recording. Test Lab may grant permissions before launch. Verify the ungranted microphone on the emulator separately.
 
 ## Prepare a private test
 
@@ -21,7 +23,7 @@ Set the variables below to the intake receipt, local APK path and chosen device 
       --project "$QA_PROJECT" --model "$MODEL" --api "$API_LEVEL" \
       --apk "$TEST_APK" --sha256 "$APPROVED_SHA256"
 
-The runner checks the repository testing profile, approved digest, package, testing App Link, API origin and embedded Clerk key type. The app includes both environment constants, so finding a test URL alone cannot prove isolation. A dry run cannot prove build provenance, actual server configuration, signing or plan eligibility. Stop on a mismatch and check the Expo receipt. Do not bypass the checks for an older build.
+The runner checks the repository testing profile, approved digest, release flags, package, testing App Link, account callback scheme, API origin and embedded Clerk key type. It checks for network, microphone, biometric and playback permissions and rejects broad storage, overlay or background microphone access. The app includes both environment constants, so finding a test URL alone cannot prove isolation. A dry run cannot prove build provenance, actual server configuration, signing or plan eligibility. Stop on a mismatch and check the Expo receipt. Do not bypass the checks for an older build.
 
 ## Submit and record
 

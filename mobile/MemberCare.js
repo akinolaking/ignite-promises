@@ -1,18 +1,26 @@
 import React, {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, Alert, Modal, AppState, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {SvgXml} from 'react-native-svg';
+import {morning, sprig, receipt, shield} from './careArt.mjs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
 import Feather from '@expo/vector-icons/Feather';
 import {publicPage} from './release.mjs';
+import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
+import {SetupProfile} from './MemberProfile';
+import {bookmarkKey,withBookmark} from './bookmark.mjs';
+import * as SecureStore from 'expo-secure-store';
+import {DeviceSetup,useDeviceVisible} from './DeviceGate';
+import {ArrivalConsent} from './Arrival';
 
 const path='/api/operations';
 const labels={terms:'Terms and conditions',privacy:'Privacy and data use',ai:'AI notice',providers:'Third-party services'};
 const reasons={alignment:'Doesn’t align with Scripture',harmful:'Could cause harm',repeated:'Repeated wording',other:'Something else'};
-const iris='#3445CB';
-function Action({label,onPress,disabled=false,plain=false}) {
+const iris='#4148E8';
+function Action({label,onPress,disabled=false,plain=false,danger=false}) {
   return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
-    style={[s.button,plain&&s.plain,disabled&&s.disabled]}>
-    <Text style={[s.label,plain?s.colour:s.white]}>{label}</Text>
+    style={[s.button,plain&&s.plain,danger&&!plain&&c.danger,disabled&&s.disabled]}>
+    <Text style={[s.label,plain?s.colour:s.white,danger&&plain&&c.dangerText]}>{label}</Text>
   </Pressable>;
 }
 function Check({label,checked,toggle,disabled=false}) {
@@ -23,14 +31,106 @@ function Check({label,checked,toggle,disabled=false}) {
   </Pressable>;
 }
 
-export function Notices({account}) {
-  return <View>{Object.entries(labels).map(([section,label])=>{
-    const url=publicPage(account.base,'/web/operations-notices.html#'+section);
-    return url ? <Pressable key={section} accessibilityRole="link" onPress={()=>Linking.openURL(url)
-      .catch(()=>Alert.alert('Couldn’t open the notice. Please try again.'))} style={s.row}>
-      <Text style={[s.label,s.flex,s.colour]}>{label}</Text><Feather name="arrow-up-right" size={20} color={iris}/>
-    </Pressable> : null;
-  })}</View>;
+// Keep this bundled copy in sync with web/operations-notices.html. The native
+// notice tests check every section against the same version, including headings.
+const noticeEdition="Testing programme · 14 December 2026 · Version 2026-12-14.2";
+const bundledNotices={
+  terms:[
+    "Promises is a Christian reflection and worship app. This pilot is for invited testers. Features may change or be unavailable. Use sample entries during testing and keep your account secure.",
+    "Respect other participants. Do not harass, pressure or impersonate anyone. Do not disclose another person’s information, record participants without permission or share music and other media you have no right to use.",
+    "Use Report to flag a prayer. You can request another review. Abusive behaviour may result in restricted access. For help, review requests and questions about your data, contact the Promises team. Keep private entries, passwords and login codes out of email.",
+    {address:"onenetservers@gmail.com"},
+    "Payments in this test are simulated. Use only test payment details. A test checkout does not create a paid subscription.",
+  ],
+  privacy:[
+    "Guest check-ins use the current session. When you choose Save to Journey, we save the date, up to four confirmed feelings, any custom feeling you choose to add, the Scripture reference and translation, the displayed prayer and its source (including your edits), and any reflection you enter. Your original typed draft and voice transcript are not part of that record. Your words can describe sensitive matters, including your faith. Use only sample details in the pilot.",
+    "We store the version and time of your agreement, notice acknowledgement and optional training preference. These records help us honour your choices. Change your training preference under Terms and data.",
+    "Older entries can be kept after they leave the 30-day Free view. Use the Journey controls to remove saved entries. Export your history before deleting your account. For corrections or deletion support, email the Promises team. Clearing Journey does not erase separate support requests or records of agreement.",
+    {address:"onenetservers@gmail.com"},
+    {heading:"Deleting your account"},
+    "Choose Delete account under You and confirm after a recent sign-in. This permanently removes your journal, profile, requests, consent records, partnerships and hosted sessions. You can also request deletion before accepting new terms. If your sign-in could not be removed, retry deletion. Resolve active subscriptions and hand over staff responsibilities first. Cancel any recurring payments with the provider separately.",
+    "We keep a hash of the account identifier to prevent records from being recreated. Payment receipts and staff audit records can remain under replacement identifiers. Payment providers may keep their own records. Information shared with others, copies outside Promises and backups may remain after deletion.",
+    {heading:"Trusted partners"},
+    "You can invite someone you trust. Confirm their identity separately before sharing. Your partner sees your chosen name and only the feelings you choose to share. An update lasts up to a day. A seven-day permission still requires you to choose each update. Your journal, original words and voice recordings stay out of partner updates.",
+    "Partners can use short replies and propose a time to call. Promises does not exchange phone numbers. Ghost Mode hides your presence and sends a notice to your confirmed partner. You can clear a feeling, stop sharing, block a partner or use the quiet exit to end connections without a notice.",
+    {heading:"Care and reports"},
+    "Choosing to pray sends no message. To contact a minister, confirm that you are at least 18, select the recipient and review what you will send. You may include your preferred language and reply time. The selected minister receives your message and can reply in the app. You can send up to three follow-ups.",
+    "Reporting a minister stops the conversation. A separate duty reviewer can see the concern category, case reference and timing. Only include the latest reply if you want it reviewed. A prayer report sends the displayed prayer, source, Scripture reference and reason to designated reviewers. Withdrawing a request removes its message and reply. Someone may already have read it.",
+    "If a request for care needs attention, safeguarding staff and administrators see its random case number, status and timing. The escalation view omits your identity and message. You can switch ministers by writing a new message and consenting again. Sending it withdraws your earlier request.",
+    {heading:"Minister applications"},
+    "Applicants provide a display name, ministry, a way to verify their affiliation and confirmation of training and conduct. Authorised administrators review applications before granting access. Do not submit identity documents or private contact details through the application form.",
+    {heading:"Activity and Live sessions"},
+    "Staff can see grouped counts of saved prayer sources and Scripture references shared by at least five members. Technical staff can view the route, status, timing and random identifier of an API request for up to seven days. These logs omit messages, recordings and journal text.",
+    "The service retains request status and staff actions for accountability. Hosting or joining Live uses a room code, session details and connection data. A host can request a separate pass and approve listeners. Keep passes separate from invitation links. Listening statistics can include startup time, interruptions and reconnects. Any audio you broadcast may be heard by everyone admitted to the gathering.",
+  ],
+  ai:[
+    "Before a check-in becomes a prayer, an English-language safety check runs on your device. It can miss risks or interrupt a harmless message. The support screen does not contact a minister or emergency service. If anyone may be in immediate danger, contact local emergency services directly.",
+    "Software suggests possible feelings, readings and prayers. It can misread your words or offer an unsuitable suggestion. Review what you share, correct the feeling or choose another option. Check Scripture against the named edition.",
+    "On supported devices voice and classification models can run locally after download. You can use text instead. The training preference is optional. It applies to examples you separately offer for review. A journal entry, prayer request or recording is never automatically submitted for training.",
+    "Promises cannot provide medical advice, emergency assistance or continuous pastoral care. Contact someone you trust for personal support. In an emergency, contact your local emergency services.",
+  ],
+  providers:[
+    "Clerk manages sign-in and email verification. If you choose a social sign-in, the selected provider shares the identity details you approve. Vercel hosts the app and APIs. Neon stores account and session records. Model and asset downloads may contact Hugging Face, jsDelivr or Google Fonts. These services may receive technical data such as network addresses.",
+    "Scripture or music lookups may send references or search terms to Bible providers or Spotify. Opening an external service can require a separate account or licence. Availability varies by location and provider. Follow the provider’s terms for listening, copying or sharing content.",
+    "Personal Spotify links open Spotify directly. Where an in-page player is available, it loads only if you choose to allow it. Spotify and its partners may receive your network address, browser details and the chosen track, and may use cookies and similar technologies for playback, analytics and browsing activity. You can decline by leaving the player closed, close it to stop playback, and block or remove cookies in your browser settings. See Spotify’s cookie policy and Spotify’s privacy policy.",
+    {address:"https://www.spotify.com/legal/cookies-policy/"},
+    {address:"https://www.spotify.com/legal/privacy-policy/"},
+    "Spotify is for individual listening. Never feed its playback into a live session, venue sound system or recording.",
+    "Stripe or Paystack may process a test checkout. Do not enter personal payment details. A link to a service does not imply endorsement.",
+  ],
+};
+
+function NoticeText({section}) {
+  return <View style={s.noticeText}>
+    <Text style={s.note}>{noticeEdition}</Text>
+    {bundledNotices[section].map((item,i)=>typeof item==='string'
+      ?<Text key={i} selectable style={s.body}>{item}</Text>
+      :item.heading?<Text key={i} accessibilityRole="header" style={c.section}>{item.heading}</Text>
+        :<Text key={i} selectable style={s.note}>{item.address}</Text>)}
+  </View>;
+}
+
+export function Notices({account={},additionalOnly=false}) {
+  const [expanded,setExpanded]=useState('');
+  const [failed,setFailed]=useState('');
+  const unavailable=!!account.userId&&!account.sync;
+  const legacy=!!account.userId&&account.sync&&account.operations===false;
+  async function openOnline(section,url) {
+    try{
+      await Linking.openURL(url);
+      setFailed('');setExpanded('');
+    }catch{
+      setFailed(section);setExpanded(section);
+    }
+  }
+  return <View>
+    {unavailable&&<View style={s.noticeText}>
+      <Text accessibilityRole="header" style={c.section}>Your account is unavailable</Text>
+      <Text style={s.note}>You can still read the notices. Save a private copy of any session entries first. Closing the app clears them.</Text>
+      <Text style={s.body}>Reconnect and try again to open your account.</Text>
+    </View>}
+    {legacy&&<Text style={s.note}>You can read these notices here. Your account service doesn’t support changing data choices in this version.</Text>}
+    {Object.entries(labels).map(([section,label])=>{
+      if(additionalOnly&&(section==='terms'||section==='privacy'))return null;
+      const url=account.offline?null:publicPage(account.base,'/web/operations-notices.html#'+section);
+      const local=!url||failed===section;
+      const visible=expanded===section;
+      return <View key={section}>
+        <Pressable accessibilityRole={local?'button':'link'} accessibilityLabel={label}
+          accessibilityState={local?{expanded:visible}:undefined}
+          onPress={()=>local?setExpanded(visible?'':section):openOnline(section,url)} style={s.row}>
+          <Text style={[c.link,s.flex]}>{label}</Text>
+          <Feather name={!local?'arrow-up-right':visible?'chevron-up':'chevron-down'} size={20} color={iris}/>
+        </Pressable>
+        {local&&visible&&<>
+          {failed===section&&<Text accessibilityRole="alert" style={s.note}>The online notice couldn’t open. You’re reading the copy included with this app.</Text>}
+          <NoticeText section={section}/>
+          {!!url&&<Action label="Try the online notice again" plain onPress={()=>openOnline(section,url)}/>}
+          <Action label="Close notice" plain onPress={()=>setExpanded('')}/>
+        </>}
+      </View>;
+    })}
+  </View>;
 }
 const deletionErrors={
   recent_login_required:'Sign out, sign back in and retry within five minutes. Use two-step verification if enabled.',
@@ -66,6 +166,8 @@ export function DeleteAccount({account}) {
         return;
       }
       cancel();
+      const key=bookmarkKey(account.userId);
+      if(key&&(data?.identityPending||data?.deleted))await withBookmark(key,k=>SecureStore.deleteItemAsync(k)).catch(()=>{});
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');
@@ -114,14 +216,19 @@ function Terms({account,version,previous,onSuccess}) {
       Alert.alert('Unable to save your choices.','Check your connection and try again.');
     } finally {setSaving(false);}
   }
+  if(!previous)return <>
+    <ArrivalConsent account={account} version={version} terms={terms} privacy={privacy}
+      setTerms={setTerms} setPrivacy={setPrivacy} saving={saving} save={save}/>
+    <Notices account={account} additionalOnly/>
+  </>;
   return <>
-    <Text style={s.title} accessibilityRole="header">{previous?'Your data choices':'Before you begin'}</Text>
+    <Text style={s.title} accessibilityRole="header">Your data choices</Text>
     <Text style={s.note}>Review the notices for Promises · {version}</Text>
     <Notices account={account}/>
     <Check label="I accept the terms and conditions" checked={terms} toggle={()=>setTerms(!terms)} disabled={saving}/>
     <Check label="I’ve read the privacy and data use notice" checked={privacy} toggle={()=>setPrivacy(!privacy)} disabled={saving}/>
     <Check label="Allow my separately submitted examples to be considered for AI training (optional)" checked={training} toggle={()=>setTraining(!training)} disabled={saving}/>
-    <Action label={previous?'Save choices':'Continue'} onPress={save} disabled={!terms||!privacy||saving}/>
+    <Action label="Save choices" onPress={save} disabled={!terms||!privacy||saving}/>
   </>;
 }
 
@@ -145,7 +252,15 @@ function QuietExit({account}){
 }
 
 export function MemberGate({account,children,onOffline}) {
+  const visible=useDeviceVisible();
   const [home,setHome]=useState(null);
+  const [confirmed,setConfirmed]=useState(null);
+  const [protection,setProtection]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [saving,setSaving]=useState(false);
+  const [problem,setProblem]=useState('');
+  const pending=useRef(null);
+  useEffect(()=>()=>{pending.current=null;},[account.userId,account.api]);
   const [retry,setRetry]=useState(0);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
@@ -158,19 +273,132 @@ export function MemberGate({account,children,onOffline}) {
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
     return ()=>controller.abort();
   },[account.operations,account.api,account.paused,retry]);
+  if(account.unverified)return <SafeAreaView style={s.page}>
+    <ScrollView contentContainerStyle={s.wrap}>
+      <Text accessibilityRole="header" style={s.title}>We couldn’t verify this account</Text>
+      <Text style={s.body}>{account.error}</Text>
+      <Action label="Try again" onPress={account.refreshAccess}/>
+      {onOffline&&<Action plain label="Continue offline as guest" onPress={onOffline}/>}
+      <Action plain label="Sign out" onPress={account.signOut}/>
+      <Notices account={account}/>
+    </ScrollView>
+  </SafeAreaView>;
   if(!account.operations||account.paused)return children(null,setHome);
-  if(home?.version && home.consent?.version===home.version) return children(home,setHome);
+  const profile=confirmed||account.profile||{};
+  const currentVersion=home?.version&&home.consent?.version===home.version;
+  async function submit(details){
+    if(saving||pending.current)return;
+    const token=pending.current={};
+    const current=()=>pending.current===token;
+    setSaving(true);setProblem('');
+    try{
+      // A retry after a failed profile read must not reset an earlier training choice.
+      if(!currentVersion){
+        const training=home.consent?.training===true;
+        const consent=await account.api(path,'POST',{action:'consent',version:home.version,accepted:true,privacy:true,training});
+        if(!current())return;
+        if(consent?.version!==home.version||consent.training!==training)throw Error();
+        setHome(previous=>({...previous,consent}));
+      }
+      const result=await saveMemberProfile(details,account.api,current);
+      if(!current())return;
+      setConfirmed(result);
+      setProtection(true);
+    }catch{
+      if(current())setProblem('We couldn’t confirm your account details. Check your connection and try again.');
+    }finally{
+      if(current()){pending.current=null;setSaving(false);}
+    }
+  }
+  if(protection)return <DeviceSetup userId={account.userId} onDone={()=>setProtection(false)}/>;
+  if(home?.version&&memberDetails(profile).error)return <>
+    <SetupProfile account={account} age={account.setupAge} busy={saving} error={problem}
+      onOpenNotice={setNotice} onSubmit={submit}/>
+    {!!notice&&visible&&<Modal visible animationType="slide" onRequestClose={()=>setNotice('')}>
+      <SafeAreaView style={s.page}>
+        <ScrollView contentContainerStyle={s.wrap}>
+          <Text style={s.title} accessibilityRole="header">{labels[notice]}</Text>
+          {noticeEdition.endsWith('Version '+home.version)?<><NoticeText section={notice}/><Notices account={account} additionalOnly/></>:<Notices account={account}/>}
+          <QuietExit account={account}/><DeleteAccount account={account}/>
+        </ScrollView>
+        <Action label="Close notice" plain onPress={()=>setNotice('')}/>
+      </SafeAreaView>
+    </Modal>}
+  </>;
+  if(currentVersion)return children(home,setHome,confirmed);
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
     <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     {failed?<><Text style={s.body}>Your notices couldn’t load.</Text>
       <Action label="Try again" onPress={()=>setRetry(i=>i+1)}/>
+      <Notices account={account}/>
       {onOffline&&<Action label="Continue offline as guest" plain onPress={onOffline}/>}</>:
       home?<Terms account={account} version={home.version} onSuccess={consent=>setHome({...home,consent})}/>:<ActivityIndicator color={iris}/>}
     <Action label="Sign out" plain onPress={account.signOut}/>
     {!!account.userId&&<QuietExit account={account} key={account.userId}/>}
     {!!account.userId&&<DeleteAccount account={account}/>}
   </ScrollView></KeyboardAvoidingView></SafeAreaView>;
+}
+
+function Preferences({choices,value,setValue}) {
+  return <View style={c.wrap}>{choices.map(option=>
+    <Pressable key={option} accessibilityRole="button" accessibilityState={{selected:value===option}}
+      onPress={()=>setValue(value===option?'':option)} style={[c.option,value===option&&c.chosen]}>
+      <Text style={value===option?c.link:c.muted}>{option}</Text>
+    </Pressable>)}</View>;
+}
+
+function Choice({label,selected,disabled,onPress}) {
+  return <Pressable accessibilityRole="radio" accessibilityState={{checked:selected,disabled}}
+    onPress={onPress} disabled={disabled} style={[c.choice,selected&&c.chosen]}>
+    <Text style={[c.body,s.flex]}>{label}</Text>
+    <Feather name={selected?'check-circle':'circle'} size={21} color={selected?'#4148E8':'#7383A6'}/>
+  </Pressable>;
+}
+
+function MessageHistory({row}) {
+  const [visible,setVisible]=useState(false);
+  if(!row.message&&!row.reply&&!row.turns?.length)return null;
+  return <>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded:visible}}
+      style={c.row} onPress={()=>setVisible(value=>!value)}>
+      <Feather name="lock" color="#60677D" size={18}/>
+      <Text style={[c.link,s.flex]}>{visible?'Hide messages':'Show messages'}</Text>
+      <Feather name={visible?'chevron-up':'chevron-down'} color="#4148E8" size={20}/>
+    </Pressable>
+    {visible&&<>
+      {row.turns?.map((turn,i)=><View key={i} style={c.thread}>
+        <View style={c.sent}><Text style={c.link}>You</Text><Text style={c.body}>{turn.message}</Text></View>
+        <View style={c.received}><Text style={c.muted}>Minister</Text><Text style={c.body}>{turn.reply}</Text></View>
+      </View>)}
+      {!!row.message&&<View style={c.sent}><Text style={c.link}>You</Text><Text style={c.body}>{row.message}</Text></View>}
+      {!!row.reply&&<View style={c.received}><Text style={c.muted}>Reply</Text><Text style={c.body}>{row.reply}</Text></View>}
+    </>}
+  </>;
+}
+
+function RequestProgress({row}) {
+  const states={open:'Awaiting review',accepted:'Waiting for a reply',responded:'Reply received',
+    closed:'Closed',flagged:'Under review',resolved:'Review complete'};
+  const stage=row.stopped?(row.reviewed?'Review complete':'Awaiting independent review'):
+    row.appealed&&row.status!=='resolved'?'Awaiting independent review':
+    row.status==='open'&&row.kind==='care'?'Waiting for a reply':states[row.status]||row.status;
+  const title=row.kind==='care'?'Pastoral care':'Prayer report';
+  const when=Date.parse(row.createdAt);
+  return <>
+    <Text style={c.title} accessibilityRole="header">{title}</Text>
+    <Text selectable style={c.muted}>{row.id}</Text>
+    <View style={c.timeline}>
+      <View style={c.dot}/>
+      <Text style={c.body}>{row.minister?'Sent to '+row.minister:'Request received'}</Text>
+      {Number.isFinite(when)&&<Text style={c.muted}>{new Date(when).toLocaleString()}</Text>}
+    </View>
+    <View style={c.last}>
+      <View style={c.ring}/>
+      <Text style={c.stage}>{stage}</Text>
+      {row.stopped&&<Text style={c.muted}>Contact stopped.</Text>}
+    </View>
+  </>;
 }
 
 export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMode}) {
@@ -189,6 +417,9 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   const [language,setLanguage]=useState('');
   const [period,setPeriod]=useState('');
   const [preferences,setPreferences]=useState(false);
+  const [hidden,setHidden]=useState(AppState.currentState==='background');
+  const [notice,setNotice]=useState('');
+  const inFlight=useRef(null);
   const ministers=(home.ministers||[]).filter(m=>follow?m.key===follow.recipientKey:m.key!==reroute?.recipientKey);
   const selected=ministers.find(m=>m.key===minister);
   const reviewing=preview&&!!selected;
@@ -206,27 +437,59 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   const report=mode==='report';
   const ready=consent&&(report?!!reason:adult===true&&preview&&!!selected&&!!message.trim());
   const active=useRef(true);
-  useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
+  useEffect(()=>{
+    active.current=true;
+    const subscription=AppState.addEventListener('change',state=>{
+      setHidden(state!=='active');
+      if(state!=='active'){setConsent(false);setEvidence(false);}
+    });
+    return ()=>{active.current=false;inFlight.current?.abort();subscription.remove();};
+  },[account.userId]);
   async function request(action) {
-    if(busy)return;
+    if(!active.current||inFlight.current||busy||AppState.currentState==='background')return;
+    const controller=inFlight.current=new AbortController();
+    let saved=false;
     setBusy(true);
+    setNotice('');
     try {
       if(action) {
-        const result=await account.api(path,'POST',action);
-        if(!result?.id)throw Error();
-        if(!active.current)return;
-        if(action.action!=='withdraw'){
+        const result=await account.api(path,'POST',action,controller.signal);
+        if(!active.current||controller.signal.aborted)return;
+        if(!result?.id||(action.action==='withdraw'&&(result.id!==action.id||result.status!=='withdrawn')))throw Error();
+        saved=true;
+        // An acknowledged withdrawal must leave the local inbox even if the
+        // connection drops before the subsequent list refresh completes.
+        if(action.action==='withdraw'||action.action==='reroute'){
+          setHome(old=>({...old,requests:(old.requests||[]).filter(row=>row.id!==action.id)}));
+        }
+        if(action.action==='concern'||action.action==='appeal'){
+          setHome(old=>({...old,requests:old.requests.map(row=>row.id!==action.id?row:
+            action.action==='concern'?{...row,status:'closed',stopped:true,needsHandover:false}:
+              {...row,mayAppeal:false,appealed:true,status:'flagged',outcome:null})}));
+        }
+        if(action.action==='withdraw'){
+          setNotice('Request withdrawn.');
+        }else{
           changeRecipient();
           const title=report?'Report received':action.action==='concern'?'Contact stopped':action.action==='appeal'?'Second review requested':'Request received';
           Alert.alert(title,'Reference '+result.id+'. Check Your requests for updates.');
-          if(mode!=='requests'){if(guard)guard.current=null;onBack();}
         }
       }
-      const updated=await account.api(path);
-      if(updated?.version)setHome(updated);
+      const updated=await account.api(path,'GET',undefined,controller.signal);
+      if(controller.signal.aborted)return;
+      if(!updated?.version)throw Error();
+      setHome(updated);
     } catch {
-      if(active.current)Alert.alert('Couldn’t complete your request.', 'Try again when you’re connected.');
-    } finally {if(active.current)setBusy(false);}
+      if(controller.signal.aborted||!active.current)return;
+      if(saved)setNotice('Saved. Refresh Your requests when you’re connected.');
+      else Alert.alert('Couldn’t complete your request.', 'Try again when you’re connected.');
+    } finally {
+      if(inFlight.current===controller)inFlight.current=null;
+      if(active.current&&!controller.signal.aborted){
+        setBusy(false);
+        if(saved&&mode!=='requests'){if(guard)guard.current=null;onBack();}
+      }
+    }
   }
   function submit() {
     if(!ready||busy)return;
@@ -238,33 +501,37 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     if(pending.current?.key!==key)pending.current={key,id:randomUUID()};
     return request({...draft,requestId:pending.current.id});
   }
+  if(hidden)return <Text style={c.muted}>Private</Text>;
   if(mode==='notices')return <Terms account={account} version={home.version} previous={home.consent}
     onSuccess={consent=>{setHome({...home,consent});onBack();}}/>;
   if(concern)return <>
-    <Text accessibilityRole="header" style={s.title}>Raise a concern</Text>
-    <Text style={s.body}>Contact on this request stops. A safeguarding reviewer sees your reason, reference and timing. The minister won’t receive this report.</Text>
+    <Text accessibilityRole="header" style={c.title}>Stop contact on this request?</Text>
+    <Text style={c.body}>The minister won’t receive this report. A safeguarding reviewer will see your reason, reference and timing.</Text>
+    <Text style={c.muted}>Your reason</Text>
     {Object.entries({boundaries:'Requested private contact',pressure:'Pressure or coercion',conduct:'Inappropriate behaviour',other:'Another concern'}).map(([key,label])=>
-      <Action key={key} plain={key!==reason} label={label} disabled={busy} onPress={()=>{setConsent(false);setReason(key);}}/>)}
+      <Choice key={key} selected={key===reason} label={label} disabled={busy} onPress={()=>{setConsent(false);setReason(key);}}/>)}
     {!!concern.reply&&<><Text style={s.body}>{concern.reply}</Text>
       <Check label="Include only the latest reply above" checked={evidence} disabled={busy} toggle={()=>{setEvidence(!evidence);setConsent(false);}}/></>}
     <Check label="Stop this conversation and send my concern for review" disabled={busy} checked={consent} toggle={()=>setConsent(!consent)}/>
-    <Action label="Stop contact and report" disabled={busy||!consent||!reason} onPress={()=>request({action:'concern',id:concern.id,reason,evidence,consent})}/>
+    <Action danger label="Stop contact and report" disabled={busy||!consent||!reason} onPress={()=>request({action:'concern',id:concern.id,reason,evidence,consent})}/>
     <Action plain label="Cancel" disabled={busy} onPress={()=>changeRecipient()}/>
   </>;
   if(mode==='requests'&&!reroute&&!follow)return <>
-    <Text accessibilityRole="header" style={s.title}>Your requests</Text>
-    <Action label="Refresh requests" plain disabled={busy} onPress={()=>request()}/>
+    <View style={c.row}>
+      <Text accessibilityRole="header" style={[c.title,s.flex]}>Your requests</Text>
+      <Pressable accessibilityLabel="Refresh requests" accessibilityRole="button" disabled={busy}
+        accessibilityState={{disabled:busy}} onPress={()=>request()} style={c.refresh}>
+        {busy?<ActivityIndicator color={iris}/>:<Feather name="refresh-cw" size={21} color={iris}/>}
+      </Pressable>
+    </View>
+    {!!notice&&<Text accessibilityRole="alert" style={c.stage}>{notice}</Text>}
     {!home.requests?.length&&<Text style={s.note}>Your care requests and prayer reports will appear here.</Text>}
-    {home.requests?.map(row=><View style={s.panel} key={row.id}>
-      <Text style={s.label}>{row.kind==='care'?'Pastoral care':'Prayer report'} · {row.status}</Text>
-      {!!row.minister&&<Text style={s.body}>{row.minister}</Text>}
-      <Text style={s.note} selectable>{row.id}</Text>
-      {row.turns?.map((turn,i)=><View key={i}><Text style={s.note}>You</Text><Text style={s.body}>{turn.message}</Text>
-        <Text style={s.note}>Minister</Text><Text style={s.body}>{turn.reply}</Text></View>)}
-      {!!row.message&&<><Text style={s.note}>Your message</Text><Text style={s.body}>{row.message}</Text></>}
-      {!!row.reply&&<><Text style={s.note}>Reply</Text><Text style={s.body}>{row.reply}</Text></>}
-      {row.stopped&&<Text style={s.note}>{row.reviewed?'Contact stopped. Review complete.':'Contact stopped. Awaiting independent review.'}</Text>}
-      {row.kind==='care'&&row.status==='responded'&&!!row.recipientKey&&!row.needsHandover&&(row.turns?.length||0)<3&&
+    {home.requests?.map(row=><View key={row.id} style={c.request}>
+      {row.stopped&&<SvgXml xml={shield} width={48} height={54}/>}
+      {row.kind==='report'&&row.status==='open'&&<SvgXml xml={receipt} width={97} height={68}/>}
+      <RequestProgress row={row}/>
+      <MessageHistory row={row}/>
+      {row.kind==='care'&&!row.stopped&&row.status==='responded'&&!!row.recipientKey&&!row.needsHandover&&(row.turns?.length||0)<3&&
         <Action label="Reply to minister" plain disabled={busy} onPress={()=>{changeRecipient();setFollow(row);setMinister(row.recipientKey);}}/>}
       {row.kind==='care'&&!row.stopped&&<Action label="Raise a concern" plain disabled={busy} onPress={()=>{changeRecipient();setConcern(row);}}/>}
       {row.kind==='report'&&!!row.outcome&&<Text style={s.note}>{row.outcome==='referred'?'The reviewer identified a concern.':'Review completed.'}</Text>}
@@ -272,22 +539,25 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
         Alert.alert('Send the original report to a different reviewer?','',[{text:'Cancel',style:'cancel'},
           {text:'Send',onPress:()=>request({action:'appeal',id:row.id,consent:true})}])}/>}
       {row.needsHandover===true&&<Text style={s.body} accessibilityRole="alert">Please choose another minister or withdraw this request.</Text>}
-      {row.kind==='care'&&['open','accepted'].includes(row.status)&&home.ministers?.some(m=>m.key!==row.recipientKey)&&
+      {row.kind==='care'&&!row.stopped&&['open','accepted'].includes(row.status)&&home.ministers?.some(m=>m.key!==row.recipientKey)&&
         <Action label="Choose another minister" plain disabled={busy} onPress={()=>changeRecipient(row)}/>}
-      <Action label="Withdraw" plain disabled={busy} onPress={()=>Alert.alert('Withdraw this request?',
-        'This removes messages, replies and any linked concern.',[{text:'Keep'}, {text:'Withdraw',style:'destructive',onPress:()=>request({action:'withdraw',id:row.id})}])}/>
+      <Action label="Withdraw" plain danger disabled={busy} onPress={()=>Alert.alert('Withdraw this request?',
+        row.kind==='report'?'This removes your prayer report.':'This removes messages, replies and any linked concern.',[{text:'Keep'}, {text:'Withdraw',style:'destructive',onPress:()=>request({action:'withdraw',id:row.id})}])}/>
     </View>)}
     <Action label="Ask for prayer" onPress={()=>onMode('care')}/>
-    {!!home.resources?.length&&<Text accessibilityRole="header" style={s.label}>Reviewed resources</Text>}
+    {!!home.resources?.length&&<Text accessibilityRole="header" style={c.section}>Reviewed resources</Text>}
     {home.resources?.map(item=><View style={s.panel} key={item.id}>
-      <Text style={s.label}>{item.title}</Text><Text style={s.body} selectable>{item.content}</Text>
+      <Text style={c.section}>{item.title}</Text><Text style={s.body} selectable>{item.content}</Text>
     </View>)}
   </>;
   if(report)return <>
-    <Text accessibilityRole="header" style={s.title}>Report this prayer</Text>
-    <Text style={s.label}>{media.ref}</Text><Text style={s.body}>{media.prayer}</Text>
-    {Object.entries(reasons).map(([id,label])=><Action key={id} label={label} plain={reason!==id}
-      disabled={busy} onPress={()=>{setConsent(false);setReason(id);}}/>)}
+    <Text accessibilityRole="header" style={c.title}>What concerned you?</Text>
+    <View accessibilityRole="radiogroup">{Object.entries(reasons).map(([id,label])=><Choice key={id} label={label} selected={reason===id}
+      disabled={busy} onPress={()=>{setConsent(false);setReason(id);}}/>)}</View>
+    <Text style={c.section}>What the review team will see</Text>
+    <Text style={c.link}>{media.ref} · {media.prayerSource||'Authored prayer'}</Text>
+    <View style={c.quote}><Text style={c.body}>{media.prayer}</Text></View>
+    <Text style={c.muted}>Your journal stays private.</Text>
     <Check checked={consent} toggle={()=>setConsent(!consent)} disabled={busy}
       label="Send this prayer, reference, source and reason to the review team."/>
     <Action label="Send report" disabled={!ready||busy} onPress={submit}/>
@@ -300,21 +570,47 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     else leave();
   };
   if(reviewing)return <>
-    <Text accessibilityRole="header" style={s.title}>Review your message</Text>
-    <Text style={s.label}>{selected.name} · {selected.ministry}</Text>
-    <Text style={s.body}>{message.trim()}</Text>
-    {(!!language||!!period)&&<Text style={s.note}>{[language,period&&period+' UTC'].filter(Boolean).join(' · ')}</Text>}
+    <Text accessibilityRole="header" style={c.title}>{selected.name} will receive</Text>
+    <Text style={c.muted}>{selected.ministry}</Text>
+    <View style={c.paper}>
+      <View style={c.sprig} accessible={false}><SvgXml xml={sprig} width={44} height={44}/></View>
+      <Text style={c.body}>{message.trim()}</Text>
+      {(!!language||!!period)&&<View style={c.preferences}>
+        <Text style={c.muted}>{[language,period&&period+' UTC'].filter(Boolean).join(' · ')}</Text>
+      </View>}
+    </View>
+    <Pressable accessibilityRole="button" onPress={editMessage} disabled={busy} style={c.row}>
+      <Text style={c.link}>Edit message</Text>
+    </Pressable>
+    <View style={c.row}><Feather name="mail" size={21} color={iris}/>
+      <Text style={[c.body,s.flex]}>Look for replies in Your requests. Response times vary.</Text></View>
     {reroute&&<Text style={s.note}>Your earlier request will be withdrawn.</Text>}
     <Check checked={consent} disabled={busy} toggle={()=>setConsent(!consent)}
       label={'Send this message and selected preferences to '+selected.name+' at '+selected.ministry+'.'}/>
     <Action label={follow?'Send reply':reroute?'Withdraw and send new request':'Send request'} disabled={!ready||busy} onPress={submit}/>
-    <Action label="Edit message" plain disabled={busy} onPress={editMessage}/>
   </>;
   return <>
-    <Text accessibilityRole="header" style={s.title}>{follow?'Reply to your minister':reroute?'Choose another minister':'A step of faith'}</Text>
-    {reroute?<Text style={s.body}>Write a new message. Sending it withdraws your previous request. Your previous minister may already have read it.</Text>:!follow&&<>
-      <Text style={s.body}>Jesus, I turn to you and trust you with my life. Forgive me, guide me and teach me to follow you. Amen.</Text>
-      <Text style={s.note}>Read John 1:35–42 today, then Luke 11:1–4 when you are ready. You can pray without contacting anyone. If you send a message, replies appear in Your requests.</Text>
+    {!reroute&&!follow&&adult!==true&&<View style={c.landscape} accessible={false}>
+      <SvgXml xml={morning} width="100%" height="100%"/>
+    </View>}
+    <Text accessibilityRole="header" style={c.title}>{follow?'Reply to your minister':reroute?'Choose another minister':adult===true?'Ask for prayer':'You can pray here.'}</Text>
+    {reroute?<Text style={c.body}>Write a new message. Sending it withdraws your previous request. Your previous minister may already have read it.</Text>:!follow&&adult!==true&&<>
+      <Text style={c.body}>Jesus, I put my trust in you. Guide my steps and teach me to follow you. Amen.</Text>
+      <Text style={c.muted}>Read John 1:35–42 today, then Luke 11:1–4 when you are ready.</Text>
+      <View style={c.links}>
+        <Pressable accessibilityRole="button" style={c.row} onPress={()=>onMode('partners')}>
+          <Feather name="users" color={iris} size={21}/><Text style={[c.body,s.flex]}>Pray with a partner</Text>
+          <Feather name="chevron-right" color={iris} size={22}/>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={c.row} onPress={()=>onMode('requests')}>
+          <Feather name="mail" color={iris} size={21}/><Text style={[c.body,s.flex]}>Your requests</Text>
+          <Feather name="chevron-right" color={iris} size={22}/>
+        </Pressable>
+        {!!media?.prayer&&<Pressable accessibilityRole="button" style={c.row} onPress={()=>onMode('report')}>
+          <Feather name="flag" color={iris} size={21}/><Text style={[c.body,s.flex]}>Report a prayer</Text>
+          <Feather name="chevron-right" color={iris} size={22}/>
+        </Pressable>}
+      </View>
     </>}
     {!ministers.length?<Text style={s.body}>No minister is available right now. You can return here later.</Text>:
       adult!==true?<><Text style={s.body}>Direct messages are for adults aged 18 or older.</Text>
@@ -322,17 +618,19 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
         <><Action label="I’m 18 or older" onPress={()=>setAdult(true)}/>
         <Action label="I’m younger or unsure" plain onPress={()=>setAdult(false)}/></>}</>:
       <>
-      {ministers.map(m=><Action key={m.key} plain={m.key!==minister} label={m.name+' · '+m.ministry}
-        disabled={busy} onPress={()=>{setMinister(m.key);setConsent(false);}}/>)}
+      <Text style={c.muted}>To</Text>
+      <View accessibilityRole="radiogroup">{ministers.map(m=><Choice key={m.key} selected={m.key===minister} label={m.name+' · '+m.ministry}
+        disabled={busy} onPress={()=>{setMinister(m.key);setConsent(false);}}/>)}</View>
       {selected&&<>
-        <Text style={s.note}>Keep personal contact details out of your message.</Text>
+        <View style={c.row}><Text style={c.muted}>Reply</Text><Text style={c.body}>Inside Promises</Text></View>
         <TextInput accessibilityLabel="Message for your minister" value={message} onChangeText={v=>{setMessage(v);setConsent(false);}}
-          maxLength={800} multiline style={s.input} editable={!busy} textAlignVertical="top" placeholder="What would you like to share?"/>
+          maxLength={800} multiline style={c.editor} editable={!busy} textAlignVertical="top" placeholder="What would you like to share?"/>
+        <Text style={c.muted}>Keep personal contact details out of your message.</Text>
         {!follow&&<Action label={preferences?'Hide reply preferences':'Reply preferences (optional)'} plain onPress={()=>setPreferences(!preferences)}/>}
         {!follow&&preferences&&<>
           <Text style={s.note}>Preferred language and time of day (UTC). Tap a choice again to clear it. Response times vary.</Text>
-          {['English','French','Yoruba','Igbo','Hausa','Portuguese','Spanish'].map(v=><Action label={v} key={v} plain={language!==v} onPress={()=>setLanguage(language===v?'':v)}/>)}
-          {['Morning','Afternoon','Evening'].map(v=><Action label={v} key={v} plain={period!==v} onPress={()=>setPeriod(period===v?'':v)}/>)}
+          <Preferences choices={['English','French','Yoruba','Igbo','Hausa','Portuguese','Spanish']} value={language} setValue={setLanguage}/>
+          <Preferences choices={['Morning','Afternoon','Evening']} value={period} setValue={setPeriod}/>
         </>}
         <Action label="Review message" disabled={!message.trim()||busy} onPress={()=>{setConsent(false);setPreview(true);}}/>
       </>}
@@ -341,13 +639,47 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   </>;
 }
 const s=StyleSheet.create({
+  noticeText:{gap:14,paddingTop:4,paddingBottom:22},
   flex:{flex:1},page:{flex:1,backgroundColor:'#FFF'},wrap:{alignSelf:'center',width:'100%',maxWidth:580,padding:24,gap:16,flexGrow:1,justifyContent:'center'},
   title:{fontFamily:'Newsreader',fontSize:23,lineHeight:30,color:'#121A34',marginVertical:12},
   row:{flexDirection:'row',gap:12,alignItems:'center',paddingVertical:10,minHeight:48},
   body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34'},
   input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34',padding:14,minHeight:120,borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
   note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#51607C'},panel:{padding:14,gap:12,borderRadius:18,backgroundColor:'#F3F6FC'},
-  label:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:'#121A34'},white:{color:'#FFF'},colour:{color:iris},
-  button:{alignItems:'center',justifyContent:'center',backgroundColor:iris,padding:14,minHeight:52,borderRadius:26},
-  plain:{backgroundColor:'#F3F6FC'},disabled:{opacity:.55}
+  label:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#11162B',textAlign:'center'},white:{color:'#FFF'},colour:{color:iris},
+  button:{alignItems:'center',justifyContent:'center',backgroundColor:iris,padding:14,minHeight:54,borderRadius:27},
+  plain:{backgroundColor:'#F1F3F9'},disabled:{opacity:.55}
+});
+
+const c=StyleSheet.create({
+  landscape:{aspectRatio:402/208,marginHorizontal:-20,marginTop:-14},
+  title:{fontFamily:'DMSans',fontSize:21,lineHeight:29,color:'#11162B'},
+  section:{fontFamily:'DMSans',fontSize:17,lineHeight:24,color:'#11162B',marginTop:12},
+  body:{fontFamily:'DMSans',fontSize:16,lineHeight:25,color:'#11162B'},
+  muted:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:'#60677D'},
+  link:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:iris},
+  stage:{fontFamily:'DMSans',fontSize:16,lineHeight:23,color:'#186860'},
+  row:{alignItems:'center',flexDirection:'row',gap:14,minHeight:48},
+  links:{borderTopWidth:1,borderTopColor:'#E2E4EE',paddingVertical:8,gap:4},
+  choice:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,minHeight:54,
+    paddingHorizontal:14,paddingVertical:10,borderRadius:16},
+  chosen:{backgroundColor:'#E8EBFF'},
+  option:{minHeight:44,justifyContent:'center',paddingHorizontal:13,borderWidth:1,borderRadius:22,borderColor:'#E2E4EE'},
+  wrap:{gap:8,flexDirection:'row',flexWrap:'wrap'},
+  editor:{fontFamily:'DMSans',color:'#11162B',fontSize:18,lineHeight:27,minHeight:183,paddingVertical:21,
+    borderTopWidth:1,borderBottomWidth:1,borderColor:'#E2E4EE'},
+  paper:{backgroundColor:'#F3F6FF',borderRadius:17,padding:21,gap:15,minHeight:214},
+  sprig:{alignSelf:'flex-end'},
+  preferences:{borderTopColor:'#D6DFF6',borderTopWidth:1,paddingTop:16},
+  request:{gap:12,paddingVertical:18,borderTopWidth:1,borderTopColor:'#E2E4EE'},
+  timeline:{marginLeft:13,borderLeftWidth:2,borderColor:'#C8DED8',paddingLeft:25,paddingBottom:24,gap:5,marginTop:14},
+  dot:{position:'absolute',top:3,left:-10,width:18,height:18,borderRadius:9,borderWidth:5,borderColor:'#E1F4ED',backgroundColor:'#186860'},
+  last:{marginLeft:13,marginTop:-12,paddingLeft:27,gap:5,paddingBottom:9},
+  ring:{position:'absolute',top:2,left:-8,width:18,height:18,borderRadius:9,borderWidth:2,borderColor:'#186860'},
+  thread:{gap:12},
+  sent:{alignSelf:'flex-end',width:'94%',backgroundColor:'#E8EBFF',borderRadius:20,padding:17,gap:8},
+  received:{alignSelf:'flex-start',width:'94%',backgroundColor:'#E1F4ED',borderRadius:20,padding:17,gap:8},
+  quote:{borderLeftWidth:3,borderColor:'#ABBAF4',paddingLeft:17,paddingVertical:5},
+  refresh:{alignItems:'center',justifyContent:'center',width:46,height:46,borderRadius:23,backgroundColor:'#F1F3F9'},
+  danger:{backgroundColor:'#A4384E'},dangerText:{color:'#A4384E'}
 });

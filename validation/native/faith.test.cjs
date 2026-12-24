@@ -37,11 +37,11 @@ test('member can select a prior-year recap and the prior 30 days without sharing
     {day:year+'-06-18',ref:'Psalm 46:1',moodId:'worried',reflection:'Do not send this'}
   ]})});
   await app.tap('journey');
-  app.has('Your reflection recap');
+  await app.tap('Recap');app.has('My week');
   await app.tap('Last year');
   app.has(year+'-01-01');
   app.has(year+'-12-31');
-  app.has('1 day saved');
+  app.has('You checked in on 1 day');
   await app.tap('Prior 30 days');
   app.has('No check-ins in this period');
   assert.ok(!JSON.stringify(app.calls).includes('Do not send this'));
@@ -52,7 +52,7 @@ test('signed mobile check-in uses an existing custom label only after opt-in',as
   const app=await mount(t,{signedIn:true,respond:member({personalise:true,entries:[
     {day:yesterday,ref:'Psalm 147:3',moodId:'sad',context:{moodIds:['sad'],ownFeeling:'my lavender garden'}}
   ]})});
-  await app.tap('Describe how I feel');
+  await app.tap('Check in');await app.tap('Type it out');
   await app.input('my lavender garden');
   await app.tap('Find my feeling');
   app.has('Sad');
@@ -65,7 +65,7 @@ test('signed mobile check-in leaves the ranking unchanged with personalisation o
   const app=await mount(t,{signedIn:true,respond:member({personalise:false,entries:[
     {day:yesterday,ref:'Psalm 147:3',moodId:'sad',context:{moodIds:['sad'],ownFeeling:'my lavender garden'}}
   ]})});
-  await app.tap('Describe how I feel');
+  await app.tap('Check in');await app.tap('Type it out');
   await app.input('my lavender garden');
   await app.tap('Find my feeling');
   assert.ok(!app.screen().includes('Sad'));

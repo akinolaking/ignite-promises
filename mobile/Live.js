@@ -1,15 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import { Alert, AppState, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path, Rect, SvgXml } from 'react-native-svg';
+import Icon from '@expo/vector-icons/MaterialIcons';
 import { toQR } from '../modules/live/index.mjs';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
+import { stopRoomMusic } from './RoomMusic';
+import { useDeviceVisible } from './DeviceGate';
+import { playerArt } from './playerArt.mjs';
 import { Landscape } from './Art';
 import { sessionCode, sessionInvite, webRoom } from './release.mjs';
-import { Action, blue, grey, styles } from './LiveControls';
+import { Action, blue, grey, ink, mist, styles } from './LiveControls';
 import { ConsoleDesk, Gatherings, newPass, scheduledStart } from './LiveConsole';
 
 const themes = { peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance' };
+const tea='#16695A';
+function AudioLine({label,detail,press,icon='headphones',disabled=false}){
+  const content=<>
+    <Icon name="graphic-eq" color={tea} size={24}/>
+    <View style={s.fill}>
+      <Text style={styles.bold}>{label}</Text>
+      {!!detail&&<Text style={[s.small,s.green]}>{detail}</Text>}
+    </View>
+    <Icon name={icon} color={tea} size={23}/>
+  </>;
+  return press?<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
+    accessibilityState={{disabled}} style={[s.audio,disabled&&s.dim]} onPress={press}>{content}</Pressable>:
+    <View accessibilityLiveRegion="polite" style={s.audio}>{content}</View>;
+}
 // Mount only after an explicit tap. The Expo hook owns teardown and releases
 // the native player on leave, role changes, revocation and room closure.
 function Playing({url,stop,report}) {
@@ -19,7 +38,7 @@ function Playing({url,stop,report}) {
   const [failed,setFailed]=useState(false);
   const [quiet,setQuiet]=useState(false);
   useEffect(()=>{
-    try {player.play();}
+    try {stopRoomMusic();player.play();}
     catch {setFailed(true);}
   },[player]);
   const stats=useRef({start:Date.now(),since:Date.now(),mode:'idle',metrics:{delay:null,stalls:0,stalled:0,heard:0,loss:0,reconnects:0}});
@@ -48,10 +67,16 @@ function Playing({url,stop,report}) {
     return ()=>clearInterval(clock);
   },[]);
   return <>
-    <Text accessibilityLiveRegion="polite" style={styles.note}>{ended?'Broadcast unavailable.':
-      state.playing?'Listening to worship audio':'Connecting to the encoder…'}</Text>
-    {!ended&&<Action label={quiet?'Restore volume':'Lower volume'} onPress={()=>{player.volume=quiet?1:.35;setQuiet(!quiet);}} subtle/>}
-    <Action label={ended?'Close player':'Stop listening'} onPress={stop} subtle/>
+    <AudioLine label={ended?'Broadcast unavailable.':state.playing?'Listening to worship audio':'Connecting to the room…'}
+      detail={ended?'You can try again.':quiet?'Volume lowered':'Live audio'} icon={ended?'volume-off':'headphones'}/>
+    <View style={s.row}>
+      {!ended&&<Pressable accessibilityRole="button" style={[s.fill,s.touch]} onPress={()=>{player.volume=quiet?1:.35;setQuiet(!quiet);}}>
+        <Text style={s.link}>{quiet?'Restore volume':'Lower volume'}</Text>
+      </Pressable>}
+      <Pressable accessibilityRole="button" style={[s.fill,s.touch]} onPress={stop}>
+        <Text style={s.link}>{ended?'Close player':'Stop listening'}</Text>
+      </Pressable>
+    </View>
   </>;
 }
 
@@ -60,7 +85,7 @@ function DeviceAudio({playback,report}) {
   // playing stream just because its short-lived start credential rotated.
   const [source,setSource]=useState(null);
   return source?<Playing url={source} report={report} stop={()=>setSource(null)}/>:
-    <Action label="Listen to worship audio" onPress={()=>setSource(playback)}/>;
+    <AudioLine label="Listen to worship audio" detail="Starts on this phone" icon="play-arrow" press={()=>setSource(playback)}/>;
 }
 
 function RoomQR({invite}){
@@ -78,9 +103,20 @@ function RoomQR({invite}){
   </View>;
 }
 
+function Responses({room}){
+  const rows = Object.keys(themes).filter(k => room.counts[k] >= 3).sort((a,b)=>room.counts[b]-room.counts[a]);
+  return <View style={styles.section}>
+    <Text style={styles.bold}>{room.total === 1 ? '1 response' : room.total+' responses'}</Text>
+    {rows.length ? rows.map(k => <View key={k} style={styles.row}>
+      <Text style={styles.themeLabel}>{themes[k]}</Text>
+      <View style={styles.track}><View style={[styles.fill,{width:(100*room.counts[k]/room.total)+'%'}]}/></View>
+      <Text style={styles.bold}>{room.counts[k]}</Text>
+    </View>) : <Text style={styles.note}>A theme appears when three people choose it.</Text>}
+  </View>;
+}
+
 function Display({ room }) {
   const verse = moods.find(m => m.id === room.moodId);
-  const rows = Object.keys(themes).filter(k => room.counts[k] >= 3).sort((a,b)=>room.counts[b]-room.counts[a]);
   return <>
     <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
     <Text style={styles.note}>{room.hostLabel?'Hosted by '+room.hostLabel+' · ':''}{room.restricted?'Host approval required':'Open by code'}</Text>
@@ -95,21 +131,127 @@ function Display({ room }) {
         <Text style={[styles.bold,styles.white]}>{verse.ref} · WEB</Text>
       </>}
     </View>
-    <View style={styles.section}>
-      <Text style={styles.bold}>{room.total === 1 ? '1 response' : room.total+' responses'}</Text>
-      {rows.length ? rows.map(k => <View key={k} style={styles.row}>
-        <Text style={styles.themeLabel}>{themes[k]}</Text>
-        <View style={styles.track}><View style={[styles.fill,{width:(100*room.counts[k]/room.total)+'%'}]}/></View>
-        <Text style={styles.bold}>{room.counts[k]}</Text>
-      </View>) : <Text style={styles.note}>A theme appears when three people choose it.</Text>}
+    <Responses room={room}/>
+  </>;
+}
+
+function Sunset({small=false}) {
+  return <View style={small?s.artSmall:s.art} accessible={false} importantForAccessibility="no-hide-descendants">
+    <SvgXml xml={playerArt.original} width="100%" height="100%"/>
+  </View>;
+}
+
+function RoomAction({icon,label,description=label,press,highlight,disabled}){
+  return <Pressable accessibilityRole="button" accessibilityLabel={description} accessibilityState={{disabled}}
+    style={[s.shortcut,disabled&&s.dim]} disabled={disabled} onPress={press}>
+    <View style={[s.circle,highlight&&s.mint]}><Icon name={icon} color={highlight?tea:ink} size={23}/></View>
+    <Text style={[s.small,s.center,highlight&&s.green]}>{label}</Text>
+  </Pressable>;
+}
+
+// Keep the guest's mounted audio player and its admission lease under the
+// reader. No journal entry, check-in or microphone is involved in reading.
+function SharedVerse({room,verse,close}){
+  const [praying,setPraying]=useState(false);
+  const visible=useDeviceVisible();
+  const back=()=>praying?setPraying(false):close();
+  const [book,number]=verse.ref.split(':');
+  return <Modal visible={visible} presentationStyle="fullScreen" onRequestClose={back}>
+    <SafeAreaView style={s.reader}>
+      <View style={s.row}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={s.circle}>
+          <Icon name="arrow-back" size={21} color={blue}/>
+        </Pressable>
+        <Text accessibilityRole="header" style={[styles.bold,s.fill,s.center]}>{praying?'Prayer':'Scripture'}</Text>
+        <View style={s.spacer}/>
+      </View>
+      <ScrollView contentContainerStyle={s.passage}>
+        <Text accessibilityRole="header" style={s.heading}>{book}</Text>
+        <Text style={s.link}>World English Bible   ·   WEB</Text>
+        <View style={s.highlight}>
+          <Text style={s.link}>{number}</Text>
+          <Text selectable style={[s.quote,s.fill]}>{verse.verse}</Text>
+        </View>
+        {praying&&<Text selectable style={s.quote}>{verse.prayer}</Text>}
+        <Pressable accessibilityRole="button" style={s.touch} onPress={()=>setPraying(value=>!value)}>
+          <Text style={s.link}>{praying?'Finish prayer':'Pray with this verse'}</Text>
+        </Pressable>
+      </ScrollView>
+      <Pressable accessibilityRole="button" accessibilityLabel="Return to the room" style={s.returnBar} onPress={close}>
+        <Sunset small/>
+        <View style={s.fill}>
+          <Text style={[styles.bold,styles.white]}>{room.title}</Text>
+          <Text style={[s.small,s.pale]}>Live  ·  Tap to return</Text>
+        </View>
+        <Icon name="keyboard-arrow-up" color="#DBE6FF" size={25}/>
+      </Pressable>
+    </SafeAreaView>
+  </Modal>;
+}
+
+function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onCheck,onReport}){
+  const [reading,setReading]=useState(false);
+  const [output,setOutput]=useState(false);
+  const verse=moods.find(m=>m.id===room.moodId);
+  const playback=room.admitted&&room.playback?.startsWith('https://media.mypromises.xyz/v1/')?room.playback:null;
+  const publicInvite=room.admitted&&!room.restricted&&sessionInvite(base,room.code);
+  const host=room.hostLabel?.trim();
+  const read=()=>setReading(true);
+  async function share(){
+    if(!publicInvite)return;
+    try{await Share.share({message:publicInvite});}
+    catch{Alert.alert('Couldn’t share the link.','You can share the room code instead.');}
+  }
+  return <>
+    <View style={s.row}>
+      <View style={s.dot}/>
+      <Text accessibilityRole="header" style={[styles.bold,s.fill]}>{room.scheduled?'Scheduled':'Live'}  ·  {room.title}</Text>
+      {!!publicInvite&&<Pressable accessibilityRole="button" accessibilityLabel="Share invite"
+        style={s.touch} onPress={share} disabled={busy}>
+        <Icon name="ios-share" color={ink} size={23}/>
+      </Pressable>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Leave session" onPress={leave}
+        disabled={busy} accessibilityState={{disabled:busy}} style={[s.leave,busy&&s.dim]}>
+        <Text style={s.rose}>Leave</Text>
+      </Pressable>
     </View>
+    {verse&&<Pressable accessibilityRole="button" accessibilityLabel={'Open '+verse.ref} onPress={read} style={s.verse}>
+      <Text style={s.quote}>{verse.verse}</Text>
+      <Text style={styles.note}>{verse.ref} · WEB</Text>
+    </Pressable>}
+    {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
+    {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality}/>:
+      browser&&!room.playback?<AudioLine label="Listen in browser" detail="Open room audio on the web"
+        disabled={busy} icon="north-east" press={openAudio}/>:null}
+    {(playback||browser)&&output&&<Text accessibilityLiveRegion="polite" style={styles.note}>
+      Connect headphones or a Bluetooth device, then choose it in your phone’s audio controls. Check your volume before listening.
+    </Text>}
+    <View style={s.identity}>
+      <View style={s.avatar} accessible={false}>{host?<Text style={s.heading}>{Array.from(host)[0].toUpperCase()}</Text>:
+        <Icon name="person-outline" color={tea} size={28}/>}</View>
+      <View style={s.fill}>
+        <Text style={styles.bold}>{host?'Hosted by '+host:'Host'}</Text>
+        <Text style={s.small}>{room.restricted?'Host approval required':'Open by code'}</Text>
+      </View>
+      <Text selectable accessibilityLabel={'Session code '+room.code.split('').join(' ')} style={s.code}>{room.code}</Text>
+    </View>
+    <View style={s.quick}>
+      {(playback||browser&&!room.playback)&&<RoomAction icon="headphones" label="Output" highlight
+        press={()=>setOutput(value=>!value)}/>}
+      {verse&&<RoomAction icon="menu-book" label="Read" press={read}/>}
+      {onCare?<RoomAction icon="favorite-border" label="Care" description="Give my life to Christ" disabled={busy} press={onCare}/>:
+        <RoomAction icon="favorite-border" label="Check in" description="Check in on my own" disabled={busy} press={onCheck}/>}
+      {room.admitted&&<RoomAction icon="outlined-flag" label="Report" description="Report session" disabled={busy} press={onReport}/>}
+    </View>
+    <Responses room={room}/>
+    {reading&&verse&&<SharedVerse key={verse.id} room={room} verse={verse} close={()=>setReading(false)}/>}
   </>;
 }
 
 // Room state lives in Screen so the person can check in and then return.
 // No journal history, actual check-in or recording is available here.
-export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, exitLabel='Back to Today', initialCode, initialConsole=false, onCare }) {
-  const [creating,setCreating] = useState(false);
+export function Live({ backRef, account, session, setSession, identifiers, onBusy, onCheck, onExit, exitLabel='Back to Today', initialCode, initialConsole=false, audioSource=null, miniPlayer, onCare }) {
+  const [creating,setCreating] = useState(!!(audioSource&&initialConsole&&account.userId&&!session?.room));
   const [studio,setStudio]=useState(initialConsole?'gatherings':null);
   const [cohost,setCohost]=useState(false);
   const [deniedOwner,denyOwner]=useState(null);
@@ -330,7 +472,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   });
   const error=message?<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>:null;
   if (!account.connected) return <>
-    <Text style={styles.title}>Ignite Live</Text>
+    <Text style={s.heading}>Join a gathering</Text>
     <Text style={styles.note}>{account.offline?'Return online to join or host a live session.':'Live sessions aren’t available in this build yet.'}</Text>
     <Action label="Check in" onPress={onCheck}/>
   </>;
@@ -363,15 +505,17 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
   </>;
   if (room&&!creating) return <>
-    <Display room={room}/>
+    {host?<Display room={room}/>:<Listening room={room} base={account.base} busy={busy} leave={leave}
+      quality={metrics=>api('/api/live','POST',{action:'quality',code:room.code,token:visitor(room.code).token,metrics}).catch(()=>{})}
+      browser={browser} openAudio={openAudio} onCare={onCare} onCheck={onCheck}
+      onReport={()=>Alert.alert('Report session','Choose a reason.',[
+        {text:'Inappropriate content',onPress:()=>report('content')},
+        {text:'Safety concern',onPress:()=>report('safety')},
+        {text:'Audio problem',onPress:()=>report('sound')}
+      ],{cancelable:true})}/>}
     {room.scheduled && <Text style={styles.note}>Scheduled for {new Date(room.startsAt).toLocaleString()}</Text>}
     {room.visitor && <Text style={styles.note}>Guest {room.visitor.slice(0,6)}</Text>}
     {error}
-    {!host && room.admitted && room.playback?.startsWith('https://media.mypromises.xyz/v1/') &&
-      <DeviceAudio key={room.playback.split('?')[0]} playback={room.playback} report={metrics=>
-        api('/api/live','POST',{action:'quality',code:room.code,token:visitor(room.code).token,metrics}).catch(()=>{})}/>}
-    {!host && browser && !room.playback && <Action label="Listen in browser" disabled={busy} onPress={openAudio}/>}
-    {!host && onCare && <Action subtle label="Give my life to Christ" disabled={busy} onPress={onCare}/>}
     {host ? <>
       {studio==='room'?<ConsoleDesk key={room.code} host account={account} room={room} keys={identifiers} setSession={setSession} onBusy={deskBusy} onOwnerAccess={allowed=>denyOwner(allowed?null:room.code)} close={closeStudio}/>:<Action label="Manage gathering" subtle disabled={busy} onPress={()=>{studioBack.current=null;setStudio('room');}}/>}
       {invite&&<Action label={qr?'Hide QR code':'Show QR code'} subtle onPress={()=>showQR(!qr)}/>}
@@ -399,21 +543,15 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       <Action label={shared?(shared===selection?'Shared':'Update theme'):'Share theme'}
         disabled={busy || !selection || shared===selection} onPress={()=>send('share')}/>
       {shared && <Action label="Withdraw my theme" subtle disabled={busy} onPress={()=>send('withdraw')}/>}
-      <Action label="Check in on my own" subtle disabled={busy} onPress={onCheck}/>
-      {room.admitted && <Action label="Report session" subtle disabled={busy}
-        onPress={()=>Alert.alert('Report session','Choose a reason.',[
-          {text:'Inappropriate content',onPress:()=>report('content')},
-          {text:'Safety concern',onPress:()=>report('safety')},
-          {text:'Audio problem',onPress:()=>report('sound')}
-        ],{cancelable:true})}/>}
-      <Action label="Leave session" subtle disabled={busy} onPress={leave}/>
+      {!!onCare&&<Action label="Check in on my own" subtle disabled={busy} onPress={onCheck}/>}
     </>}
   </>;
 
   const valid=code.length===6;
   return <>
-    <Text accessibilityRole="header" style={styles.title}>{creating?'Host a session':'Ignite Live'}</Text>
+    <Text accessibilityRole="header" style={creating?styles.title:s.heading}>{creating?'Host a session':'Join a gathering'}</Text>
     {creating ? <>
+      {!!audioSource&&<Text style={styles.note}>{audioSource==='music'?'Your instrumental stays private until you choose Share music in the room.':audioSource==='mic'?'Your microphone stays off until you explicitly start sharing it.':'Connect your encoder after creating the room.'}</Text>}
       <Text style={styles.bold}>Session name</Text>
       <TextInput value={title} accessibilityLabel="Session name" maxLength={80} editable={!busy} style={styles.input}
         placeholder="Sunday service" placeholderTextColor={grey} onChangeText={setTitle}/>
@@ -442,18 +580,78 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       <Action label={scheduled?'Schedule session':'Start session'} disabled={busy || !title.trim()} onPress={()=>send('create')}/>
       <Action label={studio==='gatherings'?'Back to gatherings':'Join instead'} subtle disabled={busy} onPress={minimiseCreate}/>
     </> : <>
-      <Text style={styles.bold}>Session code</Text>
-      <TextInput accessibilityLabel="Session code" autoCapitalize="characters" keyboardType="default"
-        spellCheck={false} autoCorrect={false} value={code} placeholder={account.production?'Enter code or paste invite':'Enter six characters'} placeholderTextColor={grey}
-        style={styles.input} editable={!busy} onChangeText={text=>setCode(sessionCode(text,account.production))}
-        returnKeyType="go" onSubmitEditing={()=>{if(valid)send('join');}}/>
+      <View style={s.inputBar}>
+        <Icon name="keyboard" size={22} color={blue}/>
+        <TextInput accessibilityLabel="Session code" autoCapitalize="characters" keyboardType="default"
+          spellCheck={false} autoCorrect={false} value={code} placeholder="Enter a code or paste a link" placeholderTextColor={grey}
+          style={[s.input,!!code&&s.typed]} editable={!busy} onChangeText={text=>setCode(sessionCode(text,account.production))}
+          returnKeyType="go" onSubmitEditing={()=>{if(valid)send('join');}}/>
+      </View>
       {error}
+      <View style={s.invitation}>
+        <Sunset/>
+        {valid?<View style={s.row}>
+          <Icon name="vpn-key" size={22} color={blue}/>
+          <Text style={[styles.note,s.fill]}>Your microphone stays off. If the gathering is private, you’ll need a pass.</Text>
+        </View>:<View style={s.row}>
+          <Icon name="qr-code-scanner" size={26} color={blue}/>
+          <View style={s.fill}>
+            <Text style={styles.bold}>Have a QR code?</Text>
+            <Text style={styles.note}>Scan it with your phone’s camera and open the invitation in Promises.</Text>
+          </View>
+        </View>}
+      </View>
       <Action label="Join session" disabled={busy || !valid} onPress={()=>send('join')}/>
       {account.userId ? <>
-        {valid&&<Action label="Resume as host" subtle disabled={busy} onPress={()=>send('resume')}/>}
+        <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{disabled:busy}}
+          onPress={()=>valid?send('resume'):setStudio('gatherings')} style={s.manage}>
+          <Icon name="graphic-eq" size={24} color={blue}/>
+          <View style={s.fill}>
+            <Text style={styles.bold}>{valid?'Resume as host':'My gatherings'}</Text>
+            <Text style={styles.note}>{valid?'Open this room’s host controls':'Open your host controls'}</Text>
+          </View>
+          <Icon name="chevron-right" size={23} color={blue}/>
+        </Pressable>
+        {miniPlayer}
         <Action label="Host a session" subtle disabled={busy} onPress={()=>{setCreating(true);setMessage('');}}/>
-      </> : account.configured ? <Action label="Sign in to host" subtle disabled={busy} onPress={()=>account.signIn(code)}/> : null}
+      </> : <>{miniPlayer}
+        {account.configured&&<Action label="Sign in to host" subtle disabled={busy} onPress={()=>account.signIn(code)}/>}
+      </>}
       {!!account.error && <Text style={styles.note}>{account.error}</Text>}
     </>}
   </>;
 }
+
+const row={flexDirection:'row',alignItems:'center',gap:12};
+const s=StyleSheet.create({
+  row,fill:{flex:1},center:{textAlign:'center'},dim:{opacity:.5},
+  heading:{fontFamily:'DMSans',fontSize:21,lineHeight:28,color:ink},
+  quote:{fontFamily:'DMSans',fontSize:19,lineHeight:28,color:ink},
+  small:{fontFamily:'DMSans',fontSize:14,lineHeight:21,color:grey},
+  link:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:blue},
+  rose:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#A33249'},
+  green:{color:tea},pale:{color:'#DEE5FC'},mint:{backgroundColor:'#E1F4EF'},
+  inputBar:{...row,minHeight:53,paddingHorizontal:19,borderRadius:27,backgroundColor:mist},
+  input:{flex:1,minWidth:0,minHeight:50,fontFamily:'DMSans',fontSize:15,color:ink,paddingVertical:10},
+  typed:{letterSpacing:5,fontSize:19},
+  invitation:{gap:17,paddingTop:8},
+  art:{width:'100%',aspectRatio:358/156,overflow:'hidden',borderRadius:23,backgroundColor:'#14234C'},
+  artSmall:{width:48,height:48,overflow:'hidden',borderRadius:15},
+  manage:{...row,minHeight:76,paddingTop:16,borderTopWidth:1,borderTopColor:'#E2E4EE'},
+  dot:{width:9,height:9,borderRadius:5,backgroundColor:'#B74051'},
+  touch:{alignItems:'center',justifyContent:'center',minHeight:46,minWidth:44},
+  leave:{minHeight:44,minWidth:84,alignItems:'center',justifyContent:'center',backgroundColor:'#FFF0EE',borderRadius:23,paddingHorizontal:13},
+  verse:{gap:8,minHeight:66},
+  audio:{...row,minHeight:69,paddingVertical:12,paddingHorizontal:17,borderRadius:18,backgroundColor:'#EDF6F1'},
+  identity:{...row,minHeight:74,flexWrap:'wrap'},
+  avatar:{width:60,height:60,borderRadius:30,alignItems:'center',justifyContent:'center',backgroundColor:'#E1F4EF'},
+  code:{fontFamily:'DMSans',fontSize:15,lineHeight:22,letterSpacing:2,color:ink},
+  quick:{...row,justifyContent:'space-evenly',borderTopColor:'#E2E4EE',borderTopWidth:1,paddingTop:19,gap:6,flexWrap:'wrap'},
+  shortcut:{flex:1,minWidth:56,alignItems:'center',gap:8},
+  circle:{height:50,width:50,borderRadius:25,backgroundColor:mist,alignItems:'center',justifyContent:'center'},
+  spacer:{width:50},
+  reader:{flex:1,backgroundColor:'#FFFFFF',padding:20,gap:16},
+  passage:{flexGrow:1,paddingVertical:20,gap:23},
+  highlight:{...row,alignItems:'flex-start',borderRadius:16,backgroundColor:'#E9EDFC',paddingVertical:22,paddingHorizontal:15},
+  returnBar:{...row,backgroundColor:'#0C1433',padding:12,borderRadius:20,minHeight:70}
+});

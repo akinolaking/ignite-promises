@@ -4,20 +4,40 @@ import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,Linking,ActivityIndi
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {useFonts} from 'expo-font';
-import {DMSans_400Regular} from '@expo-google-fonts/dm-sans/400Regular';
-import {DMSans_500Medium} from '@expo-google-fonts/dm-sans/500Medium';
-import {Newsreader_400Regular} from '@expo-google-fonts/newsreader/400Regular';
+import {Inter_400Regular} from '@expo-google-fonts/inter/400Regular';
+
+import {Fraunces_400Regular} from '@expo-google-fonts/fraunces/400Regular';
 import Feather from '@expo/vector-icons/Feather';
+import {SvgXml} from 'react-native-svg';
+import {morning} from './readingArt.mjs';
+import {dayLabel} from './historyCalendar.mjs';
 import {Accounts,offlineGuest} from './Account';
 import {Billing} from './Billing';
-import {Today} from './Today';
+import {Today,FirstJourney} from './Today';
+import {Glyph} from './Glyph';
+import {bookmarkKey,withBookmark} from './bookmark.mjs';
+import {firstJourneyEligible} from './recap.mjs';
+import {Reminders,reconcileReminder} from './Reminders';
+import {SettingsMenu} from './SettingsMenu';
 import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
 import {Live} from './Live';
 import {Partners} from './Partners';
-import {Welcome} from './Welcome';
+import {Arrival,Registration} from './Arrival';
+import {MemberProfile} from './MemberProfile';
+import {Feelings} from './Feelings';
+import {stopRoomMusic,useInstrumental} from './RoomMusic';
+import {movements} from './roomMusic.mjs';
+import {MiniPlayer,WorshipPlayer} from './WorshipPlayer';
+import {Activity} from './AccountHome';
+import {Explore} from './Explore';
+import {ScriptureInvitation} from './ScriptureInvitation';
+import {DeviceGate,ProtectionSettings,useDeviceVisible} from './DeviceGate';
 import {MemberGate,MemberCentre,Notices,DeleteAccount} from './MemberCare';
 import {MinisterConsole} from './MinisterConsole';
+import {CaseReview} from './CaseReview';
+import {Safeguarding} from './Safeguarding';
+import {TechnicalSupport} from './TechnicalSupport';
 import {Journey,exportJournal} from './Journal';
 import {journeyPages,visibleHistory} from './journeyPages.mjs';
 import {inviteCode} from './release.mjs';
@@ -27,16 +47,16 @@ import {moods,chooseReading,localMedia,resolveMedia,readerUrl,translations,readi
 import {fallback, needsSupport, personaliseOptions} from '../modules/checkin/index.mjs';
 import {feelingNames,toggleFeeling,snapshot,mergeEntry,saveEntry,savePreferences,clearEntries,journalLimit,characterCount} from '../modules/journey/index.mjs';
 
-const blue='#3445CC',ink='#121A34',mist='#EFF3FC',grey='#52607A',surface='#F8FAFF';
-const tabs={today:'sun',journey:'book',listen:'music',you:'user'};
-const tabLabels={today:'Today',journey:'Journey',listen:'Listen',you:'You'};
+const blue='#4148E8',ink='#11162B',mist='#F1F3F9',grey='#60677D',surface='#FFFFFF';
+const tabs={today:'House',psalm:'BookOpen',journey:'NotebookPen',you:'UserRound'};
+const tabLabels={today:'Today',psalm:'Bible',journey:'Journey',you:'You',listen:'Music',player:'Music',history:'Journey'};
 const moodArt=[
   {icon:'cloud',tone:'#E2E9FF'},{icon:'sun',tone:'#FCE8B6'},{icon:'wind',tone:'#D8F2EA'},
   {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
 ];
-const sectionNames={check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+const sectionNames={reminders:'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
-  host:'Host studio',ministry:'Minister inbox',
+  host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
   models:'Model settings',support:'Support',signup:'Create account',offlineDraft:'Offline draft'};
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
@@ -136,7 +156,23 @@ function DisplaySettings({display,change}){
   </View>;
 }
 function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPage,display,changeDisplay,chooseOffline}){
-  const [accepted,setAccepted]=useState(false);
+  const deviceVisible=useDeviceVisible();
+  const scroll=useRef(null),prayerY=useRef(0);
+  const playerBack=useRef(null),playerFrom=useRef('today'),psalmFrom=useRef('today'),draftRef=useRef(null);
+  const hostSource=useRef(initialRoute.audio||null),prayerFrom=useRef('today');
+  const resumePiece=initialRoute.page==='host'&&initialRoute.audio==='music'&&
+    Object.hasOwn(movements,initialRoute.piece)?initialRoute.piece:null;
+  const [selected,setSelected]=useState(resumePiece||'spotify:Still'),[musicHistory,setMusicHistory]=useState([]);
+  const {key:piece,playing:hearing,title:songTitle,select:selectPiece}=useInstrumental();
+  useEffect(()=>{if(resumePiece)selectPiece(resumePiece,60);},[resumePiece,selectPiece]);
+  useEffect(()=>{
+    if(!hearing)return;
+    setSelected(piece);
+    const row={day:iso(),key:piece,title:songTitle,artist:'Promises'};
+    setMusicHistory(list=>[row,...list.filter(i=>i.day!==row.day||i.key!==row.key)].slice(0,60));
+  },[piece,hearing,songTitle]);
+  useEffect(()=>()=>stopRoomMusic(),[a.userId]);
+  useEffect(()=>{if(a.paused||a.expired)stopRoomMusic();},[a.paused,a.expired]);
   const [saveError,setSaveError]=useState('');
   const [keepOffline,setKeepOffline]=useState(false);
   const [disconnected,setDisconnected]=useState(false);
@@ -148,9 +184,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   const largeTabs=width/fontScale<310;
   const [editing,setEditing]=useState(false);
   const liveBack=useRef(null),studioBack=useRef(null),liveFrom=useRef(initialRoute.from||'today'),careGuard=useRef(null);
-  const ministryBack=useRef(null);
+  const ministryBack=useRef(null),staffBack=useRef(null),ministryOrigin=useRef('you');
   const checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
-  const [page,setPage]=useState(initialRoute.page), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
+  const [page,setPage]=useState(initialRoute.page==='firstProfile'?'today':initialRoute.page), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
   const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
   const [inputCode,setInputCode]=useState(initialRoute.code||'');
@@ -183,23 +219,59 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   const offlineOutsidePlan=!!offlineDraft&&(characterCount(offlineDraft.data.reflection||'')>limit||
     !visibleHistory([offlineDraft.data],a.adFree,today).length);
   const canCare=!!home;
+  const workspaces=Array.isArray(home?.workspaces)?home.workspaces:[];
+  const granted=key=>workspaces.includes(key);
+  const hasStaff=workspaces.some(scope=>['ministry','safeguarding','reviewer','technical'].includes(scope));
+  async function refreshWorkspaces(){
+    const version=generation.current;
+    try{
+      const next=await a.api('/api/operations','GET');
+      if(version===generation.current&&next?.version)setHome(next);
+    }catch{
+      if(version===generation.current)setHome(previous=>({...previous,workspaces:[]}));
+    }
+  }
   const prefsChanged=['goal','scene','name','showScore','translation','personalise'].some(key=>prefs[key]!==profile[key])||
     Object.keys(defaultDisplay).some(k=>display[k]!==accessDraft[k]);
+  const [authPage,setAuthPage]=useState(null);
+  const [reading,setReading]=useState(null);
+  const [bookmarked,setBookmarked]=useState(false);
+  const verseKey=bookmarkKey(a.userId);
+  const verseRevision=useRef(0);
+  useEffect(()=>{
+    const version=++verseRevision.current;
+    if(verseKey)withBookmark(verseKey,k=>SecureStore.getItemAsync(k)).then(val=>{
+      if(verseRevision.current===version)setBookmarked(val==='saved');
+    }).catch(()=>{});
+    return ()=>{verseRevision.current++;};
+  },[verseKey]);
+  function bookmark(){
+    const next=!bookmarked;
+    setBookmarked(next);
+    const version=++verseRevision.current;
+    if(!verseKey)return;
+    withBookmark(verseKey,k=>SecureStore.setItemAsync(k,next?'saved':'',{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY})).catch(()=>{
+      if(version===verseRevision.current)Alert.alert('This change will only last for this session.');
+    });
+  }
   function guestAuth(mode, destination='you', liveCode=''){
     const run=async()=>{
-      if(mode==='signup'){setAccepted(false);go('signup');return;}
+      if(returnPage.current)return;
       const intent={page:destination,at:Date.now()};
+      if(destination==='host'){
+        intent.audio=hostSource.current;
+        if(intent.audio==='music'&&Object.hasOwn(movements,piece))intent.piece=piece;
+      }
       if(destination==='live'){
         // Keep the public route only. The guest seat, pass and draft belong to
         // the prior session and must not follow the authenticated account.
         intent.code=/^[A-Z0-9]{6}$/.test(liveCode)?liveCode:inputCode;
         intent.from=liveFrom.current;
       }
-      returnPage.current=intent;
-      const ok=mode==='register'?await a.signUp():await a.signIn();
-      if(!ok&&returnPage.current===intent)returnPage.current=null;
+      setAuthPage({mode:mode==='signup'?'signup':'login',destination:intent,from:page});
+      go('signup');
     };
-    if(mode!=='register'&&(entries.length||draft||prefsChanged)){
+    if(entries.length||draft||draftRef.current?.note||draftRef.current?.editedPrayer||prefsChanged){
       Alert.alert('Continue to your account?', 'Signing in clears guest entries and unfinished words. Cancel to keep editing or save your guest entries from You.',[
         {text:'Cancel',style:'cancel'}, {text:'Continue',onPress:run}
       ]);return;
@@ -216,8 +288,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     ]);
   }
   function switchOffline(){
-    if(!entries.length&&!draft&&!prefsChanged)return chooseOffline(!a.offline);
-    Alert.alert('Leave this guest session?', 'Guest check-ins and unfinished words will be cleared.',[
+    if(!entries.length&&!draft&&!draftRef.current?.note&&!draftRef.current?.editedPrayer&&!prefsChanged)return chooseOffline(!a.offline);
+    Alert.alert('Leave this guest session?', 'Guest check-ins, private notes and prayer edits will be cleared.',[
       {text:'Stay here',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>chooseOffline(!a.offline)}
     ]);
   }
@@ -231,7 +303,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   }
   function chooseTab(next){
     if(next===page||busy)return;
-    if(page==='you'&&prefsChanged){
+    if((page==='you'||page==='settings')&&prefsChanged){
       Alert.alert('Leave settings?', 'Your changes haven’t been saved.',[
         {text:'Keep editing',style:'cancel'},
         {text:'Discard',style:'destructive',onPress:()=>{
@@ -290,7 +362,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     finally{setBusy(false);}
   }
   useEffect(()=>{
-    if(!offlineEnabled)return;
     let active=true,updated=false;
     const apply=state=>{
       if(active)setDisconnected(state.isConnected===false||state.isInternetReachable===false);
@@ -298,7 +369,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     const subscription=addNetworkStateListener(state=>{updated=true;apply(state);});
     getNetworkStateAsync().then(state=>{if(!updated)apply(state);}).catch(()=>{});
     return ()=>{active=false;subscription.remove();};
-  },[offlineEnabled]);
+  },[]);
   useEffect(()=>{
     if(a.adFree===oldAccess.current)return;
     oldAccess.current=a.adFree;
@@ -324,8 +395,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       setPrefs(profile);setAccessDraft(display);
       setLive(null);setInputCode(invite);go('live');
     };
-    const edits=editing||(page==='you'&&prefsChanged)||draft||choices.length||ownFeeling||media?.edited||editionEdited||
-      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty||page==='ministry';
+    const edits=editing||((page==='you'||page==='settings')&&prefsChanged)||draft||choices.length||ownFeeling||media?.edited||editionEdited||
+      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty||page==='ministry'||page==='ministryApplication';
     if(['today','journey','listen'].includes(page)&&!live)accept();
     else Alert.alert('Open this session?', 'You have an invite for '+invite+'.'+(edits?' Opening it discards unsaved changes.':''), [
       {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
@@ -336,15 +407,22 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   function go(next){
     generation.current++;setToday(iso());
     cancel();setStatus('');setSaveError('');
-    if(next==='live'&&tabs[page])liveFrom.current=page;
-    if(next==='check'&&(tabs[page]||page==='live'||page==='host'))checkFrom.current=page;
+    if(next==='prayer'&&page!=='psalm')prayerFrom.current=['listen','player'].includes(page)?'player':'today';
+    if(next==='psalm'){
+      psalmFrom.current=page==='player'||page==='listen'?'player':page;
+      setReading({title:'Psalm 46',day:iso(),createdAt:new Date().toISOString()});
+    }
+    if(['player','listen'].includes(next)&&!['listen','player','host','psalm','songCard','prayer','live'].includes(page))playerFrom.current=page;
+    if(next==='host'&&page==='you')hostSource.current=null;
+    if(next==='live'&&(tabs[page]||page==='history'))liveFrom.current=page;
+    if(next==='check'&&(tabs[page]||page==='history'||page==='live'||page==='host'))checkFrom.current=page;
     if(next==='type'){
       if(['check','today'].includes(page))typeFrom.current=page;
       // When voice was entered from the existing editor, keep that editor's source.
       if(['voice','gate'].includes(page)&&voiceFrom.current!=='type')typeFrom.current=voiceFrom.current;
     }
     if(next==='voice'&&['check','type','today'].includes(page))voiceFrom.current=page;
-    if(tabs[next]){
+    if(tabs[next]||next==='profile'||next==='history'){
       checkFrom.current='today';typeFrom.current='check';voiceFrom.current='check';
       clearCheckIn();
       if(next!=='you'||tabs[page]){setPrefs(profile);setAccessDraft(display);}
@@ -358,9 +436,20 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   function back(){
     if(busy)return;
     if(editing)return closeEditor();
-    if(page==='you')return chooseTab('today');
+    if(page==='signup')return go(authPage?.from||'you');
+    if(page==='history')return go('journey');
+    if(page==='profile')return go('today');
+    if(page==='profileEdit'||page==='reminders')return go('profile');
+    if(['activity','plan','protection','storage'].includes(page))return go('you');
+    if(page==='settings'||page==='staff')return chooseTab('you');
+    if(['safeguarding','technical','reviewer'].includes(page))return staffBack.current?staffBack.current():go('staff');
+    if(page==='psalm')return go(psalmFrom.current);
+    if(page==='player'||page==='listen')return playerBack.current?.();
+    if(page==='songCard')return studioBack.current?studioBack.current():go('player');
+    if(page==='you')return chooseTab(a.userId?'profile':'today');
+    if(['prayer','note','explore'].includes(page))return go(page==='prayer'?prayerFrom.current:'today');
     if((page==='live'||page==='host')&&liveBack.current)return liveBack.current();
-    if(page==='ministry'&&ministryBack.current)return ministryBack.current();
+    if((page==='ministry'||page==='ministryApplication')&&ministryBack.current)return ministryBack.current();
     if(page==='studio'&&studioBack.current)return studioBack.current();
     if(careGuard.current?.busy)return;
     if(careGuard.current?.backToEditor)return careGuard.current.backToEditor();
@@ -392,11 +481,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       return;
     }
     go(({reading:previous.current,loading:previous.current,studio:'reading',check:checkFrom.current,reflection:'reading',report:'reading',
-      care:careSource,signup:'you',host:'you',ministry:'you',partners:media?'reading':'you',requests:'you',models:'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current,offlineDraft:'journey'})[page]||'today');
+      care:careSource,signup:'you',host:'you',ministry:'you',ministryApplication:'you',partners:media?'reading':'you',requests:'you',models:a.userId?'settings':'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current,offlineDraft:'journey'})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
-      if(page==='today')return false;
+      if(!deviceVisible)return true;
+      if(['today','reviewer','profile','profileEdit','signup'].includes(page))return false;
       back();return true;
     });
     return ()=>sub.remove();
@@ -458,13 +548,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     const ranked=personaliseOptions(result,draft,entries,a.sync&&profile.personalise===true);
     setOptions(ranked);go(ranked.length?'options':'all');
   }
-  async function show(id,entry){
+  async function show(id,entry,route='reading',reference){
     if(!entry&&[ownFeeling,draft].some(t=>t&&fallback(t).source==='support'))return support();
     previous.current=page;
     if(!entry&&media&&day===iso())return go('reading');
-    const context=entry?.context, moodIds=context?.moodIds || (entry?[entry.moodId]:choices);
+    const context=entry?.context, moodIds=context?.moodIds || (entry?[entry.moodId]:choices.length?choices:[id]);
     const words=entry||!matchedWords.current?'':draft;
-    const selected=chooseReading(id,entries,preferences.current[id],entry?.ref,{draft:words,moodIds});
+    const selected=chooseReading(id,entries,preferences.current[id],entry?.ref||reference,{draft:words,moodIds:moodIds.length?moodIds:[id]});
     if(!selected)return;
     go('loading');const version=generation.current;
     const item=localOnly?localMedia(selected):await resolveMedia(selected,a.api).catch(()=>localMedia(selected));
@@ -474,7 +564,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     const prayer=preparePrayer(selected,words,{moodIds,recent:entries.slice(0,6).map(e=>e.context?.prayer)});
     if(context?.prayer)Object.assign(prayer,{prayer:context.prayer,prayerSource:context.source});
     setMedia({...item,...prayer,moodIds,ownFeeling:entry?context?.ownFeeling||'':ownFeeling.trim(),reopened:!!entry,confirmedAt:entry?null:Date.now()});
-    setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go('reading');
+    setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go(route);
   }
   async function write(task){
     if(busy)return;
@@ -555,7 +645,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       const next=await saveEntry(entries,data,journeyApi,a.entryRevisions);
       if(!current())return;
       ++syncGeneration.current;
-      setEntries(next);
+      setEntries(stampGuest(next,data.day));
       if(checkFrom.current==='live'&&live?.room&&!live.room.ended&&!media.reopened){
         clearCheckIn();go('live');
       }else{
@@ -582,44 +672,97 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       })}]);
   }
   const liveAccount=a.userId?a:{...a,signIn:code=>guestAuth('signin','live',code)};
+  function openMusic(key){
+    if(typeof key==='string'){
+      if(Object.hasOwn(movements,key)&&!selectPiece(key))return Alert.alert('Stop sharing before changing the music.');
+      setSelected(key);
+    }
+    go(key?'player':'listen');
+  }
+  const miniPlayer=selected==='spotify:Still'&&!hearing?null:<MiniPlayer selected={selected} onOpen={openMusic}/>;
+  function fromSong(source){
+    if(disconnected||!a.connected)return Alert.alert('Live is unavailable','Return online to start a gathering.');
+    if(!a.userId&&!a.configured)return Alert.alert('Sign in to host','Hosting needs a connected account.');
+    hostSource.current=source;
+    if(!a.userId)return guestAuth('signin','host');
+    go('host');
+  }
+  function stampGuest(next,date){
+    if(journeyApi)return next;
+    return next.map(row=>row.day!==date||row.createdAt?row:{...row,createdAt:new Date().toISOString()});
+  }
+  function quickCheck(id){
+    const date=iso();
+    const old=entries.find(entry=>entry.day===date);
+    if(old){
+      if(old.moodId===id)return show(id,old);
+      // Review the replacement in the existing editor before changing a saved day.
+      setChoices([id]);go('check');return;
+    }
+    if(offlineDraft){go('offlineDraft');return;}
+    const selected=chooseReading(id,entries);
+    if(!selected||busy)return;
+    const moodIds=[id];
+    const item={...selected,...preparePrayer(selected,'',{moodIds}),moodIds};
+    const data={moodId:id,day:date,ref:item.ref};
+    if(!journeyApi||hasNewAPI)data.context=snapshot(item,profile.translation||'KJV');
+    if(offlineEnabled&&disconnected){
+      setOfflineDraft({data,base:null});setOfflineError('');go('offlineDraft');return;
+    }
+    write(async current=>{
+      const next=await saveEntry(entries,data,journeyApi,a.entryRevisions);
+      if(!current())return;
+      ++syncGeneration.current;
+      setEntries(stampGuest(next,date));setToday(date);setSaveError('');
+      setStatus(a.sync?'Saved to Journey.':'Saved on this device until you close the app.');
+    });
+  }
+  const sharedToday={entries,today,busy,go,onQuickCheck:quickCheck,openEntry:entry=>show(entry.moodId,entry),
+    bookmarked,onReadPromise:()=>show('uncertain',null,'reading','Psalm 56:3')};
   function content(){
     switch(page){
-      case 'today':return <Today {...profile} entries={entries} go={go} live={!!live} open={show}/>;
+      case 'today':return <Today {...profile} {...sharedToday} before={before} lockedCount={locked}
+        synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
+        reading={reading?.day===today?{...reading,onOpen:()=>go('psalm')}:null}
+        onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
       case 'live':case 'host':return <>
         {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
         <Live backRef={liveBack} account={liveAccount} session={live} setSession={setLive} identifiers={identifiers}
           key={page==='host'?'host':inputCode} initialCode={page==='live'?inputCode:''}
-          initialConsole={page==='host'} onBusy={setBusy}
-          exitLabel={page==='host'?'Back to You':'Back to '+tabLabels[liveFrom.current]}
-          onExit={()=>{if(page==='live')setInputCode('');go(page==='host'?'you':liveFrom.current);}}
+          initialConsole={page==='host'} miniPlayer={miniPlayer} audioSource={page==='host'?hostSource.current:null} onBusy={setBusy}
+          exitLabel={page==='host'?(hostSource.current?'Back to music':'Back to You'):'Back to '+tabLabels[liveFrom.current]}
+          onExit={()=>{if(page==='live')setInputCode('');go(page==='host'?(hostSource.current?'player':'you'):liveFrom.current);}}
           onCheck={()=>{clearCheckIn();go('check');}} onCare={canCare?()=>care(page):null}/>
       </>;
-      case 'ministry':return <MinisterConsole key={a.userId} account={a} backRef={ministryBack} onBusy={setBusy}
-        onBack={()=>go('you')}/>;
+      case 'ministry':case 'ministryApplication':
+        if(!a.operations||page==='ministry'&&!granted('ministry'))return <Text style={s.note}>Minister access is unavailable.</Text>;
+        return <MinisterConsole key={a.userId+page} account={a} backRef={ministryBack} onBusy={setBusy}
+          applicationOnly={page==='ministryApplication'} hasInvitation={home?.ministryInvitation===true}
+          onAccessChange={refreshWorkspaces} onBack={()=>go(ministryOrigin.current)}/>;
+      case 'staff':return <View style={{paddingTop:22,gap:14}}>
+        <Text style={{fontFamily:'DMSans',fontSize:21,lineHeight:30,color:ink}}>Staff access</Text>
+        <Text style={s.note}>Only your assigned role can open its workspace.</Text>
+        {a.userId&&a.operations&&hasStaff&&!disconnected?<>{[
+          ['Care and review',[['ministry','mail','Minister inbox'],['safeguarding','shield','Safeguarding'],['reviewer','user-check','Independent reviewer']]],
+          ['Operations',[['technical','tool','Technical support']]]
+        ].map(([name,rows])=>[name,rows.filter(([key])=>granted(key))]).filter(([,rows])=>rows.length).map(([name,rows])=><View key={name}>
+          <Text style={[s.note,{backgroundColor:mist,marginHorizontal:-20,paddingHorizontal:22,paddingVertical:10}]}>{name}</Text>
+          {rows.map(([key,icon,label])=><Pressable key={key} accessibilityLabel={label} accessibilityRole="button"
+            onPress={()=>{if(key==='ministry')ministryOrigin.current='staff';go(key);}}
+            style={({pressed})=>[{flexDirection:'row',alignItems:'center',gap:16,minHeight:60,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#E2E4EE'},pressed&&s.pressed]}>
+            <Feather name={icon} size={19} color={blue}/><Text style={[s.bold,s.grow]}>{label}</Text>
+            <Feather name="chevron-right" size={18} color={blue}/>
+          </Pressable>)}
+        </View>)}
+        <Text style={[s.note,{marginTop:20}]}>Staff access needs two-step verification. Role changes are managed on the web.</Text>
+        </>:<Text style={s.note}>Reconnect and sign in to check your access.</Text>}
+      </View>;
       case 'partners':return <Partners account={a} media={media} onSkip={()=>go('reading')}/>;
       case 'notices':case 'requests':case 'care':case 'report':
-        return canCare?<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
-          onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>:null;
-      case 'check':return <>
-        <Heading>How is your heart today?</Heading>{choiceHint()}
-        <View style={s.grid}>{moods.slice(0,6).map((m,i)=>{
-          const checked=choices.includes(m.id), art=moodArt[i];
-          return <Pressable key={m.id} accessibilityRole="checkbox" accessibilityLabel={m.label}
-            accessibilityState={{checked}} onPress={()=>choose(m.id)} android_ripple={{color:'#DDE5FD'}}
-            style={({pressed})=>[s.mood,narrow&&s.wideMood,checked&&s.selected,pressed&&s.pressed]}>
-            <View style={s.moodIcons} accessible={false} importantForAccessibility="no-hide-descendants">
-              <View style={[s.moodIcon,{backgroundColor:art.tone}]}>
-                <Feather name={art.icon} color={ink} size={20}/>
-              </View>
-              <Feather name={checked?'check-circle':'circle'} color={checked?blue:grey} size={19}/>
-            </View>
-            <Text style={s.bold}>{m.label}</Text>
-          </Pressable>;
-        })}</View>
-        <Btn text="Describe how I feel" light icon="edit-3" press={()=>go('type')}/>
-        <Btn text="Use voice" icon="mic" light press={()=>go('voice')}/>
-        <Btn text="More feelings" flat press={()=>go('all')}/>
-      </>;
+        return !canCare?<><Notices account={a}/>{page!=='notices'&&<Text style={s.note}>Reconnect to your account to check support requests.</Text>}</>:<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
+          onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>;
+      case 'check':return <Feelings choices={choices} choose={choose} go={go} show={show} busy={busy}
+        entries={entries} day={today} onSupport={canCare?()=>care('check'):()=>go('support')}/>;
       case 'type':return <>
         <Heading>{voice?'Does this sound right?':'What’s on your mind?'}</Heading>
         <TextInput style={s.input} accessibilityLabel="Your words" multiline textAlignVertical="top"
@@ -674,16 +817,36 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       </>;
       case 'loading':return <ActivityIndicator accessibilityLabel="Opening your Promise" color={blue} size="large"/>;
       case 'reading':return <>
-        <View style={s.reading}>
-          <Landscape scene={profile.scene}/><View style={display.contrast?s.contrastShade:s.shade}/>
-          <Text style={[s.bold,s.white]}>{feelingNames({context:media},moodName)}</Text>
-          <Text style={[s.verse,display.large&&s.largeVerse]} selectable>{media.verse}</Text>
-          <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" onPress={()=>open(media.bibleUrl)}><Text style={[s.bold,s.white]}>{media.ref} · {media.version} ↗</Text></Pressable>
-          <Btn text="Make a card" light press={()=>go('studio')}/>
+        <View style={{marginHorizontal:-20,aspectRatio:402/259}}>
+          <SvgXml width="100%" height="100%" xml={morning}/>
         </View>
+        <View style={s.reading}>
+          <Text style={[s.note,{color:'#5952B0'}]}>{feelingNames({context:media},moodName)}</Text>
+          <Text style={[s.verse,display.large&&s.largeVerse,display.contrast&&s.black]} selectable>{media.verse}</Text>
+          <Pressable style={{minHeight:44,justifyContent:'center'}} accessibilityRole="link" disabled={disconnected||a.offline}
+            accessibilityState={{disabled:disconnected||a.offline}} onPress={()=>open(media.bibleUrl)}>
+            <Text style={[s.bold,{color:blue}]}>{media.ref} · {media.version}{disconnected||a.offline?'':' ↗'}</Text>
+          </Pressable>
+        </View>
+        <View style={s.reflectionLinks}>
+          <Pressable accessibilityRole="button" onPress={()=>scroll.current?.scrollTo({y:Math.max(0,prayerY.current-16),animated:!display.still})} style={s.readingLink}>
+            <Feather name="heart" size={20} color={blue}/><Text style={[s.bold,{color:blue}]}>Pray</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={saved?.reflection?'Read reflection':'Write a reflection'}
+            disabled={busy} onPress={()=>go('reflection')} style={[s.readingLink,{borderLeftWidth:1,borderColor:'#E2E4EE'}]}>
+            <Feather name="edit-3" size={20} color={blue}/><Text style={[s.bold,{color:blue}]}>{saved?.reflection?'Read reflection':'Write a reflection'}</Text>
+          </Pressable>
+        </View>
+        {miniPlayer||<MiniPlayer selected={selected} onOpen={openMusic}/>}
+        {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
+        {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
+          <Btn text={offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'}
+            press={save} disabled={busy}/>}
+        {offlineEnabled&&!disconnected&&(!media.reopened||media.edited||editionEdited)&&
+          <Btn text="Keep as offline draft" flat press={()=>save(true,true)} disabled={busy}/>}
         <Btn text={why?'Hide explanation':'Why this passage?'} flat press={()=>setWhy(!why)}/>
         {why&&<Text style={s.note}>{readingReason(media)}</Text>}
-        {a.adFree&&<Chapter media={media} api={a.api}/>}
+        {a.adFree&&!disconnected&&<Chapter media={media} api={a.api}/>}
         <Text style={s.bold}>Read in another translation</Text>
         <Versions value={reader} onSelect={choice=>{setReader(choice);if(choice!==reader)setEditionEdited(true);
           if(!journeyApi||!hasNewAPI){setProfile({...profile,translation:choice});return;}
@@ -692,14 +855,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
             if(current())setProfile({...profile,translation:choice});
           });
         }} disabled={busy}/>
-        {versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
+        {disconnected||a.offline?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
         <Text style={s.note}>{media.attribution}</Text>
-        <Text accessibilityRole="header" style={s.section}>A prayer for today</Text>
+        <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>A prayer for today</Text>
         <Text style={s.note}>{media.prayerSource}{media.prayerSource!=='Your own words'&&media.prayerPattern?' · '+media.prayerPattern:''}</Text>
         <Text accessibilityLiveRegion="polite" style={[s.text,display.large&&s.largeText,display.contrast&&s.black]} selectable>{media.prayer}</Text>
         <Btn text="Edit prayer" light icon="edit-3" disabled={busy} press={()=>{setEdit(media.prayer);setEditing(true);}}/>
-        {editing&&<Modal visible transparent animationType="none" onRequestClose={closeEditor}>
+        {editing&&deviceVisible&&<Modal visible transparent animationType="none" onRequestClose={closeEditor}>
           <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS==='ios'?'padding':undefined}>
             <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={closeEditor}/>
             <SafeAreaView edges={['bottom','left','right']} style={s.sheet} accessibilityViewIsModal onAccessibilityEscape={closeEditor}>
@@ -724,24 +887,20 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         {!!media.prayerTopic&&<Btn text="Remove the suggested context" flat
           disabled={busy} press={()=>renewPrayer(true)}/>}
         <Text accessibilityRole="header" style={s.section}>Music for this moment</Text>
-        {localOnly&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
-        <Song m={media} available={!localOnly}/>
+        {(localOnly||disconnected)&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
+        <Song m={media} available={!localOnly&&!disconnected}/>
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
-        {listening&&<MoreSongs media={media} api={a.api} available={!localOnly}/>}
-        {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
-        {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
-          <Btn text={offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'}
-            press={save} disabled={busy}/>}
-        {offlineEnabled&&!disconnected&&(!media.reopened||media.edited||editionEdited)&&
-          <Btn text="Keep as offline draft" flat press={()=>save(true,true)} disabled={busy}/>}
-        <Btn text={saved?.reflection?'Read reflection':'Write a reflection'} disabled={busy} flat press={()=>go('reflection')}/>
+        {listening&&<MoreSongs media={media} api={a.api} available={!localOnly&&!disconnected}/>}
         {a.adFree&&canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
         {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
       </>;
-      case 'reflection':return <><Heading>What stands out?</Heading><Text style={s.bold}>{media.ref}</Text>
-        <TextInput value={note} onChangeText={setNote} style={[s.input,display.large&&s.largeText,display.contrast&&s.black]} multiline textAlignVertical="top"
+      case 'reflection':return <><View style={s.paper}>
+        <View style={s.spread}><Text style={s.bold}>{dayLabel(day||today)}</Text><Feather name="book-open" color={blue} size={20}/></View>
+        <Text style={[s.note,{color:blue}]}>{media.ref}</Text>
+        <TextInput value={note} onChangeText={setNote} style={[s.paperInput,display.large&&s.largeText,display.contrast&&s.black]} placeholder="What stands out?" placeholderTextColor={grey} multiline textAlignVertical="top"
           editable={!busy&&!protectedEntry} autoCorrect={false} spellCheck={false} accessibilityLabel="Reflection"/>
+        <View style={{flexDirection:'row',alignItems:'center',gap:6}}><Feather name="lock" color={grey} size={15}/><Text style={s.note}>Only you</Text></View></View>
         {protectedEntry?<Text style={s.note}>This longer reflection is preserved. Editing it requires Pro.</Text>:<>
           <Text accessibilityLiveRegion="polite" style={[s.note,(noteCount>limit||note.length>32000)&&s.warning]}>
             {noteCount} / {limit} characters
@@ -754,10 +913,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           {offlineEnabled&&!disconnected&&<Btn text="Keep as offline draft" flat press={()=>save(true,true)}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
         </>}</>;
-      case 'journey':return <>
+      case 'journey':case 'history':return <>
         {offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
-        <Journey confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
-          busy={busy} load={older} open={show} check={()=>go('check')}/>
+        {page==='journey'&&firstJourneyEligible(entries,today,locked,before)?<>
+          {!!status&&<Text style={s.note} accessibilityLiveRegion="polite">{status}</Text>}
+          <FirstJourney {...sharedToday} onHistory={()=>go('history')} onReflect={entry=>show(entry.moodId,entry,'reflection')}/>
+        </>:<Journey onBack={()=>go(page==='history'?'journey':'today')} confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
+          busy={busy} onListen={openMusic} musicHistory={musicHistory} load={older} open={show} check={()=>go('check')}/>}
       </>;
       case 'offlineDraft':return offlineDraft&&<>
         <Heading>Offline draft</Heading>
@@ -777,41 +939,35 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
             }}
           ])}/>
       </>;
-      case 'listen':return <><Heading>Songs for today.</Heading>
-        {localOnly&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
-        {[...new Set([...entries.map(e=>e.moodId),...moods.map(m=>m.id)])].map(id=>{
-          const item=chooseReading(id,[],undefined,entries.find(e=>e.moodId===id)?.ref);
-          return item?<Song key={item.key} m={item} available={!localOnly}/>:null;
-        })}
+      case 'activity':return <Activity account={a} musicHistory={musicHistory} offline={disconnected||a.offline}
+        onListen={openMusic} onPlan={()=>go('plan')} onToday={()=>go('today')}/>;
+      case 'plan':return <>
+        <Text style={s.bold}>{plans[a.access]}</Text>
+        {deviceVisible&&<Billing account={a} refresh={refresh} refreshing={refreshing} busy={busy} onJourney={()=>chooseTab('journey')}/>}
       </>;
       case 'models':return <ModelPack/>;
-      case 'signup':return <>
-        <Heading>Before you begin.</Heading>
-        <Text style={s.text}>Review how Promises handles your entries and uses AI. Sharing examples for training is optional and starts off.</Text>
-        <Notices account={a}/>
-        <Pressable style={s.row} accessibilityRole="checkbox" accessibilityLabel="I agree to the terms and acknowledge the privacy notice" accessibilityState={{checked:accepted}} onPress={()=>setAccepted(!accepted)}>
-          <Feather name={accepted?'check-square':'square'} size={24} color={blue}/>
-          <Text style={[s.text,s.grow]}>I agree to the terms and acknowledge the privacy notice.</Text>
-        </Pressable>
-        {!!a.error&&<Text accessibilityRole="alert" style={s.warning}>{a.error}</Text>}
-        <Btn text="Continue to sign up" disabled={!accepted} press={()=>guestAuth('register')}/>
-        <Btn text="Cancel" flat press={back}/>
-      </>;
-      case 'you':return <>
-        <Heading>{profile.name||'Your space'}</Heading>
+      case 'reminders':return <Reminders account={a}/>;
+      case 'protection':return <ProtectionSettings/>;
+      case 'you':
+        if(a.userId)return <SettingsMenu workspaces={workspaces}
+          onApplyMinistry={()=>{ministryOrigin.current='you';go('ministryApplication');}} go={go} account={a} profile={profile} busy={busy} disconnected={disconnected} canCare={canCare}
+          onCare={()=>care('you')} onSignOut={()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
+            {text:'Stay signed in',style:'cancel'},{text:'Sign out',style:'destructive',onPress:a.signOut}])}
+          onPause={()=>Alert.alert('Pause your account?',
+            'Your entries stay saved and subscriptions continue. All prayer partnerships end. Sign in again to resume. Sharing stays off.',[
+              {text:'Cancel',style:'cancel'},{text:'Pause',style:'destructive',onPress:()=>changePause(true)}])} onHost={()=>chooseTab('host')}
+          onMinistry={()=>{ministryOrigin.current='you';chooseTab('ministry');}}/>;
+        // Guests have no server profile or subscription.
+      case 'storage':case 'settings':return <>
+        {page!=='storage'&&<Heading>{profile.name||'Your space'}</Heading>}
+        {!a.userId&&<Btn text="Explore faith" light press={()=>go('explore')}/>}
         {!a.userId&&a.configured&&<><Btn text="Sign in" press={()=>guestAuth('signin')}/><Btn text="Sign up" light press={()=>guestAuth('signup')}/>
           <Btn text="Continue as guest" flat press={()=>chooseTab('today')}/></>}
         {!a.sync&&!!entries.length&&<>
           <Text style={s.note}>{guestMessage}</Text>
           <Btn text="Save a copy of this session" icon="download" light press={saveGuestCopy}/>
         </>}
-        {!!a.userId&&<>
-          <Text style={s.bold}>{plans[a.access]}</Text>
-          <Billing account={a} refresh={refresh} refreshing={refreshing} busy={busy}/>
-          <Text accessibilityRole="header" style={s.section}>Console</Text>
-          <Btn text="Host studio" light icon="mic" disabled={busy} press={()=>chooseTab('host')}/>
-          {a.operations&&<Btn text="Minister inbox" light icon="inbox" disabled={busy} press={()=>chooseTab('ministry')}/>}
-        </>}
+        {!!a.userId&&page==='settings'&&<ProtectionSettings/>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
         {(a.offline||!a.userId&&a.configured||a.userId&&!a.sync&&a.access==='unavailable')&&
           <Btn text={a.offline?'Return online':'Use offline guest mode'} light press={switchOffline}/>}
@@ -822,6 +978,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           <Text style={s.note}>One unsynced draft can stay in this session. Saving to Journey needs a connection.</Text>
           {offlineDraft&&<Btn text="Review offline draft" light press={()=>chooseTab('offlineDraft')} disabled={busy}/>}
         </>}
+        {page!=='storage'&&<>
         <Text accessibilityRole="header" style={s.section}>Personal settings</Text>
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} editable={!busy} accessibilityLabel="First name" maxLength={80} value={prefs.name}
@@ -857,6 +1014,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           <Btn text="Your data choices" light press={()=>go('notices')}/>
           <Btn text="Your requests" light press={()=>go('requests')}/>
           <Btn text="Give my life to Christ" flat press={()=>care('you')}/></>:<Notices account={a}/>}
+        </>}
         <Text accessibilityRole="header" style={s.section}>Storage and account</Text>
         <Btn text="On-device models" light icon="hard-drive" press={()=>go('models')}/>
         {journeyApi&&hasNewAPI&&<Btn text="Export Journey" icon="download" light disabled={busy}
@@ -883,22 +1041,63 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       <Btn text="Sign out" flat press={()=>a.signOut()}/>
     </ScrollView></KeyboardAvoidingView>
   </SafeAreaView>;
-  const choosing=['check','options','all'].includes(page);
+  if(['reviewer','safeguarding','technical'].includes(page)){
+    if(!deviceVisible)return <View style={{flex:1,backgroundColor:surface}}/>;
+    if(!a.userId||!a.operations||!granted(page)||disconnected)return <SafeAreaView style={[s.grow,{backgroundColor:surface}]}>
+      <View style={s.main}><Text style={s.note}>Staff access is unavailable. Reconnect and sign in again.</Text>
+      <Btn text="Back to You" press={()=>go('you')}/></View>
+    </SafeAreaView>;
+    const Workspace={reviewer:CaseReview,safeguarding:Safeguarding,technical:TechnicalSupport}[page];
+    return <Workspace key={a.userId} account={a} onBack={()=>go('staff')} backRef={staffBack}/>;
+  }
+  const selectedTab=page==='profile'?'you':page==='history'?'journey':page;
+  const bottomNav=<View style={s.tabBar}><View style={s.tabs} accessibilityRole="tablist" accessibilityLabel="Main sections">
+    {Object.entries(tabs).map(([id,icon])=>{
+      const active=id===selectedTab;
+      return <Pressable accessibilityRole="tab" accessibilityLabel={tabLabels[id]} accessibilityState={{selected:active,disabled:busy}}
+        disabled={busy} onPress={()=>chooseTab(id==='you'&&a.userId?'profile':id)} key={id}
+        style={({pressed})=>[s.tab,largeTabs&&s.wideTab,pressed&&s.pressed]}>
+        {active&&<View style={s.activeTab}/>}
+        <Glyph name={icon} size={22} strokeWidth={1.6} color={active?blue:grey}/>
+        <Text style={[s.tabLabel,active&&s.activeTabLabel]}>{tabLabels[id]}</Text>
+      </Pressable>;
+    })}
+  </View></View>;
+  if(page==='signup')return <Registration account={a} returnPage={returnPage} mode={authPage?.mode}
+    destination={authPage?.destination} busy={busy} setBusy={setBusy} back={back}/>;
+  if((page==='profile'||page==='profileEdit')&&a.userId)return <MemberProfile key={page}
+    profile={profile} account={a} entries={entries} initialEdit={page==='profileEdit'} bottomNav={bottomNav}
+    onSave={v=>{setProfile(v);setPrefs(v);if(page==='profileEdit')go('profile');}}
+    onSettings={()=>go('you')} onJourney={()=>go('journey')} onRead={()=>go('psalm')} onToday={()=>go('today')}
+    onReminders={()=>go('reminders')} onPrivacy={()=>go('notices')} onClose={()=>go('today')}/>;
+  if(page==='player'||page==='listen')return <WorshipPlayer selected={selected} select={setSelected} backRef={playerBack}
+    initialQueue={page==='listen'} exit={()=>go(playerFrom.current)} onHost={fromSong} offline={localOnly||disconnected}
+    onPray={()=>go('prayer')} onCard={()=>go('songCard')} onRead={()=>go('psalm')}/>;
+  if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:moods[0].verse,ref:moods[0].ref,version:'WEB'}}
+    scene={profile.scene} name={profile.name} backRef={studioBack} onBack={()=>go('player')}/></SafeAreaView>;
+  if(page==='psalm')return <ScriptureInvitation bottomNav={bottomNav} api={a.api} pro={a.adFree} offline={localOnly||disconnected}
+    display={display} onBack={back} onListen={()=>go('player')} miniPlayer={miniPlayer} visible={deviceVisible}/>;
+  if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next)} onCare={canCare?()=>care('explore'):null}
+    initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={draftRef}/>;
+  const choosing=['options','all'].includes(page);
   return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':surface}]}>
     <StatusBar style={dark?'light':'dark'}/>
     {page==='studio'?<CardStudio media={media} scene={profile.scene} name={profile.name}
       backRef={studioBack} onBack={()=>go('reading')}/>:
       <KeyboardAvoidingView style={s.grow} behavior={Platform.OS==='ios'?'padding':undefined}>
         {dark&&<><Landscape scene="night"/><View style={s.shade}/></>}
-        {!tabs[page]&&<View style={s.topbar}>
+        {!tabs[page]&&page!=='history'&&<View style={s.topbar}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{disabled:busy}} disabled={busy}
             style={({pressed})=>[s.fg,dark&&{backgroundColor:'#FFFFFF22'},pressed&&s.pressed]} onPress={back}>
             <Feather name="arrow-left" size={22} color={dark?'white':ink}/>
           </Pressable>
           <Text style={[s.navTitle,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
-          {busy&&<ActivityIndicator accessibilityLabel="Working" color={blue}/>}
+          {page==='reading'&&!busy&&<Pressable accessibilityLabel="Make a card" accessibilityRole="button" style={s.fg} onPress={()=>go('studio')}>
+            <Feather name="image" size={20} color={blue}/>
+          </Pressable>}
+          {busy&&<ActivityIndicator accessibilityLabel="Working"  color={blue}/>}
         </View>}
-        <ScrollView key={page} style={s.grow} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'&&s.today]}>
+        <ScrollView key={page} ref={scroll} style={[s.grow,page==='reflection'&&{backgroundColor:mist}]} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'?s.today:page==='reading'?{paddingTop:0}:null]}>
           {a.offline&&tabs[page]&&<Text style={s.note}>Offline guest mode. Check-ins stay in this session. Live and Spotify playback need a connection.</Text>}
           {content()}
           {!!saveError&&<><Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>
@@ -908,16 +1107,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           <Btn text={page==='check'?'Continue':'See my Promise'} disabled={!choices.length||busy}
             press={()=>show(choices[0])}/>
         </View>}
-        {!!tabs[page]&&<View style={s.tabBar}><View style={s.tabs} accessibilityRole="tablist" accessibilityLabel="Main sections">
-          {Object.entries(tabs).map(([id,icon])=>
-            <Pressable accessibilityRole="tab" accessibilityLabel={tabLabels[id]} accessibilityState={{selected:page===id,disabled:busy}}
-              disabled={busy} onPress={()=>chooseTab(id)}
-              android_ripple={{color:'#DDE5FD'}} key={id}
-              style={({pressed})=>[s.tab,largeTabs&&s.wideTab,page===id&&s.activeTab,pressed&&s.pressed]}>
-              <Feather name={icon} size={22} color={id===page?blue:grey}/>
-              <Text style={[s.tabLabel,page===id&&s.activeTabLabel]}>{tabLabels[id]}</Text>
-            </Pressable>)}
-        </View></View>}
+        {(!!tabs[page]||page==='history')&&!(page==='you'&&a.userId)&&bottomNav}
       </KeyboardAvoidingView>}
   </SafeAreaView>;
 }
@@ -928,17 +1118,25 @@ function Start({account,returnPage,chooseOffline}) {
     return account.userId&&pending&&Date.now()-pending.at<600000?pending:{page:'today'};
   });
   const [display,setDisplay]=useState(defaultDisplay);
-  useEffect(()=>{if(account.userId)returnPage.current=null;},[account.userId]);
+  useEffect(()=>{
+    if(!account.offline)void reconcileReminder(account.paused||account.expired||account.unverified?null:account.userId||null);
+  },[account.offline,account.userId,account.paused,account.expired,account.unverified]);
+  useEffect(()=>{
+    if(!account.userId)return;
+    returnPage.current=null;
+    if(initialRoute.at)SecureStore.setItemAsync(firstOpen,'done').catch(()=>{});
+  },[account.userId,initialRoute.at]);
   const changeDisplay=value=>{
     setDisplay(value);
     SecureStore.setItemAsync(displayKey,JSON.stringify(value)).catch(()=>Alert.alert('Reading options will last for this session.'));
   };
   const [welcome,setWelcome]=useState(null);
+  const [entered,setEntered]=useState(false);
   const [invite,setInvite]=useState('');
   const [busy,setBusy]=useState(true);
   const done=useCallback(destination=>{
-    if(destination==='you')setInitialRoute({page:'you'});
-    setWelcome(false);
+    if(['you','check','listen','journey','live','type','psalm','player','today','note','prayer','explore'].includes(destination))setInitialRoute({page:destination});
+    setEntered(true);setWelcome(false);
     SecureStore.setItemAsync(firstOpen,'done').catch(()=>{});
   },[]);
   useEffect(()=>{
@@ -948,7 +1146,7 @@ function Start({account,returnPage,chooseOffline}) {
       const code=inviteCode(url,account.production);
       if(code&&active){
         if(!initial||code!==initialRoute.code)setInvite(code);
-        setWelcome(false);
+        setEntered(true);setWelcome(false);
       }
       return !!code;
     }
@@ -967,18 +1165,19 @@ function Start({account,returnPage,chooseOffline}) {
     return ()=>{active=false;sub.remove();};
   },[account.production,account.offline,initialRoute.code,initialRoute.at]);
   if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
-  if(welcome)return <Welcome done={done} options={!account.userId&&account.configured} still={display.still}/>;
-  return <MemberGate account={account} onOffline={()=>chooseOffline(true)}>{(home,setHome)=><Screen account={account} home={home} setHome={setHome}
+  if(!account.userId&&(welcome||(!entered&&!invite&&account.configured&&!account.offline&&initialRoute.page==='today')))return <Arrival initialPage={welcome?undefined:'login'} onOffline={()=>chooseOffline(true)} done={done} account={account} returnPage={returnPage} still={display.still}/>;
+  return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account} onOffline={()=>chooseOffline(true)}>{(home,setHome,profile)=><Screen account={profile?{...account,profile}:account} home={home} setHome={setHome}
     initialRoute={initialRoute} returnPage={returnPage} display={display} changeDisplay={changeDisplay} invite={invite}
-    clearInvite={()=>setInvite('')} chooseOffline={chooseOffline}/>}</MemberGate>;
+    clearInvite={()=>setInvite('')} chooseOffline={chooseOffline}/>}</MemberGate></DeviceGate>;
 }
 export default function App(){
   const returnPage=useRef(null);
   const [offline,setOffline]=useState(false);
-  const [fonts,error]=useFonts({DMSans:DMSans_400Regular,DMBold:DMSans_500Medium,Newsreader:Newsreader_400Regular,...Feather.font});
+  // Preserve the old component aliases while loading the approved regular faces.
+  const [fonts,error]=useFonts({DMSans:Inter_400Regular,DMBold:Inter_400Regular,Newsreader:Fraunces_400Regular,...Feather.font});
   const chooseOffline=value=>{returnPage.current=null;setOffline(value);};
   return <SafeAreaProvider>{offline?<Start account={offlineGuest} returnPage={returnPage} chooseOffline={chooseOffline}/>:
-    <Accounts>{a=>a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage} chooseOffline={chooseOffline}/>:
+    <Accounts>{a=>a.configurationError?<View style={[s.loading,{padding:24}]}><Text style={s.h}>Sign-in is unavailable</Text><Text style={s.text}>This build cannot connect to your Promises account. Update the app or continue offline.</Text><Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/></View>:a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage} chooseOffline={chooseOffline}/>:
       <View style={s.loading}><ActivityIndicator color={blue} size="large"/>
         <Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/>
       </View>}</Accounts>}</SafeAreaProvider>;
@@ -993,18 +1192,18 @@ const s=StyleSheet.create({
   sheetContent:{padding:22,gap:14},
   topbar:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:6,gap:12,flexDirection:'row',alignItems:'center'},
   navTitle:{fontFamily:'DMBold',fontSize:15,lineHeight:21,color:ink},
-  section:{fontFamily:'Newsreader',fontSize:22,lineHeight:29,color:ink,marginTop:20},
+  section:{fontFamily:'DMSans',fontSize:18,lineHeight:25,color:ink,marginTop:20},
   pressed:{opacity:.68},
   wideMood:{width:'100%'},
   wrap:{flexDirection:'row',gap:6,flexWrap:'wrap'},chip:{minHeight:46,minWidth:46,justifyContent:'center',alignItems:'center',
     padding:10,borderWidth:2,borderColor:'transparent',borderRadius:24,backgroundColor:mist},
   warning:{fontFamily:'DMBold',fontSize:15,color:'#A02237'},
   grow:{flex:1},loading:{flex:1,backgroundColor:'white',alignItems:'center',justifyContent:'center'},
-  today:{gap:12,paddingTop:12,paddingBottom:24},
+  today:{gap:12,paddingTop:12,paddingHorizontal:20,paddingBottom:24,backgroundColor:'#FFFFFF'},
   main:{flexGrow:1,gap:14,paddingHorizontal:20,paddingTop:14,paddingBottom:24,maxWidth:600,width:'100%',alignSelf:'center'},
   bold:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:ink},text:{fontFamily:'DMSans',fontSize:17,color:ink,lineHeight:26},
   note:{fontFamily:'DMSans',fontVariant:['tabular-nums'],fontSize:14,color:grey,lineHeight:21},white:{color:'white'},
-  h:{fontFamily:'Newsreader',fontSize:25,lineHeight:32,letterSpacing:-.35,marginVertical:4,color:ink},
+  h:{fontFamily:'DMSans',fontSize:21,lineHeight:28,letterSpacing:-.35,marginVertical:4,color:ink},
   btn:{flexDirection:'row',gap:10,minHeight:56,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     paddingVertical:12,paddingHorizontal:20,borderRadius:16,overflow:'hidden'},
   soft:{backgroundColor:mist},flat:{backgroundColor:'transparent',minHeight:44},
@@ -1022,20 +1221,24 @@ const s=StyleSheet.create({
   voice:{flex:1,justifyContent:'center',alignItems:'center',gap:32},
   mic:{width:100,height:100,alignItems:'center',justifyContent:'center',backgroundColor:blue,
     borderColor:'#CCD6FF',borderWidth:2,borderRadius:50,marginTop:26},
-  reading:{overflow:'hidden',gap:22,borderRadius:24,padding:22,paddingVertical:36,backgroundColor:ink,
-    alignItems:'center',justifyContent:'center',minHeight:360},
-  verse:{fontFamily:'Newsreader',fontSize:28,lineHeight:39,letterSpacing:-.3,textAlign:'center',color:'white'},
+  reading:{gap:18,paddingHorizontal:4,alignItems:'center',justifyContent:'center'},
+  reflectionLinks:{flexDirection:'row',borderTopWidth:1,borderColor:'#E2E4EE',paddingTop:10,marginTop:4},
+  readingLink:{flex:1,minHeight:46,paddingHorizontal:6,gap:10,alignItems:'center',justifyContent:'center',flexDirection:'row',flexWrap:'wrap'},
+  paper:{backgroundColor:surface,borderRadius:22,gap:10,paddingHorizontal:18,paddingTop:22,paddingBottom:18},
+  paperInput:{fontFamily:'DMSans',fontSize:17,lineHeight:26,borderTopWidth:1,borderColor:'#E2E4EE',color:ink,paddingTop:18,minHeight:242},
+
+  verse:{fontFamily:'DMSans',fontSize:21,lineHeight:31,letterSpacing:-.2,textAlign:'center',color:ink},
   shade:{...StyleSheet.absoluteFill,backgroundColor:'#071333AB'},
   spread:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   days:{flexDirection:'row',gap:4,flexWrap:'wrap'},
   day:{alignItems:'center',justifyContent:'center',minWidth:44,minHeight:48,padding:6,flexGrow:1,borderRadius:20,backgroundColor:mist},
-  selected:{borderColor:blue,borderWidth:2,backgroundColor:'#E9EEFF'},
+  selected:{borderColor:blue,borderWidth:2,backgroundColor:'#E8EBFF'},
   bottomAction:{width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:20,paddingVertical:8,
     borderTopWidth:1,borderColor:'#E2E7F2'},
   tabBar:{backgroundColor:'#FFFFFF',borderTopWidth:1,borderColor:'#E2E7F2'},
-  tabs:{flexDirection:'row',flexWrap:'wrap',width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:12,paddingVertical:7},
+  tabs:{flexDirection:'row',flexWrap:'wrap',width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:0,paddingVertical:0},
   wideTab:{width:'50%'},
-  tab:{width:'25%',minHeight:56,alignItems:'center',justifyContent:'center',padding:5,gap:4,borderRadius:15,overflow:'hidden'},
+  tab:{width:'25%',minHeight:64,alignItems:'center',justifyContent:'center',padding:5,paddingTop:12,gap:5},
   tabLabel:{fontFamily:'DMSans',fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1,textTransform:'capitalize',color:grey},
-  activeTab:{backgroundColor:'#E9EEFF'},activeTabLabel:{fontFamily:'DMBold',color:blue},
+  activeTab:{position:'absolute',top:0,width:32,height:3,borderRadius:2,backgroundColor:blue},activeTabLabel:{fontFamily:'DMBold',color:blue},
 });

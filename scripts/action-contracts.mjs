@@ -27,7 +27,8 @@ export const actions={
     care:'requestId minister message consent adult language? window?',reroute:'id requestId minister message consent adult language? window?',
     followup:'id requestId minister message consent adult',report:'requestId prayer ref model reason consent'
   },
-  cockpit:{...invitations,returnApplication:'id reason',invite:'user scope name ministry? verified checked days? application?',
+  reviews:{assign:'id reviewer reason',start:'id',outcome:'id outcome'},
+  cockpit:{...invitations,staffQueue:'scope',returnApplication:'id reason',invite:'user scope name ministry? verified checked days? application?',
     offboard:'id',stop:'handle reason',reviewLive:'id',control:'provider enabled',reviewResource:'id status rights? accessible?',
     revoke:'reviewer',flag:'id',resolve:'id outcome',resolveConcern:'id',claimAlert:'id',promptHandover:'id',
     incident:'category priority trace?',claimIncident:'id',resolveIncident:'id resolution'},
@@ -39,6 +40,7 @@ const instructions={
   partners:'Use the member session. Pro starts a partnership. Confirm the recipient separately. A single-use prepared token binds sharing to the selected feeling and timestamp. Protective actions remain available without a subscription.',
   live:'Host actions use Clerk. Co-hosts require an active delegated seat. Guests stay anonymous with a room-bound token. Reuse the create requestId and the same listener token on connection retries. Keep passes and tokens out of URLs.',
   operations:'The owner must accept current notices before requesting support. Keep the same requestId on retry. The recipient and explicit consent are specific to each request.',
+  reviews:'Requires a verified assignment and second factor. Re-read the authorised queue after a conflict.',
   cockpit:'Requires a current staff assignment and recent second factor. Access depends on role. Re-read after a conflict. Never assume a repeated action succeeded.',
   ministry:'Requires a recent second factor. Applicants may manage their own application. Only a verified, assigned minister may reply. Refresh the case after a status conflict.'
 };
@@ -46,6 +48,11 @@ const boolean=new Set('accepted privacy training evidence adult consent verified
 const integer=new Set(['confirmedAt','at','days']);
 const writeOnly=new Set(['token','pass','code','seat','challenge','confirmation','sdp']);
 function field(name,key){
+  if(name==='reviews'){
+    if(key==='id')return {type:'string',format:'uuid'};
+    if(key==='reason')return {enum:['boundaries','pressure','conduct','other']};
+    if(key==='outcome')return {enum:['resolved','not_resolved','intervention']};
+  }
   if(['accepted','privacy','adult','consent','licensed','induction','verified','conduct','queue'].includes(key))return {const:true};
   if(boolean.has(key))return {type:'boolean'};
   if(integer.has(key))return {type:'integer'};

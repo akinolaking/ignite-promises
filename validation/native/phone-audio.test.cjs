@@ -58,7 +58,7 @@ test('phone encoder starts only after rights and microphone approval, then stops
     assert.equal(action,'closeRelay');assert.equal(req.body.stream,id);
     return Response.json({ok:true,cleared:true});
   }});
-  await host.tap('You');await host.tap('Host studio');await host.tap('Open Live from the phone');
+  await host.tap('You');await host.tap('Account settings');await host.tap('Host studio');await host.tap('Open Live from the phone');
   assert.ok(host.disabled('Start phone microphone'));
   await host.tap('I have permission to broadcast this audio');
   await host.tap('Start phone microphone');

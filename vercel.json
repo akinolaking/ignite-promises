@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry)",
+      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews)",
       "destination": "/api?__action=:action"
     },
     {
@@ -121,6 +121,10 @@
     {
       "source": "/v1/operations",
       "destination": "/api?__action=operations"
+    },
+    {
+      "source": "/v1/reviews",
+      "destination": "/api?__action=reviews"
     },
     {
       "source": "/v1/cockpit",

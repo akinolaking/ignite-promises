@@ -10,6 +10,13 @@ export function operationsRoutes({authenticate,service}) {
     });
   }
   return {
+    ...(service.reviews?{reviews:endpoint(['GET','POST'],async req=>{
+      const staff=req.method==='GET'&&req.params?.size===1&&req.params.get('scope')==='staff';
+      if(req.params?.size&&!staff)bad();
+      const principal=await authenticate(req.headers,false);
+      const body=req.method==='POST'?readBody(req,['action','id','reviewer','reason','outcome']):null;
+      return service.reviews(principal,body,staff);
+    })}:{}),
     operations:handle(service.account,['version','accepted','privacy','training','id','consent','requestId',
       'minister','message','reason','ref','prayer','model','adult','language','window','evidence']),
     cockpit:handle(service.cockpit,['reviewer','id','handle','reason','user','scope','name','ministry','verified',

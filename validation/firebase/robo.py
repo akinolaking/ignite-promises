@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 HOST = "ignite-promises-testing.vercel.app"
 PACKAGE = "com.onenetservers.ignitepromises"
 A = "{http://schemas.android.com/apk/res/android}"
+REQUIRED = {"INTERNET", "RECORD_AUDIO", "USE_BIOMETRIC", "FOREGROUND_SERVICE_MEDIA_PLAYBACK"}
+BLOCKED = {"READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES",
+           "MANAGE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE_MICROPHONE"}
 
 
 def require(condition, reason):
@@ -37,13 +40,25 @@ def verify_profile():
 def verify_manifest(xml):
     manifest = ET.fromstring(xml)
     require(manifest.get("package") == PACKAGE, "Unexpected Android package.")
+    app = manifest.find("application")
+    require(app is not None and app.get(A + "debuggable", "false") == "false",
+            "Use a non-debuggable testing APK.")
+    permissions = {item.get(A + "name") for item in manifest
+                   if item.tag in ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")}
+    require(all("android.permission." + key in permissions for key in REQUIRED),
+            "Missing network, voice, unlock or playback permission.")
+    require(not any("android.permission." + key in permissions for key in BLOCKED),
+            "Unexpected storage, overlay or background microphone permission.")
     links = []
+    schemes = set()
     for intent in manifest.iter("intent-filter"):
         for datum in intent.findall("data"):
+            schemes.add(datum.get(A + "scheme"))
             if datum.get(A + "scheme") in ("http", "https"):
                 links.append((datum.get(A + "scheme"), datum.get(A + "host"),
                               datum.get(A + "pathPrefix"), intent.get(A + "autoVerify")))
     require(links == [("https", HOST, "/j/", "true")], "Missing or conflicting testing App Link.")
+    require("ignitepromises" in schemes, "Missing native account callback scheme.")
 
 
 def verify_bundle(apk):
@@ -65,13 +80,60 @@ def verify_bundle(apk):
     require(found == {b"test"}, "Expected a Clerk test deployment only.")
 
 
+def guest_script():
+    # Firebase's single-script syntax has a configuration line followed by the
+    # action array. Strict mode prevents a missing selector from being skipped.
+    options = {"executionMode": {"strict": True, "dismiss_popups": False, "notify": False},
+               "postscript": {"terminate": True}}
+    steps = []
+
+    def pause(ms):
+        steps.append({"eventType": "WAIT", "delayTime": ms})
+
+    def expect(**widget):
+        condition = ({"condition": "element_present", "elementDescriptors": [widget]}
+                     if widget else {"condition": "app_under_test_shown"})
+        steps.append({"eventType": "ASSERTION", "contextDescriptor": condition})
+
+    def click(label):
+        expect()
+        steps.append({"eventType": "VIEW_CLICKED", "elementDescriptors": [{"contentDescription": label}]})
+
+    # Wait for the explicit introduction progress label at each step.
+    pause(5000)
+    for step in range(1, 4):
+        expect(contentDescription=f"Introduction {step} of 3")
+        click("Next" if step < 3 else "Sign in")
+    expect(text="Welcome back")
+    click("Continue as guest")
+    click("Journey")
+    expect(text="Choose a feeling to start your Journey.")
+    click("Today")
+    click("Check in")
+    click("Use voice")
+    expect(text="Sign in to use voice.")
+    click("Type instead")
+    expect(contentDescription="Your words")
+    click("Back")
+    click("Choose feelings")
+    click("Worried")
+    click("Review my feelings")
+    expect(text="Worried will guide your reading.")
+    click("Open my Promise")
+    pause(5000)
+    expect()
+    expect(contentDescription="Make a card")
+    expect(textRegex=r"God is our refuge[\s\S]*")
+    return '"roboscript": ' + json.dumps(options) + "\n" + json.dumps(steps, indent=2) + "\n"
+
+
 def command(project, model, version, path):
     require(re.fullmatch(r"promises-(?:test|qa)(?:-[a-z0-9-]*[a-z0-9])?", project)
             and len(project) <= 30, "Use a dedicated Promises QA project.")
     require(re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", model) and re.fullmatch(r"[0-9]{2}", version),
             "Select exactly one device model and API level.")
     return ["gcloud", "firebase", "test", "android", "run", "--project=" + project,
-            "--type=robo", "--app=" + str(path),
+            "--type=robo", "--app=" + str(path), "--robo-script=" + str(Path(path).with_name("guest.json")),
             f"--device=model={model},version={version},locale=en,orientation=portrait",
             "--timeout=2m", "--num-flaky-test-attempts=0", "--no-auto-google-login",
             "--no-record-video"]
@@ -105,9 +167,11 @@ def run(args):
                                   capture_output=True, check=True).stdout
         verify_manifest(manifest)
         verify_bundle(frozen)
+        frozen.with_name("guest.json").write_text(guest_script(), encoding="utf-8")
         print(json.dumps({"project": args.project, "model": args.model, "api": args.api,
                           "sha256": args.sha256, "mode": "submit" if args.submit else "dry-run",
-                          "seconds": 120, "devices": 1, "autoGoogleLogin": False}), flush=True)
+                          "seconds": 120, "devices": 1, "autoGoogleLogin": False,
+                          "script": "guest", "strict": True}), flush=True)
         if args.submit:
             require(shutil.which("gcloud"), "Install the Google Cloud CLI.")
             reserve(Path.home() / ".cache" / "promises-test-lab", args.project, args.sha256)

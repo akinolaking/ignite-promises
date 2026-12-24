@@ -4,7 +4,12 @@ export function preferences(profile) {
   const shortText = v => typeof v === 'string' && v.length <= 80 &&
     !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(v);
   const valid = {
-    name: shortText,
+    // Older settings clients can still clear a display name. Saving new
+    // identity details alongside a name requires a nonblank first name.
+    name: v => shortText(v) && !/[\u0080-\u009f]/.test(v) &&
+      (v.trim().length > 0 || !('age' in profile || 'gender' in profile)),
+    age: v => Number.isInteger(v) && v >= 16 && v <= 120,
+    gender: v => ['male', 'female', 'undisclosed'].includes(v),
     scene: v => ['blue', 'night', 'green', 'purple'].includes(v),
     tradition: shortText,
     translation: v => ['KJV', 'NKJV', 'AMP', 'TPT', 'NIV'].includes(v),

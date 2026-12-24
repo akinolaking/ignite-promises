@@ -13,7 +13,7 @@ function member() {
     if(url==='/v1/me'||url==='/v1/me?access=1'){
       if(state.expired)return Response.json({}, {status:401});
       return Response.json({
-        profile:{name:'Ada'}, history:[{day,moodId:'worried',ref:'Psalm 46:1',reflection:'Earlier note',revision:prior}],
+        profile:{name:'Ada',age:32,gender:'undisclosed'}, history:[{day,moodId:'worried',ref:'Psalm 46:1',reflection:'Earlier note',revision:prior}],
         sync:true, adFree:false, access:'free', entryRevisions:true, journalLimit:140,
       });
     }
@@ -30,9 +30,13 @@ function member() {
 
 async function keepDraft(app) {
   await app.tap('you');
+  await app.tap('Account settings');
+  await app.tap('Storage and offline use');
   const toggle=app.root.findByProps({accessibilityLabel:'Keep drafts offline'});
   await act(async()=>toggle.props.onValueChange(true));
   await app.setOnline(false);
+  await app.tap('Back');
+  await app.tap('Done');
   await app.tap('journey');
   await app.tap('Worried');
   await app.tap('Read reflection');
@@ -51,8 +55,8 @@ test('cold start can use the bundled guest check-in while Clerk is still loading
   }});
   await app.tap('Continue offline as guest');
   app.has('Offline guest mode');
-  await app.tap('Join a live session');app.has('Return online to join or host');await app.back();
-  await app.tap('Describe how I feel');
+  await app.tap('Go live');app.has('Return online to join or host');await app.back();
+  await app.tap('Check in');await app.tap('Type it out');
   await app.input('I am worried about tomorrow');
   await app.tap('Find my feeling');await app.tap('Worried');await app.tap('See my Promise');
   app.has('Psalm 46');app.has('Spotify playback needs a connection');

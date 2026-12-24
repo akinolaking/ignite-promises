@@ -1,179 +1,375 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
-import Svg, { G, Path } from 'react-native-svg';
-import { Landscape } from './Art';
+import React, {useMemo, useRef, useState} from 'react';
+import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Glyph} from './Glyph';
+import {moods} from '../modules/recommendations/index.mjs';
+import {MoodFace, moodName} from './Feelings';
+import {dayLabel, localDay, monthName} from './historyCalendar.mjs';
+import {dashboardSummary, entryTime, firstJourneyEligible, weekEnding} from './recap.mjs';
 
-const iris = '#414FE7';
-const ink = '#121A34';
-const muted = '#56637E';
-const mist = '#EFF3FC';
-const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-  .map(n => String(n).padStart(2, '0')).join('-');
+export {MoodFace};
 
-function Sunburst() {
-  return <View style={s.brandMark} accessible={false}>
-    <Svg width={30} height={30} viewBox="-64 -64 128 128">
-      <G stroke="#FFFFFF" strokeWidth={5} strokeLinecap="round">
-        {Array.from({ length: 6 }, (_, i) => {
-          const r = i % 2 ? 34 : 48;
-          return <Path key={i} transform={`rotate(${i * 15})`}
-            d={`M0-16V-${r} M0 16V${r} M-16 0H-${r} M16 0H${r}`} />;
-        })}
-      </G>
-    </Svg>
+const ink='#11162B', blue='#4148E8', link='#343DD2', muted='#60677D', surface='#F1F3F9', white='#FFFFFF';
+const quick=['worried','sad','tired','peaceful','grateful'];
+const promise=moods.find(item=>item.ref==='Psalm 56:3');
+const barColors=[white,'#D7DDFF','#B5C2FF'];
+const pressed=({pressed})=>pressed&&s.pressed;
+
+function Section({title,action,label,press,busy}) {
+  return <View style={s.section}>
+    <Text style={s.heading} accessibilityRole="header">{title}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label||action} onPress={press}
+      disabled={busy} style={p=>[s.linkAction,pressed(p)]}>
+      <Text style={s.link}>{action}</Text>
+      <Glyph name="ChevronRight" size={16}/>
+    </Pressable>
   </View>;
 }
 
-function weekDays(now, entries) {
-  const saved = new Set(entries.map(entry => entry.day));
-  const monday = now.getDate() - (now.getDay() + 6) % 7;
-  return Array.from({ length: 7 }, (_, i) => {
-    // Use calendar days at noon to avoid rounding across daylight-saving changes.
-    const date = new Date(now.getFullYear(), now.getMonth(), monday + i, 12);
-    const key = dayKey(date);
-    return { date, key, done: saved.has(key), current: key === dayKey(now) };
-  });
+function Choices({onQuickCheck,go,busy}) {
+  const {width,fontScale}=useWindowDimensions();
+  const compact=(width-32)/fontScale<286;
+  return <View style={s.choices}>
+    {quick.map(id=><Pressable key={id} accessibilityRole="button" accessibilityLabel={moodName(id)}
+      accessibilityHint="Check in with this feeling" disabled={busy}
+      onPress={()=>onQuickCheck?onQuickCheck(id):go('check')}
+      style={p=>[s.choice,compact&&s.largeChoice,pressed(p)]}>
+      <MoodFace id={id} size={48}/>
+      <Text style={[s.faceLabel,width<350&&s.narrowLabel]}>{moodName(id)}</Text>
+    </Pressable>)}
+  </View>;
 }
 
-export function Today({ name = '', scene = 'blue', entries = [], goal = 5, showScore = true, go, open, live = false }) {
-  const { width, fontScale } = useWindowDimensions();
-  const now = new Date();
-  const greeting = now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening';
-  const saved = entries.find(e => e.day === dayKey(now));
-  const firstName = name.trim().split(/\s+/)[0];
-  const days = weekDays(now, entries);
-  const count = days.filter(day => day.done).length;
-  const circle = Math.min(31, Math.floor((width - 96) / 7));
-  const stacked = width / fontScale < 390;
-  const score = showScore ? `${count} of ${goal} ${goal === 1 ? 'day' : 'days'}` : 'Journey';
-  return <>
+function DailyPromise({onReadPromise,bookmarked,onBookmark,busy}) {
+  return <View style={s.promise}>
     <View style={s.row}>
-      <View style={s.brand}>
-        <Sunburst />
-        <Text style={s.wordmark}>Promises</Text>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Your account"
-        onPress={() => go('you')} style={({ pressed }) => [s.avatar, pressed && s.pressed]}>
-        {firstName ? <Text numberOfLines={1} adjustsFontSizeToFit style={s.label}>{Array.from(firstName)[0].toUpperCase()}</Text>
-          : <Feather name="user" size={21} color={ink} />}
-      </Pressable>
+      <Glyph name="BookOpen" size={19} color={white}/>
+      <Text style={[s.small,s.white,s.grow]}>Today’s promise</Text>
+      {!!onBookmark&&<Pressable accessibilityRole="button" disabled={busy}
+        accessibilityLabel={bookmarked?'Remove saved verse':'Save verse'} accessibilityState={{selected:!!bookmarked}}
+        onPress={onBookmark} style={p=>[s.bookmark,pressed(p)]}>
+        <Glyph name="Bookmark" color={white} filled={bookmarked}/>
+      </Pressable>}
     </View>
-
-    <View style={s.intro}>
-      <Text style={s.date}>{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
-      <Text accessibilityRole="header" style={s.greeting}>
-        {'Good ' + greeting + (firstName ? ', ' + firstName : '') + '.'}
-      </Text>
-    </View>
-
-    <View style={s.checkIn}>
-      <View style={s.checkInHeading}>
-        <Text accessibilityRole="header" style={[s.question, s.flex]}>How is your heart today?</Text>
-        {width / fontScale >= 270 && <View style={s.scene} accessible={false} importantForAccessibility="no-hide-descendants">
-          <Landscape scene={scene} />
-          <View pointerEvents="none" style={s.shade}/>
-        </View>}
+    <Pressable onPress={onReadPromise} disabled={busy} accessibilityRole="button"
+      accessibilityLabel="Read & pray" accessibilityHint={promise.ref+' · '+promise.verse} style={p=>[s.verse,pressed(p)]}>
+      <Text style={s.verseText}>{promise.verse}</Text>
+      <View style={s.readRow}>
+        <Text style={[s.small,s.white]}>{promise.ref}</Text>
+        <View style={s.row}><Text style={[s.body,s.white]}>Read &amp; pray</Text>
+          <Glyph name="ArrowRight" color={white}/></View>
       </View>
-      <Pressable accessibilityRole="button" onPress={() => go('check')}
-        android_ripple={{color:'#DEE4FF'}} style={({ pressed }) => [s.button, pressed && s.pressed]}>
-        <Text style={[s.label,s.flex]}>Check in</Text>
-        <Feather name="arrow-right" size={20} color={ink}/>
-      </Pressable>
-      <View style={[s.shortcuts,stacked&&s.stack]}>
-        <Shortcut label="Describe how I feel" icon="edit-3" full={stacked} onPress={() => go('type')}/>
-        <Shortcut label="Use voice" icon="mic" full={stacked} onPress={() => go('voice')}/>
-      </View>
-    </View>
-
-    <View style={s.week}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`This week, ${score}. Open Journey`}
-        onPress={() => go('journey')} style={({ pressed }) => [s.row, s.weekHeader, pressed && s.pressed]}>
-        <Text style={s.heading}>This week</Text>
-        <View style={s.score}>
-          <Text style={s.scoreText}>{score}</Text>
-          <Feather name="chevron-right" size={18} color={iris} />
-        </View>
-      </Pressable>
-      <View style={[s.days,width/fontScale<280&&s.wrappedDays]}>
-        {days.map(({ date, key, done, current }) => (
-          <View key={key} style={[s.day,width/fontScale<280&&s.wrappedDay]} accessible
-            accessibilityLabel={[
-              date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
-              current && 'today', done && 'checked in'
-            ].filter(Boolean).join(', ')}>
-            <View style={[s.circle, { width: circle, height: circle }, current && s.current, done && s.done]}>
-              {done && <Feather name="check" size={16} color="#FFF" />}
-            </View>
-            <Text style={[s.weekday, current && s.today]}>{date.toLocaleDateString('en-GB', { weekday: 'narrow' })}</Text>
-          </View>
-        ))}
-      </View>
-    </View>
-
-    {saved && open && <Pressable accessibilityRole="button" onPress={() => open(saved.moodId,saved)}
-      style={({ pressed }) => [s.line, pressed && s.pressed]}>
-      <View style={s.shortcutIcon}><Feather name="book-open" size={19} color={iris} /></View>
-      <Text style={[s.label, s.flex]}>Today’s Promise · {saved.ref}</Text>
-      <Feather name="chevron-right" size={20} color={muted} />
-    </Pressable>}
-    <Pressable accessibilityRole="button" onPress={() => go('live')}
-      style={({ pressed }) => [s.line, pressed && s.pressed]}>
-      <View style={s.shortcutIcon}><Feather name="radio" size={19} color={iris} /></View>
-      <Text style={[s.label, s.flex]}>{live ? 'Return to Ignite Live' : 'Join a live session'}</Text>
-      <Feather name="chevron-right" size={20} color={muted} />
     </Pressable>
+  </View>;
+}
+
+function Week({summary}) {
+  const {width,fontScale}=useWindowDimensions();
+  const narrow=(width-67)/fontScale<255;
+  const first=summary.feelings[0];
+  return <>
+    <View style={s.weekTitle} accessibilityLiveRegion="polite">
+      {first?<><Text style={s.emphasis}>{moodName(first.moodId)}</Text>
+        <Text style={[s.small,s.white]}>{'on '+first.count+' of '+summary.count+' check-in '+(summary.count===1?'day':'days')}</Text>
+      </>:<Text style={[s.body,s.white]}>No check-ins in the last 7 days.</Text>}
+    </View>
+    <View style={s.weekDays}>
+      {summary.days.map(({day,weekday,moodId})=><View key={day} style={s.weekDay} accessible
+        accessibilityLabel={dayLabel(day)+', '+(moodId?moodName(moodId):'no check-in')}>
+        <View style={s.dayIcon}>{moodId?<MoodFace id={moodId} inverse size={Math.min(35,(width-67)/7)}/>:
+          <View style={s.emptyDay}><View style={s.dash}/></View>}</View>
+        <Text style={s.weekLabel}>{weekday.slice(0,narrow?1:3)}</Text>
+      </View>)}
+    </View>
   </>;
 }
 
-function Shortcut({label,icon,full,onPress}) {
-  return <Pressable accessibilityRole="button" onPress={onPress}
-    android_ripple={{color:'#385098'}} style={({pressed})=>[s.shortcut,full&&s.fullShortcut,pressed&&s.pressed]}>
-    <Feather name={icon} size={17} color="#D9E3FF" />
-    <Text style={s.shortcutLabel}>{label}</Text>
-  </Pressable>;
+function Month({summary}) {
+  const {width,fontScale}=useWindowDimensions();
+  const compact=(width-88)/fontScale<226||summary.feelings.some(item=>moodName(item.moodId).length>11);
+  return <View accessibilityLiveRegion="polite">
+    <Text style={s.total}>{summary.count+(summary.count===1?' day':' days')+' checked in'}</Text>
+    {summary.feelings.map(({moodId,count},i)=><View key={moodId} style={[s.stat,compact&&s.statColumn]}>
+      <Text style={[s.small,s.white,!compact&&s.statName]}>{moodName(moodId)}</Text>
+      <View style={[s.meterRow,compact&&s.fillWidth]}>
+        <View style={s.track}><View style={[s.fill,{width:count/summary.count*100+'%',backgroundColor:barColors[i]}]}/></View>
+        <Text style={[s.small,s.white,s.count]}>{count}</Text>
+      </View>
+    </View>)}
+  </View>;
 }
 
-const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandMark: { backgroundColor: iris, borderRadius: 9, overflow: 'hidden' },
-  wordmark: { fontFamily: 'DMBold', fontSize: 19, letterSpacing: -.3, color: ink },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: mist, alignItems: 'center', justifyContent: 'center' },
-  intro: { gap:4, marginTop:10, marginBottom:6 },
-  date: { fontFamily:'DMSans', color: muted, fontSize:14, lineHeight:20 },
-  greeting: { fontFamily:'Newsreader', fontSize:25, lineHeight:32, letterSpacing:-.45, color:ink },
-  checkIn: { backgroundColor:'#17234C', borderRadius:26, padding:16, gap:10 },
-  checkInHeading: { flexDirection:'row', gap:14, alignItems:'center', marginBottom:4 },
-  scene: { width:65, height:65, borderRadius:15, overflow:'hidden', backgroundColor:ink },
-  shade: { ...StyleSheet.absoluteFill, backgroundColor:'#0713339E' },
-  question: { fontFamily:'Newsreader', fontSize:23, lineHeight:30, letterSpacing:-.3, color:'#FFF' },
-  shortcuts: { flexDirection:'row', gap:8 },
-  stack: { flexDirection:'column' },
-  shortcut: { flex:1, minHeight:48, flexDirection:'row', alignItems:'center', gap:8, paddingVertical:10,
-    paddingHorizontal:12, overflow:'hidden', borderRadius:13, backgroundColor:'#253765' },
-  fullShortcut: { flex:0, width:'100%' },
-  shortcutLabel: { flex:1, color:'#EDF2FF', fontFamily:'DMBold', fontSize:14, lineHeight:20 },
-  flex: { flex: 1 },
-  button: { minHeight:54, borderRadius:15, overflow:'hidden', backgroundColor:'#E8EDFF', flexDirection:'row',
-    alignItems:'center', gap:12, paddingVertical:10, paddingHorizontal:15 },
-  label: { fontFamily: 'DMBold', color: ink, fontSize: 16, lineHeight: 23, flexShrink:1 },
-  pressed: { opacity: .78 },
-  week: { borderWidth:1, borderColor:'#DDE5F7', borderRadius:21, paddingHorizontal:12, paddingBottom:12, backgroundColor:'#F7F9FF' },
-  weekHeader: { minHeight:48, paddingVertical:6 },
-  heading: { fontFamily:'DMBold', fontSize:17, lineHeight:23, color:ink },
-  score: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  scoreText: { fontFamily: 'DMBold', fontSize: 15, color: iris, fontVariant:['tabular-nums'] },
-  days: { flexDirection:'row', rowGap:8 },
-  wrappedDays: { flexWrap:'wrap' },
-  day: { flex:1, alignItems:'center', gap:3 },
-  wrappedDay: { minWidth:'24%', flexGrow:0 },
-  circle: { backgroundColor:'#E7EDFA', borderRadius:99, alignItems:'center', justifyContent:'center' },
-  current: { borderWidth: 1.5, borderColor: iris },
-  done: { backgroundColor: iris },
-  weekday: { fontFamily: 'DMSans', fontSize: 13, color: muted },
-  today: { fontFamily: 'DMBold', color: iris },
-  line: { flexDirection:'row', alignItems:'center', borderWidth:1, borderColor:'#DDE5F7', borderRadius:19,
-    minHeight:60, gap:12, paddingVertical:10, paddingHorizontal:12, backgroundColor:'#FFFFFF' },
-  shortcutIcon: { width:37, height:37, borderRadius:12, alignItems:'center', justifyContent:'center', backgroundColor:mist }
+function RecapCard({entries,today}) {
+  const {width}=useWindowDimensions();
+  const [period,setPeriod]=useState('week');
+  const summary=useMemo(()=>dashboardSummary(entries,period,today),[entries,period,today]);
+  const start=useRef(null);
+  // Let vertical movement reach the page scroll view. This card only takes
+  // ownership of deliberate horizontal swipes, with buttons as a second input.
+  function direction({nativeEvent:e},threshold) {
+    if(!start.current)return 0;
+    const dx=e.pageX-start.current.x,dy=e.pageY-start.current.y;
+    return Math.abs(dx)>=threshold&&Math.abs(dx)>Math.abs(dy)*1.5?Math.sign(dx):0;
+  }
+  return <View style={s.recap}
+    onTouchStart={({nativeEvent:e})=>{start.current={x:e.pageX,y:e.pageY};}}
+    onMoveShouldSetResponder={event=>!!direction(event,12)}
+    onResponderTerminate={()=>{start.current=null;}}
+    onResponderRelease={event=>{
+      const swipe=direction(event,36);
+      if(swipe)setPeriod(swipe<0?'month':'week');
+      start.current=null;
+    }}>
+    <View style={s.recapHeader}>
+      <Text style={[s.white,s.cardTitle]} accessibilityRole="header">Your feelings</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Recap period" style={s.segment}>
+        {['week','month'].map(key=><Pressable key={key} onPress={()=>setPeriod(key)}
+          accessibilityRole="radio" accessibilityState={{checked:period===key}}
+          accessibilityLabel={key==='week'?'7 days':'30 days'}
+          hitSlop={{top:6,bottom:6}} style={p=>[s.period,width<350&&s.narrowPeriod,period===key&&s.chosen,pressed(p)]}>
+          <Text style={[s.periodText,period===key&&s.blue]}>{key==='week'?'7 days':'30 days'}</Text>
+        </Pressable>)}
+      </View>
+    </View>
+    {period==='week'?<Week summary={summary}/>:<Month summary={summary}/>}
+  </View>;
+}
+
+function Activities({go,live,onGoLive,busy}) {
+  const {width,fontScale}=useWindowDimensions();
+  const compact=(width-48)/fontScale<303;
+  const items=[
+    ['Headphones','Music',()=>go('listen')],
+    ['Radio',live?'Return to Live':'Go live',live?()=>go('live'):onGoLive||(()=>go('live')),
+      live?'Return to Ignite Live':onGoLive?'Go live':'Join a live session'],
+    ['BookHeart','Pray',()=>go('prayer')],
+  ];
+  return <View style={s.activities}>
+    {items.map(([icon,name,press,label])=><Pressable key={icon} disabled={busy}
+      onPress={press} accessibilityRole="button" accessibilityLabel={label||name}
+      style={p=>[s.activity,compact&&s.column,pressed(p)]}>
+      <Glyph name={icon} size={21}/>
+      <Text style={[s.body,s.center,s.shrink]}>{name}</Text>
+    </Pressable>)}
+  </View>;
+}
+
+function SoFar({entry,first,openEntry,go,busy,synced,reading}) {
+  const feeling=entry&&moodName(entry.moodId);
+  const time=entryTime(entry?.createdAt);
+  return <View>
+    <Section title="Today so far" action="Open journey" label="Open my journey" press={()=>go('journey')} busy={busy}/>
+    {entry?<Pressable accessibilityRole="button" accessibilityLabel={'Felt '+feeling.toLowerCase()+(time?' at '+time:'')}
+      accessibilityHint="Open this check-in’s Promise"
+      disabled={busy} onPress={()=>openEntry(entry)} style={pressed}>
+      <View style={s.event}>
+        <Glyph name="Heart" color={muted}/>
+        <Text style={[s.eventText,s.grow]}>{'Felt '+feeling.toLowerCase()}</Text>
+        {!!time&&<Text style={s.time}>{time}</Text>}
+      </View>
+      {first&&<View style={s.saved}>
+        <Glyph name="Check" size={17}/>
+        <Text style={s.link}>{synced?'Saved to your journey':'Saved for this session'}</Text>
+      </View>}
+    </Pressable>:<Pressable onPress={()=>go('check')} disabled={busy} accessibilityRole="button"
+      accessibilityLabel={first?'Start your first check-in':'Check in for today'}
+      style={p=>[s.event,s.first,pressed(p)]}>
+      <Glyph name="CalendarDays" color={muted} size={24}/>
+      <Text style={[s.body,s.soft,s.grow]}>{first?'Your first check-in will appear here.':'No check-in yet today.'}</Text>
+    </Pressable>}
+    {!!reading&&<Pressable accessibilityRole="button" accessibilityLabel={'Read '+reading.title}
+      onPress={reading.onOpen}
+      disabled={busy} style={p=>[s.event,pressed(p)]}>
+      <Glyph name="BookOpen" color={muted}/>
+      <View style={[s.row,s.grow,s.reading]}>
+        <Text style={[s.eventText,s.grow]}>{'Read '+reading.title}</Text>
+        <Text style={s.time}>{entryTime(reading.createdAt)}</Text>
+      </View>
+    </Pressable>}
+  </View>;
+}
+
+export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
+  onQuickCheck,onEditProfile,onGoLive,bookmarked,onBookmark,onReadPromise,before,lockedCount,
+  synced=true,today=localDay(),reading}) {
+  const {width}=useWindowDimensions();
+  const hour=new Date().getHours();
+  const greeting=hour<12?'morning':hour<18?'afternoon':'evening';
+  const firstName=name?.trim().split(/\s+/)[0];
+  const saved=entries.find(row=>row.day===today);
+  const first=firstJourneyEligible(entries,today,lockedCount,before);
+  const history=entries.some(row=>row.day<=today);
+  const read=onReadPromise||(()=>open?open(promise.id):go('psalm'));
+  const inspect=openEntry||(entry=>open?open(entry.moodId,entry):go('journey'));
+  return <View style={s.page}>
+    <View style={s.welcome}>
+      <View style={s.grow}>
+        <Text style={[s.small,s.soft]}>{dayLabel(today)}</Text>
+        <Text accessibilityRole="header" style={[s.greeting,width<350&&s.narrowGreeting]}>
+          {'Good '+greeting+(firstName?', '+firstName:'')}
+        </Text>
+      </View>
+      <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={onEditProfile?'Edit profile':'Your account'}
+        onPress={onEditProfile||(()=>go('you'))} style={p=>[s.avatar,pressed(p)]}>
+        {firstName?<Text style={s.initial}>{Array.from(firstName)[0].toLocaleUpperCase()}</Text>:
+          <Glyph name="UserRound" size={22}/>}
+        <View style={s.edit}><Glyph name="Pencil" size={10} strokeWidth={2} color={white}/></View>
+      </Pressable>
+    </View>
+    <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
+    <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
+    {showScore&&history&&!first?<RecapCard today={today} entries={entries}/>:
+      <DailyPromise onReadPromise={read} onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>}
+    <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
+    <SoFar entry={saved} first={first} go={go} openEntry={inspect} busy={busy} synced={synced}
+      reading={reading?.day===today?reading:null}/>
+    {miniPlayer}
+  </View>;
+}
+
+export function FirstJourney({entries=[],today=localDay(),go,busy,onQuickCheck,openEntry,onReflect,onHistory,
+  bookmarked,onReadPromise}) {
+  const {width,fontScale}=useWindowDimensions();
+  const entry=entries.find(row=>row.day===today);
+  const days=weekEnding(today);
+  const first=days[0].day;
+  const range=Number(first.slice(8))+(first.slice(0,7)===today.slice(0,7)?'':' '+monthName(first).slice(0,3))+' – '+Number(today.slice(8));
+  const inspect=()=>openEntry(entry);
+  return <View style={[s.page,s.journey]}>
+    <View style={s.row}>
+      <View style={s.grow}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to Today" disabled={busy}
+          onPress={()=>go('today')} style={p=>[s.back,pressed(p)]}>
+          <Glyph name="ChevronLeft" size={22} color={ink}/>
+        </Pressable>
+      </View>
+      <Text style={[s.heading,s.center]} accessibilityRole="header">Journey</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="History" disabled={busy}
+        accessibilityHint="Browse the calendar, journal, music and Scripture"
+        onPress={onHistory||(()=>go('history'))} style={p=>[s.grow,s.linkAction,pressed(p)]}>
+        {width/fontScale<245?<Glyph name="CalendarDays" size={21}/>:<Text style={s.link}>History</Text>}
+      </Pressable>
+    </View>
+    <View style={s.month}>
+      <Text style={[s.dateTitle,s.shrink]}>{monthName(today)}</Text>
+      <Text style={[s.small,s.soft]}>{range}</Text>
+    </View>
+    <View style={s.calendar}>
+      {days.map(item=><View key={item.day} accessible accessibilityLabel={dayLabel(item.day)}
+        style={[s.date,width/fontScale<265&&s.wrapDate,item.day===today&&s.current]}>
+        <Text style={[s.dateLetter,item.day===today&&s.white]}>{item.weekday[0]}</Text>
+        <Text style={[s.body,item.day===today&&s.white]}>{Number(item.day.slice(8))}</Text>
+      </View>)}
+    </View>
+    <Text style={[s.body,s.soft,s.when]}>{dayLabel(today)}</Text>
+    <Text style={s.question}>{entry?'Your first check-in':'How are you feeling?'}</Text>
+    {entry?<><Pressable accessibilityRole="button" disabled={busy} onPress={inspect}
+      accessibilityLabel={moodName(entry.moodId)+(entryTime(entry.createdAt)?' at '+entryTime(entry.createdAt):'')}
+      accessibilityHint="Open this check-in’s Promise" style={p=>[s.firstEntry,pressed(p)]}>
+      <MoodFace id={entry.moodId} size={48}/>
+      <View style={[s.grow,s.detail]}>
+        <Text style={s.heading}>{moodName(entry.moodId)}</Text>
+        {!!entryTime(entry.createdAt)&&<Text style={[s.small,s.soft]}>{entryTime(entry.createdAt)}</Text>}
+      </View>
+      <Glyph name="ChevronRight" size={17}/>
+    </Pressable>
+    <Text style={[s.body,s.soft,s.description]}>Read the verse for this check-in or write a few words about your day.</Text>
+    </>:<>
+      <Text style={[s.intro,s.soft]}>Choose a feeling to start your Journey.</Text>
+      <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
+    </>}
+    <View style={s.footer}>
+      {bookmarked&&<Pressable onPress={onReadPromise} disabled={busy} accessibilityRole="button"
+        accessibilityLabel={'Saved verse, '+promise.ref} style={p=>[s.savedVerse,pressed(p)]}>
+        <Text style={[s.link,s.grow]}>{'Saved     ·     '+promise.ref}</Text><Glyph name="ChevronRight" size={17}/>
+      </Pressable>}
+      <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={entry?'Write a reflection':'See all feelings'}
+        onPress={entry?()=>onReflect?onReflect(entry):inspect():()=>go('check')}
+        style={p=>[s.action,entry&&s.current,pressed(p)]}>
+        <Text style={[s.actionText,entry&&s.white]}>{entry?'Write a reflection':'See all feelings'}</Text>
+      </Pressable>
+    </View>
+  </View>;
+}
+
+const text={fontFamily:'DMSans',fontWeight:'400',color:ink,letterSpacing:-.3};
+const serif={fontFamily:'Newsreader',fontWeight:'400',letterSpacing:-.7,color:ink};
+const body={...text,fontSize:15,lineHeight:21};
+const small={...text,fontSize:14,lineHeight:20};
+const row={flexDirection:'row',alignItems:'center'};
+const card={backgroundColor:blue,borderRadius:24,minHeight:207,marginVertical:24,paddingHorizontal:20};
+const s=StyleSheet.create({
+  page:{width:'100%',maxWidth:512,alignSelf:'center',paddingHorizontal:4,paddingTop:12},
+  row:{...row,gap:9},grow:{flex:1},shrink:{flexShrink:1},center:{textAlign:'center'},
+  white:{color:white},soft:{color:muted},blue:{color:link},pressed:{opacity:.68},
+  body,small,heading:{...text,fontSize:18,lineHeight:24,letterSpacing:-.6,flexShrink:1},
+  welcome:{...row,justifyContent:'space-between',gap:12,marginBottom:23},
+  greeting:{...text,fontSize:27,lineHeight:34,letterSpacing:-1.15,marginTop:7},
+  narrowGreeting:{fontSize:23,letterSpacing:-.8},
+  avatar:{alignItems:'center',justifyContent:'center',width:50,minHeight:50,borderRadius:25,backgroundColor:'#E8EBFF'},
+  initial:{...serif,color:link,fontSize:21.6,letterSpacing:-.5},
+  edit:{position:'absolute',bottom:-1,right:-1,backgroundColor:ink,borderRadius:11,borderWidth:2,borderColor:white,
+    width:21,height:21,justifyContent:'center',alignItems:'center'},
+  section:{...row,justifyContent:'space-between',flexWrap:'wrap',minHeight:44,columnGap:10},
+  linkAction:{...row,gap:5,minHeight:44,justifyContent:'flex-end'},
+  link:{...small,color:link,flexShrink:1},
+  choices:{...row,flexWrap:'wrap',marginHorizontal:-8,marginTop:8,justifyContent:'center',rowGap:16},
+  choice:{alignItems:'center',width:'20%',gap:9},
+  largeChoice:{minWidth:'33%',flexGrow:1,flexBasis:85},
+  faceLabel:{...text,fontSize:13.5,lineHeight:19,textAlign:'center'},
+  narrowLabel:{fontSize:13},
+  promise:{...card,paddingTop:10,paddingBottom:25,paddingHorizontal:21},
+  bookmark:{width:44,height:44,justifyContent:'center',alignItems:'center',marginRight:-7},
+  verse:{flexGrow:1,justifyContent:'space-between',paddingTop:10,gap:18},
+  verseText:{...serif,fontSize:22.5,lineHeight:30,color:white,maxWidth:292},
+  readRow:{...row,flexWrap:'wrap',gap:8,justifyContent:'space-between'},
+  recap:{...card,paddingTop:16,paddingBottom:19},
+  recapHeader:{...row,justifyContent:'space-between',gap:10,flexWrap:'wrap',marginRight:-2},
+  cardTitle:{...text,fontSize:16,lineHeight:23,color:white},
+  segment:{...row,flexWrap:'wrap',padding:3,backgroundColor:'#2F36BC',borderRadius:20},
+  period:{minHeight:32,minWidth:67,paddingHorizontal:10,borderRadius:16,alignItems:'center',justifyContent:'center'},
+  narrowPeriod:{minWidth:58,paddingHorizontal:5},
+  periodText:{...text,fontSize:13.5,lineHeight:19,color:white,textAlign:'center'},
+  chosen:{backgroundColor:white},
+  weekTitle:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:20,marginTop:10,minHeight:40,justifyContent:'flex-start'},
+  emphasis:{...serif,fontSize:26,lineHeight:35,color:white,letterSpacing:-.8},
+  weekDays:{...row,marginTop:19,marginHorizontal:-6},
+  weekDay:{flex:1,alignItems:'center',gap:7},
+  dayIcon:{height:35,alignItems:'center',justifyContent:'center'},
+  emptyDay:{height:25,width:25,borderRadius:13,backgroundColor:'#5C64F0',alignItems:'center',justifyContent:'center'},
+  dash:{height:1.5,width:7,backgroundColor:white,borderRadius:1},
+  weekLabel:{...text,fontSize:12.5,lineHeight:18,color:white,textAlign:'center'},
+  total:{...serif,fontSize:19,lineHeight:25,letterSpacing:-.55,marginTop:7,marginBottom:3,color:white},
+  stat:{...row,minHeight:32,gap:6},
+  statColumn:{flexDirection:'column',alignItems:'flex-start',marginTop:8},
+  statName:{width:84},meterRow:{...row,flex:1,gap:10},
+  fill:{height:7,borderRadius:4},
+  track:{flex:1,height:7,borderRadius:4,backgroundColor:'#6068EF'},
+  count:{minWidth:26,textAlign:'right'},fillWidth:{width:'100%',flex:0},
+  activities:{...row,alignItems:'stretch',gap:9,marginBottom:20},
+  activity:{...row,gap:9,justifyContent:'center',minHeight:52,flex:1,borderRadius:16,backgroundColor:surface,padding:6},
+  column:{flexDirection:'column',gap:5},
+  event:{...row,paddingHorizontal:3,gap:17,minHeight:51},
+  first:{paddingHorizontal:7,gap:15,minHeight:95},
+  eventText:{...text,fontSize:15.5,lineHeight:22},
+  time:{...text,fontSize:13.5,lineHeight:19,color:muted},
+  reading:{minHeight:51,borderTopColor:'#DCE0EB',borderTopWidth:1},
+  saved:{...row,paddingLeft:44,gap:9,minHeight:38},
+
+  journey:{flexGrow:1,paddingTop:6,paddingBottom:10},
+  back:{height:44,width:44,alignItems:'center',justifyContent:'center',backgroundColor:surface,borderRadius:22},
+  month:{...row,marginTop:37,justifyContent:'space-between',flexWrap:'wrap',gap:12},
+  dateTitle:{...serif,fontSize:22,lineHeight:30},
+  calendar:{...row,justifyContent:'space-between',flexWrap:'wrap',rowGap:6,marginTop:23},
+  date:{width:'12%',borderRadius:22,minHeight:75,justifyContent:'center',alignItems:'center',gap:10,paddingVertical:8},
+  current:{backgroundColor:blue},wrapDate:{width:'24%'},
+  dateLetter:{...text,fontSize:13,lineHeight:18,color:muted},
+  when:{marginTop:45},question:{...serif,fontSize:23,lineHeight:31,marginTop:22},
+  firstEntry:{...row,paddingHorizontal:18,marginTop:22,gap:20,minHeight:114,paddingVertical:12,
+    backgroundColor:'#F0F2FF',borderRadius:21},
+  detail:{gap:8},description:{lineHeight:24,marginTop:35},
+  intro:{...text,fontSize:16,lineHeight:22,marginTop:17,marginBottom:33},
+  footer:{marginTop:'auto',paddingTop:16,gap:9},
+  action:{backgroundColor:surface,minHeight:55,borderRadius:28,alignItems:'center',justifyContent:'center',padding:10},
+  actionText:{...text,fontSize:16,lineHeight:22,textAlign:'center'},
+  savedVerse:{...row,minHeight:44,paddingHorizontal:20,borderRadius:15,backgroundColor:surface},
 });

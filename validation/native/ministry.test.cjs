@@ -178,14 +178,14 @@ test('native You enters and leaves Minister inbox and sends only an authenticate
   const version='terms-2026-12-14';
   const app=await mount(t,{platform:'android',signedIn:true,respond:({url,method,headers})=>{
     assert.equal(headers.authorization,'Bearer test-token');
-    if(url==='/v1/me')return Response.json({sync:true,history:[],profile:{},journalLimit:140,adFree:false,access:'free'});
-    if(url==='/v1/operations')return Response.json({version,consent:{version},resources:[],ministers:[],requests:[]});
+    if(url==='/v1/me')return Response.json({sync:true,history:[],profile:{name:'Ada',age:32,gender:'undisclosed'},journalLimit:140,adFree:false,access:'free'});
+    if(url==='/v1/operations')return Response.json({workspaces:['ministry'],version,consent:{version},resources:[],ministers:[],requests:[]});
     assert.equal(url,'/v1/ministry');
     assert.equal(method,'GET');
     return Response.json({cases:[],resources:[]});
   }});
   assert.equal(app.calls.some(call=>call.url==='/v1/ministry'),false);
-  await app.tap('You');
+  await app.tap('you');await app.tap('Account settings');
   await app.tap('Minister inbox');
   app.has('Your assignments');
   assert.equal(app.calls.filter(call=>call.url==='/v1/ministry').length,1);
@@ -193,4 +193,68 @@ test('native You enters and leaves Minister inbox and sends only an authenticate
   app.has('Console');
   app.has('Minister inbox');
   assert.equal(app.links.length,0);
+});
+
+test('unassigned members can apply from settings without reaching the staff inbox or Console',async t=>{
+  const app=await mount(t,{signedIn:true,respond:({url,method,body})=>{
+    if(url==='/v1/me')return Response.json({sync:true,profile:{name:'Ada',age:34,gender:'female'},history:[],journalLimit:140});
+    if(url==='/v1/operations')return Response.json({version:'v1',consent:{version:'v1'},workspaces:[]});
+    assert.equal(url,'/v1/ministry');
+    assert.equal(method,'POST');
+    assert.deepEqual(body,{action:'application'});
+    return Response.json({application:null});
+  }});
+  await app.tap('you');await app.tap('Account settings');
+  assert.doesNotMatch(app.screen(),/Minister inbox|Mobile Console/);
+  await app.tap('Ministry application');
+  app.has('Ministry or church');
+  assert.doesNotMatch(app.screen(),/Your assignments|Share a resource/);
+  await app.back();app.has('Account settings');
+  assert.equal(app.calls.filter(c=>c.url==='/v1/ministry').length,1);
+});
+
+test('a pending minister accepts induction before staff navigation appears and the inbox stays closed until selected',async t=>{
+  let accepted=false,read=0;
+  const refresh=Promise.withResolvers();
+  const app=await mount(t,{signedIn:true,respond:({url,method,body})=>{
+    if(url==='/v1/me')return Response.json({sync:true,profile:{name:'Ada',age:34,gender:'female'},history:[],journalLimit:140});
+    if(url==='/v1/operations')return accepted?refresh.promise:Response.json({
+      version:'v1',consent:{version:'v1'},workspaces:[],ministryInvitation:true
+    });
+    assert.equal(url,'/v1/ministry');
+    if(method==='GET'){
+      if(!accepted)return Response.json({invitation:{id,name:'Ada',ministry:'River Church',days:30}});
+      read++;return Response.json({cases:[row('open')],resources:[]});
+    }
+    assert.deepEqual(body,{action:'acceptInvite',id,induction:true});
+    accepted=true;
+    return Response.json({scope:'minister'});
+  }});
+  await app.tap('you');await app.tap('Account settings');
+  assert.doesNotMatch(app.screen(),/Minister inbox|Mobile Console/);
+  await app.tap('Ministry application');app.has('Ministry invitation');
+  assert.ok(app.disabled('Accept invitation'));
+  await app.tap('I completed safeguarding induction and agree to the ministry code of conduct.');
+  let pending;
+  await act(async()=>{
+    const accept=app.root.findAllByType('Pressable').find(button=>
+      button.findAllByType('Text').some(text=>text.children.includes('Accept invitation')));
+    pending=accept.props.onPress();
+  });
+  assert.ok(app.disabled('Back'));
+  await app.back();
+  assert.doesNotMatch(app.screen(),/Account settings|Minister inbox/);
+  await act(async()=>{
+    refresh.resolve(Response.json({version:'v1',consent:{version:'v1'},workspaces:['ministry']}));
+    await pending;
+  });
+  app.has('Ministry invitation accepted.');
+  assert.equal(read,0);
+  await app.tap('Back to account settings');app.has('Mobile Console');
+  assert.doesNotMatch(app.screen(),/Ministry application/);
+  await app.tap('Minister inbox');app.has('Your assignments');
+  assert.equal(read,1);
+  await app.back();await app.tap('Mobile Console');
+  app.has('Minister inbox');
+  assert.doesNotMatch(app.screen(),/Technical support|Safeguarding|Independent reviewer/);
 });

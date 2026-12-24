@@ -6,11 +6,11 @@ const { mount } = require('./harness.cjs');
 const version = 'phase-one-test-notices';
 
 function memberProfile() {
-  return Response.json({ access: 'free', sync: true, profile: {}, history: [], journalLimit: 140 });
+  return Response.json({ access: 'free', sync: true, profile: {name:'Ada',age:32,gender:'undisclosed'}, history: [], journalLimit: 140 });
 }
 
-function notices(consent) {
-  return Response.json({ version, consent, resources: [], ministers: [], requests: [] });
+function notices(consent,workspaces=[]) {
+  return Response.json({ version, consent, workspaces, resources: [], ministers: [], requests: [] });
 }
 
 test('notices recover from a load failure and require a confirmed save before opening the member app', async t => {
@@ -41,7 +41,7 @@ test('notices recover from a load failure and require a confirmed save before op
   assert.equal(app.root.findAllByProps({ accessibilityRole: 'tab' }).length, 0);
   assert.equal(app.disabled('Continue'), false);
   await app.tap('Continue');
-  app.has('How is your heart');
+  app.has('How are you feeling?');app.has('Open journey');
   assert.equal(saves, 2);
 });
 
@@ -57,7 +57,7 @@ test('Host Studio handles pending, empty and denied list responses and can recov
     return response;
   } });
 
-  await app.tap('You');
+  await app.tap('you');await app.tap('Account settings');
   await app.tap('Host studio');
   app.has('Loading gatherings…');
   assert.ok(app.disabled('Loading gatherings…'));
@@ -89,7 +89,7 @@ test('a minister refreshes an uncertain acceptance instead of submitting the mut
   const app = await mount(t, { signedIn: true, platform: 'android', respond: ({ url, method, body, headers }) => {
     assert.equal(headers.authorization, 'Bearer test-token');
     if (url === '/v1/me') return memberProfile();
-    if (url === '/v1/operations') return notices({ version });
+    if (url === '/v1/operations') return notices({ version },['ministry']);
     assert.equal(url, '/v1/ministry');
     if (method === 'GET') return Response.json({ cases: [{ id, status: accepted ? 'accepted' : 'open', message }] });
     assert.deepEqual(body, { action: 'accept', id });
@@ -98,7 +98,7 @@ test('a minister refreshes an uncertain acceptance instead of submitting the mut
     return Response.json({}, { status: 503 });
   } });
 
-  await app.tap('You');
+  await app.tap('you');await app.tap('Account settings');
   await app.tap('Minister inbox');
   await app.tap('Request 12345678');
   assert.ok(!app.screen().includes(message));
@@ -127,7 +127,7 @@ test('host controls disappear when authority is revoked and return after a succe
       Response.json({}, { status: 403 });
   } });
 
-  await app.tap('You');
+  await app.tap('you');await app.tap('Account settings');
   await app.tap('Host studio');
   await app.tap('Host a session');
   await app.input(room.title);
@@ -154,7 +154,8 @@ test('billing errors can be retried without exposing a subscription or checkout 
     return plan;
   } });
 
-  await app.tap('You');
+  await app.tap('you');await app.tap('Account settings');
+  await app.tap('Plan and billing');
   await app.tap('Plan details');
   app.has('Couldn’t verify your plan. Please try again.');
   assert.doesNotMatch(app.screen(), /Manage with Google Play/);
@@ -176,7 +177,7 @@ test('partner recovery hides stale sharing actions and preserves the option to s
     return partner;
   } });
 
-  await app.tap('You');
+  await app.tap('you');await app.tap('Account settings');
   await app.tap('Prayer partners');
   app.has('Couldn’t confirm your partnership.');
   partner = Response.json({ consentRequired: true, links: [{ id: 'partner', name: 'Synthetic partner', owner: true }] });
@@ -188,4 +189,64 @@ test('partner recovery hides stale sharing actions and preserves the option to s
   await app.tap('Refresh partners');
   app.has('I have an invitation');
   assert.doesNotMatch(app.screen(), /Synthetic partner|Review the current terms/);
+});
+
+test('first profile survives notice review and a lost readback, confirms consent once, then reaches device setup and the named dashboard',async t=>{
+  const profile={name:'Ava',age:16,gender:'female'};
+  const writes=[];
+  let readCount=0;
+  const app=await mount(t,{signedIn:true,respond:({url,method,body})=>{
+    if(url==='/v1/operations'){
+      if(method==='GET')return notices({version:'previous',training:true});
+      assert.equal(method,'POST');
+      assert.deepEqual(body,{action:'consent',version,accepted:true,privacy:true,training:true});
+      writes.push('consent');
+      return Response.json({version,training:true});
+    }
+    if(url==='/v1/me?access=1')return Response.json({access:'free',sync:true,history:[],profile:{},journalLimit:140});
+    assert.equal(url,'/v1/me');
+    if(method==='PUT'){
+      assert.deepEqual(body,{profile});
+      writes.push('profile');
+      return Response.json({profile});
+    }
+    assert.equal(method,'GET');
+    if(++readCount===2)return Response.json({},{status:503});
+    return Response.json({access:'free',sync:true,profile:readCount===1?{}:profile,history:[],journalLimit:140});
+  }});
+  const field=label=>app.root.findByProps({accessibilityLabel:label});
+  const edit=(label,value)=>act(async()=>field(label).props.onChangeText(value));
+  app.has('What should we call you?');
+  assert.ok(app.disabled('Finish setting up'));
+  await edit('First name','Ava');
+  await edit('Age','16');
+  await app.tap('Female');
+  await app.tap('Terms');
+  assert.equal(app.root.findAllByType('Modal').length,1);
+  await app.setAppState('inactive');
+  assert.equal(app.root.findAllByType('Modal').length,0);
+  await app.setAppState('active');
+  await app.tap('Close notice');
+  await app.tap('the Privacy Notice.');
+  await app.tap('Close notice');
+  assert.equal(field('First name').props.value,'Ava');
+  assert.equal(field('Age').props.value,'16');
+  assert.equal(field('Female').props.accessibilityState.checked,true);
+  assert.deepEqual(writes,[]);
+  assert.ok(app.disabled('Finish setting up'));
+  await app.tap('I agree to the Terms and have read the Privacy Notice');
+  await app.tap('Finish setting up');
+  app.has('We couldn’t confirm your account details.');
+  assert.equal(app.root.findAllByProps({accessibilityRole:'tab'}).length,0);
+  assert.equal(field('First name').props.value,'Ava');
+  await app.tap('Finish setting up');
+  assert.deepEqual(writes,['consent','profile','profile']);
+  app.has('Keep Promises private');
+  await app.tap('Skip for now');
+  app.has(', Ava');
+  app.has('How are you feeling?');
+  await app.tap('you');await app.tap('Edit profile');
+  assert.equal(field('First name').props.value,'Ava');
+  assert.equal(field('Age').props.value,'16');
+  assert.equal(field('Female').props.accessibilityState.checked,true);
 });

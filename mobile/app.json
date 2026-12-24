@@ -16,10 +16,24 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.onenetservers.ignitepromises"
+      "package": "com.onenetservers.ignitepromises",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "plugins": [
+      ["expo-splash-screen", {"backgroundColor": "#4148E8"}],
+      "expo-notifications",
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to unlock Promises on this phone."
+        }
+      ],
       "@clerk/expo",
       "expo-font",
       [
@@ -27,7 +41,7 @@
         {
           "microphonePermission": "Allow Promises to use the microphone for voice check-ins and Live broadcasts.",
           "recordAudioAndroid": true,
-          "enableBackgroundPlayback": false,
+          "enableBackgroundPlayback": true,
           "enableBackgroundRecording": false
         }
       ]

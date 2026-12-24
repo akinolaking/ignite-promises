@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Action, grey, styles } from './LiveControls';
 import { PhoneBroadcast } from './PhoneBroadcast';
+import { RoomMusic,stopRoomMusic } from './RoomMusic';
 
 const roomCode=/^[A-Z0-9]{6}$/;
 const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -99,6 +100,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   const taskRef=useRef(null), commandRef=useRef(null), confirmedRole=useRef(false);
   const [phone,setPhone]=useState('idle'),[phoneStop,setPhoneStop]=useState(0);
   const phoneMode=useRef('idle');
+  const [music,setMusic]=useState('idle'),[monitor,setMonitor]=useState(false);
   const code=room.code;
   const {api}=account;
 
@@ -210,7 +212,12 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   const ownControls=host&&role!==null;
   const canManage=ownControls||!host&&role?.accepted===true;
   const phoneActive=['permission','starting','live'].includes(phone);
+  // Retire a paused local player's lock-screen controls before opening the
+  // microphone. A headset button must never restart music behind a live mic.
+  useEffect(()=>{if(phoneActive)stopRoomMusic();},[phoneActive]);
+  const musicActive=music!=='idle';
   const phoneAvailable=room.phoneRelayAvailable===true&&['android','ios'].includes(Platform.OS);
+  const canShareMusic=phoneAvailable&&account.adFree===true&&!!account.userId;
   const knownPass=keys.current.access?.code===code&&Date.parse(room.passUntil)>Date.now();
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.title}>{host?'Manage gathering':'Co-host access'}</Text>
@@ -267,21 +274,29 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       {role&&<Action disabled={busy} label="Revoke co-host access" subtle
         onPress={()=>confirm('Revoke co-host access?','This invalidates the invitation and withdraws the role.','Revoke',()=>act('revokeRole'))}/>}
     </>}
+    {ownControls&&!phoneAvailable&&<Text style={styles.note}>
+      {account.adFree?'Music sharing is unavailable for this gathering. Your music stays on this phone.':'Sharing an instrumental with a gathering requires Pro.'}
+    </Text>}
     {ownControls&&(room.relayAvailable||room.relayActive||phoneAvailable)&&<>
       <Text accessibilityRole="header" style={styles.bold}>Audio outputs</Text>
-      <Text style={styles.note}>{phoneAvailable?'Broadcast from the phone microphone or connect an external Icecast 2 encoder.':
+      <Text style={styles.note}>{phoneAvailable?'Share an original instrumental, use the phone microphone or connect an external encoder.':
         'Broadcast online with a compatible external Icecast 2 encoder using HTTPS PUT and MP3.'}</Text>
       {(room.relayAvailable||phoneAvailable)&&<Choice label="I have permission to broadcast this audio" value={licensed}
-        disabled={busy||phoneActive} onPress={()=>setLicensed(!licensed)}/>}
-      {phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} disabled={busy||room.relayActive&&!phoneActive}
+        disabled={busy||phoneActive||musicActive} onPress={()=>setLicensed(!licensed)}/>}
+      {phoneAvailable&&!canShareMusic&&<Text style={styles.note}>A Pro account is required to share music.</Text>}
+      {canShareMusic&&<RoomMusic host api={api} room={room} licensed={licensed}
+        disabled={busy||phoneActive||!!room.relayActive&&!musicActive} stopVersion={phoneStop}
+        onPlaying={setMonitor} onStatus={setMusic} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
+      {phoneAvailable&&monitor&&<Text style={styles.note}>Pause your music to use the microphone.</Text>}
+      {phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} disabled={busy||monitor||musicActive||room.relayActive&&!phoneActive}
         stopVersion={phoneStop} onStatus={phoneStatus} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
       {room.relayAvailable&&<>
-        <Action label={room.relayActive?'Replace encoder key':phoneAvailable?'Prepare external encoder':'Prepare device'} disabled={busy||!licensed||phoneActive} onPress={()=>{
+        <Action label={room.relayActive?'Replace encoder key':phoneAvailable?'Prepare external encoder':'Prepare device'} disabled={busy||!licensed||phoneActive||musicActive} onPress={()=>{
           const open=()=>act('openRelay',{licensed:true});
           return room.relayActive?confirm('Replace encoder key?','This disconnects the current encoder.','Replace',open):open();
         }}/>
       </>}
-      {room.relayActive&&!phoneActive&&<Action disabled={busy} label="Stop device relay" subtle onPress={()=>confirm('Stop the device relay?','People can stay in the gathering.','Stop relay',()=>act('closeRelay'))}/>}
+      {room.relayActive&&!phoneActive&&!musicActive&&<Action disabled={busy} label="Stop device relay" subtle onPress={()=>confirm('Stop the device relay?','People can stay in the gathering.','Stop relay',()=>act('closeRelay'))}/>}
       {!!encoder&&<>
         <Text selectable style={styles.note}>{encoder.url}</Text>
         <Text style={styles.note}>Username · source</Text>

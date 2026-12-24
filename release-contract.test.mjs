@@ -5,10 +5,10 @@ import {contract} from './scripts/contracts.mjs';
 const read=p=>readFileSync(p,'utf8');
 const api=contract();
 test('actions have exact payload alternatives and scoped security',()=>{
-  for(const route of ['partners','account','operations','ministry','cockpit','live']){
+  for(const route of ['partners','account','operations','ministry','cockpit','live','reviews']){
     const op=api.paths['/v1/'+route].post;
     const list=op.requestBody.content['application/json'].schema.oneOf;
-    assert.ok(list.length>=4);
+    assert.ok(list.length>=(route==='reviews'?3:4));
     assert.equal(new Set(list.map(spec=>spec.title)).size,list.length);
     assert.ok(op.responses[409]&&op.responses[429]);
     if(route!=='live')assert.deepEqual(op.security,[{member:[]}]);
@@ -37,6 +37,15 @@ test('consent, privacy and release links stay aligned',()=>{
 const success=operation=>operation.responses[200].content['application/json'].schema;
 const variants=operation=>operation.requestBody.content['application/json'].schema.oneOf;
 const typed=shape=>shape.required?.length||shape.anyOf?.every(typed);
+
+test('staff navigation is optional for older clients and lists only supported mobile workspaces',()=>{
+  const home=success(api.paths['/v1/operations'].get);
+  assert.ok(!home.required.includes('workspaces'));
+  assert.ok(!home.required.includes('ministryInvitation'));
+  assert.deepEqual(home.properties.workspaces.items.enum,['ministry','technical','safeguarding','reviewer']);
+  assert.equal(home.properties.workspaces.uniqueItems,true);
+  assert.equal(home.properties.ministryInvitation.type,'boolean');
+});
 
 test('all public operations have a response body shape and retry rule',()=>{
   for(const [path,operations] of Object.entries(api.paths))for(const operation of Object.values(operations)){

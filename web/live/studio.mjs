@@ -1,34 +1,13 @@
 // Local-only score and set list. No remote track or music provider enters
 // the audio graph. A saved set describes the selection, not the rights.
-const scale = {
-  still:[0,5,9,7], rise:[5,7,0,9], rest:[9,5,0,7]
-};
+import {knownArrangement,renderScore} from '../../modules/live/index.mjs';
 const trackLimit=20, fileLimit=200*1024*1024, manifestLimit=32000;
-const tempos=[60,72,84];
-const knownArrangement=([key,tempo])=>typeof key==='string'&&Object.hasOwn(scale,key)&&tempos.includes(tempo);
 
 export function instrumental(key,tempo){
-  if(!knownArrangement([key,tempo]))throw Error('Unknown arrangement');
-  const rate=22050, beat=60/tempo;
-  const count=Math.round(rate*beat*16), bytes=count*2;
-  const buffer=new ArrayBuffer(44+bytes), wave=new DataView(buffer);
-  const chars=(at,value)=>[...value].forEach((ch,i)=>wave.setUint8(at+i,ch.charCodeAt(0)));
-  chars(0,'RIFF');wave.setUint32(4,36+bytes,true);chars(8,'WAVEfmt ');
-  wave.setUint32(16,16,true);wave.setUint16(20,1,true);wave.setUint16(22,1,true);
-  wave.setUint32(24,rate,true);wave.setUint32(28,rate*2,true);
-  wave.setUint16(32,2,true);wave.setUint16(34,16,true);chars(36,'data');
-  wave.setUint32(40,bytes,true);
-  const f=note=>2*Math.PI*130.81278*2**(note/12);
-  const chords=scale[key].map(n=>[n,n+(n===9?3:4),n+7,n+12].map(f));
-  for(let i=0;i<count;i++){
-    const t=i/rate,q=t/beat,bar=Math.floor(q/4),part=Math.floor(q%4);
-    const freqs=chords[bar],age=t-4*bar*beat, noteAge=age-part*beat;
-    const swell=Math.min(1,age/.35,(4*beat-age)/.6);
-    const bell=Math.min(1,noteAge/.04,(beat-noteAge)/.18)*Math.exp(-2*noteAge);
-    const tone=freqs.reduce((sum,a)=>sum+Math.sin(a*age),0)*swell*.08+
-      .13*bell*Math.sin(freqs[[2,0,3,1][part]]*2*noteAge);
-    wave.setInt16(44+i*2,Math.round(tone*32767),true);
-  }
+  const score=renderScore(key,tempo);
+  let step=score.next();
+  while(!step.done)step=score.next();
+  const buffer=step.value;
   return new File([buffer],'Promises-'+key+'-'+tempo+'.wav',{type:'audio/wav',lastModified:0});
 }
 
@@ -57,7 +36,7 @@ export function studio({app,button,say,active}){
       <details style="margin-top:14px" data-set-editor><summary style="cursor:pointer;min-height:44px">Play a worship set</summary>
       <label>Add recordings · up to 20<input data-recording type="file" accept="audio/*" multiple></label>
       <details style="margin:14px 0"><summary style="cursor:pointer;min-height:44px">Create an instrumental</summary>
-        <label>Chord movement<select data-chords><option value="still">Stillness</option><option value="rise">Lift</option><option value="rest">Rest</option></select></label>
+        <label>Chord movement<select data-chords><option value="still">Still waters</option><option value="rise">Lift</option><option value="rest">Rest</option></select></label>
         <label>Tempo<select data-tempo><option>60</option><option>72</option><option>84</option></select></label>
         ${button('liveCompose','Add original instrumental','secondary')}</details>
       <div data-set-list></div>

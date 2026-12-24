@@ -2,6 +2,20 @@
 
 Cockpit serves internal staff. Console serves hosts and assigned ministers. Members manage their own reports and care requests in Prayer and follow-up. Access checks run on the API even when a page is opened directly.
 
+## Independent case review
+
+The assignment queue is disabled by default. Apply the updated `operations.sql` in the normal migration sequence. Configure these server variables only in the intended environment.
+
+| Variable | Required value |
+| --- | --- |
+| `PROMISES_INDEPENDENT_REVIEWS` | The exact string `true` enables the service once both settings below validate. |
+| `PROMISES_INDEPENDENT_REVIEWERS` | A JSON array of approved reviewers. Each object has the verified Clerk `id`, an approved display `name` and a boolean `verified` set to true after the organisation checks the reviewer’s identity and qualifications. |
+| `PROMISES_REVIEW_LIAISON` | A JSON object with the safeguarding team's `name` and approved shared inbox `email`. Use a role address. Keep member contacts out of this setting. |
+
+Use a separate test identity for rehearsal. The reviewer must have accepted the current terms and cannot hold another active staff role. An administrator or safeguarding lead with a second factor verified in the last five minutes can assign an already escalated care case. The assignee must be distinct from the requester, minister and assigning staff member. An existing concern category is preserved.
+
+Staff read the queue at `GET /v1/reviews?scope=staff`. Independent reviewers use `GET /v1/reviews` and see only their own assignments. Reads, starting a review and recording an outcome require a second factor within 60 minutes. The API excludes care messages, submitted evidence and member identities. A request for intervention or an unresolved finding returns the escalation to safeguarding. The independent finding never closes the member's case. A rehearsal provides no safeguarding sign-off.
+
 ## Prepare the environment
 
 1. Use Node.js 22 or newer and a separate Neon database for each environment. Apply the SQL files as one schema owner in this order — `schema`, `live`, `production`, `journal`, `billing`, `live-audio`, `operations`, `partners`, `transport`, `privacy`. Each filename ends in `.sql`. The dedicated branch preview uses [the preview migration](../scripts/preview-db.mjs) with its own role and schema. Run the same sequence on a fresh test database before upgrading an existing deployment.

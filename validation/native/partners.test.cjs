@@ -9,7 +9,7 @@ function fixture(link) {
   async function respond({url,headers,body,method}){
     if(url.startsWith('/v1/media'))return Response.json({}, {status:503});
     assert.equal(headers.authorization,'Bearer test-token');
-    if(url.startsWith('/v1/me'))return Response.json({adFree:true,access:'subscription',sync:true,profile:{},history:[],journalLimit:2000});
+    if(url.startsWith('/v1/me'))return Response.json({adFree:true,access:'subscription',sync:true,profile:{name:'Ada',age:32,gender:'undisclosed'},history:[],journalLimit:2000});
     if(url==='/v1/operations')return Response.json({version,consent:{version,training:false},requests:[],ministers:[]});
     assert.equal(url,'/v1/partners');
     if(method==='GET')return Response.json({links:quiet?[]:[link],quiet});
@@ -20,10 +20,16 @@ function fixture(link) {
   }
   return {respond,actions};
 }
+async function manualFeeling({tap},label) {
+  await tap('Choose feelings');
+  await tap(label);
+  await tap('Review my feelings');
+}
+
 test('mobile claimant requires eight characters and explicit verification before Ghost Mode is offered',async t=>{
   const {respond,actions}=fixture({...visibleLink});
   const app=await mount(t,{signedIn:true,respond});
-  await app.tap('you');await app.tap('Prayer partner and Ghost Mode');
+  await app.tap('you');await app.tap('Account settings');await app.tap('Prayer partner and Ghost Mode');
   app.has('Is this Ava');
   assert.equal(app.screen().includes('Turn on Ghost Mode'),false);
   await app.input('abc');
@@ -40,11 +46,11 @@ test('mobile claimant requires eight characters and explicit verification before
 test('mobile seven-day permission is optional and skipping sends nothing to the partner',async t=>{
   const {respond,actions}=fixture({...visibleLink,unverified:false});
   const app=await mount(t,{signedIn:true,respond,confirm:false});
-  await app.tap('Check in');await app.tap('Sad');await app.tap('Continue');
+  await app.tap('Check in');await manualFeeling(app,'Sad');await app.tap('Open my Promise');
   await app.tap('Share with my prayer partner');
   await app.tap('Agree and share for 7 days');
   assert.match(app.alerts.at(-1).message,/skip any check-in/);
   await app.tap('Skip this check-in');
-  app.has('Make a card');
+  assert.equal(typeof app.root.findByProps({accessibilityLabel:'Make a card'}).props.onPress,'function');
   assert.deepEqual(actions,[]);
 });

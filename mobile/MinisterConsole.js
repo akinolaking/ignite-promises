@@ -44,7 +44,7 @@ function dateLabel(value) {
   return value && Number.isFinite(date.getTime()) ? date.toLocaleString('en-GB') : '';
 }
 
-export function MinisterConsole({ account, backRef, onBack, onBusy }) {
+export function MinisterConsole({ account, backRef, onBack, onBusy, applicationOnly=false, hasInvitation=false, onAccessChange }) {
   const { api,userId,paused } = account;
   const [view,setView] = useState('inbox');
   const [data,setData] = useState(null);
@@ -57,6 +57,9 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
   const [induction,setInduction] = useState(false);
   const [busy,setBusy] = useState(false);
   const [status,setStatus] = useState('');
+  const [receipt,setReceipt] = useState('');
+  const accessChange=useRef(onAccessChange);
+  useLayoutEffect(()=>{accessChange.current=onAccessChange;},[onAccessChange]);
   const pending = useRef(null);
   const active = useRef(false);
   const writing = useRef(false);
@@ -79,7 +82,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
     setView('inbox');
   },[]);
 
-  const run = useCallback(async (command, next='inbox') => {
+  const run = useCallback(async (command, next=applicationOnly&&!hasInvitation?'application':'inbox') => {
     if(!active.current || pending.current || !userId || paused)return;
     const controller=pending.current=new AbortController();
     const call=(method,body)=>api(endpoint,method,body,controller.signal);
@@ -95,6 +98,13 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
         if(!current())return;
         forget();
       }
+      // A member accepting an invitation must re-enter through the verified
+      // workspace list. Do not read a private inbox in the application flow.
+      if(applicationOnly&&['acceptInvite','declineInvite'].includes(command?.action)){
+        await accessChange.current?.();
+        if(current())setReceipt(receipts[command.action]);
+        return;
+      }
       if(command?.action==='declineInvite'){
         setEntry('unassigned');
       }else if(next==='application'){
@@ -107,8 +117,15 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
       }else{
         const result=await call('GET');
         if(!current())return;
+        if(applicationOnly&&!result?.invitation){
+          forget();
+          setEntry('refresh');
+          setStatus('Your ministry access has changed. Check your account settings.');
+          accessChange.current?.();
+          return;
+        }
         if(!result?.invitation&&!Array.isArray(result?.cases))throw Error('Invalid ministry response');
-        setData(result);
+        setData(applicationOnly?{invitation:result.invitation}:result);
         const accepted=command?.action==='accept'&&result.cases?.some(row=>row.id===command.id&&row.status==='accepted');
         setCaseId(accepted?command.id:'');
         setView(accepted?'case':'inbox');
@@ -130,6 +147,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
           setEntry('refresh');
           setStatus('Review Terms and data in You before applying.');
         }else if(error.code==='staff_required'){
+          accessChange.current?.();
           setEntry(next==='application'?'restricted':'unassigned');
           setStatus(next==='application'?'Ministry applications are unavailable for this account.':'This account has no current ministry assignment.');
         }else{
@@ -151,9 +169,10 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
         if(command)notifyWriting(false);
       }
     }
-  },[api,userId,paused,forget,notifyWriting]);
+  },[api,userId,paused,forget,notifyWriting,applicationOnly,hasInvitation]);
 
   useEffect(()=>{
+    if(receipt)return;
     active.current=!!userId&&!paused&&(!AppState.currentState||AppState.currentState==='active');
     if(active.current)void run();
     const listener=AppState.addEventListener('change',state=>{
@@ -179,9 +198,10 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
       pending.current=null;
       notifyWriting(false);
     };
-  },[run,userId,paused,forget,notifyWriting]);
+  },[run,userId,paused,forget,notifyWriting,receipt]);
 
   function leaveSubview(){
+    if(applicationOnly)return onBack();
     setView('inbox');
     setCaseId('');
     setReply('');
@@ -232,6 +252,10 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
   const invitation=data?.invitation;
   return <View style={s.content} accessibilityState={{busy}}>
     {busy&&<ActivityIndicator color={iris} accessibilityLabel="Checking ministry access"/>}
+    {!!receipt&&<>
+      <Text style={s.body} accessibilityLiveRegion="polite">{receipt}</Text>
+      <Button label="Back to account settings" quiet disabled={busy} onPress={back}/>
+    </>}
     {!!status&&<Text style={s.note} accessibilityRole="alert" accessibilityLiveRegion="polite">{status}</Text>}
     {view==='inbox'&&invitation&&<>
       <Text accessibilityRole="header" style={s.title}>Ministry invitation</Text>
@@ -247,12 +271,17 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
       <Button label="Decline invitation" quiet disabled={busy} onPress={()=>confirm('Decline this invitation?',
         'You can ask an administrator for a new invitation later.','Decline invitation',()=>send('declineInvite',{id:invitation.id}))}/>
     </>}
-    {view==='inbox'&&!invitation&&<>
+    {view==='inbox'&&!invitation&&applicationOnly&&!receipt&&entry&&<>
+      {entry==='mfa'?<Button label="Sign out" quiet disabled={busy} onPress={account.signOut}/>:
+        <Button label="Check again" disabled={busy} onPress={()=>run()}/>}
+      <Button label="Back to account settings" quiet disabled={busy} onPress={back}/>
+    </>}
+    {view==='inbox'&&!invitation&&!applicationOnly&&<>
       <Text accessibilityRole="header" style={s.title}>Your assignments</Text>
       {data?.cases?.length===0&&<Text style={s.body}>No assigned requests are awaiting your response.</Text>}
       {data?.cases?.map(row=><Pressable key={row.id} accessibilityRole="button" disabled={busy} style={s.panel}
         onPress={()=>{setCaseId(row.id);setReply('');setStatus('');setView('case');}}>
-        <Text style={s.label}>{'Request '+row.id.slice(0,8)}</Text>
+        <Text style={s.label}>{'Request '+row.id.slice(0,8).toUpperCase()}</Text>
         <Text style={s.note}>{[labels[row.status],dateLabel(row.createdAt)].filter(Boolean).join(' · ')}</Text>
       </Pressable>)}
       {(data||entry)&&<Button label={data?'Refresh requests':'Check for requests'} quiet disabled={busy} onPress={()=>run()}/>}
@@ -261,7 +290,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
       {data&&<Button label="Share a resource" quiet disabled={busy} onPress={()=>{setView('resource');setStatus('');}}/>}
     </>}
     {view==='case'&&currentCase&&<>
-      <Text accessibilityRole="header" style={s.title}>Request {currentCase.id.slice(0,8)}</Text>
+      <Text accessibilityRole="header" style={s.title}>Request {currentCase.id.slice(0,8).toUpperCase()}</Text>
       <Text style={s.note}>{[labels[currentCase.status],dateLabel(currentCase.createdAt)].filter(Boolean).join(' · ')}</Text>
       {currentCase.due&&currentCase.status!=='responded'&&<Text style={s.note}>Response due {dateLabel(currentCase.due)}</Text>}
       {currentCase.status==='open'&&<>
@@ -303,7 +332,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
         <Text style={s.label}>{application.name} · {application.ministry}</Text>
         <Text style={s.note}>{application.correction?
           'A reviewer asked you to check your '+application.correction+'. Withdraw this application before applying again.':
-          'Awaiting independent checks. After approval, check for requests to accept your invitation.'}</Text>
+          'Awaiting independent checks. Once approved, reopen Ministry application to review your invitation.'}</Text>
         <Button label={application.correction?'Withdraw and correct':'Withdraw application'} quiet disabled={busy}
           onPress={()=>confirm('Withdraw this application?','A reviewer will no longer see it.','Withdraw application',
             ()=>run({action:'cancelApplication',id:application.id},'application'))}/>
@@ -321,7 +350,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
         <Button label="Apply for review" disabled={busy||!applicationDraft.name.trim()||!applicationDraft.ministry.trim()||
           !applicationDraft.training||!applicationDraft.conduct} onPress={apply}/>
       </>}
-      <Button label="Back to assignments" quiet disabled={busy} onPress={back}/>
+      <Button label={applicationOnly?'Back to account settings':'Back to assignments'} quiet disabled={busy} onPress={back}/>
     </>}
     {view==='resource'&&<>
       <Text accessibilityRole="header" style={s.title}>Share a resource</Text>
@@ -344,14 +373,14 @@ export function MinisterConsole({ account, backRef, onBack, onBusy }) {
 }
 
 const s=StyleSheet.create({
-  content:{gap:14},field:{gap:7},flex:{flex:1},title:{fontFamily:'Newsreader',fontSize:28,lineHeight:34,color:'#121A34'},
-  body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34'},
+  content:{gap:14},field:{gap:7},flex:{flex:1},title:{fontFamily:'DMSans',fontSize:21,lineHeight:28,color:'#11162B'},
+  body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#11162B'},
   note:{fontFamily:'DMSans',fontSize:15,lineHeight:22,color:'#51607C'},
-  panel:{padding:14,gap:8,borderRadius:18,backgroundColor:'#F3F6FC'},
-  input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#121A34',padding:14,minHeight:52,
+  panel:{padding:14,gap:8,borderRadius:18,backgroundColor:'#F1F3F9'},
+  input:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#11162B',padding:14,minHeight:52,
     borderRadius:16,borderColor:'#94A5D8',borderWidth:1},
-  multiline:{minHeight:120},label:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:'#121A34'},
+  multiline:{minHeight:120},label:{fontFamily:'DMBold',fontSize:16,lineHeight:23,color:'#11162B'},
   button:{alignItems:'center',justifyContent:'center',backgroundColor:iris,padding:14,minHeight:52,borderRadius:26},
   check:{flexDirection:'row',gap:12,alignItems:'center',paddingVertical:10,minHeight:48},
-  white:{color:'#FFF'},accent:{color:iris},quiet:{backgroundColor:'#F3F6FC'},disabled:{opacity:.55}
+  white:{color:'#FFF'},accent:{color:iris},quiet:{backgroundColor:'#F1F3F9'},disabled:{opacity:.55}
 });

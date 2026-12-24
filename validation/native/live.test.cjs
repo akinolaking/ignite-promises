@@ -67,7 +67,7 @@ test('a host and three participants share, change, withdraw and end a Live sessi
     await db.exec(readFileSync(path.resolve(__dirname, '../../db/live.sql'), 'utf8'));
     const { respond, room, shares } = backend(db);
     const host = await mount(t, { signedIn: true, respond });
-    await host.tap('Join a live session');
+    await host.tap('Go live');
     await host.tap('Host a session');
     await host.input('Morning service');
     await host.tap('Psalm 147');
@@ -82,7 +82,7 @@ test('a host and three participants share, change, withdraw and end a Live sessi
     for (let i = 0; i < 3; i++) {
       const guest = await mount(t, { respond, platform: i % 2 ? 'ios' : 'android' });
       guests.push(guest);
-      await guest.tap('Join a live session');
+      await guest.tap('Go live');
       await guest.input(room().code.toLowerCase());
       await guest.tap('Join session');
       guest.has('Morning service');
@@ -131,7 +131,7 @@ test('a relay guest starts the approved player explicitly, then releases it and 
     assert.equal(req.body.action,'join');
     return Response.json({...room,admitted:true,playback});
   }});
-  await guest.tap('Join a live session');
+  await guest.tap('Go live');
   await guest.input(room.code);
   await guest.tap('Join session');
   assert.deepEqual(guest.liveAudio,[]);
@@ -161,14 +161,14 @@ test('protected native gatherings keep the pass separate, display a QR and requi
     return Response.json({ok:true});
   };
   const host=await mount(t,{signedIn:true,respond,testingHost:true});
-  await host.tap('Join a live session');await host.tap('Host a session');
+  await host.tap('Go live');await host.tap('Host a session');
   await host.input(room.title);await host.tap('Require pass');await host.tap('Start session');
   assert.match(pass,/^[a-f0-9]{12}$/);
   await host.tap('Show QR code');
   host.has('Hide QR code');
   assert.ok(!host.screen().includes(pass));
   const guest=await mount(t,{respond});
-  await guest.tap('Join a live session');await guest.input(room.code);await guest.tap('Join session');
+  await guest.tap('Go live');await guest.input(room.code);await guest.tap('Join session');
   guest.has('Private gathering');await guest.input(pass);await guest.tap('Request entry');
   guest.has('Waiting for the host');
   await host.tap('Manage gathering');await host.tap('Admit guest '+visitor.slice(0,6));
@@ -193,7 +193,7 @@ test('native Host studio manages an encoder and an admitted co-host without open
   const host=await mount(t,{signedIn:true,respond:respondAsHost});
   const helper=await mount(t,{signedIn:true,platform:'android',respond:cohostAPI.respond});
   await host.tap('You');
-  await host.tap('Host studio');
+  await host.tap('Account settings');await host.tap('Host studio');
   host.has('Your gatherings');
   await host.tap('Host a session');
   await host.input('Grace in the city');
@@ -216,7 +216,7 @@ test('native Host studio manages an encoder and an admitted co-host without open
   assert.doesNotMatch(host.screen(), /-\.\d+\.[\w-]{43}/);
   await host.setAppState('active');
 
-  await helper.tap('Join a live session');
+  await helper.tap('Go live');
   await helper.input(code);
   await helper.tap('Join session');
   const joined=helper.calls.find(call=>call.body?.action==='join');
@@ -287,7 +287,7 @@ test('the Host studio schedules in local time, reopens an owned room and returns
   };
   const host=await mount(t,{signedIn:true,respond,platform:'android'});
   await host.tap('You');
-  await host.tap('Host studio');
+  await host.tap('Account settings');await host.tap('Host studio');
   await host.tap('Host a session');
   await host.input(room.title);
   await host.tap('Schedule for later');
@@ -304,13 +304,13 @@ test('the Host studio schedules in local time, reopens an owned room and returns
   await host.tap('Open Expired gathering');
   host.has('This session has ended');
   await host.back();
-  await host.tap('Today');
+  await host.tap('Done');await host.tap('Today');
   await host.tap('Return to Ignite Live');
   host.has('Scheduled for');
   assert.ok(!host.screen().includes('This session has ended'));
   await host.back();
   await host.tap('You');
-  await host.tap('Host studio');
+  await host.tap('Account settings');await host.tap('Host studio');
   await host.tap('Open Worship together');
   host.has('Manage gathering');
   await host.tap('Close host controls');

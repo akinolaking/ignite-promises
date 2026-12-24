@@ -39,14 +39,35 @@ export function operationsService(store,env) {
     if ((await store.consent(member(userId)))?.version!==version)
       throw new Problem(403,'Please review the current terms and privacy notice.','consent_required');
   }
+  // These names are navigation hints for the signed-in member only. Workspace
+  // endpoints still verify the assignment, second factor and scope on every call.
+  async function mobileWorkspaces(ctx) {
+    const {userId}=ctx;
+    const none={workspaces:[]};
+    if(!validId(userId)||admin(userId)||reviewer(userId))return none;
+    if(directory(env).some(entry=>entry.id===userId))return {workspaces:['ministry']};
+    const grant=await store.assignment(ctx);
+    if(grant){
+      if(grant.scope==='minister')return grant.accepted?{workspaces:['ministry']}:{...none,ministryInvitation:true};
+      if(grant.accepted&&['technical','safeguarding'].includes(grant.scope))return {workspaces:[grant.scope]};
+      return none;
+    }
+    // A delegated report reviewer is not an independent case reviewer.
+    if(policy?.members.has(userId)&&!await store.reviewer(ctx))return {workspaces:['reviewer']};
+    return none;
+  }
   async function account({userId},body) {
     const ctx=member(userId);
 
     if (!body) {
       const {consent,requests,resources}=await store.home(ctx);
-      const ministers=await activeDirectory(ctx);
+      const [ministers,navigation]=await Promise.all([
+        activeDirectory(ctx),
+        // A failed role lookup must not expose workspaces or block notice review.
+        mobileWorkspaces(ctx).catch(()=>({}))
+      ]);
       return {
-        version,consent,resources, ministers:ministers.map(({key,name,ministry})=>({key,name,ministry})),
+        version,consent,resources,...navigation, ministers:ministers.map(({key,name,ministry})=>({key,name,ministry})),
         requests:requests.map(({recipient,prompted,...row})=>{
           const minister=ministers.find(m=>m.id===recipient);
           return {...row,minister:minister?.name,recipientKey:minister?.key,
@@ -122,7 +143,7 @@ export function operationsService(store,env) {
   }
   async function recordRequest({requestId,route,method,status,elapsedMs}={}){
     if(!Number.isInteger(status)||status<100||status>599||!Number.isFinite(elapsedMs)||elapsedMs<0)return false;
-    const accepted=['config','account','me','entries','operations','cockpit','ministry','partners','billing','stripeWebhook','paystackWebhook','live','media'];
+    const accepted=['config','account','me','entries','operations','cockpit','ministry','reviews','partners','billing','stripeWebhook','paystackWebhook','live','media'];
     await store.record({
       requestId:typeof requestId==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)?requestId:randomUUID(),
       route:accepted.includes(route)?route:'unknown',method:['GET','POST','PUT','DELETE'].includes(method)?method:'OTHER',
@@ -145,6 +166,17 @@ export function operationsService(store,env) {
     requireMfa(principal,['invite','revoke','offboard','control','stop','acceptInvite','reviewResource','returnApplication'].includes(body?.action)?5:60);
     const {userId}=principal;
     const isAdmin=admin(userId);
+    if(body?.action==='staffQueue'){
+      allowed(body,['scope']);
+      // A mobile read must never fall back to the administrator dashboard,
+      // global reports, invitation details or a different role's queue.
+      if(isAdmin||reviewer(userId)||!['technical','safeguarding'].includes(body.scope))denied();
+      const grant=await store.assignment(member(userId));
+      if(!grant?.accepted||grant.scope!==body.scope)denied();
+      const ctx={userId,role:grant.scope,assignment:grant.id};
+      if(grant.scope==='technical')return {role:grant.scope,...await store.technical(ctx)};
+      return {role:grant.scope,alerts:await store.safeguard(ctx)};
+    }
     if(['acceptInvite','declineInvite'].includes(body?.action))return join(userId,body);
     let ctx={userId,role:'admin'};
     if(isAdmin){
@@ -299,9 +331,71 @@ export function operationsService(store,env) {
       body.action==='close'?{status:'closed',from:['responded']}:bad();
     return await store.change(ctx,{id,...fields})??missing();
   }
+  // Independent review is a separate opt-in directory of already verified
+  // identities. A cockpit invitation, global report role or email cannot join it.
+  function reviewPolicy(){
+    if(env.PROMISES_INDEPENDENT_REVIEWS!=='true')return null;
+    try{
+      const {name,email}=JSON.parse(env.PROMISES_REVIEW_LIAISON);
+      if(typeof email!=='string'||email.length>254||!/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email))return null;
+      const roster=JSON.parse(env.PROMISES_INDEPENDENT_REVIEWERS);
+      if(!Array.isArray(roster)||!roster.length||roster.length>50)return null;
+      const members=new Map();
+      for(const item of roster){
+        const id=item?.id;
+        if(!validId(id)||item.verified!==true||members.has(id)||admin(id)||reviewer(id)||
+            directory(env).some(entry=>entry.id===id))return null;
+        const key=createHash('sha256').update('independent-review:'+id).digest('hex').slice(0,32);
+        members.set(id,{key,name:text(item.name,80)});
+      }
+      return {members,liaison:{name:text(name,80),email}};
+    }catch{return null;}
+  }
+  const policy=reviewPolicy();
+  async function reviews(principal,body,staff=false){
+    requireMfa(principal,body?.action==='assign'?5:60);
+    const {userId}=principal;
+    if(!validId(userId)||reviewer(userId)||directory(env).some(entry=>entry.id===userId))denied();
+    const independent=policy.members.has(userId);
+    if(!body&&independent===staff)denied();
+    let ctx={userId,role:'admin'};
+    if(!admin(userId)){
+      const assignment=await store.assignment(member(userId));
+      if(independent){
+        if(assignment||await store.reviewer(member(userId)))denied();
+        ctx={userId,role:'independent'};
+      }else if(assignment?.accepted&&assignment.scope==='safeguarding'){
+        ctx={userId,role:'safeguarding',assignment:assignment.id};
+      }else denied();
+    }
+    if(!body){
+      const cases=(await store.reviewList(ctx)).map(({id,status,reason,assigned,started,finished})=>{
+        const timeline=[{status:'assigned',at:assigned}];
+        if(started)timeline.push({status:'in_review',at:started});
+        if(finished)timeline.push({status,at:finished});
+        return {id,status,level:['intervention','not_resolved'].includes(status)?3:2,reason,timeline,liaison:policy.liaison};
+      });
+      return {role:ctx.role,cases,reviewers:independent?[]:[...policy.members.values()]};
+    }
+    if(body.action==='assign'){
+      if(independent)denied();
+      allowed(body,['id','reviewer','reason']);
+      const target=[...policy.members].find(([,item])=>item.key===body.reviewer)?.[0];
+      if(!target||target===userId||!['boundaries','pressure','conduct','other'].includes(body.reason))bad();
+      return await store.reviewStep(ctx,uuid(body.id),'assigned',target,body.reason,version)??missing();
+    }
+    if(!independent)denied();
+    if(body.action==='start'){
+      allowed(body,['id']);
+      return await store.reviewStep(ctx,uuid(body.id),'in_review')??missing();
+    }
+    allowed(body,['id','outcome']);
+    if(body.action!=='outcome'||!['resolved','not_resolved','intervention'].includes(body.outcome))bad();
+    return await store.reviewStep(ctx,uuid(body.id),body.outcome)??missing();
+  }
   function audited(fn,workspace){
-    return async (principal,body)=>{
-      try{return await fn(principal,body)}
+    return async (principal,body,scope)=>{
+      try{return await fn(principal,body,scope)}
       catch(error){
         if(error instanceof Problem&&error.status===403&&validId(principal?.userId)){
           try{await store.denied(principal.userId,workspace)}catch{ /* Keep the original denial. */ }
@@ -310,5 +404,6 @@ export function operationsService(store,env) {
       }
     };
   }
-  return {account,cockpit:audited(cockpit,'cockpit'),ministry:audited(ministry,'ministry'),requireConsent,recordRequest,mediaPolicy};
+  return {account,cockpit:audited(cockpit,'cockpit'),ministry:audited(ministry,'ministry'),
+    reviews:policy?audited(reviews,'reviews'):null,requireConsent,recordRequest,mediaPolicy};
 }

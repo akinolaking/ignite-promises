@@ -17,6 +17,7 @@ const routes={
   partners:['GET POST','Trusted contacts, optional sharing and revocation'],
   account:['POST','Pause, restore or confirm account deletion'],
   operations:['GET POST','Terms, privacy choices, resources, prayer reports and care requests'],
+  reviews:['GET POST','Independent case review with an assigned reviewer and authorised liaison'],
   cockpit:['GET POST','Staff oversight and authorisation by assigned role'],
   ministry:['GET POST','Minister assignments, follow-up and materials']
 };
@@ -26,7 +27,7 @@ const code={type:'string',pattern:'^[A-Z0-9]{6}$'};
 const id={type:'string',pattern:'^[a-z0-9-]+$'};
 const schemas={
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
-  me:{profile:{...profile,additionalProperties:false}}
+  me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
 const query={live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
 export function contract(){
@@ -46,6 +47,8 @@ export function contract(){
           }}}}
         }};
       op.tags=[name];
+      if(name==='reviews'&&method==='GET')op.parameters=[{in:'query',name:'scope',required:false,
+        schema:{const:'staff'},description:'Only safeguarding and administrator accounts can read the staff queue. Omit for personal assignments.'}];
       op['x-promises-legacy-path']='/api/'+name;
       op.responses[200].headers={'X-Request-Id':{description:'Request reference in hosted environments',schema:text},
         'Cache-Control':{schema:{const:'private, no-store'}}};

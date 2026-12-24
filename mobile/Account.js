@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
-import { ClerkProvider, useAuth, useSession, useUser } from '@clerk/expo';
+import { ClerkProvider, useAuth, useSession, useUser, useSignIn, useSignUp, useSSO } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { versionedRequest, mobileConfig } from './release.mjs';
+import { nativeAccess } from './arrivalRoute.mjs';
 import { journeyRequest } from './journeyPages.mjs';
 
 const { key, base, production } = mobileConfig({
@@ -35,6 +36,9 @@ function plan(result) {
 
 function loadedAccount(result) {
   if (typeof result?.sync !== 'boolean') throw new Error('Invalid account response.');
+  // Production requires the current profile and consent service. Never fall
+  // back to local member privileges after a failed or incomplete lookup.
+  if (!result.sync || (production && !Number.isInteger(result.journalLimit))) throw changed();
   return {
     sync: result.sync, ...plan(result), profile: result.profile || {},
     history: Array.isArray(result.history) ? result.history : [],
@@ -57,7 +61,12 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const anonymous = media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
   const ministry = path === '/api/ministry' && (method === 'GET' || method === 'POST');
-  const operations = ministry || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
+  const staff = ((path==='/api/reviews'||path==='/api/reviews?scope=staff')&&method==='GET'&&data===undefined)
+    || (path==='/api/reviews'&&method==='POST'&&['assign','start','outcome'].includes(data?.action))
+    || (path==='/api/cockpit'&&method==='POST'&&
+        ((data?.action==='staffQueue'&&['technical','safeguarding'].includes(data.scope))
+        || ['claimIncident','resolveIncident','claimAlert','promptHandover'].includes(data?.action)));
+  const operations = ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
   if (!anonymous && !chapter && !status && !operations && !journey && !billing &&
@@ -87,9 +96,9 @@ async function request(path, method = 'GET', data, session, signal, operation) {
       cache: 'no-store', body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const detail = status || ministry || response.status === 403 || response.status === 409 ? await response.json().catch(() => null) : null;
+      const detail = status || ministry || staff || response.status === 403 || response.status === 409 ? await response.json().catch(() => null) : null;
       throw Object.assign(new Error('Request failed.'), {
-        ...(status || ministry || (response.status===409 && journey) ? {code: detail?.code} : {}),
+        ...(status || ministry || staff || (response.status===409 && journey) ? {code: detail?.code} : {}),
         status: response.status, authenticated: !anonymous,
         paused: !anonymous && ['account_paused','self_paused'].includes(detail?.code),
         selfPaused: !anonymous && detail?.code === 'self_paused',
@@ -118,7 +127,10 @@ export const offlineGuest = {
 
 // This subtree is keyed by the Clerk session. Signing out or switching accounts
 // unmounts the previous journal, cancels its requests and discards its drafts.
-function AccountSession({ children, session, user, signOut }) {
+function AccountSession({ children, session, user, signOut, setup }) {
+  const { signIn } = useSignIn();
+  const { signUp } = useSignUp();
+  const { startSSOFlow } = useSSO();
   const { startHostedAuth } = useHostedAuth();
   const [cloud, setCloud] = useState(null);
   const [error, setError] = useState('');
@@ -150,8 +162,8 @@ function AccountSession({ children, session, user, signOut }) {
       if (!mounted) return;
       setCloud(loadedAccount(result));
     }).catch(err => {
-      if (mounted && !(err.authenticated && err.status===401)) setCloud(err.paused ? pauseState(err) : { ...empty, error: err.status === 403
-        ? 'Account access is restricted.' : 'Could not load your account. Changes will stay in this session.' });
+      if (mounted && !(err.authenticated && err.status===401)) setCloud(err.paused ? pauseState(err) : { ...empty, unverified:true, error: err.status === 403
+        ? 'Account access is restricted.' : 'Reconnect to verify your account.' });
     });
     return () => { mounted = false; };
   }, [api, session?.id]);
@@ -166,11 +178,11 @@ function AccountSession({ children, session, user, signOut }) {
     refreshing.current = (async () => {
       try {
         if (!base) return false;
-        const result = await api(cloud?.paused || cloud?.expired ? '/api/me' : '/api/me?access=1');
+        const result = await api(cloud?.paused || cloud?.expired || cloud?.unverified ? '/api/me' : '/api/me?access=1');
         if (current.signal.aborted) return false;
         const next = plan(result);
         if (base && typeof result?.adFree !== 'boolean') throw changed();
-        if (cloud?.paused || cloud?.expired) setCloud(loadedAccount(result));
+        if (cloud?.paused || cloud?.expired || cloud?.unverified) setCloud(loadedAccount(result));
         else setCloud(old => old?.paused || old?.expired ? old : { ...old, proUntil:null, ...next });
         return next.access;
       } catch (err) {
@@ -181,7 +193,7 @@ function AccountSession({ children, session, user, signOut }) {
       }
     })().finally(() => { refreshing.current = null; });
     return refreshing.current;
-  }, [api,user,cloud?.paused,cloud?.expired]);
+  }, [api,user,cloud?.paused,cloud?.expired,cloud?.unverified]);
 
   useEffect(() => {
     if (!session || (base && !cloud)) return;
@@ -248,6 +260,10 @@ function AccountSession({ children, session, user, signOut }) {
   const ready = !session || !base || !!cloud;
   const account = {
     ...guest, ...cloud, configured: true, ready, api, refreshAccess, changePause,
+    auth: session ? undefined : nativeAccess({signIn, signUp, startSSOFlow, setup,
+      active: () => !!owner.current && !owner.current.signal.aborted && !owner.current.session}),
+    email: user?.primaryEmailAddress?.emailAddress || '',
+    setupAge: session && setup.current?.sessionId === session.id ? setup.current.age : undefined,
     userId: user?.id || null, name: user?.firstName || user?.fullName || '',
     error: error || cloud?.error || '',
     signIn: () => authenticate('sign-in'), signUp: () => authenticate('sign-up'),
@@ -257,15 +273,19 @@ function AccountSession({ children, session, user, signOut }) {
 }
 
 function HostedAccounts({ children }) {
+  const setup = useRef(null);
   const { isLoaded, isSignedIn, userId, sessionId, signOut } = useAuth();
   const { session } = useSession();
   const { user } = useUser();
+  useLayoutEffect(() => {
+    if (isLoaded && setup.current && setup.current.sessionId !== sessionId) setup.current = null;
+  }, [isLoaded, sessionId]);
   if (!isLoaded || (isSignedIn && (session?.id !== sessionId || user?.id !== userId))) {
     return children({ ...guest, configured: true, ready: false });
   }
   return (
     <AccountSession key={isSignedIn ? sessionId : 'guest'} session={isSignedIn ? session : null}
-      user={isSignedIn ? user : null} signOut={signOut}>
+      user={isSignedIn ? user : null} signOut={signOut} setup={setup}>
       {children}
     </AccountSession>
   );
@@ -273,6 +293,9 @@ function HostedAccounts({ children }) {
 
 export function Accounts({ children }) {
   // Expo Go does not own the installed app's custom authentication scheme.
+  if (process.env.EXPO_PUBLIC_BUILD_CHANNEL==='production' && (!production || !key || isRunningInExpoGo())) {
+    return children({...offlineGuest,configurationError:true});
+  }
   if (!key || isRunningInExpoGo()) return children(guest);
   return (
     <ClerkProvider publishableKey={key} tokenCache={tokenCache}>

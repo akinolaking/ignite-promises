@@ -23,9 +23,10 @@ const state=record({id:uuid,status:text});
 const choiceWords=choice('KJV','NKJV','AMP','TPT','NIV');
 const scope=choice('minister','technical','safeguarding','reviewer');
 const access={adFree:flag,billingEnabled:flag,access:choice('included','subscription','free','unavailable'),proUntil:timestamp,factorAge:count};
-export const profile=record({name:text,scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
+export const profile=record({name:{...text,maxLength:80},age:{type:'integer',minimum:1,maximum:120},
+  gender:choice('male','female','undisclosed'),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
   goal:{type:'integer',minimum:1,maximum:7},personalise:flag,showScore:flag},
-  ['name','scene','tradition','translation','goal','personalise','showScore']);
+  ['name','age','gender','scene','tradition','translation','goal','personalise','showScore']);
 export const journalContext=record({moodIds:{...list(text),minItems:1,maxItems:4,uniqueItems:true},ownFeeling:{...text,maxLength:60},
   translation:choiceWords,prayer:{...text,minLength:1,maxLength:700},source:choice('Guided prayer','On-device AI draft','Your own words')},['ownFeeling']);
 export const entry=record({id:uuid,moodId:text,day,ref:text,reflection:text,context:nullable(journalContext),createdAt:timestamp,
@@ -56,7 +57,9 @@ const caseRow=record({id:uuid,status:text,kind:choice('care','report'),reply:nul
   appealed:flag,outcome:nullable(text),turns:nullable(list(record({message:text,reply:nullable(text)},['reply'])))},
   ['minister','recipientKey','turns']);
 const memberOperations=record({version:text,consent:nullable(consent),requests:list(caseRow),resources:list(resource),
-  ministers:list(record({key:text,name:text,ministry:text}))});
+  ministers:list(record({key:text,name:text,ministry:text})),
+  workspaces:{...list(choice('ministry','technical','safeguarding','reviewer')),uniqueItems:true},
+  ministryInvitation:flag},['workspaces','ministryInvitation']);
 const invite=record({id:uuid,scope,name:text,ministry:nullable(text),accepted:nullable(timestamp),days:count,expires:timestamp});
 const technical=record({role:choice('technical'),incidents:list(record({id:uuid,category:text,priority:text,opened:timestamp,claimed:flag,
   mine:nullable(flag),trace:nullable(uuid)})),health:list(record({route:text,total:count,denied:count,ok:count,failures:count,throttled:count,p95:count})),
@@ -91,7 +94,12 @@ const link=record({linkId:uuid,id:uuid,name:nullable(text),owner:flag,pending:fl
 const safeLink=record(Object.fromEntries(['linkId','id','name','owner','pending'].map(key=>[key,link.properties[key]])));
 const passports=either(record({links:list(link),blocks:list(record({id:uuid,label:text,blockedAt:timestamp})),quiet:flag},['quiet']),
   record({links:list(safeLink),blocks:{...list({type:'object'}),maxItems:0},quiet:flag,consentRequired:{const:true}}));
+const reviewState=choice('assigned','in_review','resolved','not_resolved','intervention');
+const reviews=record({role:choice('independent','admin','safeguarding'),reviewers:list(record({key:text,name:text})),
+  cases:list(record({id:uuid,status:reviewState,level:choice(2,3),reason:choice('boundaries','pressure','conduct','other'),
+    timeline:list(record({status:reviewState,at:timestamp})),liaison:record({name:text,email:text})}))});
 const publicResponses={
+  reviews:{GET:reviews},
   config:{GET:record({clerkPublishableKey:text,generated:flag},['generated'])},
   me:{GET:either(record(access,['proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
   entries:{POST:entry,DELETE:nonempty('deleted',{const:true})},
@@ -167,6 +175,9 @@ add('operations','followup',identifier,rights,retryExact);
 add('operations','withdraw',state,'Owner of the identified care or report request. Safe withdrawal remains available without renewed notice.',
   'Refresh requests to confirm withdrawal. The owner can repeat withdrawal of the same record.');
 add('operations','concern appeal',identifier,'Owner of the identified thread. Requires explicit action consent; safety reporting stays available despite a notice update.');
+add('reviews','assign',state,'Verified safeguarding assignment or administrator with a fresh second factor. Escalated care cases only.');
+add('reviews','start outcome',state,'Verified independent reviewer with a fresh second factor and a current assignment to this case.');
+add('cockpit','staffQueue',either(technical,record({role:choice('safeguarding'),alerts:list(safeguardingAlert)})),'Only the requested accepted staff role with recent second factor.',safeRead);
 add('cockpit','acceptInvite declineInvite',nonempty('scope',scope),'Verified invitee. Acceptance requires completed induction and fresh MFA.');
 add('cockpit','invite',record({id:uuid,scope,expires:timestamp}),'Super admin with fresh MFA. Requires verification and any safeguarding checks.');
 add('cockpit','returnApplication reviewLive',identifier,'Super admin. Returning an application requires fresh MFA.');

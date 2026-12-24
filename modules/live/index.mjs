@@ -542,3 +542,4 @@ const toQR = (t, n = 1) => {
 
 export { toQR };
 
+export {knownArrangement,renderScore,scoreRate,tempos} from './score.mjs';
