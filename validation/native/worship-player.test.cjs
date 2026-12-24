@@ -2,6 +2,12 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {act}=require('react-test-renderer');
 const {mount}=require('./harness.cjs');
+const {mountMember}=require('./member-session.cjs');
+const release={
+  EXPO_PUBLIC_BUILD_CHANNEL:'production',
+  EXPO_PUBLIC_API_URL:'https://api.mypromises.xyz',
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_live_'+Buffer.from('clerk.mypromises.xyz$').toString('base64')
+};
 const {registerHooks}=require('node:module');
 const {pathToFileURL}=require('node:url');
 
@@ -83,7 +89,7 @@ async function play(app,title) {
 }
 
 test('Listen keeps queue, source, instrumental preview and prayer on the correct back stack',async t=>{
-  const app=await mount(t,{platform:'android',respond:backend()});
+  const app=await mountMember(t,{environment:release,platform:'android'});
   await app.tap('Music');await app.back();app.has('How are you feeling?');
   await listen(app,'Way Maker');app.has('Sinach');
   await app.tap('Music queue');await app.tap('Back');app.has('Go Live');app.has('Way Maker');
@@ -98,16 +104,20 @@ test('Listen keeps queue, source, instrumental preview and prayer on the correct
   assert.deepEqual(app.links,[]);
   await app.tap('Play Way Maker in Spotify');
   assert.deepEqual(app.links,['https://open.spotify.com/track/4jJ0CynHMdzrgK5IOVMX08']);
-  assert.deepEqual(app.calls,[]);assert.deepEqual(app.shares,[]);assert.deepEqual(app.deckEvents,[]);
+  assert.deepEqual(app.calls.map(r=>r.url),['/v1/me','/v1/operations']);
+  assert.deepEqual(app.shares,[]);assert.deepEqual(app.deckEvents,[]);
 });
 
-test('ordinary offline launch blocks Spotify and hosting while local listening and Scripture work',async t=>{
-  const app=await mount(t,{configured:true,online:false,platform:'android',respond:backend()});
-  await app.tap('Continue as guest');
+test('a member going offline keeps local listening and Scripture but cannot use Spotify or host',async t=>{
+  const app=await mountMember(t,{environment:release,platform:'android'});
+  await app.setOnline(false);
   await listen(app,'Still');app.has('Choose offline music');
+  await app.tap('Go Live');await app.tap('Microphone');
+  assert.match(app.alerts.at(-1).title,/offline/i);
+  await app.tap('Keep listening privately');
   await app.tap('Choose offline music');await app.tap('Choose Rest');
   await play(app,'Rest');await app.tap('Go live with music');
-  assert.match(app.alerts.at(-1).title,/offline/i);
+  assert.equal(app.alerts.length,2);assert.match(app.alerts.at(-1).title,/offline/i);
   await app.tap('Read Psalm 46');app.has('God is our refuge');
   assert.ok(app.disabled('Continue in Bible.com'));
   await app.tap('Pray with this verse');await app.tap('Finish prayer');
@@ -116,21 +126,26 @@ test('ordinary offline launch blocks Spotify and hosting while local listening a
   await app.tap('Next track');app.has('Still');app.has('Choose offline music');
   assert.deepEqual(app.deckEvents.slice(-2),['release','delete']);
   await app.setOnline(true);app.has('Open in Spotify');
-  assert.deepEqual(app.calls,[]);assert.deepEqual(app.authLaunches,[]);assert.deepEqual(app.links,[]);
+  assert.deepEqual(app.calls.map(r=>r.url),['/v1/me','/v1/operations']);
+  assert.deepEqual(app.authLaunches,[]);assert.deepEqual(app.links,[]);
 });
 
-test('offline guest mode stays private even when network service returns',async t=>{
-  const app=await mount(t,{configured:true,authLoaded:false,online:false,respond:backend()});
-  await app.tap('Continue offline as guest');
-  await listen(app,'Still');await app.setOnline(true);app.has('Choose offline music');
-  await app.tap('Go Live');await app.tap('Microphone');
-  assert.match(app.alerts.at(-1).title,/offline/i);
-  assert.deepEqual(app.calls,[]);assert.deepEqual(app.authLaunches,[]);assert.deepEqual(app.links,[]);
+test('an offline launch and cancelled sign-in keep listening and hosting locked after reconnecting',async t=>{
+  const app=await mount(t,{environment:release,configured:true,authLoaded:false,online:false,respond:backend()});
+  const locked=()=>{
+    assert.doesNotMatch(app.screen(),/Promises music|How are you feeling|Go Live|Open in Spotify|Music queue/i);
+    assert.deepEqual(app.calls,[]);assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
+  };
+  locked();
+  await app.setOnline(true);locked();
+  await app.changeIdentity(null);locked();
+  await app.tap('Continue with Google');app.has('You closed sign-in');locked();
+  assert.equal(app.authLaunches.length,1);
 });
 
 test('signed-in listening passes the active instrumental into a gathering without starting a microphone or relay',async t=>{
   const audioCapture=capture();
-  const app=await mount(t,{signedIn:true,platform:'android',respond:backend(),audioCapture,testingHost:true});
+  const app=await mount(t,{environment:release,signedIn:true,platform:'android',respond:backend(),audioCapture});
   await listen(app,'Lift');await play(app,'Lift');
   await app.tap('Go live with music');
   app.has('Your instrumental stays private');
@@ -142,7 +157,7 @@ test('signed-in listening passes the active instrumental into a gathering withou
   await app.tap('Show QR code');app.has('Hide QR code');
   await app.tap('Share invite');
   assert.equal(app.shares.length,1);
-  assert.match(app.shares[0].message,/AB1234/);
+  assert.ok(app.shares[0].message.includes('https://live.mypromises.xyz/j/'+room.code));
   assert.doesNotMatch(app.shares[0].message,/Lift|test-token|Ella|Spotify/);
   await app.tap(license);
   assert.equal(app.disabled(broadcast),false);
@@ -160,7 +175,7 @@ test('signed-in listening passes the active instrumental into a gathering withou
 
 test('a free host gets no instrumental share control despite an available phone relay',async t=>{
   const audioCapture=capture();
-  const app=await mount(t,{signedIn:true,respond:backend({paid:false}),audioCapture});
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend({paid:false}),audioCapture});
   await listen(app,'Still');await app.tap('Go Live');
   await app.tap('Promises music');await app.tap('Use Still waters');
   await app.input(room.title);await app.tap('Start session');
@@ -171,14 +186,14 @@ test('a free host gets no instrumental share control despite an available phone 
   await app.tap('Back to music');app.has('Still waters');app.has('Paused');
 });
 
-test('hosted sign-in keeps the chosen source through consent without automatically creating or joining',async t=>{
-  const app=await mount(t,{configured:true,authSucceeds:true,confirm:false,respond:backend({accepted:false})});
-  await app.tap('Continue as guest');
-  await listen(app,'Still');await app.tap('Go Live');await app.tap('Connect an encoder');
+test('a new member must sign in and accept the terms before choosing an encoder, without automatically creating a session',async t=>{
+  const app=await mount(t,{environment:release,configured:true,authSucceeds:true,confirm:false,respond:backend({accepted:false})});
   await app.tap('Continue with Google');
-  assert.equal(app.authLaunches.length,1);
+  assert.equal(app.authLaunches.length,1);assert.deepEqual(app.calls,[]);
   await app.changeIdentity('Ada');app.has('Before you begin');
+  assert.doesNotMatch(app.screen(),/Promises music|Go Live|Connect an encoder/i);
   await app.tap('I accept the terms');await app.tap('I’ve read');await app.tap('Continue');
+  await listen(app,'Still');await app.tap('Go Live');await app.tap('Connect an encoder');
   app.has('Connect your encoder after creating the room');
   assert.deepEqual(liveActions(app),[]);
   await app.back();app.has('Your gatherings');await app.back();app.has('Go Live');
@@ -186,7 +201,7 @@ test('hosted sign-in keeps the chosen source through consent without automatical
 });
 
 test('a signed-in chapter opens only on request, keeps playback, and clears the deck and history on account switch',async t=>{
-  const app=await mount(t,{signedIn:true,respond:backend()});
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend()});
   await listen(app,'Still waters');await play(app,'Still waters');
   await app.tap('Read Psalm 46');app.has('God is our refuge');
   assert.ok(!app.calls.some(row=>row.url.includes('chapter=')));
@@ -203,7 +218,7 @@ test('a signed-in chapter opens only on request, keeps playback, and clears the 
 });
 
 test('choosing a different history item retires the audible score and selects the correct one in the console',async t=>{
-  const app=await mount(t,{signedIn:true,respond:backend(),audioCapture:capture()});
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend(),audioCapture:capture()});
   await listen(app,'Lift');await play(app,'Lift');await app.tap('Minimise');
   await listen(app,'Rest');await play(app,'Rest');await app.tap('Minimise');
   await app.tap('Journey');await app.tap('History');await app.tap('Music');await app.tap('Listen to Lift by Promises');
@@ -215,40 +230,39 @@ test('choosing a different history item retires the audible score and selects th
   await app.tap('Back to music');app.has('Lift');app.has('Paused');
 });
 
-test('hosted sign-in remembers only the selected instrumental without restoring guest playback',async t=>{
-  const app=await mount(t,{configured:true,authSucceeds:true,respond:backend(),audioCapture:capture()});
-  await app.tap('Continue as guest');
+test('signing out during host setup clears the active instrumental before a different member signs in',async t=>{
+  const app=await mount(t,{environment:release,signedIn:true,authSucceeds:true,respond:backend(),audioCapture:capture()});
   await listen(app,'Lift');await play(app,'Lift');await app.tap('Go live with music');
-  await app.tap('Continue with Google');
-  assert.equal(app.authLaunches.length,1);
-  await app.changeIdentity('Ada');app.has('Your instrumental stays private');
+  app.has('Your instrumental stays private');
+  await app.changeIdentity(null);
   assert.deepEqual(app.deckEvents.slice(-3),['pause','release','delete']);
-  await app.input(room.title);await app.tap('Start session');
-  app.has('Play Lift');assert.ok(app.disabled(broadcast));
-  await app.tap('Back to music');app.has('Lift');app.has('Paused');
-  await app.tap('Minimise');await app.tap('Journey');await app.tap('History');await app.tap('Music');
+  assert.doesNotMatch(app.screen(),/Lift|Your instrumental stays private|Start session/);
+  await app.tap('Continue with Google');assert.equal(app.authLaunches.length,1);
+  await app.changeIdentity('Sam');app.has('How are you feeling?');
+  assert.doesNotMatch(app.screen(),/Lift|Your instrumental stays private|Start session/);
+  await app.tap('Journey');await app.tap('History');await app.tap('Music');
   assert.doesNotMatch(app.screen(),/Lift/);
-  assert.deepEqual(liveActions(app),['create','roleInfo']);
+  assert.equal(app.deckEvents.filter(e=>e==='play').length,1);
+  assert.deepEqual(liveActions(app),[]);assert.deepEqual(app.shares,[]);
 });
 
-test('cancelling a host sign-in never displays a Promises instrumental as a Spotify recording',async t=>{
-  const app=await mount(t,{configured:true,authSucceeds:false,respond:backend()});
-  await app.tap('Continue as guest');
+test('returning from host setup never displays a Promises instrumental as a Spotify recording',async t=>{
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend()});
   await listen(app,'Way Maker');await app.tap('Go Live');
   await app.tap('Promises music');await app.tap('Use Still waters');
-  await app.tap('Continue with Google');
-  assert.equal(app.authLaunches.length,1);
-  app.has('You closed sign-in');
-  await app.tap('Back');
+  await app.tap('Back to gatherings');app.has('Your gatherings');await app.back();
+  app.has('Still waters');app.has('Go live with music');app.has('Paused');
   assert.doesNotMatch(app.screen(),/Promises · Spotify/);
-  assert.match(app.screen(),/Go live with music|Way Maker/);
-  assert.deepEqual(app.calls,[]);assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
+  assert.deepEqual(liveActions(app),['rooms']);assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
 });
 
-test('a guest builds a capped list and opens each verified Spotify link explicitly, even after returning',async t=>{
+test('a free member builds a capped list and opens each verified Spotify link explicitly, even after returning',async t=>{
   const {localMedia,readings}=require('../../modules/recommendations/index.mjs');
   let lookups=0;
-  const app=await mount(t,{platform:'android',respond:({url,method,body,headers})=>{
+  const base=backend({paid:false});
+  const app=await mount(t,{environment:release,signedIn:true,platform:'android',respond:req=>{
+    if(!req.url.startsWith('/v1/media?'))return base(req);
+    const {url,method,body,headers}=req;
     assert.equal(method,'GET');assert.equal(body,undefined);assert.equal(headers.authorization,undefined);
     const key=/^\/v1\/media\?id=([a-z0-9-]+)$/.exec(url)?.[1];
     const row=readings.find(entry=>entry.key===key);
@@ -279,7 +293,7 @@ test('a signed-in listening list starts from the saved passage, hides prayer tex
   const today=when.toISOString().slice(0,10);
   let first=true;
   const queries=[];
-  const app=await mount(t,{signedIn:true,platform:'android',respond:async req=>{
+  const app=await mount(t,{environment:release,signedIn:true,platform:'android',respond:async req=>{
     if(req.url.startsWith('/v1/media?')){
       const key=/^\/v1\/media\?id=([a-z0-9-]+)$/.exec(req.url)?.[1];
       assert.equal(req.headers.authorization,undefined);

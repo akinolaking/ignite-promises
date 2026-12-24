@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {canAuthenticate, registrationAge, nativeAccess, authIssue, startEntryAuth} from './arrivalRoute.mjs';
 const guest = {configured:true,ready:true,userId:null};
 
-test('only the configured online guest can start hosted auth', async () => {
+test('only a configured, connected sign-in screen can start hosted authentication', async () => {
   assert.equal(canAuthenticate(guest),true);
   for (const status of [{ready:false},{configured:false},{userId:'u'},{paused:true},{expired:true},{offline:true}]) {
     const ref = {current:null};
@@ -110,7 +110,7 @@ test('email login cannot finalize an additional factor or a superseded attempt',
   await assert.rejects(attempt.resend(),e=>authIssue(e)==='expired');
 });
 
-test('Google guest transfer waits for age, activates only the matching session and clears failed setup', async () => {
+test('Google registration waits for age, activates only the matching session and clears failed setup', async () => {
   const setup={current:null},calls=[];
   let active=true;
   const auth=nativeAccess({setup,active:()=>active,startSSOFlow:async args=>{
@@ -144,7 +144,7 @@ test('Google cancellation and account switching cannot leak a returned identity'
   }
 });
 
-test('public Live return intent excludes guest secrets, identifiers, ages and drafts', async () => {
+test('public Live return intent excludes room secrets, identifiers, ages and drafts', async () => {
   for (const [request,expected] of [
     [{page:'live',from:'today',code:'7QJ345',pass:'HELLO',age:28,secret:'bad'},{page:'live',from:'today',code:'7QJ345'}],
     [{page:'host',audio:'music',piece:'still',name:'Ada'},{page:'host',audio:'music',piece:'still'}],

@@ -25,7 +25,7 @@ test('only the matching live Clerk frontend and versioned API host can enable pr
   ]) assert.deepEqual(mobileConfig({ ...production, ...change }), {});
 });
 
-test('testing stays on the test backend and development still permits guest mode', () => {
+test('testing rejects production connections and missing configuration supplies no key', () => {
   const config = {
     channel: build.testing.env.EXPO_PUBLIC_BUILD_CHANNEL,
     apiUrl: build.testing.env.EXPO_PUBLIC_API_URL,

@@ -1,35 +1,50 @@
-# Promises guest smoke test
+# Promises Android sign-in smoke test
 
-Run on a dedicated, unlocked, newly created API 35 x86_64 emulator with an English UI, stock keyboard, no accounts, no saved app data and no other apps or notifications. Use a tall portrait display (1080 × 2400 at 420 dpi or equivalent) to see four feeling cards together. Leave the microphone permission ungranted. The runner checks its state and never changes permissions. Allow up to six minutes for a cold startup and UI automation. Use Python 3.9+ and Android platform tools on PATH.
+This driver verifies the public entry screens on a fresh installation. Promises now requires an account. The former guest check-in, prayer, settings and voice sequences no longer apply. A successful run ends at **Welcome back** with blank fields. It does not establish that a member can sign in or that the production service is working.
 
-Install the non-debuggable production APK separately. The APK needs x86_64 support. The script verifies package, emulator properties, release flags and uninterrupted process lifetime. It cannot certify signing, build environment or provider configuration. It neither resets the app nor installs software. Start each run with a fresh emulator and a new output directory.
+## Prepare the emulator
 
-Run from the repository root.
+Use a dedicated, unlocked API 35 x86_64 emulator with an English UI, stock keyboard, default font scale and a tall portrait display such as 1080 × 2400 at 420 dpi. Both forms must fit on the display. Use a new emulator with no saved app data, accounts, autofill entries, other running apps or notifications. Screenshots include system UI. Leave microphone permission ungranted.
 
-    python3 validation/android/smoke.py --serial emulator-5554 --output artifacts/android-smoke
+Install the non-debuggable release APK separately. It must support x86_64. The driver checks emulator properties, release flags, the microphone permission, the foreground package and uninterrupted process lifetime. It neither installs nor resets the app. Verify signing, version and environment separately.
 
-The driver checks all three introduction labels, enters sign-in, chooses **Continue as guest** and opens the empty Journey from the dashboard. From the Today tab, the guest selects **Check in** and **Type it out**, enters “I am very worried”, chooses Worried and opens Psalm 46:1 and a guided prayer. Android Back twice must restore the four choices and original text. A local reading fallback can satisfy this check. No sequence signs in, accepts consent, deletes data, submits a report, plays music or starts recording. The app may perform normal public lookups.
+Use Python 3.9+ and Android platform tools on PATH. Choose one command per fresh emulator, from the repository root, with a new or empty output directory.
 
-A successful run yields ten numbered PNGs and summary.json. Failures exit nonzero and retain only already verified checkpoints and a sanitized summary. Screen trees are transient, and crash details stay out of the artifacts. Use a disposable emulator because screenshots include system UI. Inspect the images for clipping and contrast separately.
+| Run | Expected PNGs | What it checks |
+| --- | ---: | --- |
+| Core | 6 | The three introductions, sign-in, account creation and Android Back to sign-in |
+| Extended | 10 | Core plus Back through all three introductions and Skip to sign-in |
+| Navigation | 16 | Extended plus the registration form’s Sign in link, header Back, Android Back from login and a return through the last introduction |
 
-## Optional guest editor, Journey and settings
+```sh
+python3 validation/android/smoke.py --serial emulator-5554 --output artifacts/android-smoke
+python3 validation/android/smoke.py --serial emulator-5554 --output artifacts/android-extended --extended
+python3 validation/android/smoke.py --serial emulator-5554 --output artifacts/android-navigation --extended --navigation
+```
 
-Choose the extended run at launch on the fresh emulator. Allow an additional five minutes.
+The driver checks that Google and email are available and that the creation form states the 16-year minimum age. It opens only blank forms and uses navigation controls. It never types, submits credentials, requests a code, starts Google sign-in, accepts consent, changes permissions or writes member data. Normal app startup may contact the configured services.
 
-    python3 validation/android/smoke.py --serial emulator-5554 --output artifacts/android-extended --extended
+## Read the result
 
-The first ten steps run unchanged. The runner then cancels the prayer editor, reopens it, enters synthetic text, uses Back, chooses Keep editing and applies the edited prayer. It writes a short sample reflection, verifies the 140-character counter, saves to guest memory and reopens both items from the first Journey view. It returns through Today to the guest account, changes the weekly goal for this session and reopens settings to verify the selected radio button. This tests same-session guest state only. It cannot verify cloud persistence.
+Only `passed: true` in `summary.json` indicates a complete run. Its `scope` is `signed-out-entry`. Review the numbered screenshots for clipping, alignment, contrast and clear navigation. Extended runs save the six core checkpoints and `corePassed: true` before continuing. An interrupted run may leave `extended` at `running`.
 
-An extended success yields 19 PNGs. Before the extra checks, the runner writes the ten original screenshot names and `corePassed: true` to summary.json. The final summary adds all successful screenshots and reports `extended` as `passed`, `failed` or `not-started`. A stopped run can leave the checkpoint at `running`. Treat only `passed: true` as a full success. Any failed stage exits nonzero. Collect the directory even on failure.
+Failures exit nonzero. The output retains verified checkpoints and a sanitized summary. Unexpected guest controls, member content, populated or password fields, a visible keyboard, a change of foreground app or a process restart block further capture. The driver checks the screen again before saving each PNG. UI trees, field values and crash details stay out of the logs and artifacts. Discard any run made on a populated emulator.
 
-## Optional navigation and voice fallback
+## Check the driver without a device
 
-    python3 validation/android/smoke.py --serial emulator-5554 --output artifacts/android-navigation --extended --navigation
+```sh
+python -m unittest discover -s validation/android -p 'test_smoke.py'
+```
 
-The full run yields 25 PNGs. It checks Journey, Bible, You and Today, then opens and exits the focused Music library. At **Use voice**, guests must see an access message and **Type instead** while the microphone stays ungranted. The runner checks both the header and Android Back controls from that editor. A system permission dialog or a recording screen blocks this path.
+These unit tests use synthetic Android UI trees and simulated ADB responses. They do not install or exercise an APK.
 
-## Offline parser tests
+## Verify member journeys separately
 
-To check parser logic and synthetic navigation without an emulator, run the following command. This checks the driver only.
+Use Node 24 and the [native component tests](../native/README.md) with synthetic Clerk sessions. The suite covers profile setup and consent, typed and manual check-ins, edited prayers and reflections, media and Scripture continuity, voice fallback, member settings, account isolation, offline drafts and session recovery.
 
-    python3 -B -m unittest discover -s validation/android -v
+```sh
+npm ci --prefix validation/native
+node --test validation/native/*.test.cjs
+```
+
+Follow the [release checklist](../TESTING.md) for real authentication, signed-device checks and visual review. Keep account data and verification codes out of shared smoke-test artifacts.
