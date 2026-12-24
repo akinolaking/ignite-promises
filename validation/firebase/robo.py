@@ -1,4 +1,4 @@
-"""Bounded Firebase Test Lab smoke test for an Expo testing APK, dry run by default."""
+"""Signed-out entry check for an isolated Expo testing APK. Dry run by default."""
 import argparse
 import base64
 import datetime
@@ -15,6 +15,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 HOST = "ignite-promises-testing.vercel.app"
 PACKAGE = "com.onenetservers.ignitepromises"
+SCRIPT_NAME = "signed-out-entry"
+ENTRY_LABELS = ("Welcome back", "Create an account", "You must be 16 or older to join.",
+                "Continue with Google", "Continue with email")
+RETIRED_ACTIONS = ("Continue as guest", "Continue offline as guest", "Use offline guest mode")
 A = "{http://schemas.android.com/apk/res/android}"
 REQUIRED = {"INTERNET", "RECORD_AUDIO", "USE_BIOMETRIC", "FOREGROUND_SERVICE_MEDIA_PLAYBACK"}
 BLOCKED = {"READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES",
@@ -79,8 +83,18 @@ def verify_bundle(apk):
             found.add(kind)
     require(found == {b"test"}, "Expected a Clerk test deployment only.")
 
+    # Refuse an older QA build before upload. The emulator and member suite
+    # separately check the visible controls and app routing at runtime.
+    def includes(label):
+        return label.encode("ascii") in bundle or label.encode("utf-16le") in bundle
 
-def guest_script():
+    require(not any(includes(label) for label in RETIRED_ACTIONS),
+            "An obsolete entry action is present in the APK.")
+    require(all(includes(label) for label in ENTRY_LABELS),
+            "Expected the current account-only entry screens.")
+
+
+def entry_script():
     # Firebase's single-script syntax has a configuration line followed by the
     # action array. Strict mode prevents a missing selector from being skipped.
     options = {"executionMode": {"strict": True, "dismiss_popups": False, "notify": False},
@@ -96,34 +110,45 @@ def guest_script():
         steps.append({"eventType": "ASSERTION", "contextDescriptor": condition})
 
     def click(label):
+        require(label in ("Next", "Sign in", "Create an account", "Back"),
+                "Only signed-out navigation is allowed.")
         expect()
         steps.append({"eventType": "VIEW_CLICKED", "elementDescriptors": [{"contentDescription": label}]})
+
+    def account_fields():
+        expect(text="Email address")
+        expect(contentDescription="Continue with Google")
+        expect(contentDescription="Continue with email")
+        expect(contentDescription="Back")
+
+    def login():
+        expect()
+        expect(text="Welcome back")
+        expect(text="Sign in to continue your journey.")
+        account_fields()
+        expect(contentDescription="Create an account")
 
     # Wait for the explicit introduction progress label at each step.
     pause(5000)
     for step in range(1, 4):
         expect(contentDescription=f"Introduction {step} of 3")
         click("Next" if step < 3 else "Sign in")
-    expect(text="Welcome back")
-    click("Continue as guest")
-    click("Journey")
-    expect(text="Choose a feeling to start your Journey.")
-    click("Today")
-    click("Check in")
-    click("Use voice")
-    expect(text="Sign in to use voice.")
-    click("Type instead")
-    expect(contentDescription="Your words")
-    click("Back")
-    click("Choose feelings")
-    click("Worried")
-    click("Review my feelings")
-    expect(text="Worried will guide your reading.")
-    click("Open my Promise")
-    pause(5000)
+    login()
+    click("Create an account")
     expect()
-    expect(contentDescription="Make a card")
-    expect(textRegex=r"God is our refuge[\s\S]*")
+    expect(text="Create an account")
+    expect(text="Your age")
+    expect(text="You must be 16 or older to join.")
+    account_fields()
+    expect(text="Already have an account?")
+    expect(contentDescription="Sign in")
+    click("Back")
+    login()
+    click("Back")
+    expect(contentDescription="Introduction 3 of 3")
+    click("Sign in")
+    login()
+    expect()
     return '"roboscript": ' + json.dumps(options) + "\n" + json.dumps(steps, indent=2) + "\n"
 
 
@@ -133,7 +158,7 @@ def command(project, model, version, path):
     require(re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", model) and re.fullmatch(r"[0-9]{2}", version),
             "Select exactly one device model and API level.")
     return ["gcloud", "firebase", "test", "android", "run", "--project=" + project,
-            "--type=robo", "--app=" + str(path), "--robo-script=" + str(Path(path).with_name("guest.json")),
+            "--type=robo", "--app=" + str(path), "--robo-script=" + str(Path(path).with_name(SCRIPT_NAME + ".json")),
             f"--device=model={model},version={version},locale=en,orientation=portrait",
             "--timeout=2m", "--num-flaky-test-attempts=0", "--no-auto-google-login",
             "--no-record-video"]
@@ -167,11 +192,11 @@ def run(args):
                                   capture_output=True, check=True).stdout
         verify_manifest(manifest)
         verify_bundle(frozen)
-        frozen.with_name("guest.json").write_text(guest_script(), encoding="utf-8")
+        frozen.with_name(SCRIPT_NAME + ".json").write_text(entry_script(), encoding="utf-8")
         print(json.dumps({"project": args.project, "model": args.model, "api": args.api,
                           "sha256": args.sha256, "mode": "submit" if args.submit else "dry-run",
                           "seconds": 120, "devices": 1, "autoGoogleLogin": False,
-                          "script": "guest", "strict": True}), flush=True)
+                          "script": SCRIPT_NAME, "strict": True}), flush=True)
         if args.submit:
             require(shutil.which("gcloud"), "Install the Google Cloud CLI.")
             reserve(Path.home() / ".cache" / "promises-test-lab", args.project, args.sha256)
