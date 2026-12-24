@@ -352,3 +352,48 @@ test('provider diagnostics emit only fixed stages and statuses, including timeou
     { event: 'media.request_failed', stage: 'youversion.passage', status: 0 }
   ]);
 });
+
+test('Spotify verifies the artist and release for each of the five edition aliases before handing off the original pairing',async t=>{
+  const {track}=await import('./server/modules/media/providers/spotify.mjs');
+  const {resolveMedia}=await import('./modules/recommendations/index.mjs');
+  providerEvents(t);
+  env(t,{YVP_APP_KEY:null,SPOTIFY_CLIENT_ID:'edition-fixture',SPOTIFY_CLIENT_SECRET:'fixture',SPOTIFY_MARKET:'GB'});
+  let result,override,searches;
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.endsWith('/api/token'))return Response.json({access_token:'fixture',expires_in:3600});
+    const uri=new URL(url);
+    assert.equal(uri.hostname,'api.spotify.com');
+    assert.equal(uri.searchParams.get('market'),'GB');
+    const id=uri.pathname.startsWith('/v1/tracks/')?uri.pathname.split('/').pop():'t'.repeat(22);
+    const item={...result,id,external_urls:{spotify:'https://open.spotify.com/track/'+id},duration_ms:302200,...override};
+    if(uri.pathname.startsWith('/v1/tracks/')){
+      if(result.name==='Waymaker')item.is_playable=false;
+      return Response.json(item);
+    }
+    searches++;
+    assert.equal(uri.pathname,'/v1/search');
+    assert.equal(uri.searchParams.get('type'),'track');
+    assert.equal(uri.searchParams.get('limit'),'10');
+    return Response.json({tracks:{items:[{...item,artists:[{name:'Unrelated artist'}]},item]}});
+  });
+  for(const [key,name,artists] of [
+    ['lost','Waymaker',['SINACH']],
+    ['worried-2','In Control - Acoustic',['Hillsong Worship','Ben Fielding']],
+    ['hopeful-2','Believe For It - Live',['CeCe Winans']],
+    ['financial','Jireh (feat. Chandler Moore & Naomi Raine)',['Elevation Worship','Maverick City Music','Chandler Moore','Naomi Raine']],
+    ['lonely','I Am Not Alone - Live',['Kari Jobe Carnes']]
+  ]){
+    const reading=readings.find(row=>row.key===key);
+    result={name,artists:artists.map(name=>({name}))};
+    override={}; searches=0;
+    const resolved=await resolveMedia(reading,async path=>(await handle(api,path)).body);
+    assert.equal(resolved.song,reading.song);
+    assert.equal(resolved.artist,reading.artist);
+    assert.equal(resolved.durationMs,302200);
+    if(key==='lost')assert.equal(searches,1);
+    for(override of [{artists:[{name:'Kari Jobe Cover Band'}]},{name:'Wrong title'},{explicit:true},{is_playable:false},
+        {restrictions:{reason:'market'}},{external_urls:{spotify:'https://example.invalid/track'}}]){
+      assert.equal(await track(reading),null);
+    }
+  }
+});
