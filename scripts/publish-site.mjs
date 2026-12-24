@@ -1,3 +1,4 @@
+import {publishAndroid} from "./android-release.mjs"
 import {cp,mkdir,readFile,rename,rm,writeFile,readdir} from 'node:fs/promises'
 import {publishContracts} from './contracts.mjs'
 import {fileURLToPath} from 'node:url'
@@ -17,6 +18,7 @@ await mkdir(join(out,'web'),{recursive:true})
 await cp(join(root,'web/operations-notices.html'),join(out,'web/operations-notices.html'))
 for(const file of ['icon.png','brand.svg','sw.js'])await cp(join(root,'site/public',file),join(out,file))
 await publishContracts(root,out)
+await publishAndroid(out,process.env.PROMISES_ANDROID_BASE)
 for(const file of await readdir(out,{recursive:true})){
  if(/(?:^|\/)(?:Promises\.html|Landing\.html|Auth\.html|engine\.mjs|app\.mjs|.*\.map|\.env.*)$/.test(file))throw Error('Unexpected published file '+file)
 }
