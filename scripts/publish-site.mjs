@@ -10,6 +10,8 @@ const files=await readdir(source)
 for(const page of [...Object.keys(pages),'privacy','terms'])if(!files.includes(page+'.html'))throw Error('Missing page '+page)
 await rm(out,{recursive:true,force:true})
 await cp(source,out,{recursive:true})
+// An index.txt here takes precedence over the host-specific HTML rewrites on Vercel.
+await rm(join(out,'index.txt'),{force:true})
 for(const [slug,name] of Object.entries(pages))await rename(join(out,slug+'.html'),join(out,name+'.html'))
 await mkdir(join(out,'web'),{recursive:true})
 await cp(join(root,'web/operations-notices.html'),join(out,'web/operations-notices.html'))

@@ -87,7 +87,7 @@ export default function Home() {
           <p>Promises is currently in testing. You must be 16 or older to join.</p>
           <div className="flex flex-wrap justify-center gap-3">
             {stores.map(({ name, url }) => url ?
-              <a key={name} href={url}>Get Promises for {name} <Mark name="ArrowUpRight" /></a> :
+              <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK" : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
               <span key={name}>{name} · Coming soon</span>
             )}
           </div>
