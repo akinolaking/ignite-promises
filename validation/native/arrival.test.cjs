@@ -96,7 +96,10 @@ test('email sign-in validates input, checks a pasted code, supports retry and ac
   await app.input('Email address',' user@example.org ');await app.tap('Continue with email');
   assert.match(app.screen(),/Check your email/);
   assert.match(app.screen(),/Resend code in 0:/);
-  await app.tap('Sign in');assert.match(app.screen(),/all six digits/);
+  assert.equal(app.button('Sign in').props.disabled,true);
+  await app.input('Six-digit email code','003');
+  assert.equal(app.button('Sign in').props.disabled,true);
+  assert.equal(app.root.findByProps({accessibilityLabel:'Six-digit email code'}).props.value,'003');
   await app.input('Six-digit email code','778899');await app.tap('Sign in');
   assert.match(app.screen(),/wasn’t recognised/);assert.equal(app.ref.current,null);
   await app.input('Six-digit email code','001 234');await app.tap('Sign in');

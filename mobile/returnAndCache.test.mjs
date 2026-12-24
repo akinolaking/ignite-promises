@@ -121,3 +121,18 @@ test('private playback skips remote documents, long tracks and duplicates, stops
   assert.equal(view.message,'Listening finished');
   q.close();assert.equal(disposed,3);
 });
+
+test('native voice verification streams off the JS thread and still checks cancellation, length and checksum',async()=>{
+  const {verifyModel,voicePack}=await import('./modelPack.mjs');
+  const abort=new AbortController();
+  const noJS=()=>assert.fail('unexpected main thread verification');
+  const file={size:voicePack.modelBytes,exists:true,digest:async algorithm=>{
+    assert.equal(algorithm,'SHA-256');
+    return voicePack.modelSha256;
+  }};
+  await verifyModel(file,voicePack,noJS,abort.signal);
+  await assert.rejects(verifyModel({...file,digest:async()=>''},voicePack,noJS,abort.signal),/integrity/);
+  await assert.rejects(verifyModel({...file,size:1},voicePack,noJS,abort.signal),/integrity/);
+  file.digest=async()=>{abort.abort();return voicePack.modelSha256;};
+  await assert.rejects(verifyModel(file,voicePack,noJS,abort.signal),/paused/);
+});

@@ -226,7 +226,7 @@ function Verify({challenge,creating,email,busy,change,verify,resend,issue,clear,
       setCode={v=>{clear();setCode(v);}}/>
     <View style={s.codeHint}><Problem issue={issue|| (expired?'expired':'')}/></View>
     <Button label={busy?'Please wait…':expired?'Send a new code':creating?'Verify email':'Sign in'}
-      press={expired?resend:verify} disabled={busy}/>
+      press={expired?resend:verify} disabled={busy||(!expired&&code.length!==6)}/>
     {!expired&&<Pressable accessibilityRole="button" onPress={resend} disabled={busy||seconds>0}
       accessibilityState={{disabled:busy||seconds>0}} style={s.resend}>
       <Text style={[s.small,seconds?s.soft:s.blue]}>{seconds?countdown:'Resend code'}</Text>

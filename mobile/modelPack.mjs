@@ -56,6 +56,16 @@ export function readManifest(bytes, pin, createHash) {
 export async function verifyModel(file, pin, createHash, signal, progress=()=>{}) {
   check(signal);
   if (!file.exists || file.size !== pin.modelBytes) throw Error('integrity');
+  // The signed Android build exposes a streaming file digest on the native
+  // I/O dispatcher. Do not run the initial voice download's hash on the UI
+  // event loop while the member is entering a code or starting a session.
+  if(typeof file.digest==='function'){
+    const digest=await file.digest('SHA-256');
+    check(signal);
+    if(!file.exists||file.size!==pin.modelBytes||digest!==pin.modelSha256)throw Error('integrity');
+    progress('checking',pin.modelBytes,pin.modelBytes);
+    return;
+  }
   const hash = createHash(), handle = file.open('r');
   try {
     let read = 0;
