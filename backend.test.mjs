@@ -92,12 +92,13 @@ test('YouVersion and Spotify lookup only send the approved reference and track',
     }
     if (url.includes('/api/token')) return Response.json({ access_token: 'sample-token', expires_in: 3600 });
     assert.equal(opts.headers.Authorization, 'Bearer sample-token');
-    return Response.json({ name: 'Still - Live', artists: [{ name: track.artist }],
+    return Response.json({ name: 'Still - Live', duration_ms: 314008, artists: [{ name: track.artist }],
       external_urls: { spotify: 'https://open.spotify.com/track/' + track.trackId } });
   });
   const { body } = await handle(api, '/api/media?id=worried');
   assert.equal(body.version, 'WEBUS');
   assert.equal(body.song, 'Still - Live');
+  assert.equal(body.durationMs, 314008);
   assert.deepEqual(body.sources, { scripture: 'youversion', music: 'spotify' });
   assert.deepEqual(events(), [{ event: 'media.providers', youversion: 'ok', spotify: 'ok' }]);
   assert.ok(urls.some(u => u.endsWith('PSA.46.1?format=text')));
@@ -181,6 +182,7 @@ test('Spotify denial keeps the curated song, then restores a direct link when se
   assert.equal(first.status, 200);
   assert.deepEqual(first.body.sources, { scripture: 'catalogue', music: 'catalogue' });
   assert.equal(first.body.song, song.song);
+  assert.equal(Object.hasOwn(first.body,'durationMs'),false);
   assert.equal(first.body.spotifyUrl, 'https://open.spotify.com/search/' + encodeURIComponent(song.song+' '+song.artist));
   const second = await handle(api, '/api/media?id=grateful');
   assert.equal(searches, 2);

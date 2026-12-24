@@ -90,5 +90,9 @@ export async function track(mood) {
       t.artists.some(a=>lower(a.name)===lower(mood.artist) || lower(a.name)===lower(artist));
   });
   if (!matching) return null;
-  return { song: matching.name, artist: matching.artists.map(a => a.name).join(', '), spotifyUrl: matching.external_urls.spotify };
+  const durationMs=matching.duration_ms;
+  return {
+    song: matching.name, artist: matching.artists.map(a => a.name).join(', '), spotifyUrl: matching.external_urls.spotify,
+    ...(Number.isSafeInteger(durationMs) && durationMs>0 ? {durationMs} : {})
+  };
 }
