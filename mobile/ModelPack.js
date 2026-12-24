@@ -3,11 +3,11 @@ import { Alert, AppState, Pressable, StyleSheet, Switch, Text, View } from 'reac
 import { connectionAllowed, installPack, prayerPackRelease, releaseLocation, voiceFiles } from './modelPack.mjs';
 
 const errors = {
-  unavailable:'A reviewed model isn’t available for this app version.',
-  manifest:'The release details couldn’t be verified. Nothing was installed.',
-  source:'The download source didn’t match this release. Try again later.',
+  unavailable:'Prayer downloads are unavailable right now.',
+  manifest:'We couldn’t verify the download. Nothing was installed.',
+  source:'We couldn’t verify the source of this file. Try again later.',
   space:'Free some space on this device, then try again.',
-  integrity:'The model failed verification. Remove any stored copy and try again.',
+  integrity:'We couldn’t verify the file. Remove the saved copy and try again.',
   wifi:'Connect to Wi-Fi to continue.',
   network:'The download stopped. Check your connection and try again.',
   paused:'Paused. Choose Resume to continue.'
@@ -89,7 +89,7 @@ export function ModelPack() {
   }
 
   function remove(voice) {
-    Alert.alert(voice?'Remove the voice model?':'Remove the prayer model?',
+    Alert.alert(voice?'Remove voice files?':'Remove prayer files?',
       'This removes the file and any unfinished download. Your saved Journey stays here.',[
         {text:'Cancel',style:'cancel'},
         {text:'Remove',style:'destructive',onPress:()=>{
@@ -105,12 +105,11 @@ export function ModelPack() {
   }
 
   return <>
-    <Text style={s.title} accessibilityRole="header">On-device models</Text>
     <View style={s.panel}>
-      <Text style={s.label} accessibilityRole="header">Prayer drafts</Text>
-      {!pin?<Text style={s.body}>Guided prayers are built in. An optional prayer model isn’t available in this version.</Text>:
+      <Text style={s.label} accessibilityRole="header">Guided prayers</Text>
+      {!pin?<Text style={s.body}>Pray offline without downloading anything.</Text>:
         status.unavailable?<Text style={s.body}>Device storage is unavailable.</Text>:<>
-          <Text style={s.body}>Version {pin.version} · {size(pin.modelBytes)}</Text>
+          <Text style={s.body}>{size(pin.modelBytes)}</Text>
           <Text style={s.body}>{status.stored?'Stored on this device':status.partial?size(status.bytes)+' downloaded':'Optional download'}</Text>
           {!status.stored&&<View style={s.row}>
             <Text style={s.body}>Wi-Fi only</Text>
@@ -122,21 +121,20 @@ export function ModelPack() {
             }}/>
           </View>}
           {running?<Action press={()=>job.current?.abort()}>Pause</Action>:
-            <Action press={start}>{status.stored?'Verify stored model':status.partial?'Resume':'Download prayer model'}</Action>}
+            <Action press={start}>{status.stored?'Check saved files':status.partial?'Resume':'Download prayer files'}</Action>}
           {!running&&(status.stored||status.partial)&&<Action quiet press={()=>remove(false)}>Remove prayer files</Action>}
         </>}
       {!!message&&<Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
     </View>
     <View style={s.panel}>
       <Text style={s.label} accessibilityRole="header">English voice check-ins</Text>
-      <Text style={s.body}>Whisper · 32 MB. Downloads the first time you use voice. Audio stays on this device.</Text>
+      <Text style={s.body}>Your first voice check-in needs a 32 MB download. Your recording stays on this phone.</Text>
       {status.voice&&!running&&<Action quiet press={()=>remove(true)}>Remove voice files</Action>}
     </View>
   </>;
 }
 
 const s=StyleSheet.create({
-  title:{fontFamily:'Newsreader',fontSize:36,lineHeight:42,color:'#121A34',marginVertical:12},
   panel:{padding:18,gap:14,borderRadius:20,backgroundColor:'#F3F6FC'},
   label:{fontFamily:'DMBold',fontSize:16,lineHeight:22,color:'#121A34'},
   body:{fontFamily:'DMSans',fontSize:16,lineHeight:24,color:'#374665',flexShrink:1},

@@ -201,14 +201,14 @@ test('native Host studio manages an encoder and an admitted co-host without open
   host.has('Manage gathering');
   const code=hostAPI.room().code;
   await host.tap('I have permission to broadcast this audio');
-  const prepare=host.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(label=>label.children.join('')==='Prepare device'));
+  const prepare=host.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(label=>label.children.join('')==='Prepare external encoder'));
   let command;
   await act(async()=>{command=prepare.props.onPress();});
   await host.back();
   host.has('Manage gathering');
   await act(async()=>{releaseEncoder();await command;});
   host.has('Encoder ready');
-  host.has('Stop device relay');
+  host.has('Stop external broadcast');
   assert.doesNotMatch(host.screen(), /-\.\d+\.[\w-]{43}/);
   await host.tap('Show encoder password');
   assert.match(host.screen(), /-\.\d+\.[\w-]{43}/);

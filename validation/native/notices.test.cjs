@@ -23,7 +23,7 @@ for(const down of [true,false]){
       app.has('Your account is unavailable');
       app.has('Closing the app clears them.');
       app.has('Reconnect and try again to open your account.');
-    }else app.has('Your account service doesn’t support changing data choices');
+    }else app.has('you can’t change your data choices right now');
     await app.tap(sections.privacy);
     app.has('Guest check-ins use the current session.');
     app.has('Clearing Journey does not erase separate support requests');

@@ -59,7 +59,8 @@ export function mediaService({ readings, localMedia, providers, report, policy, 
         attribution: passage?.attribution ?? local.attribution,
         song: track?.song ?? local.song,
         artist: track?.artist ?? local.artist,
-        spotifyUrl: track?.spotifyUrl ?? local.spotifyUrl
+        spotifyUrl: track?.spotifyUrl ?? local.spotifyUrl,
+        ...(Number.isSafeInteger(track?.durationMs) && track.durationMs>0 ? {durationMs:track.durationMs} : {})
       };
     }
   };

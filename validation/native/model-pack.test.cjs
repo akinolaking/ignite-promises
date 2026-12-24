@@ -84,9 +84,11 @@ function fixture(missing=8){
 test('no approved release is built in. You shows no download action and makes no network request',async t=>{
   assert.equal(prayerPackRelease,null);
   const app=await mount(t,{respond:()=>assert.fail('Unexpected network call')});
-  await app.tap('you');await app.tap('On-device models');
-  app.has('Guided prayers are built in.');
-  assert.ok(!app.screen().includes('Download prayer model'));
+  await app.tap('you');await app.tap('Offline files');
+  app.has('Guided prayers');
+  app.has('Pray offline without downloading anything.');
+  app.has('Your first voice check-in needs a 32 MB download.');
+  assert.doesNotMatch(app.screen(),/model|Whisper|app version|Download prayer files|this build/i);
   assert.equal(app.speechLoads(),0);
   await app.tap('Back');app.has('Your first name');
   const work=fixture();
@@ -157,4 +159,23 @@ test('same-size corrupt model fails SHA-256 and verification can be interrupted'
   }};
   await assert.rejects(installPack(fixturePin.pin,deps,{signal:new AbortController().signal}),/integrity/);
   assert.ok(!work.partial.exists);assert.ok(!work.installed.exists);assert.ok(work.closed());
+});
+
+test('voice check-in hides native diagnostics and explains how to recover without audio',async()=>{
+  const {loadScreen}=require('./harness.cjs');
+  const nativeError=Error('NativeModule /private/file.bin authorization=internal');
+  const check=async permissions=>{
+    const hints=[],errors=[];
+    const {listen}=loadScreen('speech',{
+      'react-native':{},'expo-audio':{requestRecordingPermissionsAsync:permissions},
+      'expo-file-system':{},'@noble/hashes/sha256':{},'whisper.rn/index':{installJsi:async()=>{}},
+    });
+    await listen({signal:new AbortController().signal,onError:e=>errors.push(e.message),onProgress:t=>hints.push(t),
+      onReady:()=>assert.fail('Voice should not start'),onText:()=>assert.fail('No recording should be made')});
+    assert.equal(errors.length,1);
+    assert.doesNotMatch([...hints,...errors].join(' '),/NativeModule|internal|file\.bin|build|model|Whisper/i);
+    return errors[0];
+  };
+  assert.equal(await check(async()=>{throw nativeError;}),'Voice is unavailable. Please type instead.');
+  assert.equal(await check(async()=>({granted:false})),'Allow microphone access in Settings or type your check-in.');
 });

@@ -9,6 +9,7 @@ import {bounds, caption, dateStatus, dayLabel, daysInMonth, indexDays, monthName
 
 const blue='#4148E8', ink='#11162B', soft='#60677D', pale='#F1F3F9';
 const modes=['week','month','year'];
+const shortDate = day => Number(day.slice(8))+' '+monthName(day).slice(0,3)+' '+day.slice(0,4);
 const titleCase = text => text[0].toUpperCase()+text.slice(1);
 const moodIds=entry=>entry.context?.moodIds?.length?entry.context.moodIds:[entry.moodId];
 
@@ -31,7 +32,7 @@ function Month({cursor,pick,index,status}) {
       {row.map((day,j)=>{
         if(!day)return <View style={s.cell} key={j}/>;
         const selected=day===cursor, entry=index.get(day), availability=status(day);
-        const label=dayLabel(day)+(entry?', '+moodName(entry.moodId):availability==='available'?', no entry':', '+availability);
+        const label=dayLabel(day)+(entry?', '+moodName(entry.moodId):availability==='available'?', no entry':availability==='unloaded'?', earlier history':availability==='locked'?', outside your plan':', future day');
         return <Pressable key={day} style={s.cell} onPress={()=>pick(day)} accessibilityRole="button" accessibilityLabel={label}
           disabled={availability!=='available'} accessibilityState={{selected,disabled:availability!=='available'}}>
           <View style={[s.date,selected&&s.current]}>
@@ -171,7 +172,7 @@ function Recap({entries,day,period,busy,change,open}) {
   const summary=useMemo(()=>recap(entries,period,day),[entries,period,day]);
   const [list,setList]=useState(false);
   return <>
-    <Text style={[s.note,s.center]}>{period==='week'?caption(day,'week'):summary.from+' – '+summary.to}</Text>
+    <Text style={[s.note,s.center]}>{period==='week'?caption(day,'week'):shortDate(summary.from)+' – '+shortDate(summary.to)}</Text>
     <Text style={[s.heading,s.center]} accessibilityRole="header" accessibilityLiveRegion="polite">
       You checked in on {summary.count} {summary.count===1?'day':'days'}
     </Text>
@@ -201,7 +202,7 @@ function Entry({item,open,busy}) {
     <View style={s.grow}>
       <Text style={s.label}>{feelingNames(item,moodName)}</Text>
       <Text style={s.note}>{item.ref}{item.reflection?' · Reflection':''}</Text>
-      <Text style={s.small}>{item.day}</Text>
+      <Text style={s.small}>{shortDate(item.day)}</Text>
     </View>
     <Feather name="chevron-right" color={blue} size={20}/>
   </Pressable>;
@@ -295,7 +296,7 @@ export async function exportJournal(api,current) {
 
 // The app owns the account, visible history and cursor. This view stores only
 // selection/filter metadata with the mounted account, never copies of entries.
-export function Journey({onBack,confirmation,filters,entries,day,pro,lockedCount,before,busy,load,open,check,onListen,musicHistory=[]}) {
+export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,lockedCount,before,busy,load,open,check,onListen,musicHistory=[]}) {
   const {width,fontScale}=useWindowDimensions();
   const compact=width/fontScale<335;
   const [view,setView]=useState(filters.current);
@@ -327,6 +328,11 @@ export function Journey({onBack,confirmation,filters,entries,day,pro,lockedCount
     <Text style={[s.small,s.center]}>{title}</Text>
   </Pressable>;
   const back=()=>update({pane:'days',search:'',year:''});
+  useEffect(()=>{
+    if(!backRef)return;
+    backRef.current=detail?back:null;
+    return ()=>{backRef.current=null;};
+  });
   return <>
     <View style={s.row}>
       {!detail&&onBack&&<Pressable style={s.nav} accessibilityRole="button" accessibilityLabel="Back" onPress={onBack}>
@@ -364,8 +370,8 @@ export function Journey({onBack,confirmation,filters,entries,day,pro,lockedCount
       </Pressable>
     </>}
     {pane==='music'&&<Music items={musicHistory} day={day} busy={busy} onListen={onListen}/>}
-    {!pro&&pane!=='music'&&<Text style={s.note}>Last 30 days · {shiftDay(day,-29)} – {day}{' '}{lockedCount>0?
-      ' · '+lockedCount+' older '+(lockedCount===1?'entry is':'entries are')+' retained. You can export your history in You.':''}</Text>}
+    {!pro&&pane!=='music'&&<Text style={s.note}>Last 30 days · {shortDate(shiftDay(day,-29))} – {shortDate(day)}{lockedCount>0?
+      ' · '+lockedCount+' older '+(lockedCount===1?'entry is':'entries are')+' still saved. To export your history, open Account settings and choose Storage and offline use.':''}</Text>}
     {pro&&pane==='recap'&&<>
       <Recap entries={entries} day={day} period={period} busy={busy} change={change} open={open}/>
       <Pressable accessibilityRole="button" style={s.primary} onPress={back}>
@@ -380,7 +386,7 @@ export function Journey({onBack,confirmation,filters,entries,day,pro,lockedCount
           autoCapitalize="none" returnKeyType="search"/>
         <Selection label="Filter by year" items={['',...years].map(y=>[y,y||'All years'])}
           value={year} busy={busy} onChange={y=>update({year:y})}/>
-        <Text style={s.note} accessibilityLiveRegion="polite">{results.length||'No matching'} {results.length===1?'entry':'entries'}{before?' in loaded days':''}</Text>
+        <Text style={s.note} accessibilityLiveRegion="polite">{results.length||'No matching'} {results.length===1?'entry':'entries'}{before?' in recent history':''}</Text>
         {!!before&&<Pressable accessibilityRole="button" disabled={busy} style={s.flat} onPress={()=>load('0001-01-01')}>
           <Text style={s.link}>{busy?'Loading…':'Search all years'}</Text>
         </Pressable>}

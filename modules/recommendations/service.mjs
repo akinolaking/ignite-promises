@@ -55,6 +55,10 @@ export async function resolveMedia(selection, request) {
     for (const key of publicMedia) {
       if (typeof data[key] === 'string' && data[key].trim()) local[key] = data[key];
     }
+    if (data.sources?.music==='spotify' && Number.isSafeInteger(data.durationMs) && data.durationMs>0 &&
+        /^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/.test(data.spotifyUrl)) {
+      local.durationMs=data.durationMs;
+    }
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     // The catalogue works offline. No retry with the person's words.

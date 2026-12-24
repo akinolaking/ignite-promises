@@ -61,7 +61,7 @@ test('Activity shows only preview metadata in local day order and can reopen the
   assert.match(feed.text(),/Rest Promises/);
   await feed.tap('Listen to Lift by Promises');
   assert.deepEqual(feed.calls,[['Listen','rise']]);
-  await feed.tap('Show fewer previews');
+  await feed.tap('Show less activity');
   assert.doesNotMatch(feed.text(),/Rest Promises/);
   await feed.update({account:{...account,paused:true}});
   assert.equal(feed.text(),'');

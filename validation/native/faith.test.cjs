@@ -39,8 +39,8 @@ test('member can select a prior-year recap and the prior 30 days without sharing
   await app.tap('journey');
   await app.tap('Recap');app.has('My week');
   await app.tap('Last year');
-  app.has(year+'-01-01');
-  app.has(year+'-12-31');
+  app.has('1 Jan '+year);
+  app.has('31 Dec '+year);
   app.has('You checked in on 1 day');
   await app.tap('Prior 30 days');
   app.has('No check-ins in this period');

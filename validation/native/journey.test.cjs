@@ -676,7 +676,7 @@ test('prayer sheet, settings and reflection keep drafts when dismissal is declin
   await app.back();assert.equal(app.field(),'Today I noticed');
   await app.tap('Keep for this session');app.has('Saved on this device');
   await app.tap('you');await app.input('Saved draft');
-  await app.tap('On-device models');await app.back();assert.equal(app.field(),'Saved draft');
+  await app.tap('Offline files');await app.back();assert.equal(app.field(),'Saved draft');
   await app.tap('today');assert.equal(app.field(),'Saved draft');
   assert.equal(app.alerts.at(-1).title,'Leave settings?');
 });

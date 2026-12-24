@@ -39,22 +39,23 @@ function Choices({onQuickCheck,go,busy}) {
   </View>;
 }
 
-function DailyPromise({onReadPromise,bookmarked,onBookmark,busy}) {
+function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected}) {
+  const displayed=selected||promise;
   return <View style={s.promise}>
     <View style={s.row}>
       <Glyph name="BookOpen" size={19} color={white}/>
       <Text style={[s.small,s.white,s.grow]}>Today’s promise</Text>
-      {!!onBookmark&&<Pressable accessibilityRole="button" disabled={busy}
-        accessibilityLabel={bookmarked?'Remove saved verse':'Save verse'} accessibilityState={{selected:!!bookmarked}}
+      {!!onBookmark&&!selected&&<Pressable accessibilityRole="button" disabled={busy}
+        accessibilityHint={bookmarked?'Psalm 56:3':undefined} accessibilityLabel={bookmarked?'Remove saved verse':'Save verse'} accessibilityState={{selected:!!bookmarked}}
         onPress={onBookmark} style={p=>[s.bookmark,pressed(p)]}>
         <Glyph name="Bookmark" color={white} filled={bookmarked}/>
       </Pressable>}
     </View>
     <Pressable onPress={onReadPromise} disabled={busy} accessibilityRole="button"
-      accessibilityLabel="Read & pray" accessibilityHint={promise.ref+' · '+promise.verse} style={p=>[s.verse,pressed(p)]}>
-      <Text style={s.verseText}>{promise.verse}</Text>
+      accessibilityLabel="Read & pray" accessibilityHint={displayed.ref+' · '+displayed.verse} style={p=>[s.verse,pressed(p)]}>
+      <Text style={s.verseText}>{displayed.verse}</Text>
       <View style={s.readRow}>
-        <Text style={[s.small,s.white]}>{promise.ref}</Text>
+        <Text style={[s.small,s.white]}>{displayed.ref}</Text>
         <View style={s.row}><Text style={[s.body,s.white]}>Read &amp; pray</Text>
           <Glyph name="ArrowRight" color={white}/></View>
       </View>
@@ -189,7 +190,7 @@ function SoFar({entry,first,openEntry,go,busy,synced,reading}) {
 }
 
 export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
-  onQuickCheck,onEditProfile,onGoLive,bookmarked,onBookmark,onReadPromise,before,lockedCount,
+  onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,
   synced=true,today=localDay(),reading}) {
   const {width}=useWindowDimensions();
   const hour=new Date().getHours();
@@ -218,7 +219,18 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
     <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
     <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
     {showScore&&history&&!first?<RecapCard today={today} entries={entries}/>:
-      <DailyPromise onReadPromise={read} onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>}
+      <DailyPromise selected={selected} onReadPromise={selected&&saved?()=>inspect(saved):read}
+        onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>}
+    {selected&&bookmarked&&<View style={s.savedVerse}>
+      <Pressable accessibilityRole="button" accessibilityLabel={'Saved verse, '+promise.ref}
+        style={p=>[s.grow,s.row,{minHeight:44},pressed(p)]} onPress={read} disabled={busy}>
+        <Text style={s.link}>{'Saved     ·     '+promise.ref}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Remove saved verse" disabled={busy}
+        onPress={onBookmark} style={p=>[s.bookmark,pressed(p)]}>
+        <Glyph name="Bookmark" color={blue} filled/>
+      </Pressable>
+    </View>}
     <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
     <SoFar entry={saved} first={first} go={go} openEntry={inspect} busy={busy} synced={synced}
       reading={reading?.day===today?reading:null}/>

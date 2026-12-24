@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {View,Pressable,Text,ScrollView,StyleSheet,Linking,Alert,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
@@ -7,15 +7,11 @@ import Icon from '@expo/vector-icons/MaterialIcons';
 import {playerArt} from './playerArt.mjs';
 import {movements} from './roomMusic.mjs';
 import {useInstrumental} from './RoomMusic';
+import {featuredSongs,findSong,musicPlan,buildListeningList,formatDuration} from './spotifyQueue.mjs';
 
 const navy='#0C1433',ink='#11162B',blue='#4148E8',mist='#F1F3F9',soft='#60677D',white='#FFFFFF';
-const spotify=[
-  ['Still','Hillsong Worship','524KQvc46Y1X6HRomMKoBJ'],
-  ['Way Maker','Sinach'],['Goodness of God','Bethel Music'],['Promises','Maverick City Music']
-].map(([title,artist,id])=>({title,artist,key:'spotify:'+title,link:'https://open.spotify.com/'+(id?'track/'+id:'search/'+encodeURIComponent(title+' '+artist))}));
 const originals=Object.entries(movements).map(([key,title])=>({key,title,artist:'Promises'}));
-const tracks=[...spotify,...originals];
-const find=key=>tracks.find(t=>t.key===key)||spotify[0];
+const find=key=>originals.find(t=>t.key===key)||findSong(key)||featuredSongs[0];
 const pressed=({pressed})=>pressed&&{opacity:.7};
 function Tile({t,size=48}){
   return <View style={{width:size,height:size,borderRadius:12,overflow:'hidden',backgroundColor:navy}}>
@@ -48,10 +44,44 @@ export function MiniPlayer({selected,onOpen}){
   </View>;
 }
 
-export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard,onHost,backRef,initialQueue=false}){
+export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard,onHost,backRef,initialQueue=false,
+  api,moment,queueRef,readingLabel='Read Psalm 46'}){
+  const plan=React.useMemo(()=>musicPlan(moment),[moment]);
+  const [saved,setSaved]=useState(()=>queueRef?.current);
+  const [fetching,setFetching]=useState(false);
+  const pending=useRef(null);
+  const list=!offline&&saved?.key===plan.key?saved:null;
+  const queue=list?.items||[];
+  const featured=plan.first?[plan.first,...featuredSongs.filter(song=>song.key!==plan.first.key)]:featuredSongs;
+  const current=find(selected);
+  const library=featured.some(item=>item.key===current.key)||!current.link?featured:[current,...featured];
+  const inQueue=queue.some(item=>item.key===current.key);
+  const tracks=inQueue?queue:[...library,...originals];
+  useEffect(()=>{
+    setFetching(false);
+    return ()=>{pending.current?.abort();pending.current=null;};
+  },[plan.key,offline]);
+  async function build(){
+    if(offline||pending.current||!api)return;
+    const request=new AbortController();
+    pending.current=request;
+    setFetching(true);
+    try{
+      const result=await buildListeningList(plan,api,request.signal);
+      if(!result||request.signal.aborted)return;
+      if(queueRef)queueRef.current=result;
+      setSaved(result);
+    }catch{
+      if(!request.signal.aborted)Alert.alert('Couldn’t load the songs','Try again when you’re connected.');
+    }finally{
+      if(pending.current===request){pending.current=null;setFetching(false);}
+    }
+  }
   const m=useInstrumental();
   const [panel,setPanel]=useState(initialQueue?'library':'main');
-  const t=find(selected), local=!t.link, idx=tracks.indexOf(t), own=local&&t.key===m.key;
+  const idx=tracks.findIndex(item=>item.key===current.key);
+  const t=tracks[idx]||current, local=!t.link, own=local&&t.key===m.key;
+  const direct=t.link?.startsWith('https://open.spotify.com/track/');
   const active=own&&(m.playing||m.loading);
   const {width,height}=useWindowDimensions();
   const w=Math.min(width,510),h=Math.min(w*(local ? .82 : .90),Math.max(218,height*.41));
@@ -71,20 +101,40 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
     Linking.openURL(t.link).catch(()=>Alert.alert('Couldn’t open Spotify','You can still play Promises music here.'));
   }
   const begin=source=>offline?Alert.alert('You’re offline','Return online to host a gathering. You can keep listening privately.'):onHost(source);
-  const heading=panel==='source'?'Go Live':panel==='track'?'Promises music':'Listen';
+  const heading=panel==='source'?'Go Live':panel==='track'?'Promises music':panel==='queue'?'Music queue':'Listen';
+  const trackRow=(item,queued=false)=><Pressable key={item.key} onPress={()=>choose(item)} accessibilityRole="button"
+    accessibilityLabel={(queued?'Select queued song ':'Choose ')+item.title}
+    style={a=>[s.row,s.link,pressed(a)]}>
+    <Tile t={item}/><View style={s.grow}><Text style={s.copy}>{item.title}</Text>
+      <Text style={s.secondary}>{item.artist}{item.durationMs?' · '+formatDuration(item.durationMs):''}</Text></View>
+    <Icon name={queued&&item.key===current.key?'check-circle':'chevron-right'} size={22} color={blue}/>
+  </Pressable>;
   if(panel!=='main')return <SafeAreaView style={[s.grow,s.white]}><StatusBar style="dark"/>
     <ScrollView contentContainerStyle={s.page}>
       <View style={s.row}><Control tap={back} label="Back" icon="arrow-back" light/>
         <Text style={[s.copy,s.center,s.grow]}>{heading}</Text><View style={{width:46}}/></View>
       {panel==='queue'||panel==='library'?<>
+        {!offline&&api&&<>
+          <Text style={s.heading}>{plan.first?'For this moment':'A quiet pause'}</Text>
+          {!!queue.length?<>
+            <Text style={s.secondary}>{formatDuration(list.durationMs)} · {queue.length===1?'1 song':queue.length+' songs'} · Open each song in Spotify.</Text>
+            {queue.map(item=>trackRow(item,true))}
+          </>:<>
+            <Text accessibilityLiveRegion="polite" style={s.secondary}>{list?'We couldn’t confirm the track lengths. Try again or choose a song below.':
+              plan.first?'Songs for your check-in, up to 15 minutes.':'Up to 15 minutes of worship on Spotify.'}</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{disabled:fetching}} disabled={fetching}
+              onPress={build} style={a=>[s.pill,fetching&&s.dim,pressed(a)]}>
+              <Text style={[s.copy,{color:white}]}>{fetching?'Finding songs…':list?'Try again':'Build my queue'}</Text>
+            </Pressable>
+          </>}
+        </>}
         <Text style={s.heading}>Promises music</Text>
         <Text style={s.secondary}>Listen offline or share an instrumental in a gathering.</Text>
-        {[...originals,...spotify].map((item,i)=><React.Fragment key={item.key}>
-          {i===originals.length&&<Text style={s.heading}>Open in Spotify</Text>}
-          <Pressable onPress={()=>choose(item)} accessibilityRole="button" accessibilityLabel={'Choose '+item.title} style={a=>[s.row,s.link,pressed(a)]}>
-            <Tile t={item}/><View style={s.grow}><Text style={s.copy}>{item.title}</Text><Text style={s.secondary}>{item.artist}</Text></View>
-            <Icon name={item.link?'north-east':'chevron-right'} size={22} color={blue}/>
-          </Pressable></React.Fragment>)}
+        {originals.map(item=>trackRow(item))}
+        {featured.some(item=>!queue.some(q=>q.key===item.key))&&<>
+          <Text style={s.heading}>{offline?'Spotify · Offline':'Open in Spotify'}</Text>
+          {featured.filter(item=>!queue.some(q=>q.key===item.key)).map(item=>trackRow(item))}
+        </>}
         </>:panel==='source'?<>
           <Text style={s.heading}>What will people hear?</Text><Text style={s.secondary}>Selected on your phone</Text>
           <View style={s.row}><Tile t={t} size={72}/><View style={s.grow}><Text style={s.copy}>{t.title}</Text><Text style={s.secondary}>{t.artist} · Spotify</Text></View></View>
@@ -116,27 +166,29 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
         </SafeAreaView>
       </View>
       {!local&&<Pressable accessibilityRole="button" onPress={play} style={a=>[s.spotify,pressed(a)]}>
-        <Icon name="music-note" color="#23DE74" size={24}/><Text style={s.text}>{offline?'Choose offline music':'Open in Spotify'}</Text>
+        <Icon name="music-note" color="#23DE74" size={24}/><Text style={s.text}>{offline?'Choose offline music':direct?'Open in Spotify':'Find in Spotify'}</Text>
         <Icon name="north-east" color={white} size={16}/></Pressable>}
       <View style={[s.meta,local&&{paddingTop:42}]}>
         <Text style={[s.text,s.center,s.title]}>{t.title}</Text><Text style={[s.muted,s.center]}>{local?'Promises  ·  Instrumental':t.artist}</Text>
-        <View style={s.timeline}><View style={s.track}><View style={[s.fill,{width:fraction*100+'%'}]}/></View>
+        {local?<View style={s.timeline}><View style={s.track}><View style={[s.fill,{width:fraction*100+'%'}]}/></View>
           <View style={[s.row,{justifyContent:'space-between'}]}>
-            <Text style={s.small}>{local?'0:'+String(Math.floor(own?m.position:0)).padStart(2,'0'):'Spotify'}</Text>
-            <Text style={s.small}>{local?m.loading?'Preparing…':own&&m.playing?'On repeat':'Paused':offline?'Offline':'Opens in Spotify'}</Text>
-          </View></View>
+            <Text style={s.small}>{'0:'+String(Math.floor(own?m.position:0)).padStart(2,'0')}</Text>
+            <Text style={s.small}>{m.loading?'Preparing…':own&&m.playing?'On repeat':'Paused'}</Text>
+          </View></View>:<Text style={s.small}>{offline?'Offline':inQueue?
+            formatDuration(t.durationMs)+' · '+(idx+1)+' of '+queue.length+' · '+formatDuration(list.durationMs)+' total':
+            direct?'Playback in Spotify':'Search by song and artist'}</Text>}
         {local&&!!(m.error||m.notice)&&<Text accessibilityRole="alert" style={s.muted}>{m.error||m.notice}</Text>}
         <View style={s.transport}>
-          <Control icon="skip-previous" label="Previous track" tap={()=>choose(tracks[(idx+tracks.length-1)%tracks.length])}/>
-          <Control primary icon={active?'pause':'play-arrow'} label={active?'Pause music':local?'Play '+t.title:offline?'Choose offline music':'Play '+t.title+' in Spotify'} tap={play}/>
-          <Control icon="skip-next" label="Next track" tap={()=>choose(tracks[(idx+1)%tracks.length])}/>
+          <Control icon="skip-previous" label="Previous track" disabled={inQueue&&idx===0} tap={()=>choose(tracks[(idx+tracks.length-1)%tracks.length])}/>
+          <Control primary icon={active?'pause':'play-arrow'} label={active?'Pause music':local?'Play '+t.title:offline?'Choose offline music':(direct?'Play ':'Find ')+t.title+' in Spotify'} tap={play}/>
+          <Control icon="skip-next" label="Next track" disabled={inQueue&&idx===queue.length-1} tap={()=>choose(tracks[(idx+1)%tracks.length])}/>
         </View>
       </View>
       <Pressable style={a=>[s.spotify,{minHeight:48},pressed(a)]} accessibilityRole="button" onPress={()=>local?begin('music'):setPanel('source')}>
         <Icon name="sensors" size={22} color="#CDD6FC"/><Text style={s.text}>{local?'Go live with music':'Go Live'}</Text>
       </Pressable>
       <SafeAreaView edges={['bottom']}><View style={s.tray}>
-        <Pressable accessibilityRole="button" onPress={onRead} style={a=>[s.row,s.reader,pressed(a)]}><Icon name="menu-book" color="#DBE2FF" size={22}/><Text style={[s.text,s.grow]}>Read Psalm 46</Text><Icon name="chevron-right" color={white} size={20}/></Pressable>
+        <Pressable accessibilityRole="button" onPress={onRead} style={a=>[s.row,s.reader,pressed(a)]}><Icon name="menu-book" color="#DBE2FF" size={22}/><Text style={[s.text,s.grow]}>{readingLabel}</Text><Icon name="chevron-right" color={white} size={20}/></Pressable>
         <View style={s.row}>
           <Pressable accessibilityRole="button" onPress={onPray} style={a=>[s.row,s.third,pressed(a)]}><Icon name="favorite-border" color="#DBE2FF" size={21}/><Text style={s.text}>Pray</Text></Pressable>
           <Pressable accessibilityRole="button" onPress={onCard} style={a=>[s.row,s.third,pressed(a)]}><Icon name="collections" color="#DBE2FF" size={22}/><Text style={s.text}>Make a card</Text></Pressable>

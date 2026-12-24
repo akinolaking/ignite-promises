@@ -158,7 +158,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
         if(!response?.url?.startsWith('https://media.mypromises.xyz/v1/')||typeof response.password!=='string')throw Error('Invalid encoder');
         setEncoder(response);setShowSecrets(false);updateRoom({relayActive:true});notify('Encoder ready. Connect within 10 minutes.');
       }else if(action==='closeRelay'){
-        setEncoder(null);updateRoom({relayActive:false});notify('Device relay stopped.');
+        setEncoder(null);updateRoom({relayActive:false});notify('External broadcast stopped.');
       }else{
         if(action==='acceptRole')setInput('');
         if(action==='haltAudio'){setEncoder(null);setShowSecrets(false);setPhoneStop(n=>n+1);updateRoom({relayActive:false});}
@@ -223,7 +223,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
     <Text accessibilityRole="header" style={styles.title}>{host?'Manage gathering':'Co-host access'}</Text>
     <Action label={host?'Close host controls':'Close co-host controls'} subtle disabled={busy} onPress={close}/>
     {!host&&!canManage&&<>
-      <Text style={styles.note}>Join with the one-time invitation sent by the host. This role is for the signed-in account and seat in this gathering.</Text>
+      <Text style={styles.note}>Enter the code your host sent you. It works once for this account in this gathering.</Text>
       <TextInput value={input} onChangeText={setInput} accessibilityLabel="Co-host invitation code" maxLength={36}
         autoCapitalize="none" autoCorrect={false} secureTextEntry style={styles.input} placeholder="One-time invitation" placeholderTextColor={grey}/>
       <Action label="Accept and enter" disabled={busy||!uuid.test(input.trim())} onPress={()=>act('acceptRole',{token:input.trim()})}/>
@@ -278,9 +278,9 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       {account.adFree?'Music sharing is unavailable for this gathering. Your music stays on this phone.':'Sharing an instrumental with a gathering requires Pro.'}
     </Text>}
     {ownControls&&(room.relayAvailable||room.relayActive||phoneAvailable)&&<>
-      <Text accessibilityRole="header" style={styles.bold}>Audio outputs</Text>
+      <Text accessibilityRole="header" style={styles.bold}>Share audio</Text>
       <Text style={styles.note}>{phoneAvailable?'Share an original instrumental, use the phone microphone or connect an external encoder.':
-        'Broadcast online with a compatible external Icecast 2 encoder using HTTPS PUT and MP3.'}</Text>
+        'Connect an Icecast 2 encoder to broadcast MP3 audio over HTTPS.'}</Text>
       {(room.relayAvailable||phoneAvailable)&&<Choice label="I have permission to broadcast this audio" value={licensed}
         disabled={busy||phoneActive||musicActive} onPress={()=>setLicensed(!licensed)}/>}
       {phoneAvailable&&!canShareMusic&&<Text style={styles.note}>A Pro account is required to share music.</Text>}
@@ -291,12 +291,12 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       {phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} disabled={busy||monitor||musicActive||room.relayActive&&!phoneActive}
         stopVersion={phoneStop} onStatus={phoneStatus} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
       {room.relayAvailable&&<>
-        <Action label={room.relayActive?'Replace encoder key':phoneAvailable?'Prepare external encoder':'Prepare device'} disabled={busy||!licensed||phoneActive||musicActive} onPress={()=>{
+        <Action label={room.relayActive?'Replace encoder key':'Prepare external encoder'} disabled={busy||!licensed||phoneActive||musicActive} onPress={()=>{
           const open=()=>act('openRelay',{licensed:true});
           return room.relayActive?confirm('Replace encoder key?','This disconnects the current encoder.','Replace',open):open();
         }}/>
       </>}
-      {room.relayActive&&!phoneActive&&!musicActive&&<Action disabled={busy} label="Stop device relay" subtle onPress={()=>confirm('Stop the device relay?','People can stay in the gathering.','Stop relay',()=>act('closeRelay'))}/>}
+      {room.relayActive&&!phoneActive&&!musicActive&&<Action disabled={busy} label="Stop external broadcast" subtle onPress={()=>confirm('Stop the external broadcast?','People can stay in the gathering.','Stop broadcast',()=>act('closeRelay'))}/>}
       {!!encoder&&<>
         <Text selectable style={styles.note}>{encoder.url}</Text>
         <Text style={styles.note}>Username · source</Text>

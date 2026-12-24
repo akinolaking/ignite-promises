@@ -27,7 +27,7 @@ export const moods = [
     verse: 'Your word is a lamp to my feet, and a light for my path.',
     ref: 'Psalm 119:105', chapter: 'PSA.119',
     prayer: 'Lord, I can’t see the whole way ahead. Give me enough light to take the next step. Amen.',
-    song: 'Way Maker', artist: 'Sinach',
+    song: 'Way Maker', artist: 'Sinach', trackId:'4jJ0CynHMdzrgK5IOVMX08',
   },
   {
     id: 'tired', label: 'Tired', hint: 'I need time to rest.',

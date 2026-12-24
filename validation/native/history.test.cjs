@@ -94,7 +94,7 @@ test('week navigation, month grid, year bars and back to a real dated reflection
   await require('react-test-renderer').act(async()=>reset.props.onPress());
   app.has('Psalm 46:1');
   await app.tap('Recap');app.has('You checked in on 2 days');app.has('Some days have more than one feeling.');
-  await app.tap('See the days I saved');app.has(week);await app.tap('Done');
+  await app.tap('See the days I saved');app.has(Number(week.slice(8))+' '+monthName(week).slice(0,3)+' '+week.slice(0,4));await app.tap('Done');
   await app.tap('Journal');app.has('An earlier note.');assert.doesNotMatch(app.screen(),/Psalm 46:1/);
   await app.tap('Scripture');app.has('God is our refuge and strength');assert.doesNotMatch(app.screen(),/An earlier note/);
   await app.tap('Music');app.has('Listening history');app.has('Open player');

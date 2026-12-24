@@ -16,7 +16,7 @@ import {stillWater,firstLight} from './wallpaperArt.mjs';
 const ink='#11162B', soft='#60677D', blue='#4148E8', pale='#F1F3F9', rule='#E2E4EE';
 const pressed=({pressed})=>pressed&&{opacity:.75};
 // Use only the passage and prayer, never the feeling paired with the song.
-const {ref:reference,verse,prayer:original}=moods.find(row=>row.ref==='Psalm 46:1');
+const defaultMoment=moods.find(row=>row.ref==='Psalm 46:1');
 
 function Round({label,name,press,disabled=false}) {
   return <Pressable accessibilityLabel={label} accessibilityRole="button" onPress={press}
@@ -131,7 +131,7 @@ function Wallpaper({back}) {
   </>;
 }
 
-function Writing({note,initial,date,onDone,back,reset}) {
+function Writing({note,initial,date,onDone,back,reset,refLabel=defaultMoment.ref}) {
   const [text,setText]=useState(initial);
   const limit=note?2000:700;
   const count=characterCount(text);
@@ -150,7 +150,7 @@ function Writing({note,initial,date,onDone,back,reset}) {
     <Header title={note?'Reflection':'Edit prayer'} back={close}/>
     <View style={note?s.paper:s.edit}>
       {note&&<Text style={s.detail}>{dayLabel(date)}</Text>}
-      <Text style={[s.body,s.blue,{marginTop:5}]}>{reference}</Text>
+      <Text style={[s.body,s.blue,{marginTop:5}]}>{refLabel}</Text>
       {note&&<View style={s.rule}/>}
       <TextInput value={text} onChangeText={setText} multiline autoFocus
         autoCorrect={false} spellCheck={false} autoComplete="off" importantForAutofill="no"
@@ -173,10 +173,11 @@ function Writing({note,initial,date,onDone,back,reset}) {
   </>;
 }
 
-export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRef}) {
+export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRef,moment,onEdit,onReflect,hasReflection=false,onFinish}) {
+  const {ref:reference,verse,prayer:original}=moment||defaultMoment;
   const ownDraft=useRef(null);
   const session=draftRef||ownDraft;
-  const [draft,setDraft]=useState(()=>session.current||{});
+  const [draft,setDraft]=useState(()=>onEdit?{}:session.current||{});
   const [page,setPage]=useState(()=>initialNote?(draft.note?'read':'write'):initialPrayer?'prayer':'explore');
   const returnTo=useRef(initialNote?'today':'prayer');
   const prayer=draft.editedPrayer||original;
@@ -224,15 +225,15 @@ export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRe
   }
   function contents() {
     if (page==='wallpaper') return <Wallpaper back={noteBack}/>;
-    if (page==='edit') return <Writing initial={prayer} back={noteBack}
+    if (page==='edit') return <Writing refLabel={reference} initial={prayer} back={noteBack}
       reset={()=>{change({editedPrayer:''});noteBack();}}
       onDone={text=>{change({editedPrayer:text===original?'':text});noteBack();}}/>;
-    if (page==='write') return <Writing note initial={draft.note||''} date={draft.day||localDay()}
+    if (page==='write') return <Writing refLabel={reference} note initial={draft.note||''} date={draft.day||localDay()}
       back={()=>draft.note?setPage('read'):initialNote?leave():noteBack()}
       onDone={note=>{change({note,day:draft.day||localDay()});setPage('read');}}/>;
     if (page==='read') return <>
       <Header title="Reflection" back={close} edit={write}/>
-      <Pressable accessibilityRole="button" accessibilityLabel="Read Psalm 46" onPress={read}
+      <Pressable accessibilityRole="button" accessibilityLabel={'Read '+reference.split(':')[0]} onPress={read}
         style={state=>[s.paper,pressed(state)]}>
         <Text style={[s.label,s.blue]}>{reference}</Text>
         <Text style={[s.verse,{marginTop:22}]}>{verse}</Text>
@@ -247,21 +248,22 @@ export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRe
       <Action label="Save a private copy" press={copyNote}/>
     </>;
     if (page==='prayer') return <>
-      <Header title={draft.editedPrayer?'My prayer':'Prayer'} back={close} edit={()=>setPage('edit')}/>
+      <Header title={draft.editedPrayer?'My prayer':'Prayer'} back={close} edit={onEdit||(()=>setPage('edit'))}/>
       {draft.editedPrayer?<View style={s.saved}>
         <MaterialIcons name="check-circle" size={19} color="#197466"/>
         <Text style={[s.detail,{color:'#197466'}]}>Kept for this session</Text>
       </View>:<Illustration xml={chapel} w={260} h={225}/>}
       <Action label={reference} press={read} bare/>
       <Text selectable style={s.prayer}>{draft.editedPrayer||original.replace(/\s+Amen\.$/,'')}</Text>
-      {!draft.editedPrayer&&<Text style={[s.verse,s.center,{marginTop:29}]}>Amen.</Text>}
+      {!draft.editedPrayer&&/\s+Amen\.$/.test(original)&&<Text style={[s.verse,s.center,{marginTop:29}]}>Amen.</Text>}
       <View style={s.fill}/>
       <View style={s.links}>
-        <Action label={draft.note?'Read my note':'Write a note'}
-          press={()=>{returnTo.current='prayer';setPage(draft.note?'read':'write');}} bare/>
+        {onReflect?<Action label={hasReflection?'Read reflection':'Write a reflection'} press={onReflect} bare/>:
+          <Action label={draft.note?'Read my note':'Write a note'}
+            press={()=>{returnTo.current='prayer';setPage(draft.note?'read':'write');}} bare/>}
         <Action label="Wallpaper" press={()=>setPage('wallpaper')} bare/>
       </View>
-      <Action label="Finish prayer" press={()=>go('journey')}/>
+      <Action label="Finish prayer" press={onFinish||(()=>go('journey'))}/>
     </>;
     return <>
       <Header title="Explore faith" back={leave}/>

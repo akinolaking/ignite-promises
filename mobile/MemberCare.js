@@ -109,7 +109,7 @@ export function Notices({account={},additionalOnly=false}) {
       <Text style={s.note}>You can still read the notices. Save a private copy of any session entries first. Closing the app clears them.</Text>
       <Text style={s.body}>Reconnect and try again to open your account.</Text>
     </View>}
-    {legacy&&<Text style={s.note}>You can read these notices here. Your account service doesn’t support changing data choices in this version.</Text>}
+    {legacy&&<Text style={s.note}>You can read the notices, but you can’t change your data choices right now.</Text>}
     {Object.entries(labels).map(([section,label])=>{
       if(additionalOnly&&(section==='terms'||section==='privacy'))return null;
       const url=account.offline?null:publicPage(account.base,'/web/operations-notices.html#'+section);
@@ -223,7 +223,7 @@ function Terms({account,version,previous,onSuccess}) {
   </>;
   return <>
     <Text style={s.title} accessibilityRole="header">Your data choices</Text>
-    <Text style={s.note}>Review the notices for Promises · {version}</Text>
+    <Text style={s.note}>Review your privacy choices and decide whether to share examples for AI training.</Text>
     <Notices account={account}/>
     <Check label="I accept the terms and conditions" checked={terms} toggle={()=>setTerms(!terms)} disabled={saving}/>
     <Check label="I’ve read the privacy and data use notice" checked={privacy} toggle={()=>setPrivacy(!privacy)} disabled={saving}/>

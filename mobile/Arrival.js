@@ -174,6 +174,9 @@ const errors = {
   incorrect:'That code wasn’t recognised. Check it and try again.',
   expired:'That code expired. Request a new one.',
   limited:'Too many attempts. Wait a moment before trying again.',
+  shortPassword:'Choose a longer password. Use at least 15 characters.',
+  unsafePassword:'That password may be easy to guess or has appeared in a data breach. Choose another one.',
+  password:'Please try a different password.',
   additional:'Your account needs an extra verification step.',
   address:'Check your address and whether you need to sign in or create an account.',
   pending:'A sign-in is already in progress.',
@@ -242,6 +245,32 @@ function Verify({challenge,creating,email,busy,change,verify,resend,issue,clear,
     <Pressable accessibilityRole="button" accessibilityState={{expanded:help}} onPress={()=>setHelp(!help)} style={s.textButton}>
       <Text style={[s.small,s.center,s.soft]}>No email? Check your spam folder.</Text>
     </Pressable>
+  </>;
+}
+
+function PasswordStep({busy,issue,clear,submit,change}) {
+  const [password,setPassword]=useState('');
+  const [shown,setShown]=useState(false);
+  return <>
+    <Text accessibilityRole="header" style={[s.title,{marginTop:56}]}>Create a password</Text>
+    <Text style={[s.body,s.soft,{marginTop:12}]}>Your email is verified. Use at least 15 characters. A few unrelated words work well.</Text>
+    <Text style={[s.small,{marginTop:32}]}>New password</Text>
+    <View style={[s.field,s.row,issue&&s.invalid]}>
+      <TextInput accessibilityLabel="New password" secureTextEntry={!shown}
+        autoComplete="new-password" textContentType="newPassword" autoCapitalize="none"
+        autoCorrect={false} editable={!busy} value={password} returnKeyType="done"
+        onChangeText={value=>{clear();setPassword(value);}}
+        style={[s.text,s.email,{marginLeft:0}]} onSubmitEditing={()=>submit(password)}/>
+      <Pressable accessibilityRole="button" accessibilityLabel={shown?'Hide password':'Show password'}
+        disabled={busy} style={s.textButton} onPress={()=>setShown(!shown)}>
+        <Text style={[s.small,s.blue]}>{shown?'Hide':'Show'}</Text>
+      </Pressable>
+    </View>
+    <Problem issue={issue}/>
+    <View style={{marginTop:28}}>
+      <Button label={busy?'Please wait…':'Finish creating account'} disabled={busy} press={()=>submit(password)}/>
+    </View>
+    <Button kind="bare" label="Change email" disabled={busy} press={change}/>
   </>;
 }
 
@@ -326,7 +355,20 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy, on
   }
   function verify() {
     if (code.length!==6) return setIssue('incomplete');
-    return run(async()=>finish(await challenge.verify(code)));
+    return run(async()=>{
+      const result=await challenge.verify(code);
+      if (!active.current) return;
+      setCode('');
+      if (result?.setPassword) {
+        setChallenge(result);
+        return;
+      }
+      return finish(result);
+    });
+  }
+  function submitPassword(value) {
+    if (Array.from(value).length<15) return setIssue('shortPassword');
+    return run(async()=>finish(await challenge.setPassword(value)));
   }
   function extraVerification() {
     return run(async()=>{
@@ -336,7 +378,8 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy, on
   }
   return <>
     <Header back={goBack} disabled={busy}/>
-    {challenge ? <Verify {...{challenge,creating,email,busy,change,verify,resend,issue,clear,code,setCode,deadline}}/> : <>
+    {challenge?.setPassword ? <PasswordStep {...{busy,issue,clear,change}} submit={submitPassword}/> :
+      challenge ? <Verify {...{challenge,creating,email,busy,change,verify,resend,issue,clear,code,setCode,deadline}}/> : <>
       <Text style={[s.title,{marginTop:google?48:creating?36:80}]} accessibilityRole="header">
         {google?'Finish joining':creating?'Create an account':'Welcome back'}
       </Text>

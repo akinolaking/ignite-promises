@@ -9,11 +9,13 @@ import {readings, loadChapter, localMedia} from '../modules/recommendations/inde
 
 const ink='#11162B',blue='#4148E8',soft='#60677D',pale='#F1F3F9',navy='#121A34';
 const reading=readings.find(row=>row.ref==='Psalm 46:1'&&row.chapter==='PSA.46');
-const passage=localMedia(reading);
+const defaultPassage=localMedia(reading);
+// Verse counts in the licensed WEB edition served by the chapter endpoint.
+const lengths={"1PE.5":14,"1TH.5":28,"2CO.8":24,"EPH.4":32,"GAL.6":18,"HEB.10":39,"ISA.26":21,"ISA.40":31,"JAS.1":27,"JHN.14":31,"MAT.11":30,"MAT.5":48,"MAT.6":34,"MRK.6":56,"PHP.4":23,"PRO.3":35,"PSA.107":43,"PSA.119":176,"PSA.126":6,"PSA.130":8,"PSA.141":10,"PSA.147":20,"PSA.23":6,"PSA.25":22,"PSA.27":14,"PSA.34":22,"PSA.4":8,"PSA.46":11,"PSA.56":13,"PSA.61":8,"PSA.94":23,"ROM.12":21,"ROM.15":33};
 // The public-domain WEB invitation uses exactly the three verses in the
 // source. Further verses always come from the authenticated chapter route.
 const invitation=[
-  passage.verse,
+  defaultPassage.verse,
   "Therefore we won't be afraid, though the earth changes, though the mountains are shaken into the heart of the seas;",
   'though its waters roar and are troubled, though the mountains tremble with their swelling. Selah.',
 ];
@@ -46,7 +48,7 @@ function Header({title,onBack,large,changeSize}) {
   </View>;
 }
 
-function Prayer({close,large,changeSize,contrast}) {
+function Prayer({passage,close,large,changeSize,contrast}) {
   const {width}=useWindowDimensions();
   const size=Math.min(width-72,260);
   return <Modal visible presentationStyle="fullScreen" onRequestClose={close}>
@@ -55,11 +57,11 @@ function Prayer({close,large,changeSize,contrast}) {
         <Header title="Prayer" onBack={close} large={large} changeSize={changeSize}/>
         <ScrollView contentContainerStyle={s.prayer}>
           <SvgXml xml={windowArt} width={size} height={size*225/260} accessible={false}/>
-          <Pressable accessibilityRole="button" accessibilityLabel="Read Psalm 46" onPress={close} style={s.action}>
+          <Pressable accessibilityRole="button" accessibilityLabel={'Read '+passage.ref.split(':')[0]} onPress={close} style={s.action}>
             <Text style={s.link}>{passage.ref}</Text>
           </Pressable>
           <Text selectable style={[s.prayerText,large&&s.large,contrast&&s.dark]}>{passage.prayer.replace(/ Amen\.$/,'')}</Text>
-          <Text style={[s.prayerText,large&&s.large,contrast&&s.dark]}>Amen.</Text>
+          {/ Amen\.$/.test(passage.prayer)&&<Text style={[s.prayerText,large&&s.large,contrast&&s.dark]}>Amen.</Text>}
           <Pressable accessibilityRole="button" style={[s.action,s.primary,s.finish]} onPress={close}>
             <Text style={[s.body,s.light]}>Finish prayer</Text>
           </Pressable>
@@ -69,9 +71,9 @@ function Prayer({close,large,changeSize,contrast}) {
   </Modal>;
 }
 
-function PlayerLink({onListen}) {
+function PlayerLink({passage,onListen}) {
   return <Pressable style={s.player} accessibilityRole="button" accessibilityLabel={'Open player · '+passage.song} onPress={onListen}>
-    <View style={s.album}><SvgXml xml={playerArt.Still} width={46} height={46} accessible={false}/></View>
+    <View style={s.album}><SvgXml xml={playerArt[passage.song]||playerArt.original} width={46} height={46} accessible={false}/></View>
     <View style={s.grow}>
       <Text style={[s.body,s.light]}>{passage.song}</Text>
       <Text style={s.artist}>{passage.artist}</Text>
@@ -80,16 +82,19 @@ function PlayerLink({onListen}) {
   </Pressable>;
 }
 
-async function openBible() {
+async function openBible(passage) {
   try{await Linking.openURL(passage.bibleUrl);}
   catch{Alert.alert('Couldn’t open Bible.com.', 'Try again when you’re connected.');}
 }
-async function shareVerse() {
-  try{await Share.share({message:passage.verse+'\n'+passage.ref+' · WEB\n'+passage.bibleUrl});}
+async function shareVerse(passage) {
+  try{await Share.share({message:passage.verse+'\n'+passage.ref+' · '+passage.version+'\n'+passage.bibleUrl});}
   catch{Alert.alert('Couldn’t open sharing.');}
 }
 
-function Verses({pro,api,offline,large,contrast}) {
+function Verses({passage,pro,api,offline,large,contrast}) {
+  const [title,focus]=passage.ref.split(':');
+  const excerpt=passage.ref===defaultPassage.ref&&passage.version==='WEB'
+    ?[passage.verse,...invitation.slice(1)]:[passage.verse];
   const [chapter,setChapter]=useState(null);
   const [pending,setPending]=useState(false);
   const [failed,setFailed]=useState(false);
@@ -107,12 +112,11 @@ function Verses({pro,api,offline,large,contrast}) {
     active.current=task;
     setPending(true);setFailed(false);
     try{
-      const result=await loadChapter(reading,'WEB',path=>api(path,'GET',undefined,task.signal));
+      const result=await loadChapter(passage,'WEB',path=>api(path,'GET',undefined,task.signal));
       if(task.signal.aborted)return;
       const verses=result?.text.split(/\r?\n\r?\n/);
-      // This view is specific to Psalm 46. A truncated response must not be
-      // presented as the complete chapter or replace the offline excerpt.
-      if(verses?.length!==11||verses.some((text,i)=>!text.startsWith((i+1)+' ')||!text.slice(text.indexOf(' ')+1).trim())){
+      // Never present a truncated response as a complete chapter.
+      if(!verses||verses.length!==lengths[passage.chapter]||verses.some((text,i)=>!text.startsWith((i+1)+' ')||!text.slice(text.indexOf(' ')+1).trim())){
         setFailed(true);return;
       }
       setChapter({verses:verses.map(line=>line.slice(line.indexOf(' ')+1)),attribution:result.attribution});
@@ -125,11 +129,11 @@ function Verses({pro,api,offline,large,contrast}) {
   const full=canRead&&chapter;
   return <>
     <View style={s.title}>
-      <Text accessibilityRole="header" style={[s.heading,contrast&&s.dark]}>Psalm 46</Text>
-      <Text style={[s.link,contrast&&s.dark]}>World English Bible   ·   WEB</Text>
+      <Text accessibilityRole="header" style={[s.heading,contrast&&s.dark]}>{title}</Text>
+      <Text style={[s.link,contrast&&s.dark]}>{'World English Bible   ·   '+(full?'WEB':passage.version)}</Text>
     </View>
-    {(full?full.verses:invitation).map((verse,i)=><View key={i} style={[s.row,i===0&&s.highlight]}>
-      <Text style={[s.number,contrast&&s.dark]}>{i+1}</Text>
+    {(full?full.verses:excerpt).map((verse,i)=><View key={i} style={[s.row,i===(full?Number(focus)-1:0)&&s.highlight]}>
+      <Text style={[s.number,contrast&&s.dark]}>{full?i+1:i+Number(focus)}</Text>
       <Text selectable style={[s.verse,large&&s.large,contrast&&s.dark]}>{verse}</Text>
     </View>)}
     <Text style={[s.note,s.center]}>{full?full.attribution:passage.attribution}</Text>
@@ -139,21 +143,21 @@ function Verses({pro,api,offline,large,contrast}) {
     </Pressable>}
     {canRead&&failed&&<Text accessibilityRole="alert" style={[s.note,s.center]}>Couldn’t open this chapter. Try again or continue in Bible.com.</Text>}
     {offline&&<Text style={[s.note,s.center]}>Reconnect to continue in Bible.com.</Text>}
-    <Pressable accessibilityRole="button" onPress={shareVerse} style={s.action}>
-      <Feather name="share" size={18} color={blue}/><Text style={s.link}>Share Psalm 46:1</Text>
+    <Pressable accessibilityRole="button" onPress={()=>shareVerse(passage)} style={s.action}>
+      <Feather name="share" size={18} color={blue}/><Text style={s.link}>{'Share '+passage.ref}</Text>
     </Pressable>
   </>;
 }
 
-export function ScriptureInvitation({bottomNav,api,pro=false,offline=false,display={},onBack,onListen,miniPlayer,visible=true,initialPrayer=false}) {
+export function ScriptureInvitation({moment:passage=defaultPassage,bottomNav,api,pro=false,offline=false,display={},onBack,onListen,miniPlayer,visible=true,initialPrayer=false}) {
   const [large,setLarge]=useState(!!display.large);
   const [praying,setPraying]=useState(initialPrayer);
   const {height,fontScale}=useWindowDimensions();
   const compact=height<620||height/fontScale<545;
   const changeSize=()=>setLarge(v=>!v);
   const footer=<View style={s.footer}>
-    {miniPlayer||(onListen&&<PlayerLink onListen={onListen}/>)}
-    <Pressable accessibilityRole="link" style={[s.action,s.primary,offline&&s.offline]} onPress={openBible}
+    {miniPlayer||(onListen&&<PlayerLink passage={passage} onListen={onListen}/>)}
+    <Pressable accessibilityRole="link" style={[s.action,s.primary,offline&&s.offline]} onPress={()=>openBible(passage)}
       disabled={offline} accessibilityState={{disabled:offline}}>
       <Text style={[s.body,s.center,offline?s.muted:s.light]}>Continue in Bible.com</Text>
     </Pressable>
@@ -166,13 +170,13 @@ export function ScriptureInvitation({bottomNav,api,pro=false,offline=false,displ
     <View style={s.page}>
       <Header title="Scripture" onBack={onBack} large={large} changeSize={changeSize}/>
       <ScrollView style={s.grow} contentContainerStyle={s.content}>
-        <Verses api={api} pro={pro} offline={offline} large={large} contrast={display.contrast}/>
+        <Verses key={passage.ref} passage={passage} api={api} pro={pro} offline={offline} large={large} contrast={display.contrast}/>
         {compact&&footer}
       </ScrollView>
       {!compact&&footer}
     </View>
     {bottomNav}
-    {visible&&praying&&<Prayer close={()=>setPraying(false)} large={large} changeSize={changeSize} contrast={display.contrast}/>}
+    {visible&&praying&&<Prayer passage={passage} close={()=>setPraying(false)} large={large} changeSize={changeSize} contrast={display.contrast}/>}
   </SafeAreaView>;
 }
 

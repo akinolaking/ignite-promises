@@ -10,6 +10,9 @@ const hasher=()=>sha256.create();
 const RATE = 16000;
 const LIMIT = 60;
 const NO_SPEECH = 'No clear speech detected. Try again or type your check-in.';
+const UNAVAILABLE = 'Voice is unavailable. Please type instead.';
+// Only prompts written for members may reach the alert. Native errors can contain file paths.
+class VoiceNotice extends Error {}
 let busy = false;
 
 // The only network operation is a fixed model download, before the mic opens.
@@ -17,18 +20,18 @@ let busy = false;
 async function modelPath(signal, progress) {
   const {installed:saved, partial} = voiceFiles({File,Paths});
   if (saved.exists) {
-    progress('Checking the voice model…');
+    progress('Checking voice files…');
     try {
       await verifyModel(saved,voicePack,hasher,signal);
       return saved.uri;
     } catch(error) {
       if (signal.aborted) throw error;
-      if (error.message !== 'integrity') throw Error('Couldn’t read the voice model. Try again or type instead.');
+      if (error.message !== 'integrity') throw new VoiceNotice('Couldn’t open the voice files. Try again or type instead.');
       saved.delete();
     }
   }
   try {
-    progress('Downloading English voice model · 32 MB');
+    progress('Downloading English voice files · 32 MB');
     let last = 0;
     await File.downloadFileAsync(
       `https://huggingface.co/ggerganov/whisper.cpp/resolve/${REVISION}/${MODEL}`,
@@ -36,19 +39,19 @@ async function modelPath(signal, progress) {
         signal, idempotent: true,
         onProgress({ bytesWritten }) {
           const percent = Math.min(100, Math.floor(100 * bytesWritten / SIZE));
-          if (percent > last) progress(`Downloading English voice model · ${percent}%`);
+          if (percent > last) progress(`Downloading English voice files · ${percent}%`);
           last = percent;
         },
       },
     );
     if (signal.aborted || partial.size !== SIZE) throw Error('Incomplete model');
-    progress('Checking the voice model…');
+    progress('Checking voice files…');
     await verifyModel(partial,voicePack,hasher,signal);
     await partial.move(saved, { overwrite: true });
     return saved.uri;
   } catch {
     if (partial.exists) partial.delete();
-    throw Error('The voice model could not be downloaded. Check your connection and free space, or type instead.');
+    throw new VoiceNotice('We couldn’t download the voice files. Check your connection and storage, or type instead.');
   }
 }
 
@@ -102,7 +105,7 @@ async function capture(signal, onReady) {
     onReady(stop);
     await finished;
     if (signal.aborted) return;
-    if (interrupted) throw Error('Recording interrupted. Please try again.');
+    if (interrupted) throw new VoiceNotice('Recording interrupted. Please try again.');
     // Reject silence and incidental clicks before running Whisper.
     let voiced = 0;
     for (let i = 0; i + 320 <= length && voiced < 6; i += 320) {
@@ -110,7 +113,7 @@ async function capture(signal, onReady) {
       for (let j = i; j < i + 320; j++) energy += pcm[j] ** 2;
       if (energy / 320 > 100 ** 2) voiced++;
     }
-    if (voiced < 6) throw Error(NO_SPEECH);
+    if (voiced < 6) throw new VoiceNotice(NO_SPEECH);
     return pcm.slice(0, length);
   } finally {
     clearTimeout(timer);
@@ -144,12 +147,10 @@ export async function listen({ onProgress, onReady, onText, onError, signal }) {
   try {
     progress('Getting voice ready…');
     // Fail before permission or download if this is Expo Go or an outdated build.
-    await installJsi().catch(() => {
-      throw Error('Voice needs a native Promises build. You can still type your check-in.');
-    });
+    await installJsi();
     if (session.signal.aborted) return;
     const permission = await requestRecordingPermissionsAsync();
-    if (!permission.granted) throw Error('Allow microphone access in Settings or type your check-in.');
+    if (!permission.granted) throw new VoiceNotice('Allow microphone access in Settings or type your check-in.');
     appState = AppState.addEventListener('change', state => {
       if (state === 'background') cancel();
     });
@@ -157,7 +158,7 @@ export async function listen({ onProgress, onReady, onText, onError, signal }) {
     if (!session.signal.aborted) {
       const filePath = await modelPath(session.signal, progress);
       if (!session.signal.aborted) {
-        progress('Preparing on-device transcription…');
+        progress('Preparing to listen…');
         context = await initWhisper({ filePath, useGpu: false, useCoreMLIos: false });
       }
     }
@@ -174,7 +175,7 @@ export async function listen({ onProgress, onReady, onText, onError, signal }) {
       try {
         const result = await job.promise;
         text = result.result.trim();
-        if (result.isAborted || !text || /^\[.*\]$/.test(text)) throw Error(NO_SPEECH);
+        if (result.isAborted || !text || /^\[.*\]$/.test(text)) throw new VoiceNotice(NO_SPEECH);
       } finally {
         session.signal.removeEventListener('abort', stop);
       }
@@ -190,6 +191,6 @@ export async function listen({ onProgress, onReady, onText, onError, signal }) {
   }
   if (signal?.aborted) return;
   if (session.signal.aborted) onError(Error('Voice stopped when Promises went into the background.'));
-  else if (failure || !text) onError(failure instanceof Error ? failure : Error('Voice is unavailable. Please type instead.'));
+  else if (failure || !text) onError(failure instanceof VoiceNotice ? failure : Error(UNAVAILABLE));
   else onText(text);
 }

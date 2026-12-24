@@ -303,3 +303,32 @@ for(const code of ['factor_not_found','captcha_missing_token']) {
     await app.tap('Continue secure verification');assert.deepEqual(app.launches,['login']);
   });
 }
+
+test('required password finishes the same verified email attempt, with a safe retry and no new code',async t=>{
+  const calls=[];
+  const signUp={
+    create:async()=>{signUp.id='registration';calls.push('create');return {}},
+    verifications:{sendEmailCode:async()=>{calls.push('send');return {}},
+      verifyEmailCode:async()=>{signUp.status='missing_requirements';signUp.missingFields=['password'];calls.push('verify');return {}}},
+    update:async value=>{
+      assert.deepEqual(Object.keys(value),['password']);
+      calls.push('update');
+      if (calls.length===4) return {error:{errors:[{code:'form_password_pwned',message:'provider detail'}]}};
+      signUp.status='complete';signUp.missingFields=[];signUp.createdSessionId='new-user';return {};
+    },finalize:async()=>{calls.push('activated');return {}}
+  };
+  const app=await entry(t,{initialPage:'login',signUp});
+  await app.tap('Create an account');
+  await app.input('Your age','22');await app.input('Email address','new@example.org');await app.tap('Continue with email');
+  await app.input('Six-digit email code','001122');await app.tap('Verify email');
+  assert.match(app.screen(),/Create a password/);assert.doesNotMatch(app.screen(),/Resend code|Verify email/);
+  assert.equal(app.root.findByProps({accessibilityLabel:'New password'}).props.secureTextEntry,true);
+  await app.input('New password','short');await app.tap('Finish creating account');
+  assert.match(app.screen(),/at least 15/);assert.equal(calls.length,3);
+  await app.input('New password','A disposable test value');await app.tap('Finish creating account');
+  assert.match(app.screen(),/data breach/);assert.doesNotMatch(app.screen(),/provider detail/);assert.equal(app.setup.current,null);
+  await app.input('New password','Another disposable test value');await app.tap('Finish creating account');
+  assert.deepEqual(calls,['create','send','verify','update','update','activated']);
+  assert.deepEqual(app.setup.current,{sessionId:'new-user',age:22});
+  assert.deepEqual(app.ref.current,{page:'firstProfile',at:app.ref.current.at});
+});

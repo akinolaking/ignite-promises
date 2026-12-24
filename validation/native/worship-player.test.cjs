@@ -97,7 +97,7 @@ test('Listen keeps queue, source, instrumental preview and prayer on the correct
   await app.tap('Open Way Maker by Sinach');
   assert.deepEqual(app.links,[]);
   await app.tap('Play Way Maker in Spotify');
-  assert.deepEqual(app.links,['https://open.spotify.com/search/Way%20Maker%20Sinach']);
+  assert.deepEqual(app.links,['https://open.spotify.com/track/4jJ0CynHMdzrgK5IOVMX08']);
   assert.deepEqual(app.calls,[]);assert.deepEqual(app.shares,[]);assert.deepEqual(app.deckEvents,[]);
 });
 
@@ -243,4 +243,64 @@ test('cancelling a host sign-in never displays a Promises instrumental as a Spot
   assert.doesNotMatch(app.screen(),/Promises · Spotify/);
   assert.match(app.screen(),/Go live with music|Way Maker/);
   assert.deepEqual(app.calls,[]);assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
+});
+
+test('a guest builds a capped list and opens each verified Spotify link explicitly, even after returning',async t=>{
+  const {localMedia,readings}=require('../../modules/recommendations/index.mjs');
+  let lookups=0;
+  const app=await mount(t,{platform:'android',respond:({url,method,body,headers})=>{
+    assert.equal(method,'GET');assert.equal(body,undefined);assert.equal(headers.authorization,undefined);
+    const key=/^\/v1\/media\?id=([a-z0-9-]+)$/.exec(url)?.[1];
+    const row=readings.find(entry=>entry.key===key);
+    assert.ok(row);
+    return Response.json({...localMedia(row),sources:{music:'spotify'},durationMs:450000,
+      spotifyUrl:'https://open.spotify.com/track/'+String(++lookups).padStart(22,'0')});
+  }});
+  await app.tap('Music');assert.equal(lookups,0);
+  await app.tap('Build my queue');
+  app.has('15:00 · 2 songs');assert.deepEqual(app.links,[]);
+  await app.tap('Select queued song Still');
+  assert.ok(app.disabled('Previous track'));app.has('1 of 2');
+  await app.tap('Next track');app.has('2 of 2');assert.ok(app.disabled('Next track'));
+  assert.deepEqual(app.links,[]);
+  await app.tap('Open in Spotify');
+  assert.deepEqual(app.links,['https://open.spotify.com/track/'+'2'.padStart(22,'0')]);
+  const start=lookups;
+  await app.tap('Minimise');await app.tap('Music');
+  app.has('15:00 · 2 songs');assert.equal(lookups,start);
+  await app.setOnline(false);assert.doesNotMatch(app.screen(),/15:00|Build my queue/);
+  await app.setOnline(true);app.has('15:00 · 2 songs');assert.deepEqual(app.deckEvents,[]);
+});
+
+test('a signed-in listening list starts from the saved passage, hides prayer text and clears on account change',async t=>{
+  const {localMedia,readings}=require('../../modules/recommendations/index.mjs');
+  const base=backend(),row=readings.find(r=>r.key==='grateful');
+  const when=new Date();when.setMinutes(when.getMinutes()-when.getTimezoneOffset());
+  const today=when.toISOString().slice(0,10);
+  let first=true;
+  const queries=[];
+  const app=await mount(t,{signedIn:true,platform:'android',respond:async req=>{
+    if(req.url.startsWith('/v1/media?')){
+      const key=/^\/v1\/media\?id=([a-z0-9-]+)$/.exec(req.url)?.[1];
+      assert.equal(req.headers.authorization,undefined);
+      assert.equal(req.body,undefined);
+      queries.push(key);
+      return Response.json({...localMedia(readings.find(r=>r.key===key)),sources:{music:'spotify'},
+        spotifyUrl:'https://open.spotify.com/track/'+String(queries.length).padStart(22,'0'),durationMs:300000});
+    }
+    const result=base(req);
+    if(first&&req.url==='/v1/me'){
+      first=false;
+      return Response.json({...await result.json(),history:[{moodId:row.id,ref:row.ref,day:today,
+        context:{moodIds:[row.id],prayer:'Keep these words private.',source:'Your own words'}}]});
+    }
+    return result;
+  }});
+  await app.tap('Music');app.has('For this moment');await app.tap('Build my queue');
+  assert.equal(queries[0],row.key);app.has('15:00 · 3 songs');
+  await app.tap('Select queued song Gratitude');app.has('1 of 3');app.has('Read Psalm 107');
+  assert.doesNotMatch(app.screen(),/Keep these words private/);
+  await app.changeIdentity('Sam');await app.tap('Music');app.has('Build my queue');
+  assert.doesNotMatch(app.screen(),/15:00|Keep these words private/);
+  assert.deepEqual(app.links,[]);
 });

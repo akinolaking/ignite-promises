@@ -48,7 +48,7 @@ export function AccountHome({account,profile,busy=false,onToday,onProfile,onPlan
       <Destination label="Plan and billing" note="View your plan and access." onPress={onPlan} busy={busy}/>
       <Destination label="Account settings" note="Manage or close your account." onPress={onSettings} busy={busy}/>
       <Destination label="Your data choices" note="Privacy, sharing and optional AI use." onPress={onPrivacy} busy={busy}/>
-      <Destination label="Activity" note="Listening previews and account updates." onPress={onActivity} busy={busy}/>
+      <Destination label="Activity" note="Listening history and account updates." onPress={onActivity} busy={busy}/>
     </View>
     <View style={[s.return,compact&&s.tight]}>
       <Quiet onPress={onToday} busy={busy}>Back to Today</Quiet>
@@ -116,7 +116,7 @@ export function Activity({account,musicHistory,offline=false,onListen,onPlan,onT
       {(expanded?earlier:earlier.slice(0,3)).map(preview)}
       {earlier.length>3&&<Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}}
         disabled={busy} onPress={()=>setExpanded(!expanded)} style={state=>[s.more,pressed(state)]}>
-        <Text style={s.action}>{expanded?'Show fewer previews':'View earlier activity'}</Text>
+        <Text style={s.action}>{expanded?'Show less activity':'View earlier activity'}</Text>
       </Pressable>}
     </>}
     {!entries.length?<View style={s.empty}>

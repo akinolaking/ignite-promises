@@ -17,6 +17,7 @@ import {Today,FirstJourney} from './Today';
 import {Glyph} from './Glyph';
 import {bookmarkKey,withBookmark} from './bookmark.mjs';
 import {firstJourneyEligible} from './recap.mjs';
+import {dailyVerse,defaultVerse,savedMoment} from './moment.mjs';
 import {Reminders,reconcileReminder} from './Reminders';
 import {SettingsMenu} from './SettingsMenu';
 import {ModelPack} from './ModelPack';
@@ -58,7 +59,7 @@ const sectionNames={reminders:'Reminders',ministryApplication:'Ministry applicat
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
-  models:'Model settings',support:'Support',signup:'Create account',offlineDraft:'Offline draft'};
+  models:'Offline files',support:'Support',signup:'Create account',offlineDraft:'Offline draft'};
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
@@ -158,6 +159,9 @@ function DisplaySettings({display,change}){
 function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPage,display,changeDisplay,chooseOffline}){
   const deviceVisible=useDeviceVisible();
   const scroll=useRef(null),prayerY=useRef(0);
+  const playerQueue=useRef(null),journeyBack=useRef(null);
+  const parentPage=useRef({models:'you',notices:'you',profileEdit:'today',offlineDraft:'journey',plan:'you'});
+  const dailyDraftRef=useRef(null),playerBibleOrigin=useRef('today');
   const playerBack=useRef(null),playerFrom=useRef('today'),psalmFrom=useRef('today'),draftRef=useRef(null);
   const hostSource=useRef(initialRoute.audio||null),prayerFrom=useRef('today');
   const resumePiece=initialRoute.page==='host'&&initialRoute.audio==='music'&&
@@ -235,6 +239,19 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     Object.keys(defaultDisplay).some(k=>display[k]!==accessDraft[k]);
   const [authPage,setAuthPage]=useState(null);
   const [reading,setReading]=useState(null);
+  const todayEntry=entries.find(row=>row.day===today);
+  const todayMoment=React.useMemo(()=>savedMoment(todayEntry),[todayEntry]);
+  // Standalone readings and notes stay private to their own passage. A
+  // saved day or an open check-in always wins over an earlier invitation.
+  const inScripture=page==='psalm'||(['listen','player','songCard'].includes(page)&&playerFrom.current==='psalm')||
+    (page==='prayer'&&prayerFrom.current==='player'&&playerFrom.current==='psalm');
+  const explicit=inScripture&&reading?.invitation;
+  const currentPromise=explicit||media||todayMoment||(reading?.day===today?reading.invitation:null);
+  const passage=currentPromise||defaultVerse;
+  const editingMoment=page==='prayer'&&passage!==dailyVerse&&passage!==defaultVerse;
+  const passageDraft=passage===dailyVerse?dailyDraftRef:draftRef;
+  const privatePrayer=passage===dailyVerse||passage===defaultVerse?passageDraft.current?.editedPrayer:null;
+  const guestWords=()=>[draftRef,dailyDraftRef].some(ref=>ref.current?.note||ref.current?.editedPrayer);
   const [bookmarked,setBookmarked]=useState(false);
   const verseKey=bookmarkKey(a.userId);
   const verseRevision=useRef(0);
@@ -271,7 +288,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       setAuthPage({mode:mode==='signup'?'signup':'login',destination:intent,from:page});
       go('signup');
     };
-    if(entries.length||draft||draftRef.current?.note||draftRef.current?.editedPrayer||prefsChanged){
+    if(entries.length||draft||guestWords()||prefsChanged){
       Alert.alert('Continue to your account?', 'Signing in clears guest entries and unfinished words. Cancel to keep editing or save your guest entries from You.',[
         {text:'Cancel',style:'cancel'}, {text:'Continue',onPress:run}
       ]);return;
@@ -288,7 +305,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     ]);
   }
   function switchOffline(){
-    if(!entries.length&&!draft&&!draftRef.current?.note&&!draftRef.current?.editedPrayer&&!prefsChanged)return chooseOffline(!a.offline);
+    if(!entries.length&&!draft&&!guestWords()&&!prefsChanged)return chooseOffline(!a.offline);
     Alert.alert('Leave this guest session?', 'Guest check-ins, private notes and prayer edits will be cleared.',[
       {text:'Stay here',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>chooseOffline(!a.offline)}
     ]);
@@ -303,6 +320,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
   }
   function chooseTab(next){
     if(next===page||busy)return;
+    if(page==='psalm'&&media&&(!media.reopened||media.edited||editionEdited)){
+      Alert.alert('Leave this check-in?', 'Your changes haven’t been saved.',[
+        {text:'Keep reading',style:'cancel'},{text:'Discard',style:'destructive',onPress:()=>go(next)}
+      ]);return;
+    }
     if((page==='you'||page==='settings')&&prefsChanged){
       Alert.alert('Leave settings?', 'Your changes haven’t been saved.',[
         {text:'Keep editing',style:'cancel'},
@@ -404,15 +426,36 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     clearInvite();
   },[invite,busy,a.paused]);
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
-  function go(next){
+  function go(next,verse,returning=false){
     generation.current++;setToday(iso());
     cancel();setStatus('');setSaveError('');
-    if(next==='prayer'&&page!=='psalm')prayerFrom.current=['listen','player'].includes(page)?'player':'today';
+    const fromPlayer=page==='player'||page==='listen';
+    if(['models','notices','profileEdit'].includes(next))parentPage.current[next]=page;
+    if(next==='plan'&&['activity','you'].includes(page))parentPage.current.plan=page;
+    if(next==='offlineDraft'&&['journey','history','today','storage','settings','you'].includes(page))parentPage.current.offlineDraft=page;
+    if(next==='offlineDraft'&&['reading','reflection'].includes(page))parentPage.current.offlineDraft='journey';
+    if(next==='prayer'&&!['psalm','reading','loading'].includes(page))prayerFrom.current=fromPlayer?'player':'today';
+    if(next==='reading'&&previous.current==='prayer'&&media&&playerFrom.current==='reading')prayerFrom.current='today';
     if(next==='psalm'){
-      psalmFrom.current=page==='player'||page==='listen'?'player':page;
-      setReading({title:'Psalm 46',day:iso(),createdAt:new Date().toISOString()});
+      // Collapse a Bible → player → Bible loop without losing the original
+      // destination. The player and its subpages share the current reading.
+      if(returning)psalmFrom.current=playerBibleOrigin.current;
+      else{
+        if(fromPlayer&&playerFrom.current==='psalm')playerFrom.current=playerBibleOrigin.current;
+        psalmFrom.current=fromPlayer?'player':page;
+        const item=verse||passage;
+        setReading({title:item.ref.split(':')[0],day:iso(),createdAt:new Date().toISOString(),
+          invitation:item===dailyVerse||item===defaultVerse?item:null});
+      }
     }
-    if(['player','listen'].includes(next)&&!['listen','player','host','psalm','songCard','prayer','live'].includes(page))playerFrom.current=page;
+    if(['player','listen'].includes(next)&&!['listen','player','host','songCard','prayer'].includes(page)){
+      const returningToPlayer=page==='psalm'&&(psalmFrom.current==='player'||
+        psalmFrom.current==='prayer'&&prayerFrom.current==='player');
+      if(!returningToPlayer){
+        if(page==='psalm')playerBibleOrigin.current=psalmFrom.current;
+        playerFrom.current=page;
+      }
+    }
     if(next==='host'&&page==='you')hostSource.current=null;
     if(next==='live'&&(tabs[page]||page==='history'))liveFrom.current=page;
     if(next==='check'&&(tabs[page]||page==='history'||page==='live'||page==='host'))checkFrom.current=page;
@@ -422,7 +465,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       if(['voice','gate'].includes(page)&&voiceFrom.current!=='type')typeFrom.current=voiceFrom.current;
     }
     if(next==='voice'&&['check','type','today'].includes(page))voiceFrom.current=page;
-    if(tabs[next]||next==='profile'||next==='history'){
+    if((tabs[next]||next==='profile'||next==='history')&&next!=='psalm'){
       checkFrom.current='today';typeFrom.current='check';voiceFrom.current='check';
       clearCheckIn();
       if(next!=='you'||tabs[page]){setPrefs(profile);setAccessDraft(display);}
@@ -437,10 +480,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     if(busy)return;
     if(editing)return closeEditor();
     if(page==='signup')return go(authPage?.from||'you');
+    if(['history','journey'].includes(page)&&journeyBack.current)return journeyBack.current();
     if(page==='history')return go('journey');
     if(page==='profile')return go('today');
-    if(page==='profileEdit'||page==='reminders')return go('profile');
-    if(['activity','plan','protection','storage'].includes(page))return go('you');
+    if(Object.hasOwn(parentPage.current,page))return go(parentPage.current[page]);
+    if(page==='reminders')return go('profile');
+    if(['activity','protection','storage'].includes(page))return go('you');
     if(page==='settings'||page==='staff')return chooseTab('you');
     if(['safeguarding','technical','reviewer'].includes(page))return staffBack.current?staffBack.current():go('staff');
     if(page==='psalm')return go(psalmFrom.current);
@@ -470,7 +515,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     if(page==='reading'&&media.reopened&&(media.edited||editionEdited)){
       Alert.alert('Discard changes?', 'You haven’t saved these changes yet.',[
         {text:'Keep editing',style:'cancel'},
-        {text:'Discard',style:'destructive',onPress:()=>go(previous.current)}
+        {text:'Discard',style:'destructive',onPress:()=>{setMedia(null);setEditionEdited(false);go(previous.current);}}
       ]);return;
     }
     if(page==='reflection'&&note!==(saved?.reflection||'')){
@@ -481,12 +526,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       return;
     }
     go(({reading:previous.current,loading:previous.current,studio:'reading',check:checkFrom.current,reflection:'reading',report:'reading',
-      care:careSource,signup:'you',host:'you',ministry:'you',ministryApplication:'you',partners:media?'reading':'you',requests:'you',models:a.userId?'settings':'you',notices:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current,offlineDraft:'journey'})[page]||'today');
+      care:careSource,signup:'you',host:'you',ministry:'you',ministryApplication:'you',partners:media?'reading':'you',requests:'you',options:'type',all:allFrom.current,voice:voiceFrom.current,gate:voiceFrom.current,type:typeFrom.current})[page]||'today');
   }
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!deviceVisible)return true;
-      if(['today','reviewer','profile','profileEdit','signup'].includes(page))return false;
+      if(['today','reviewer','profile','profileEdit','signup','prayer','explore','note'].includes(page))return false;
       back();return true;
     });
     return ()=>sub.remove();
@@ -523,7 +568,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     // can start without loading Whisper in Expo Go.
     let listen;
     try{({listen}=require('./speech'));}
-    catch{fail(new Error('Voice is unavailable in this build. Please type instead.'));return;}
+    catch{fail(new Error('Voice is unavailable. Please type instead.'));return;}
     listen({signal:work.signal,
       onProgress:text=>{if(current()){stop.current=null;setStatus(text||'Preparing voice…');}},
       onReady:finish=>{if(current()){stop.current=finish;setStatus('Listening…');}},
@@ -548,23 +593,33 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     const ranked=personaliseOptions(result,draft,entries,a.sync&&profile.personalise===true);
     setOptions(ranked);go(ranked.length?'options':'all');
   }
-  async function show(id,entry,route='reading',reference){
+  async function show(id,entry,route='reading'){
     if(!entry&&[ownFeeling,draft].some(t=>t&&fallback(t).source==='support'))return support();
+    if(busy)return;
     previous.current=page;
-    if(!entry&&media&&day===iso())return go('reading');
-    const context=entry?.context, moodIds=context?.moodIds || (entry?[entry.moodId]:choices.length?choices:[id]);
+    if(!entry&&media&&media.id===id&&day===iso())return go('reading');
+    // Choosing the same feelings on the same day reopens the saved moment.
+    // An explicit edit, replacement or new text starts its own check-in.
+    if(!entry&&todayMoment?.id===id&&!matchedWords.current&&
+       ownFeeling.trim()===todayMoment.ownFeeling&&choices.join()===todayMoment.moodIds.join())entry=todayEntry;
+    const context=entry?.context, moodIds=choices.length?choices:[id];
     const words=entry||!matchedWords.current?'':draft;
-    const selected=chooseReading(id,entries,preferences.current[id],entry?.ref||reference,{draft:words,moodIds:moodIds.length?moodIds:[id]});
-    if(!selected)return;
+    const restored=savedMoment(entry);
+    const selected=entry?restored:chooseReading(id,entries,preferences.current[id],undefined,{draft:words,moodIds});
+    if(!selected)return Alert.alert('This passage is unavailable.', 'Your saved entry is unchanged.');
     go('loading');const version=generation.current;
     const item=localOnly?localMedia(selected):await resolveMedia(selected,a.api).catch(()=>localMedia(selected));
     if(generation.current!==version)return;
     const date=entry?.day||iso();
     setEditionEdited(false);setReader(context?.translation||profile.translation||'KJV');
-    const prayer=preparePrayer(selected,words,{moodIds,recent:entries.slice(0,6).map(e=>e.context?.prayer)});
-    if(context?.prayer)Object.assign(prayer,{prayer:context.prayer,prayerSource:context.source});
-    setMedia({...item,...prayer,moodIds,ownFeeling:entry?context?.ownFeeling||'':ownFeeling.trim(),reopened:!!entry,confirmedAt:entry?null:Date.now()});
-    setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');go(route);
+    const next=restored?{...item,prayer:restored.prayer,prayerSource:restored.prayerSource,
+      moodIds:restored.moodIds,ownFeeling:restored.ownFeeling,reopened:true,confirmedAt:null}:
+      {...item,...preparePrayer(selected,words,{moodIds,recent:entries.slice(0,6).map(e=>e.context?.prayer)}),
+        moodIds,ownFeeling:ownFeeling.trim(),reopened:false,confirmedAt:Date.now()};
+    setMedia(next);
+    setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');
+    if(route==='editPrayer'){setEdit(next.prayer);setEditing(true);go('reading');}
+    else go(route);
   }
   async function write(task){
     if(busy)return;
@@ -668,7 +723,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     Alert.alert('Clear Journey?','This removes all saved days and reflections.',[
       {text:'Cancel',style:'cancel'},{text:'Delete all',style:'destructive',onPress:()=>write(async current=>{
         const next=await clearEntries(journeyApi);
-        if(current()){++syncGeneration.current;setEntries(next);setBefore(null);setLocked(0);filters.current={search:'',year:'',period:'week'};}
+        if(current()){++syncGeneration.current;setEntries(next);setBefore(null);setLocked(0);setReading(null);filters.current={search:'',year:'',period:'week'};}
       })}]);
   }
   const liveAccount=a.userId?a:{...a,signIn:code=>guestAuth('signin','live',code)};
@@ -717,13 +772,19 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
       setStatus(a.sync?'Saved to Journey.':'Saved on this device until you close the app.');
     });
   }
+  function continuePromise(route){
+    if(!media)return todayEntry&&show(todayEntry.moodId,todayEntry,route);
+    if(route==='editPrayer'){setEdit(media.prayer);setEditing(true);go('reading');}
+    else go(route);
+  }
   const sharedToday={entries,today,busy,go,onQuickCheck:quickCheck,openEntry:entry=>show(entry.moodId,entry),
-    bookmarked,onReadPromise:()=>show('uncertain',null,'reading','Psalm 56:3')};
+    bookmarked,onReadPromise:()=>go('psalm',dailyVerse)};
   function content(){
     switch(page){
       case 'today':return <Today {...profile} {...sharedToday} before={before} lockedCount={locked}
         synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
-        reading={reading?.day===today?{...reading,onOpen:()=>go('psalm')}:null}
+        promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
+          {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
         onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
       case 'live':case 'host':return <>
         {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
@@ -837,7 +898,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
             <Feather name="edit-3" size={20} color={blue}/><Text style={[s.bold,{color:blue}]}>{saved?.reflection?'Read reflection':'Write a reflection'}</Text>
           </Pressable>
         </View>
-        {miniPlayer||<MiniPlayer selected={selected} onOpen={openMusic}/>}
+        {hearing?miniPlayer:<MiniPlayer selected={'spotify:'+media.song} onOpen={openMusic}/>}
         {!a.sync&&<Text style={s.note}>{guestMessage}</Text>}
         {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
           <Btn text={offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':a.sync?'Save to Journey':'Keep for this session'}
@@ -858,8 +919,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         {disconnected||a.offline?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
         <Text style={s.note}>{media.attribution}</Text>
-        <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>A prayer for today</Text>
-        <Text style={s.note}>{media.prayerSource}{media.prayerSource!=='Your own words'&&media.prayerPattern?' · '+media.prayerPattern:''}</Text>
+        <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>{day===today?'A prayer for today':'A prayer for this moment'}</Text>
+        <Text style={s.note}>{media.prayerSource}</Text>
         <Text accessibilityLiveRegion="polite" style={[s.text,display.large&&s.largeText,display.contrast&&s.black]} selectable>{media.prayer}</Text>
         <Btn text="Edit prayer" light icon="edit-3" disabled={busy} press={()=>{setEdit(media.prayer);setEditing(true);}}/>
         {editing&&deviceVisible&&<Modal visible transparent animationType="none" onRequestClose={closeEditor}>
@@ -884,11 +945,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           </KeyboardAvoidingView>
         </Modal>}
         <Btn text="Another prayer" light icon="refresh-cw" disabled={busy} press={()=>renewPrayer()}/>
-        {!!media.prayerTopic&&<Btn text="Remove the suggested context" flat
+        {!!media.prayerTopic&&<Btn text="Pray about the feeling alone" flat
           disabled={busy} press={()=>renewPrayer(true)}/>}
         <Text accessibilityRole="header" style={s.section}>Music for this moment</Text>
         {(localOnly||disconnected)&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
         <Song m={media} available={!localOnly&&!disconnected}/>
+        <Btn text="Open music queue" light icon="headphones" press={()=>go('listen')}/>
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
         {listening&&<MoreSongs media={media} api={a.api} available={!localOnly&&!disconnected}/>}
         {a.adFree&&canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
@@ -918,7 +980,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
         {page==='journey'&&firstJourneyEligible(entries,today,locked,before)?<>
           {!!status&&<Text style={s.note} accessibilityLiveRegion="polite">{status}</Text>}
           <FirstJourney {...sharedToday} onHistory={()=>go('history')} onReflect={entry=>show(entry.moodId,entry,'reflection')}/>
-        </>:<Journey onBack={()=>go(page==='history'?'journey':'today')} confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
+        </>:<Journey backRef={journeyBack} onBack={()=>go(page==='history'?'journey':'today')} confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
           busy={busy} onListen={openMusic} musicHistory={musicHistory} load={older} open={show} check={()=>go('check')}/>}
       </>;
       case 'offlineDraft':return offlineDraft&&<>
@@ -995,7 +1057,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           <View style={s.spread}><Text style={[s.bold,s.grow]}>Personalise feeling suggestions</Text>
             <Switch disabled={busy} accessibilityLabel="Personalise feeling suggestions" value={prefs.personalise===true}
               onValueChange={personalise=>setPrefs({...prefs,personalise})} trackColor={{true:blue}}/></View>
-          <Text style={s.note}>Use recent Journey choices and custom labels on this device. This is separate from training.</Text>
+          <Text style={s.note}>Use recent Journey choices and custom labels on this device.</Text>
         </>}
         <Text style={s.bold}>Card background</Text>
         <View style={s.spread}>{['blue','green','purple','night'].map(scene=>
@@ -1016,7 +1078,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
           <Btn text="Give my life to Christ" flat press={()=>care('you')}/></>:<Notices account={a}/>}
         </>}
         <Text accessibilityRole="header" style={s.section}>Storage and account</Text>
-        <Btn text="On-device models" light icon="hard-drive" press={()=>go('models')}/>
+        <Btn text="Offline files" light icon="hard-drive" press={()=>go('models')}/>
         {journeyApi&&hasNewAPI&&<Btn text="Export Journey" icon="download" light disabled={busy}
           press={()=>Alert.alert('Export all saved days?', 'Your profile and every reflection, including older days, will be in a JSON file. Choose a safe destination.',[
             {text:'Cancel',style:'cancel'},{text:'Export',onPress:()=>write(current=>exportJournal(journeyApi,current))}
@@ -1069,16 +1131,23 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,returnPa
     profile={profile} account={a} entries={entries} initialEdit={page==='profileEdit'} bottomNav={bottomNav}
     onSave={v=>{setProfile(v);setPrefs(v);if(page==='profileEdit')go('profile');}}
     onSettings={()=>go('you')} onJourney={()=>go('journey')} onRead={()=>go('psalm')} onToday={()=>go('today')}
-    onReminders={()=>go('reminders')} onPrivacy={()=>go('notices')} onClose={()=>go('today')}/>;
+    onReminders={()=>go('reminders')} onPrivacy={()=>go('notices')} onClose={()=>go(page==='profileEdit'?parentPage.current.profileEdit:'today')}/>;
   if(page==='player'||page==='listen')return <WorshipPlayer selected={selected} select={setSelected} backRef={playerBack}
-    initialQueue={page==='listen'} exit={()=>go(playerFrom.current)} onHost={fromSong} offline={localOnly||disconnected}
+    api={a.api} queueRef={playerQueue} moment={currentPromise?.moodIds?currentPromise:null} readingLabel={'Read '+passage.ref.split(':')[0]}
+    initialQueue={page==='listen'} exit={()=>go(playerFrom.current,null,true)} onHost={fromSong} offline={localOnly||disconnected}
     onPray={()=>go('prayer')} onCard={()=>go('songCard')} onRead={()=>go('psalm')}/>;
-  if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:moods[0].verse,ref:moods[0].ref,version:'WEB'}}
+  if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:passage.verse,ref:passage.ref,version:passage.version}}
     scene={profile.scene} name={profile.name} backRef={studioBack} onBack={()=>go('player')}/></SafeAreaView>;
   if(page==='psalm')return <ScriptureInvitation bottomNav={bottomNav} api={a.api} pro={a.adFree} offline={localOnly||disconnected}
-    display={display} onBack={back} onListen={()=>go('player')} miniPlayer={miniPlayer} visible={deviceVisible}/>;
-  if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next)} onCare={canCare?()=>care('explore'):null}
-    initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={draftRef}/>;
+    moment={privatePrayer?{...passage,prayer:privatePrayer}:passage} display={display} onBack={back} onListen={()=>openMusic('spotify:'+passage.song)}
+    miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
+  if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null}
+    initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={page==='explore'?draftRef:passageDraft}
+    moment={page==='prayer'?currentPromise:null}
+    onEdit={editingMoment?()=>continuePromise('editPrayer'):null}
+    onReflect={editingMoment?()=>continuePromise('reflection'):null}
+    hasReflection={!!(media?saved:todayEntry)?.reflection}
+    onFinish={page==='prayer'&&prayerFrom.current==='player'?()=>go('player'):null}/>;
   const choosing=['options','all'].includes(page);
   return <SafeAreaView style={[s.grow,{backgroundColor:dark?'#0C1433':surface}]}>
     <StatusBar style={dark?'light':'dark'}/>
@@ -1177,7 +1246,7 @@ export default function App(){
   const [fonts,error]=useFonts({DMSans:Inter_400Regular,DMBold:Inter_400Regular,Newsreader:Fraunces_400Regular,...Feather.font});
   const chooseOffline=value=>{returnPage.current=null;setOffline(value);};
   return <SafeAreaProvider>{offline?<Start account={offlineGuest} returnPage={returnPage} chooseOffline={chooseOffline}/>:
-    <Accounts>{a=>a.configurationError?<View style={[s.loading,{padding:24}]}><Text style={s.h}>Sign-in is unavailable</Text><Text style={s.text}>This build cannot connect to your Promises account. Update the app or continue offline.</Text><Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/></View>:a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage} chooseOffline={chooseOffline}/>:
+    <Accounts>{a=>a.configurationError?<View style={[s.loading,{padding:24}]}><Text style={s.h}>Sign-in is unavailable</Text><Text style={s.text}>We couldn’t connect to your account. Update Promises or continue offline.</Text><Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/></View>:a.ready&&(fonts||error)?<Start account={a} returnPage={returnPage} chooseOffline={chooseOffline}/>:
       <View style={s.loading}><ActivityIndicator color={blue} size="large"/>
         <Btn text="Continue offline as guest" flat press={()=>chooseOffline(true)}/>
       </View>}</Accounts>}</SafeAreaProvider>;

@@ -55,9 +55,12 @@ export function authIssue(error) {
       code === 'form_code_expired') return 'expired';
   if (code === 'form_code_incorrect' || code === 'verification_failed') return 'incorrect';
   if (code === 'too_many_requests' || error?.status === 429) return 'limited';
+  if (code === 'form_password_pwned' || code === 'form_password_not_strong_enough') return 'unsafePassword';
+  if (code === 'form_password_length_too_short' || code === 'password_too_short') return 'shortPassword';
+  if (code === 'form_password_validation_failed' || code === 'form_password_size_in_bytes_exceeded') return 'password';
   if (code === 'additional_step' || code === 'strategy_for_user_invalid' ||
       code === 'factor_not_found' || code === 'captcha_missing_token' ||
-      code === 'form_param_format_invalid' || code === 'form_password_pwned' ||
+      code === 'form_param_format_invalid' ||
       code === 'captcha_invalid' || code === 'captcha_not_enabled' ||
       code === 'form_param_missing' || code === 'form_param_not_allowed') return 'additional';
   if (code === 'form_identifier_exists' || code === 'form_identifier_not_found') return 'address';
@@ -175,6 +178,20 @@ export function nativeAccess({signIn, signUp, startSSOFlow, setup, active}) {
           await checked(creating ? signUp.verifications.verifyEmailCode({code}) :
             signIn.emailCode.verifyCode({code}));
           current();
+          // Continue the verified attempt when Clerk requires a password.
+          // Never send this field to the profile API or store it in a route.
+          if (creating && resource.status === 'missing_requirements' &&
+              resource.missingFields?.includes('password') && resource.update) {
+            return { setPassword: async password => {
+              current();
+              if (resource.status !== 'missing_requirements' ||
+                  !resource.missingFields?.includes('password')) throw failure('verification_expired');
+              if (!password) throw failure('password_too_short');
+              await checked(resource.update({password}));
+              current();
+              return completed(resource,true,()=>checked(resource.finalize()));
+            }};
+          }
           return completed(resource, creating, () => checked(resource.finalize()));
         },
       };

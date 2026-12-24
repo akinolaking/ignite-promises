@@ -179,3 +179,15 @@ test('an abandoned Google enrollment cannot be reactivated by a different Google
   })});
   await assert.rejects(auth.google(),e=>authIssue(e)==='cancelled');
 });
+
+test('an abandoned password step cannot update a different registration or activate a session',async()=>{
+  const signUp={id:'one',create:async()=>({}),verifications:{
+    sendEmailCode:async()=>({}),
+    verifyEmailCode:async()=>{signUp.status='missing_requirements';signUp.missingFields=['password'];return {}}
+  },update:async()=>assert.fail('should not have written the new registration')};
+  const auth=nativeAccess({signUp,active:()=>true,setup:{current:null}});
+  const challenge=await auth.send('signup','member@example.org',21);
+  const step=await challenge.verify('654321');
+  signUp.id='two';
+  await assert.rejects(step.setPassword('a synthetic value for the test'),error=>authIssue(error)==='expired');
+});

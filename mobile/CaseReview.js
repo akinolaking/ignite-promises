@@ -12,7 +12,7 @@ const short=id=>'Case '+id.slice(0,8).toUpperCase();
 const failure={
   denied:['Access unavailable','Only independent reviewers with an active assignment can open this list.'],
   mfa:['Two-step verification required','Sign out and sign in again with two-step verification to reopen your assignments.'],
-  disabled:['Reviews unavailable','This service is unavailable for this account or environment.'],
+  disabled:['Reviews unavailable','You can’t open your assignments right now. Please try again later.'],
   stale:['Assignment changed','Reload your assignments to see what is still available to you.'],
   network:['Unable to load assignments','Check your connection and try again.'],
   uncertain:['Update not confirmed','Reload your assignments to check the current status before trying again.']

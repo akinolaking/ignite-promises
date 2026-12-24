@@ -85,7 +85,8 @@ const billing=record({mode:choice('test','live'),liveCheckout:flag,amount:count,
   manager:nullable(choice(...providers,'clerk')),retry:flag,state:text,awaitingEvent:flag,until:nullable(timestamp),endsAtPeriod:flag,
   conflict:flag,secondaryManager:nullable(choice('clerk'))},['liveCheckout','retry','state','awaitingEvent','until','endsAtPeriod','conflict','secondaryManager']);
 const media=record({sources:record({scripture:choice('youversion','catalogue'),music:choice('spotify','catalogue')}),bibleUrl:url,ref:text,
-  verse:text,version:text,attribution:text,song:text,artist:text,spotifyUrl:url});
+  verse:text,version:text,attribution:text,song:text,artist:text,spotifyUrl:url,
+  durationMs:{type:'integer',minimum:1,description:'Spotify track duration. Omitted for unverified catalogue links.'}},['durationMs']);
 const chapter=record({ref:text,title:text,version:choice('WEB'),attribution:text,text});
 const link=record({linkId:uuid,id:uuid,name:nullable(text),owner:flag,pending:flag,expiresAt:timestamp,unverified:flag,
   verificationCode:nullable(text),ghost:flag,noticeId:nullable(uuid),seenAt:nullable(timestamp),feeling:nullable(text),
