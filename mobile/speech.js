@@ -1,5 +1,7 @@
 import { AppState } from 'react-native';
-import { AudioModule, requestRecordingPermissionsAsync } from 'expo-audio';
+import * as recording from 'expo-audio';
+import {microphonePermission} from './microphonePermission.mjs';
+const { AudioModule } = recording;
 import {VoiceNotice,modelPath} from './voiceInstall';
 import { initWhisper, installJsi } from 'whisper.rn/index';
 
@@ -85,10 +87,11 @@ async function capture(signal, onReady) {
  *   onProgress: (message: string) => void,
  *   onReady: (stop: () => void) => void,
  *   onText: (text: string) => void,
+ *   onPermission?: (pending:boolean) => void,
  *   onError: (error: Error) => void
  * }} callbacks
  */
-export async function listen({ onProgress, onReady, onText, onError, signal }) {
+export async function listen({ onProgress, onReady, onText, onError, signal, onPermission }) {
   if (signal?.aborted) return;
   if (busy) return onError(Error('Voice is still in use. Try again in a moment.'));
   busy = true;
@@ -103,7 +106,11 @@ export async function listen({ onProgress, onReady, onText, onError, signal }) {
     // Fail before permission or download if this is Expo Go or an outdated build.
     await installJsi();
     if (session.signal.aborted) return;
-    const permission = await requestRecordingPermissionsAsync();
+    let permission;
+    onPermission?.(true);
+    try { permission = await microphonePermission(recording, AppState, session.signal); }
+    finally { onPermission?.(false); }
+    if (session.signal.aborted) return;
     if (!permission.granted) throw new VoiceNotice('Allow microphone access in Settings or type your check-in.');
     appState = AppState.addEventListener('change', state => {
       if (state === 'background') cancel();

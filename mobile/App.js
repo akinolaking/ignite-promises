@@ -220,7 +220,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [status,setStatus]=useState(''), [busy,setBusy]=useState(false);
   const [live,setLive]=useState(null), [refreshing,setRefreshing]=useState(false);
   const identifiers=useRef({guests:new Map(), pending:null});
-  const mic=useRef(null),stop=useRef(null),generation=useRef(0),previous=useRef('today');
+  const permissionTask=useRef(null),mic=useRef(null),stop=useRef(null),generation=useRef(0),previous=useRef('today');
   const saved=entries.find(e=>e.day===day), dark=page==='voice';
   const journeyApi=a.sync?a.api:undefined;
   const limit=journalLimit(a.adFree);
@@ -516,7 +516,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   useEffect(()=>{
     const sub=AppState.addEventListener('change',state=>{
       if(state==='active')setToday(iso());
-      if(state==='background'&&mic.current){cancel();setStatus('');}
+      if(state==='background'&&mic.current&&permissionTask.current!==mic.current){cancel();setStatus('');}
     });
     return ()=>{sub.remove();cancel();generation.current++;};
   },[]);
@@ -546,6 +546,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     try{({listen}=require('./speech'));}
     catch{fail(new Error('Voice is unavailable. Please type instead.'));return;}
     listen({signal:work.signal,
+      onPermission:pending=>{if(current())permissionTask.current=pending?work:null;},
       onProgress:text=>{if(current()){stop.current=null;setStatus(text||'Preparing voice…');}},
       onReady:finish=>{if(current()){stop.current=finish;setStatus('Listening…');}},
       onText:text=>{

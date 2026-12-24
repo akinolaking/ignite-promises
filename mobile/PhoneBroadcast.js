@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import { AppState,Linking,Text } from 'react-native';
-import { requestRecordingPermissionsAsync,useAudioStream } from 'expo-audio';
+import { useAudioStream } from 'expo-audio';
+import * as recording from 'expo-audio';
+import {microphonePermission} from './microphonePermission.mjs';
 import { Action,styles } from './LiveControls';
 import { phoneGrant,phonePcm,phonePublisher,sampleRate } from './phonePcm.mjs';
 
@@ -54,7 +56,7 @@ export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,
     // have a connection or a microphone to tear down; background still aborts.
     task.permission=true;
     try{
-      const permission=await requestRecordingPermissionsAsync();task.permission=false;
+      const permission=await microphonePermission(recording,AppState,task.abort.signal);task.permission=false;
       if(active.current!==task)return;
       if(!permission.granted){
         finish(task,'Microphone access is needed to broadcast from this phone.',permission.canAskAgain===false?'settings':'idle');
@@ -82,7 +84,7 @@ export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,
     mounted.current=true;
     const subscription=AppState.addEventListener('change',next=>{
       const task=active.current;
-      if(task&&next!=='active'&&(next!=='inactive'||!task.permission))finish(task,'Microphone stopped while the app was away.');
+      if(task&&next!=='active'&&!task.permission)finish(task,'Microphone stopped while the app was away.');
     });
     return ()=>{
       mounted.current=false;subscription.remove();
