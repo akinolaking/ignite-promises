@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry)",
+      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews)",
       "destination": "/api?__action=:action"
     },
     {
@@ -123,6 +123,10 @@
       "destination": "/api?__action=operations"
     },
     {
+      "source": "/v1/reviews",
+      "destination": "/api?__action=reviews"
+    },
+    {
       "source": "/v1/cockpit",
       "destination": "/api?__action=cockpit"
     },
@@ -136,6 +140,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
     {
       "source": "/j/(.*)",
       "headers": [

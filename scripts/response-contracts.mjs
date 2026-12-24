@@ -1,0 +1,220 @@
+// These schemas describe the wire responses. The application remains the
+// authority for permissions and returned data. Optional properties let older
+// clients keep reading the same object while features are added.
+export const text={type:'string'};
+export const flag={type:'boolean'};
+export const count={type:'integer',minimum:0};
+export const timestamp={type:'string',format:'date-time'};
+export const day={type:'string',format:'date'};
+export const uuid={type:'string',format:'uuid'};
+const code={type:'string',pattern:'^[A-Z0-9]{6}$'};
+const url={type:'string',format:'uri'};
+const choice=(...values)=>({enum:values});
+const list=items=>({type:'array',items});
+const either=(...anyOf)=>({anyOf});
+const nullable=item=>either(item,{type:'null'});
+export function record(properties,optional=[]) {
+  return {type:'object',properties,required:Object.keys(properties).filter(key=>!optional.includes(key))};
+}
+const nonempty=(name,schema=flag)=>record({[name]:schema});
+const acknowledgement=nonempty('ok',{const:true});
+const identifier=nonempty('id',uuid);
+const state=record({id:uuid,status:text});
+const choiceWords=choice('KJV','NKJV','AMP','TPT','NIV');
+const scope=choice('minister','technical','safeguarding','reviewer');
+const access={adFree:flag,billingEnabled:flag,access:choice('included','subscription','free','unavailable'),proUntil:timestamp,factorAge:count};
+export const profile=record({name:{...text,maxLength:80},age:{type:'integer',minimum:1,maximum:120},
+  gender:choice('male','female','undisclosed'),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
+  goal:{type:'integer',minimum:1,maximum:7},personalise:flag,showScore:flag},
+  ['name','age','gender','scene','tradition','translation','goal','personalise','showScore']);
+export const journalContext=record({moodIds:{...list(text),minItems:1,maxItems:4,uniqueItems:true},ownFeeling:{...text,maxLength:60},
+  translation:choiceWords,prayer:{...text,minLength:1,maxLength:700},source:choice('Guided prayer','On-device AI draft','Your own words')},['ownFeeling']);
+export const entry=record({id:uuid,moodId:text,day,ref:text,reflection:text,context:nullable(journalContext),createdAt:timestamp,
+  revision:{type:'string',pattern:'^[a-f0-9]{64}$'}},['context','revision']);
+const member=record({...access,sync:flag,journalLimit:count,profile,history:list(entry),nextBefore:nullable(day),
+  lockedCount:count,entryRevisions:flag},['proUntil','factorAge','entryRevisions']);
+const room=record({code,title:text,moodId:nullable(text),admissionRequired:flag,scheduled:flag,
+  restricted:flag,passUntil:timestamp,needsPass:flag,pendingApproval:flag,visitor:uuid,caption:text,hostLabel:text,
+  startsAt:nullable(timestamp),expiresAt:timestamp,ended:flag,total:count,counts:{type:'object',additionalProperties:count},
+  guestLimit:nullable(count),locked:flag,admitted:flag,waiting:flag,position:count,relayAvailable:flag,
+  relayActive:flag,phoneRelayAvailable:flag,playback:url},
+  ['admissionRequired','scheduled','restricted','passUntil','needsPass','pendingApproval','visitor','caption','hostLabel',
+    'startsAt','guestLimit','locked','admitted','waiting','position','playback','relayAvailable','relayActive','phoneRelayAvailable']);
+const gatherings=nonempty('rooms',list(record({code,title:text,startsAt:nullable(timestamp),endedAt:nullable(timestamp),
+  expiresAt:timestamp,restricted:flag,released:count,played:count},['released','played'])));
+const liveQuality=record({present:count,started:count,withinFive:count,reconnects:count,loss:count,stalls:count,stalled:count,heard:count,waitingAudio:count});
+const moderators=record({code,listeners:list(uuid),guests:list(uuid),pending:list(uuid),quality:liveQuality,
+  mayCue:flag,waiting:count,locked:flag,mayEnd:flag,accepted:flag,onAir:flag});
+const departure=record({code,ok:{const:true}});
+const rtc=record({iceServers:list(record({urls:text,username:text,credential:text})),iceTransportPolicy:choice('relay')},['iceTransportPolicy']);
+const connected=record({stream:uuid,listener:uuid,offer:nullable(text),rtc},['rtc']);
+const relay=record({code,url,password:{...text,description:'Short-lived publisher credential. Treat as secret. Never put it in the URL.'}});
+const stoppedRelay=record({ok:{const:true},cleared:flag},['cleared']);
+const consent=record({version:text,training:flag,updatedAt:timestamp});
+const resource=record({id:uuid,title:text,content:text});
+const caseRow=record({id:uuid,status:text,kind:choice('care','report'),reply:nullable(text),message:nullable(text),createdAt:timestamp,
+  updatedAt:timestamp,minister:text,recipientKey:text,needsHandover:flag,mayAppeal:flag,stopped:flag,reviewed:flag,
+  appealed:flag,outcome:nullable(text),turns:nullable(list(record({message:text,reply:nullable(text)},['reply'])))},
+  ['minister','recipientKey','turns']);
+const memberOperations=record({version:text,consent:nullable(consent),requests:list(caseRow),resources:list(resource),
+  ministers:list(record({key:text,name:text,ministry:text})),
+  workspaces:{...list(choice('ministry','technical','safeguarding','reviewer')),uniqueItems:true},
+  ministryInvitation:flag},['workspaces','ministryInvitation']);
+const invite=record({id:uuid,scope,name:text,ministry:nullable(text),accepted:nullable(timestamp),days:count,expires:timestamp});
+const technical=record({role:choice('technical'),incidents:list(record({id:uuid,category:text,priority:text,opened:timestamp,claimed:flag,
+  mine:nullable(flag),trace:nullable(uuid)})),health:list(record({route:text,total:count,denied:count,ok:count,failures:count,throttled:count,p95:count})),
+  events:list(record({at:timestamp,id:uuid,route:text,method:text,status:count,ms:count}))});
+const reviewerCase=record({id:uuid,status:text,payload:record({prayer:text,ref:text,model:text,reason:text},['prayer','ref','model','reason'])},['payload']);
+const safeguardingAlert=record({id:uuid,status:text,opened:timestamp,escalated:nullable(timestamp),claimed:nullable(timestamp),
+  mine:nullable(flag),prompted:nullable(timestamp),concern:nullable(text),evidence:nullable(text),due:timestamp});
+const groupedCounts=nullable({type:'object',additionalProperties:count});
+const cockpit=either(record({role:choice('admin'),metrics:record({members:count,entries:count,rooms:count,reports:count,
+  observed:timestamp}),audit:list(record({at:timestamp,actor:text,role:text,event:text,subject:nullable(text)})),
+  health:technical.properties.health,events:technical.properties.events,incidents:technical.properties.incidents,
+  alerts:list(safeguardingAlert),rooms:list(record({handle:text,title:text},['title'])),resources:list(record({id:uuid,title:text,status:text})),
+  staff:list(record({reviewer:text,expiresAt:timestamp})),
+  applications:list(record({id:uuid,name:text,ministry:text})),assignments:list(invite),trends:record({consents:count,waiting:count,flagged:count,readings:groupedCounts,
+    drafts:groupedCounts,models:groupedCounts,activity:list(record({day,first:count,saves:count,rooms:count}))}),controls:list(record({provider:text,enabled:flag,changed:timestamp},['changed'])),liveReports:list(record({id:uuid,reason:text,handle:nullable(text),title:nullable(text),at:timestamp}))}),
+  technical,record({role:choice('reviewer'),cases:list(reviewerCase)}),record({role:choice('safeguarding'),alerts:list(safeguardingAlert)}),
+  record({role:choice('invited'),invitation:invite}));
+const ministry=either(nonempty('invitation',invite),record({cases:list(record({id:uuid,status:text,message:nullable(text),
+  reply:nullable(text),language:nullable(text),window:nullable(text)},['reply','language','window'])),resources:list(record({id:uuid,title:text,status:text}))}));
+const providers=['stripe','paystack','googleplay'];
+const billing=record({mode:choice('test','live'),liveCheckout:flag,amount:count,currency:choice('USD'),interval:choice('month'),
+  plan:choice('free','pro'),pending:flag,pendingProvider:nullable(choice(...providers)),ready:flag,providers:list(choice('stripe','paystack')),
+  manager:nullable(choice(...providers,'clerk')),retry:flag,state:text,awaitingEvent:flag,until:nullable(timestamp),endsAtPeriod:flag,
+  conflict:flag,secondaryManager:nullable(choice('clerk'))},['liveCheckout','retry','state','awaitingEvent','until','endsAtPeriod','conflict','secondaryManager']);
+const media=record({sources:record({scripture:choice('youversion','catalogue'),music:choice('spotify','catalogue')}),bibleUrl:url,ref:text,
+  verse:text,version:text,attribution:text,song:text,artist:text,spotifyUrl:url});
+const chapter=record({ref:text,title:text,version:choice('WEB'),attribution:text,text});
+const link=record({linkId:uuid,id:uuid,name:nullable(text),owner:flag,pending:flag,expiresAt:timestamp,unverified:flag,
+  verificationCode:nullable(text),ghost:flag,noticeId:nullable(uuid),seenAt:nullable(timestamp),feeling:nullable(text),
+  sharedAt:nullable(timestamp),sharedUntil:nullable(timestamp),weekUntil:nullable(timestamp),moment:nullable(uuid),prayed:flag,
+  asked:flag,callState:nullable(text),callAt:nullable(timestamp)});
+const safeLink=record(Object.fromEntries(['linkId','id','name','owner','pending'].map(key=>[key,link.properties[key]])));
+const passports=either(record({links:list(link),blocks:list(record({id:uuid,label:text,blockedAt:timestamp})),quiet:flag},['quiet']),
+  record({links:list(safeLink),blocks:{...list({type:'object'}),maxItems:0},quiet:flag,consentRequired:{const:true}}));
+const reviewState=choice('assigned','in_review','resolved','not_resolved','intervention');
+const reviews=record({role:choice('independent','admin','safeguarding'),reviewers:list(record({key:text,name:text})),
+  cases:list(record({id:uuid,status:reviewState,level:choice(2,3),reason:choice('boundaries','pressure','conduct','other'),
+    timeline:list(record({status:reviewState,at:timestamp})),liaison:record({name:text,email:text})}))});
+const publicResponses={
+  reviews:{GET:reviews},
+  config:{GET:record({clerkPublishableKey:text,generated:flag},['generated'])},
+  me:{GET:either(record(access,['proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
+  entries:{POST:entry,DELETE:nonempty('deleted',{const:true})},
+  live:{GET:room},media:{GET:either(media,chapter)},
+  billing:{GET:either(billing,record({plan:choice('pro','free'),readOnly:{const:true}}))},
+  stripeWebhook:{POST:nonempty('received',{const:true})},paystackWebhook:{POST:nonempty('received',{const:true})},
+  partners:{GET:passports},operations:{GET:memberOperations},cockpit:{GET:cockpit},ministry:{GET:ministry}
+};
+
+const roundtrip='Read current state first. After a timeout or 409, refresh before deciding whether to submit again.';
+const safeRead='Read again after transient failure or the Retry-After delay.';
+const retryExact='Retry only the same payload with the original requestId. Use a new requestId for a changed draft.';
+const rights='Verified member. The current notice and action-specific confirmation are enforced.';
+const host='Signed-in owner of this Live room.';
+const moderator='Signed-in Live owner or admitted, currently delegated co-host with permission for this action.';
+const listener='Anonymous participant with the same room-bound token.';
+const actions={};
+function add(route,names,schema,access,retry=roundtrip) {
+  const index=actions[route]??={};
+  for(const name of names.split(' ')){
+    if(Object.hasOwn(index,name))throw Error('Duplicate response contract '+route+'/'+name);
+    index[name]={schema,access,retry};
+  }
+}
+add('account','pause resume',nonempty('paused'),'Account owner. Resume requires a recent sign-in and fresh MFA when enabled.');
+add('account','deleteRequest',record({challenge:text,retry:flag}),'Account owner with fresh sign-in, resolved billing and completed staff handover.',
+  'Request one new challenge when the old confirmation could not be used. Only the newest challenge is applicable.');
+add('account','deleteConfirm',record({deleted:flag,identityPending:flag},['identityPending']),'Same owner and fresh factors, with a valid challenge and DELETE confirmation.',
+  'After a timeout or pending identity deletion, request the current confirmation state before retrying.');
+for(const [name,schema,retry] of [
+  ['invite',record({token:text,linkId:uuid}),roundtrip],['verify',nonempty('verified'),roundtrip],
+  ['accept',record({accepted:flag,awaitingConfirmation:flag}),roundtrip],['decline',nonempty('declined'),'The same token can be declined again.'],
+  ['stop',nonempty('stopped'),'A repeated stop can return 409 after the partnership has ended. Refresh the link list.'],
+  ['quiet return',nonempty('quiet'),roundtrip],['ack block unblock clear revoke',nonempty('updated'),roundtrip],
+  ['ghost visible',nonempty('ghost'),roundtrip],['prepare',nonempty('token',text),'Prepare again after a timeout and discard earlier single-use tokens.'],
+  ['share',nonempty('shared'),'Re-read the partner state after a timeout. A prepared token is single-use.'],
+  ['pray check call reschedule acceptCall declineCall',nonempty('updated'),roundtrip]
+])add('partners',name,schema,
+  ['invite','verify','ghost visible','prepare','share'].includes(name)?'Member with appropriate plan, accepted notice and confirmed link. Visibility can be restored on Free.':
+  ['decline','stop','ack block unblock clear revoke','quiet return'].includes(name)?'Member. Before accepting notices, decline, stop, block, clear, revoke and quiet remain available.':rights,retry);
+add('live','rooms',gatherings,host,safeRead);
+add('live','create',room,host,'Supply a requestId, then retry only that identifier and the exact same session settings. Without a requestId the server generates a new key.');
+add('live','resume',room,host,safeRead);
+add('live','end',room,host,'Refresh the room following an uncertain response. Repeating the same close cannot create a gathering.');
+add('live','join',room,listener,'Renew the same admission with the same room and participant token. Never generate another token for a heartbeat.');
+add('live','share',room,listener,'The same admission token replaces or withdraws its theme. Keep the intended theme unchanged on retry.');
+add('live','depart cancelAudioWait',departure,listener,'Reuse the same room and token. Refresh admission before starting another action.');
+add('live','report',departure,listener,'Reuse the same room and token. The report is deduplicated for that participant in this room.');
+add('live','quality',departure,listener,'Send the latest cumulative counters for this participant, not a sum of several retries.');
+add('live','roleInfo',moderators,moderator,safeRead);
+add('live','approveGuest lock unlock',moderators,host);
+add('live','removeListener removeGuest haltAudio',moderators,moderator);
+add('live','rotatePass',record({ok:{const:true},until:timestamp}),host,'Do not retry silently. A new pass invalidates pending requests.');
+add('live','delegate revokeRole',acknowledgement,host,'Check current access first. Reissuing a delegate invitation replaces the previous invitation or role.');
+add('live','acceptRole',moderators,moderator,'The invitation is single-use. Refresh roleInfo after an uncertain response.');
+add('live','delegateEnd',nonempty('ended',{const:true}),moderator,'Refresh the room after an uncertain response.');
+add('live','cue',record({ok:{const:true},code}),moderator);
+add('live','broadcast',record({stream:uuid,limit:count,rtc}),host,'Reuse the original stream UUID. A different broadcaster or stream can return 409.');
+add('live','audience',nonempty('listeners',list(record({id:uuid,answer:nullable(text)}))),host,'Poll the same stream to renew the direct audio stage.');
+add('live','stopAudio',acknowledgement,host);
+add('live','offer',acknowledgement,host,'Retry the same SDP and listener only during that negotiated stream; refresh audience if it expired.');
+add('live','listen',either(connected,nonempty('audioWaiting',count)),listener,'Reuse the admission token and returned stream/listener identifiers. Honour queue position and wait or leave after conflict.');
+add('live','answer connected leaveAudio',acknowledgement,listener,'Reuse the same stream, listener and admission token. Refresh or leave if the seat expired.');
+add('live','openRelay',relay,'Live owner with Pro and explicit broadcast rights. Phone publishing additionally needs its deployment flag.',
+  'Refresh after timeout. Opening creates a new publisher grant. Phone mode rejects another active publisher. Never retry an encoder replacement automatically.');
+add('live','closeRelay',stoppedRelay,host,'Repeat only a targeted close with the original stream UUID. A stale targeted close returns cleared:false; the legacy close is not a safe blind retry.');
+add('live','relayProbe',record({active:{const:true},revoked:list(uuid)}),'Self-hosted relay with a short-lived probe capability.',
+  'Mint a new short-lived probe for each attempt. Stop fan-out when an active grant cannot be confirmed.');
+add('operations','consent',consent,'Account owner explicitly accepting the current terms and privacy notice. Training remains optional.',
+  'Read the current receipt after a timeout. A repeated consent request can issue another audit receipt.');
+add('operations','care reroute report',state,rights,retryExact);
+add('operations','followup',identifier,rights,retryExact);
+add('operations','withdraw',state,'Owner of the identified care or report request. Safe withdrawal remains available without renewed notice.',
+  'Refresh requests to confirm withdrawal. The owner can repeat withdrawal of the same record.');
+add('operations','concern appeal',identifier,'Owner of the identified thread. Requires explicit action consent; safety reporting stays available despite a notice update.');
+add('reviews','assign',state,'Verified safeguarding assignment or administrator with a fresh second factor. Escalated care cases only.');
+add('reviews','start outcome',state,'Verified independent reviewer with a fresh second factor and a current assignment to this case.');
+add('cockpit','staffQueue',either(technical,record({role:choice('safeguarding'),alerts:list(safeguardingAlert)})),'Only the requested accepted staff role with recent second factor.',safeRead);
+add('cockpit','acceptInvite declineInvite',nonempty('scope',scope),'Verified invitee. Acceptance requires completed induction and fresh MFA.');
+add('cockpit','invite',record({id:uuid,scope,expires:timestamp}),'Super admin with fresh MFA. Requires verification and any safeguarding checks.');
+add('cockpit','returnApplication reviewLive',identifier,'Super admin. Returning an application requires fresh MFA.');
+add('cockpit','incident claimIncident resolveIncident',identifier,'Super admin or active technical assignment with verified second factor.');
+add('cockpit','offboard',nonempty('scope',scope),'Super admin with fresh MFA.');
+add('cockpit','stop',nonempty('stopped',{const:true}),'Super admin with fresh MFA and a reviewed stop reason.');
+add('cockpit','control',record({provider:text,enabled:flag}),'Super admin with fresh MFA.',
+  'Read the provider state. Repeating the same change may return 409 after it is applied.');
+add('cockpit','reviewResource',state,'Super admin with fresh MFA. Publication requires rights and accessible text checks.');
+add('cockpit','flag resolve',state,'Active prayer report reviewer with verified second factor.');
+add('cockpit','revoke',nonempty('reviewer',text),'Super admin with fresh MFA.');
+add('cockpit','resolveConcern',identifier,'Safeguarding reviewer assigned to the active concern.');
+add('cockpit','claimAlert promptHandover',acknowledgement,'Admin or safeguarding role. Handover requires the current claimed alert.');
+add('ministry','acceptInvite declineInvite',nonempty('scope',scope),'Invited minister with verified second factor. Acceptance requires induction and fresh MFA.');
+add('ministry','application',nonempty('application',nullable(record({id:uuid,name:text,ministry:text,proof:text,correction:nullable(text),submitted:timestamp}))),
+  'Eligible signed-in applicant with a current notice and verified second factor.',safeRead);
+add('ministry','apply cancelApplication',identifier,'Applicant acting on their own record with verified second factor. Apply requires current notice, conduct and training acknowledgements.');
+add('ministry','submitResource accept close reply',state,'Verified minister with access only to the relevant own material or assigned case.');
+add('ministry','escalate',acknowledgement,'Verified minister scoped to the assigned case.');
+add('ministry','returnCase',identifier,'Verified minister scoped to the assigned case.');
+add('billing','stripe paystack manage',nonempty('url',url),'Signed-in member. Provider and checkout availability depend on the deployment and current subscription.',
+  'Refresh billing state before starting checkout after a lost response. An open compatible checkout can be reused.');
+add('billing','playIntent',record({productId:text,basePlanId:text,obfuscatedAccountId:text}),'Signed-in member on a supported Play configuration.',
+  'Refresh billing and Play before starting a new purchase. A pending checkout may reuse the existing reservation.');
+add('billing','playVerify',record({plan:choice('free','pro'),state:text,until:nullable(timestamp),acknowledged:flag}),
+  'Signed-in member presenting a valid Play receipt bound to their account.',
+  'Verify the same receipt after an uncertain response. Do not start a second checkout to restore a receipt.');
+
+export function actionResponse(route,name){
+  const response=actions[route]?.[name];
+  if(!response)throw Error('Missing response contract '+route+'/'+name);
+  return response;
+}
+export function responseFor(route,method){
+  const direct=publicResponses[route]?.[method];
+  if(direct)return direct;
+  if(method!=='POST'||!Object.hasOwn(actions,route))throw Error('Missing response contract '+route+'/'+method);
+  const schemas=[...new Set(Object.values(actions[route]).map(({schema})=>schema))];
+  return either(...schemas);
+}

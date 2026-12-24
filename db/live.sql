@@ -24,6 +24,7 @@ ALTER TABLE promises_live_themes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.promises_live_sessions
   ADD COLUMN IF NOT EXISTS starts_at timestamptz,
   ADD COLUMN IF NOT EXISTS relay_stream uuid,
+  ADD COLUMN IF NOT EXISTS relay_phone_until timestamptz,
   ADD COLUMN IF NOT EXISTS locked boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS guest_limit smallint DEFAULT 5 CHECK (guest_limit = 5 OR guest_limit IS NULL);
 
@@ -84,7 +85,7 @@ REVOKE ALL ON public.promises_live_visits, public.promises_live_reports FROM PUB
 CREATE OR REPLACE FUNCTION public.promises_clear_visits() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $clear$
 BEGIN
-  UPDATE public.promises_live_sessions SET caption=NULL,relay_stream=NULL,
+  UPDATE public.promises_live_sessions SET caption=NULL,relay_stream=NULL,relay_phone_until=NULL,
     seats_released=seats_released+(SELECT count(*) FROM public.promises_live_visits
       WHERE code=new.code AND NOT waiting AND NOT blocked),
     plays_released=plays_released+(SELECT count(*) FROM public.promises_live_visits
@@ -260,16 +261,27 @@ BEGIN
   IF NOT FOUND THEN RETURN '{"error":"ended"}'; END IF;
   IF op='relayProbe' THEN
     IF uid IS NOT NULL OR stream IS NULL OR stream IS DISTINCT FROM stage.relay_stream
+      OR stage.relay_phone_until<=clock_timestamp()
       THEN RETURN '{"error":"forbidden"}'; END IF;
+    IF stage.relay_phone_until IS NOT NULL THEN
+      UPDATE public.promises_live_sessions SET relay_phone_until=clock_timestamp()+interval '20 seconds' WHERE code=room;
+    END IF;
     SELECT coalesce(jsonb_agg(visitor),'[]'::jsonb) INTO revoked FROM public.promises_live_visits
       WHERE code=room AND blocked;
     RETURN jsonb_build_object('active',true,'revoked',revoked);
   END IF;
   IF uid IS DISTINCT FROM stage.owner_id THEN RETURN '{"error":"forbidden"}'; END IF;
-  IF op='openRelay' AND stream IS NOT NULL THEN
-    UPDATE public.promises_live_sessions SET relay_stream=stream, guest_limit=NULL WHERE code=room;
+  IF op IN ('openRelay','openPhoneRelay') AND stream IS NOT NULL THEN
+    IF op='openPhoneRelay' AND (
+      (stage.relay_stream IS NOT NULL AND (stage.relay_phone_until IS NULL OR stage.relay_phone_until>clock_timestamp()))
+      OR EXISTS(SELECT 1 FROM public.promises_live_audio WHERE code=room AND seen_at>clock_timestamp()-interval '25 seconds')
+    ) THEN RETURN '{"error":"busy"}'; END IF;
+    UPDATE public.promises_live_sessions SET relay_stream=stream, guest_limit=NULL,
+      relay_phone_until=CASE WHEN op='openPhoneRelay' THEN clock_timestamp()+interval '20 seconds' END WHERE code=room;
   ELSIF op='closeRelay' THEN
-    UPDATE public.promises_live_sessions SET relay_stream=NULL WHERE code=room;
+    UPDATE public.promises_live_sessions SET relay_stream=NULL,relay_phone_until=NULL WHERE code=room
+      AND (stream IS NULL OR stream=relay_stream);
+    IF stream IS NOT NULL THEN RETURN jsonb_build_object('ok',true,'cleared',FOUND); END IF;
   ELSE RETURN '{"error":"forbidden"}';
   END IF;
   RETURN '{"ok":true}';

@@ -92,6 +92,9 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  const auth=body=>call(alice,'operations',body);
  const home=await auth();
  assert.equal(home.consent,null);
+ assert.deepEqual(home.workspaces,[]);
+ assert.deepEqual((await call(staff,'operations')).workspaces,[]);
+ assert.deepEqual((await call(minister,'operations')).workspaces,['ministry']);
  assert.equal(home.ministers.length,2);
  assert.ok(!JSON.stringify(home).includes(minister));
  await call(alice,'operations',fresh(),403);
@@ -147,6 +150,7 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  assert.equal((await call(bob,'cockpit')).role,'invited');
  await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:invitation.id});
  assert.equal((await call(bob,'cockpit')).cases[0].payload.prayer,report.prayer);
+ assert.deepEqual((await call(bob,'operations')).workspaces,[],'Report review is separate from independent review');
  await call(bob,'cockpit',{action:'flag',id:result.id});
  await call(bob,'cockpit',{action:'resolve',outcome:'reviewed',id:result.id});
  assert.equal((await call(staff,'cockpit')).metrics.reports,0);
@@ -169,10 +173,12 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await call(staff,'cockpit',appointee,409);
  const accept={action:'acceptInvite',induction:true,id:role.id};
  assert.equal((await call(ana,'ministry')).invitation.name,'Ana');
+ assert.deepEqual((await call(ana,'operations')).workspaces,[]);
  assert.equal((await auth()).ministers.length,2);
  await call(ana,'ministry',accept,403,61);
  await call(bob,'cockpit',accept,409);
  await call(ana,'ministry',accept);
+ assert.deepEqual((await call(ana,'operations')).workspaces,['ministry']);
  await call(ana,'cockpit',accept,409);
  await call(ana,'cockpit',null,403);
  const directory=(await auth()).ministers;
@@ -195,7 +201,15 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await call(ana,'ministry',{action:'escalate',id:routed.id});
  const safeguarding=await admin(invite(careLead,'safeguarding','Sue'));
  await call(careLead,'cockpit',{action:'acceptInvite',induction:true,id:safeguarding.id});
+ assert.deepEqual((await call(careLead,'operations')).workspaces,['safeguarding']);
+ const limitedCare={action:'staffQueue',scope:'safeguarding'};
+ const limitedTech={action:'staffQueue',scope:'technical'};
+ for(const wrong of [alice,minister,staff])await call(wrong,'cockpit',limitedCare,403);
+ await call(careLead,'cockpit',limitedCare,403,61);
+ await call(careLead,'cockpit',limitedTech,403);
+ await call(careLead,'cockpit',{...limitedCare,user:alice},400);
  const flagged=await call(careLead,'cockpit');
+ assert.deepEqual(await call(careLead,'cockpit',limitedCare),flagged);
  assert.equal(flagged.alerts[0].id,routed.id);
  assert.deepEqual(Object.keys(flagged).sort(),['alerts','role']);
  assert.doesNotMatch(JSON.stringify(flagged),/Ana|message|alice|user_/);
@@ -340,24 +354,29 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await admin({action:'reviewResource',id:material.id,status:'retired'});
  assert.equal((await auth()).resources.length,0);
  await admin({action:'offboard',id:role.id});
+ assert.deepEqual((await call(ana,'operations')).workspaces,[]);
  await call(ana,'ministry',null,403);
  assert.equal((await auth()).ministers.length,2);
 
  // Only allowlisted request metadata is retained, never the request body.
  const technical=await admin(invite(technician,'technical','Tim'));
  const tech=payload=>call(technician,'cockpit',payload);
+ assert.deepEqual((await call(technician,'operations')).workspaces,[]);
  await tech({action:'acceptInvite',induction:true,id:technical.id});
+ assert.deepEqual((await call(technician,'operations')).workspaces,['technical']);
  const request={requestId:randomUUID(),route:'live',method:'POST',status:503,elapsedMs:123.6};
  await ops.recordRequest(request);await ops.recordRequest(request);
- await ops.recordRequest({...request,requestId:'sensitive',method:'bad',route:'/user_alice?request=secret',status:429});
+ await ops.recordRequest({...request,requestId:'sensitive',method:'PRIVATE_METHOD_VALUE',route:'/user_alice?request=secret',status:429});
  assert.equal(await ops.recordRequest({...request,status:0}),false);
+ await call(technician,'cockpit',limitedCare,403);
  const support=await tech();
+ assert.deepEqual(await tech(limitedTech),support);
  assert.deepEqual(Object.keys(support).sort(),['events','health','incidents','role']);
  assert.equal(support.events.length,2);
  assert.equal(support.events.find(e=>e.route==='live').ms,124);
  assert.equal(support.health.find(e=>e.route==='live').failures,1);
  assert.equal(support.health.find(e=>e.route==='unknown').throttled,1);
- assert.doesNotMatch(JSON.stringify(support),/sensitive|alice|secret|bad/);
+ assert.doesNotMatch(JSON.stringify(support),/sensitive|alice|secret|PRIVATE_METHOD_VALUE/i);
  const trace=support.events.find(e=>e.route==='live').id;
  await call(technician,'cockpit',{action:'incident',category:'audio',priority:'urgent',trace:randomUUID()},409);
  const issue=await tech({action:'incident',category:'audio',priority:'urgent',trace});
@@ -370,12 +389,19 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  const disable={action:'control',provider:'music',enabled:false};
  await call(technician,'cockpit',disable,403);
  await call(staff,'cockpit',{...disable,provider:'unknown'},400);
- await call(staff,'cockpit',{...disable,key:'sensitive'},400);
+ await call(staff,'cockpit',{...disable,key:'synthetic-provider-secret'},400);
+ assert.equal((await call(staff,'cockpit',disable,403,6)).code,'mfa_required');
  assert.deepEqual(await ops.mediaPolicy(),{music:true,scripture:true,generated:true});
- await admin(disable);
+ assert.deepEqual(await admin(disable),{provider:'music',enabled:false});
  assert.equal((await ops.mediaPolicy()).music,false);
- assert.ok((await admin()).audit.some(a=>a.event==='provider.paused'));
- await admin({...disable,enabled:true});
+ assert.deepEqual(await admin({...disable,enabled:true}),{provider:'music',enabled:true});
+ const restored=await admin();
+ const musicAudit=restored.audit.filter(row=>row.subject==='music');
+ assert.deepEqual(musicAudit.map(({actor,role,event})=>({actor,role,event})).sort((a,b)=>a.event.localeCompare(b.event)),[
+  {actor:staff,role:'admin',event:'provider.enabled'},
+  {actor:staff,role:'admin',event:'provider.paused'}
+ ]);
+ assert.doesNotMatch(JSON.stringify(restored),/synthetic-provider-secret/);
  const declined=await admin(invite(bob,'reviewer','Bob'));
  await call(bob,'cockpit',{action:'declineInvite',id:declined.id});
  await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:declined.id},409);
@@ -383,7 +409,9 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  await db.exec("RESET ROLE; UPDATE promises_assignments SET expires_at=now()-interval '1 minute' WHERE user_id IN ('user_bob','user_safeguarding'); SET ROLE promises_runtime;");
  await call(bob,'cockpit',{action:'acceptInvite',induction:true,id:unaccepted.id},409);
  await call(careLead,'cockpit',null,403);
+ assert.deepEqual((await call(careLead,'operations')).workspaces,[],'Expired assignments are not shown');
  await admin({action:'offboard',id:technical.id});
+ assert.deepEqual((await call(technician,'operations')).workspaces,[]);
  await call(technician,'cockpit',null,403);
  for(const table of ['promises_ministry_applications','promises_assignments','promises_resources','promises_controls','promises_requests','promises_incidents','promises_cases','promises_ops_summary','promises_consents','promises_ops_audit'])
    assert.equal((await db.query('SELECT * FROM '+table)).rows.length,0);

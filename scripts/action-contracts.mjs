@@ -1,3 +1,5 @@
+import { actionResponse } from './response-contracts.mjs';
+
 // Build-time descriptions only. Request handlers still own authorization and validation.
 // Required fields are listed first. A trailing ? denotes a conditional or optional field.
 const invitations={acceptInvite:'id induction',declineInvite:'id'};
@@ -15,9 +17,9 @@ export const actions={
     quality:'code token metrics',cancelAudioWait:'code token',approveGuest:'code listener',rotatePass:'code pass',
     delegate:'code token mayEnd mayCue? listener?',revokeRole:'code',acceptRole:'code token seat?',roleInfo:'code seat?',
     removeListener:'code listener seat?',removeGuest:'code listener seat?',lock:'code',unlock:'code',haltAudio:'code seat?',
-    delegateEnd:'code seat?',cue:'code moodId caption? seat?',broadcast:'code',audience:'code stream',stopAudio:'code stream',
+    delegateEnd:'code seat?',cue:'code moodId caption? seat?',broadcast:'code stream',audience:'code stream',stopAudio:'code stream',
     offer:'code stream listener sdp',listen:'code token stream? listener? queue?',answer:'code token stream listener sdp',
-    leaveAudio:'code token stream listener',connected:'code token stream listener',openRelay:'code licensed',closeRelay:'code',
+    leaveAudio:'code token stream listener',connected:'code token stream listener',openRelay:'code licensed mode?',closeRelay:'code stream?',
     relayProbe:'code stream token'
   },
   operations:{
@@ -25,7 +27,8 @@ export const actions={
     care:'requestId minister message consent adult language? window?',reroute:'id requestId minister message consent adult language? window?',
     followup:'id requestId minister message consent adult',report:'requestId prayer ref model reason consent'
   },
-  cockpit:{...invitations,returnApplication:'id reason',invite:'user scope name ministry? verified checked days? application?',
+  reviews:{assign:'id reviewer reason',start:'id',outcome:'id outcome'},
+  cockpit:{...invitations,staffQueue:'scope',returnApplication:'id reason',invite:'user scope name ministry? verified checked days? application?',
     offboard:'id',stop:'handle reason',reviewLive:'id',control:'provider enabled',reviewResource:'id status rights? accessible?',
     revoke:'reviewer',flag:'id',resolve:'id outcome',resolveConcern:'id',claimAlert:'id',promptHandover:'id',
     incident:'category priority trace?',claimIncident:'id',resolveIncident:'id resolution'},
@@ -37,6 +40,7 @@ const instructions={
   partners:'Use the member session. Pro starts a partnership. Confirm the recipient separately. A single-use prepared token binds sharing to the selected feeling and timestamp. Protective actions remain available without a subscription.',
   live:'Host actions use Clerk. Co-hosts require an active delegated seat. Guests stay anonymous with a room-bound token. Reuse the create requestId and the same listener token on connection retries. Keep passes and tokens out of URLs.',
   operations:'The owner must accept current notices before requesting support. Keep the same requestId on retry. The recipient and explicit consent are specific to each request.',
+  reviews:'Requires a verified assignment and second factor. Re-read the authorised queue after a conflict.',
   cockpit:'Requires a current staff assignment and recent second factor. Access depends on role. Re-read after a conflict. Never assume a repeated action succeeded.',
   ministry:'Requires a recent second factor. Applicants may manage their own application. Only a verified, assigned minister may reply. Refresh the case after a status conflict.'
 };
@@ -44,18 +48,41 @@ const boolean=new Set('accepted privacy training evidence adult consent verified
 const integer=new Set(['confirmedAt','at','days']);
 const writeOnly=new Set(['token','pass','code','seat','challenge','confirmation','sdp']);
 function field(name,key){
+  if(name==='reviews'){
+    if(key==='id')return {type:'string',format:'uuid'};
+    if(key==='reason')return {enum:['boundaries','pressure','conduct','other']};
+    if(key==='outcome')return {enum:['resolved','not_resolved','intervention']};
+  }
+  if(['accepted','privacy','adult','consent','licensed','induction','verified','conduct','queue'].includes(key))return {const:true};
   if(boolean.has(key))return {type:'boolean'};
   if(integer.has(key))return {type:'integer'};
-  if(key==='metrics')return {type:'object',required:['delay','stalls','stalled','heard','loss','reconnects'],additionalProperties:{type:'integer',minimum:0,maximum:10800000}};
+  if(key==='metrics'){
+    const required=['delay','stalls','stalled','heard','loss','reconnects'];
+    return {type:'object',required,additionalProperties:false,properties:Object.fromEntries(
+      required.map(field=>[field,{type:'integer',minimum:0,maximum:10800000}]))};
+  }
   if(key==='confirmation')return {const:'DELETE'};
   if(key==='code'&&name==='live')return {type:'string',pattern:'^[A-Za-z0-9]{6}$'};
   if(key==='pass')return {type:'string',pattern:'^[a-fA-F0-9]{12}$',writeOnly:true};
+  if(key==='mode'&&name==='live')return {const:'phone'};
+  if(['stream','listener','requestId'].includes(key)&&!(name==='live'&&key==='requestId'))return {type:'string',format:'uuid'};
+  if(key==='startsAt')return {type:['string','null'],format:'date-time'};
   if(key==='sdp')return {type:'string',maxLength:16384,writeOnly:true};
-  if(['moodId','startsAt','theme','hostLabel','caption','trace','window','language','ministry'].includes(key))return {type:['string','null']};
+  if(['moodId','theme','hostLabel','caption'].includes(key))return {type:['string','null']};
   if(key==='checked')return {type:'boolean'};
   return {type:'string',...(writeOnly.has(key)?{writeOnly:true}:{})};
 }
+function attach(name,action,schema){
+  const {schema:response,access,retry}=actionResponse(name,action);
+  return {...schema,'x-promises-response':response,'x-promises-access':access,'x-promises-retry':retry};
+}
 export function forAction(name){
+  if(name==='billing')return {description:'Use the server-defined plan. Refresh billing state before repeating a checkout.',
+    oneOf:['stripe','paystack','manage','playIntent','playVerify'].map(action=>{
+      const provider=['stripe','paystack'].includes(action);
+      const fields=provider?{provider:{const:action}}:{action:{const:action},...(action==='playVerify'&&{purchaseToken:{type:'string',writeOnly:true}})};
+      return attach(name,action,{title:action,type:'object',properties:fields,required:Object.keys(fields),additionalProperties:false});
+    })};
   if(!Object.hasOwn(actions,name))return;
   return {description:instructions[name],oneOf:Object.entries(actions[name]).map(([a,fields])=>{
     const properties={action:{const:a}},required=['action'];
@@ -64,6 +91,10 @@ export function forAction(name){
       properties[fieldName]=field(name,fieldName);
       if(key===fieldName)required.push(key);
     }
-    return {type:'object',title:a,additionalProperties:false,properties,required};
+    const constraints=name==='live'&&a==='listen'?{oneOf:[
+      {not:{anyOf:[{required:['stream']},{required:['listener']}]}},
+      {required:['stream','listener'],not:{required:['queue']}}
+    ]}:{};
+    return attach(name,a,{type:'object',title:a,additionalProperties:false,properties,required,...constraints});
   })};
 }

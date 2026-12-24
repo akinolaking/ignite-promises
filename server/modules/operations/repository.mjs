@@ -36,6 +36,18 @@ export function operationsRepository(connect) {
     WHERE resolved_at IS NULL ORDER BY priority DESC,created_at LIMIT 100`;
   const alertList=sql=>sql`SELECT * FROM public.promises_care_alerts ORDER BY (concern IS NOT NULL) DESC,due LIMIT 100`;
   return {
+    async reviewList(ctx){
+      const [rows]=await run(ctx,sql=>[
+        sql`SELECT id,status,reason,assigned,started,finished FROM public.promises_review_list()`,
+        log(sql,ctx,'independent.read')
+      ]);
+      return rows;
+    },
+    async reviewStep(ctx,id,status,reviewer=null,reason=null,version=null){
+      const [[row]]=await run(ctx,sql=>[sql`
+        SELECT public.promises_review_step(${id}::uuid,${status},${reviewer},${reason},${version}) AS changed`]);
+      return row?.changed?{id,status}:null;
+    },
     async step(ctx,id,command,info={}){
       const [[item]]=await run(ctx,sql=>[sql`
         SELECT public.promises_case_step(${id}::uuid,${command},${JSON.stringify(info)}::jsonb) AS changed`]);

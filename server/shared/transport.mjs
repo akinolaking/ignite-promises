@@ -7,7 +7,7 @@ export const versions=Object.freeze({
   config:'config', me:'me', entries:'entries', live:'live', media:'media',
   'billing/checkout':'billing', 'webhooks/stripe':'stripeWebhook',
   'webhooks/paystack':'paystackWebhook', partners:'partners', account:'account',
-  operations:'operations', cockpit:'cockpit', ministry:'ministry'
+  operations:'operations', cockpit:'cockpit', ministry:'ministry', reviews:'reviews'
 });
 export const appSites=['https://mypromises.xyz','https://app.mypromises.xyz',
   'https://live.mypromises.xyz','https://console.mypromises.xyz','https://cockpit.mypromises.xyz'];
@@ -20,7 +20,7 @@ export function acceptedOrigins(env) {
   return hosts.filter(h=>URL.parse(h)?.origin===h&&h.startsWith('https://'));
 }
 const buckets={account:10,partners:35,billing:15,media:90,me:90,entries:35,
-  live:360,operations:70,cockpit:90,ministry:70,config:90};
+  live:360,operations:70,cockpit:90,ministry:70,reviews:40,config:90};
 const hooks=new Set(['stripeWebhook','paystackWebhook']);
 const allowedMethods=['GET','POST','DELETE','PUT','OPTIONS'];
 export function transport({env,connect,recordRequest}) {

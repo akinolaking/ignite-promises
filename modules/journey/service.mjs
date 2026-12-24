@@ -5,6 +5,27 @@ import { characterCount, journalLimit } from './limits.mjs';
 const entriesPath = '/api/entries';
 const profilePath = '/api/me';
 
+// Missing fields belong to older profiles. Never infer a gender or a birth date.
+export const profileGenders = Object.freeze({
+  male: 'Male', female: 'Female', undisclosed: 'Prefer not to disclose'
+});
+export const validAge = age => Number.isInteger(age) && age >= 16 && age <= 120;
+export const validGender = value => typeof value === 'string' && Object.hasOwn(profileGenders, value);
+const validName = value => typeof value === 'string' && value.length <= 80 &&
+  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(value);
+
+export function memberDetails({name, age, gender}) {
+  if (!validName(name) || !name.trim()) {
+    return {field: 'name', error: 'Enter your first name using up to 80 characters.'};
+  }
+  const years = typeof age === 'string' && /^[1-9]\d{0,2}$/.test(age.trim()) ? Number(age) : age;
+  if (!validAge(years)) return {field: 'age', error: 'Enter your age in whole years, from 16 to 120.'};
+  if (!validGender(gender)) {
+    return {field: 'gender', error: 'Choose an option, including “Prefer not to disclose”.'};
+  }
+  return {profile: {name: name.trim(), age: years, gender}};
+}
+
 export function mergeEntry(entries, entry) {
   const previous = entries.find(row => row.day === entry.day);
   const next = { ...entry, reflection: entry.reflection || previous?.reflection || '' };
@@ -68,7 +89,7 @@ export async function saveEntry(entries, { moodId, day, ref, reflection, context
 
 export async function savePreferences(data, api) {
   const profile = {};
-  for (const key of ['name', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'personalise']) {
+  for (const key of ['name', 'age', 'gender', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'personalise']) {
     if (Object.hasOwn(data, key)) profile[key] = data[key];
   }
   if (api) {
@@ -78,6 +99,22 @@ export async function savePreferences(data, api) {
     }
   }
   return profile;
+}
+
+// The server merges a patch into the authenticated owner's profile. Re-read it
+// before acknowledging to catch a stale response, a legacy server or a lost write.
+export async function saveMemberProfile(details, api, current = () => true) {
+  const {profile, error} = memberDetails(details);
+  if (error) throw new Error(error);
+  if (!api || !current()) throw new Error('Sign in to save your profile.');
+  await savePreferences(profile, api);
+  if (!current()) throw new Error('Your session changed.');
+  const result = await api(profilePath, 'GET');
+  if (!current() || result?.sync !== true ||
+      Object.keys(profile).some(key => result.profile?.[key] !== profile[key])) {
+    throw new Error('Could not verify the saved profile.');
+  }
+  return result.profile;
 }
 
 export async function clearEntries(api) {

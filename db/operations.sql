@@ -151,7 +151,8 @@ BEGIN
     RAISE EXCEPTION 'Staff access required' USING ERRCODE='42501';
   END IF;
   FOR item IN
-    SELECT code, title,seats_released,plays_released,coalesce(starts_at,created_at) AS started_at, expires_at, relay_stream IS NOT NULL AS relay,
+    SELECT code, title,seats_released,plays_released,coalesce(starts_at,created_at) AS started_at, expires_at,
+      relay_stream IS NOT NULL AND (relay_phone_until IS NULL OR relay_phone_until>clock_timestamp()) AS relay,
       encode(sha256(convert_to(owner_id || ':' || request_key, 'UTF8')), 'hex') AS handle,
       left(encode(sha256(convert_to(owner_id, 'UTF8')), 'hex'),10) AS host
     FROM public.promises_live_sessions WHERE ended_at IS NULL AND expires_at > now()
@@ -218,7 +219,7 @@ GRANT EXECUTE ON FUNCTION public.promises_ops_rooms(), public.promises_ops_stop(
 -- No access is granted until the intended recipient accepts within 24 hours.
 ALTER TABLE public.promises_ops_audit DROP CONSTRAINT IF EXISTS promises_ops_audit_role_check;
 ALTER TABLE public.promises_ops_audit ADD CONSTRAINT promises_ops_audit_role_check
- CHECK (role IN ('admin','reviewer','minister','technical','safeguarding','invitee','member'));
+ CHECK (role IN ('admin','reviewer','minister','technical','safeguarding','invitee','member','independent'));
 ALTER TABLE public.promises_ops_audit DROP CONSTRAINT IF EXISTS promises_ops_audit_event_check;
 ALTER TABLE public.promises_ops_audit ADD CONSTRAINT promises_ops_audit_event_check CHECK (event IN
  ('reports.read','reports.flagged','reports.resolved','room.stopped','reviewer.granted','reviewer.revoked',
@@ -226,7 +227,8 @@ ALTER TABLE public.promises_ops_audit ADD CONSTRAINT promises_ops_audit_event_ch
   'staff.invited','staff.accepted','staff.declined','staff.revoked','resource.submitted','resource.published',
   'resource.rejected','resource.retired','incident.opened','incident.claimed','incident.resolved',
   'provider.enabled','provider.paused','live.resolved','health.read','safeguarding.read','care.followup','care.concern','care.reviewed','care.returned',
-  'reports.appealed','staff.denied','dashboard.read','resource.revised','minister.applied','minister.cancelled','minister.returned'));
+  'reports.appealed','staff.denied','dashboard.read','resource.revised','minister.applied','minister.cancelled','minister.returned',
+  'independent.read','independent.assigned','independent.in_review','independent.resolved','independent.not_resolved','independent.intervention'));
 
 CREATE TABLE IF NOT EXISTS public.promises_assignments(
   user_id text PRIMARY KEY, invite_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -285,6 +287,10 @@ CREATE TABLE IF NOT EXISTS public.promises_requests(
   status int NOT NULL CHECK(status BETWEEN 100 AND 599),
   elapsed_ms int NOT NULL CHECK(elapsed_ms BETWEEN 0 AND 900000)
 );
+ALTER TABLE public.promises_requests DROP CONSTRAINT IF EXISTS promises_requests_route_check;
+ALTER TABLE public.promises_requests ADD CONSTRAINT promises_requests_route_check CHECK(route IN
+  ('config','account','me','entries','operations','cockpit','ministry','reviews','partners','billing',
+   'stripeWebhook','paystackWebhook','live','media','unknown'));
 CREATE INDEX IF NOT EXISTS promises_requests_at ON public.promises_requests(at DESC);
 REVOKE ALL ON public.promises_assignments,public.promises_resources,public.promises_escalations,
   public.promises_incidents,public.promises_controls,public.promises_requests FROM PUBLIC,promises_runtime;
@@ -617,5 +623,108 @@ DROP POLICY IF EXISTS ministry_forms_return ON public.promises_ministry_applicat
 CREATE POLICY ministry_forms_return ON public.promises_ministry_applications FOR UPDATE TO promises_runtime
  USING (current_setting('app.ops_role',true)='admin' AND owner_id<>current_setting('app.user_id',true) AND correction IS NULL)
  WITH CHECK(current_setting('app.ops_role',true)='admin' AND owner_id<>current_setting('app.user_id',true) AND correction IS NOT NULL);
+
+-- Independent assignments never grant access to reports, messages, evidence
+-- or the underlying care table. The only returned fields are the projection
+-- below. Erasing the owner or reviewer also erases their assignment.
+CREATE TABLE IF NOT EXISTS public.promises_independent_reviews(
+  case_id uuid PRIMARY KEY REFERENCES public.promises_escalations(case_id) ON DELETE CASCADE,
+  reviewer_id text NOT NULL REFERENCES public.promises_consents(owner_id) ON DELETE CASCADE,
+  reason text NOT NULL CHECK(reason IN ('boundaries','pressure','conduct','other')),
+  status text NOT NULL DEFAULT 'assigned' CHECK(status IN ('assigned','in_review','resolved','not_resolved','intervention')),
+  assigned_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz,
+  CHECK((status='assigned')=(started_at IS NULL)),
+  CHECK((status IN ('assigned','in_review'))=(finished_at IS NULL))
+);
+CREATE INDEX IF NOT EXISTS promises_independent_inbox ON public.promises_independent_reviews(reviewer_id,assigned_at DESC);
+ALTER TABLE public.promises_independent_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.promises_independent_reviews FROM PUBLIC,promises_runtime;
+
+-- A new concern is a fresh escalation, not a continuation of a previous
+-- independent review. Retire the old category on withdrawal or handover.
+CREATE OR REPLACE FUNCTION public.promises_retire_review()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $retire$
+BEGIN
+  DELETE FROM public.promises_independent_reviews WHERE case_id=NEW.id;
+  RETURN NEW;
+END
+$retire$;
+REVOKE ALL ON FUNCTION public.promises_retire_review() FROM PUBLIC,promises_runtime;
+DROP TRIGGER IF EXISTS promises_retire_review ON public.promises_cases;
+CREATE TRIGGER promises_retire_review AFTER UPDATE ON public.promises_cases
+  FOR EACH ROW WHEN (NEW.status='withdrawn' OR NEW.recipient IS DISTINCT FROM OLD.recipient
+    OR NEW.payload->>'concern' IS DISTINCT FROM OLD.payload->>'concern')
+  EXECUTE FUNCTION public.promises_retire_review();
+
+CREATE OR REPLACE FUNCTION public.promises_review_list()
+RETURNS TABLE(id uuid,status text,reason text,assigned timestamptz,started timestamptz,finished timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $list$
+  SELECT r.case_id,r.status,r.reason,r.assigned_at,r.started_at,r.finished_at
+  FROM public.promises_independent_reviews r
+  JOIN public.promises_escalations e ON e.case_id=r.case_id
+  JOIN public.promises_cases c ON c.id=r.case_id
+  WHERE c.kind='care' AND e.reviewed_at IS NULL
+    AND (c.status IN ('open','accepted') OR (c.status='closed' AND c.payload ? 'concern'))
+    AND nullif(current_setting('app.user_id',true),'') NOT IN(c.owner_id,c.recipient)
+    AND (current_setting('app.ops_role',true) IN ('safeguarding','admin') OR
+      (current_setting('app.ops_role',true)='independent' AND r.reviewer_id=current_setting('app.user_id',true)
+        AND NOT EXISTS(SELECT FROM public.promises_assignments a WHERE a.user_id=r.reviewer_id AND a.expires_at>now())
+        AND NOT EXISTS(SELECT FROM public.promises_reviewers g WHERE g.reviewer_id=r.reviewer_id AND g.expires_at>now())))
+  ORDER BY r.finished_at NULLS FIRST,r.assigned_at DESC;
+$list$;
+
+CREATE OR REPLACE FUNCTION public.promises_review_step(target uuid,next_status text,assignee text,category text,terms text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $change$
+DECLARE actor text:=nullif(current_setting('app.user_id',true),'');
+  scope text:=current_setting('app.ops_role',true);
+  source_reason text;
+  reviewer text;
+BEGIN
+  IF actor IS NULL OR scope IS NULL OR next_status IS NULL THEN RETURN false; END IF;
+  IF next_status='assigned' AND scope IN ('safeguarding','admin') THEN
+    IF assignee IS NULL OR assignee=actor OR assignee !~ '^user_[a-zA-Z0-9]{2,100}$'
+      OR category IS NULL OR category NOT IN ('boundaries','pressure','conduct','other')
+      OR NOT EXISTS(SELECT FROM public.promises_consents WHERE owner_id=assignee AND version=terms)
+      THEN RETURN false; END IF;
+    reviewer:=assignee;
+  ELSIF scope='independent' AND next_status IN ('in_review','resolved','not_resolved','intervention')
+      AND assignee IS NULL AND category IS NULL AND terms IS NULL THEN
+    reviewer:=actor;
+  ELSE RETURN false; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(reviewer,3114));
+  IF EXISTS(SELECT FROM public.promises_assignments WHERE user_id=reviewer AND expires_at>now())
+    OR EXISTS(SELECT FROM public.promises_reviewers WHERE reviewer_id=reviewer AND expires_at>now())
+    THEN RETURN false; END IF;
+  SELECT c.payload->>'concern' INTO source_reason
+    FROM public.promises_cases c JOIN public.promises_escalations e ON c.id=e.case_id
+    WHERE c.id=target AND c.kind='care' AND e.reviewed_at IS NULL
+      AND actor NOT IN(c.owner_id,c.recipient) AND reviewer NOT IN(c.owner_id,c.recipient)
+      AND (c.status IN ('open','accepted') OR (c.status='closed' AND c.payload ? 'concern'))
+    FOR UPDATE OF c,e;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF next_status='assigned' THEN
+    IF source_reason IS NOT NULL AND source_reason<>category THEN RETURN false; END IF;
+    INSERT INTO public.promises_independent_reviews(case_id,reviewer_id,reason)
+      VALUES(target,reviewer,category) ON CONFLICT DO NOTHING;
+  ELSIF next_status='in_review' THEN
+    UPDATE public.promises_independent_reviews SET status=next_status,started_at=now()
+      WHERE case_id=target AND reviewer_id=actor AND status='assigned';
+  ELSE
+    UPDATE public.promises_independent_reviews SET status=next_status,finished_at=now()
+      WHERE case_id=target AND reviewer_id=actor AND status='in_review';
+  END IF;
+  IF NOT FOUND THEN RETURN false; END IF;
+  -- A review decision never closes the member's case. Return unresolved
+  -- work to the safeguarding queue without copying any evidence.
+  IF next_status IN ('not_resolved','intervention') THEN
+    UPDATE public.promises_escalations SET handled_at=NULL,handled_by=NULL WHERE case_id=target;
+  END IF;
+  INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
+    VALUES(actor,scope,'independent.'||next_status,target::text);
+  RETURN true;
+END
+$change$;
+REVOKE ALL ON FUNCTION public.promises_review_list(),public.promises_review_step(uuid,text,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.promises_review_list(),public.promises_review_step(uuid,text,text,text,text) TO promises_runtime;
 
 COMMIT;
