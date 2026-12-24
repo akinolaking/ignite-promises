@@ -1,8 +1,14 @@
-// One local slot per installation. The account binding lives only in
+// One daily slot per purpose. The account binding lives only in
 // SecureStore. The OS never receives a name, account ID or journal detail.
-const key='promises.reminder.v1';
-const identifier='promises.daily.v1';
-const channel='promises.daily.silent';
+export const prayerBody='Pause for a moment of prayer.';
+export const prayerTime='20:00';
+export const reminderKinds={
+  daily:{identifier:'promises.daily.v1',key:'promises.reminder.v1',channel:'promises.daily.silent',name:'Daily reminders',route:'check'},
+  prayer:{identifier:'promises.prayer.v1',key:'promises.prayer.v1',channel:'promises.prayer.silent',name:'Prayer reminders',route:'prayer'},
+};
+export function reminderKind(request){
+  return Object.keys(reminderKinds).find(kind=>reminderKinds[kind].identifier===request?.identifier);
+}
 export const reminderBody='Take a moment for yourself.';
 export const defaultTime='08:00';
 export function reminderTime(time) {
@@ -10,8 +16,6 @@ export function reminderTime(time) {
   const [hour,minute]=time.split(':').map(Number);
   return {hour,minute};
 }
-
-const status=(state,time=defaultTime)=>({enabled:state==='on',time,state});
 
 function exactSchedule(request,time) {
   const desired=reminderTime(time);
@@ -22,7 +26,10 @@ function exactSchedule(request,time) {
   return !!desired&&components?.hour===desired.hour&&components?.minute===desired.minute;
 }
 
-export function reminderService({notifications,store,platform}) {
+export function reminderService({notifications,store,platform,kind='daily'}) {
+  const {key,identifier,channel,name}=reminderKinds[kind];
+  const prayer=kind==='prayer';
+  const status=(state,time=prayer?prayerTime:defaultTime)=>({enabled:state==='on',time,state});
   let owner=null,generation=0,pending=Promise.resolve();
   const android=platform==='android';
   const supported=android||platform==='ios';
@@ -71,7 +78,7 @@ export function reminderService({notifications,store,platform}) {
     let channelInfo;
     if(android) {
       channelInfo=prompt?await notifications.setNotificationChannelAsync(channel,{
-        name:'Daily reminders',importance:notifications.AndroidImportance.LOW,
+        name,importance:notifications.AndroidImportance.LOW,
         sound:null,enableVibrate:false,showBadge:false,
       }):await notifications.getNotificationChannelAsync(channel);
       if(channelInfo?.importance===notifications.AndroidImportance.NONE)return false;
@@ -116,7 +123,7 @@ export function reminderService({notifications,store,platform}) {
       try{
         // Replace the same OS identifier. No second reminder can accumulate.
         const id=await notifications.scheduleNotificationAsync({
-          identifier,content:{title:'Promises',body:reminderBody,sound:false},
+          identifier,content:{title:'Promises',body:prayer?prayerBody:reminderBody,sound:false},
           trigger:{type:notifications.SchedulableTriggerInputTypes.DAILY,...clock,
             ...(android?{channelId:channel}:{})},
         });

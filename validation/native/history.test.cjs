@@ -58,7 +58,7 @@ test('all catalogue feelings toggle, four is the maximum, and the confirmed lead
   await app.tap('Worried');await app.tap('Grateful');await app.tap('Review my feelings');
   app.has('Grateful and tired');assert.equal(app.calls.length,2);
   await app.tap('Open my Promise');assert.equal(typeof app.root.findByProps({accessibilityLabel:'Make a card'}).props.onPress,'function');
-  assert.match(app.calls[2].url,/^\/v1\/media\?id=grateful/);
+  assert.equal(app.calls.length,2,'Reading stays on device');app.has('Grateful');
 });
 
 function backend(entries,pro,older=[]) {

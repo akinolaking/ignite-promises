@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/promises_root" android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/promises_light" android:orientation="vertical"
+  android:paddingLeft="16dp" android:paddingRight="16dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+  <TextView android:id="@+id/promises_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    android:text="Set reminders   ›" android:textColor="#373ECC" android:textSize="13sp" android:gravity="center_vertical" />
+  <TextView android:id="@+id/promises_first" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.25"
+    android:text="Check in" android:textColor="#11162B" android:textSize="16sp" android:gravity="center_vertical" />
+  <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="#DDE0F2" />
+  <TextView android:id="@+id/promises_second" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.25"
+    android:text="Pray" android:textColor="#11162B" android:textSize="16sp" android:gravity="center_vertical" />
+</LinearLayout>

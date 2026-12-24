@@ -268,7 +268,7 @@ function Music({items,onListen,busy,day}) {
   return <>
     {items.map((item,index)=><Song key={item.key+'-'+index} item={item} onListen={onListen} busy={busy} day={day}/>)}
     <Text style={s.label}>Listening history</Text>
-    <Text style={s.note}>Songs you play in Promises appear here for this session. Songs opened in Spotify stay in Spotify.</Text>
+    <Text style={s.note}>Songs you play during this session appear here.</Text>
     {!items.length&&<Pressable accessibilityRole="button" style={s.primary} disabled={busy} onPress={()=>onListen()}>
       <Text style={[s.actionText,s.light]}>Open player</Text>
     </Pressable>}

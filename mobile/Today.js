@@ -1,6 +1,6 @@
 import {sansFamily} from './typography';
 import React, {useMemo, useRef, useState} from 'react';
-import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Glyph} from './Glyph';
 import {moods} from '../modules/recommendations/index.mjs';
 import {MoodFace, moodName} from './Feelings';
@@ -40,25 +40,26 @@ function Choices({onQuickCheck,go,busy}) {
   </View>;
 }
 
-function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected}) {
+function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact}) {
+  const foreground=compact?link:white;
   const displayed=selected||promise;
-  return <View style={s.promise}>
+  return <View style={[s.promise,compact&&s.compactPromise]}>
     <View style={s.row}>
-      <Glyph name="BookOpen" size={19} color={white}/>
-      <Text style={[s.small,s.white,s.grow]}>Today’s promise</Text>
+      <Glyph name="BookOpen" size={19} color={foreground}/>
+      <Text style={[s.small,compact?s.blue:s.white,s.grow]}>Today’s promise</Text>
       {!!onBookmark&&!selected&&<Pressable accessibilityRole="button" disabled={busy}
         accessibilityHint={bookmarked?'Psalm 56:3':undefined} accessibilityLabel={bookmarked?'Remove saved verse':'Save verse'} accessibilityState={{selected:!!bookmarked}}
         onPress={onBookmark} style={p=>[s.bookmark,pressed(p)]}>
-        <Glyph name="Bookmark" color={white} filled={bookmarked}/>
+        <Glyph name="Bookmark" color={foreground} filled={bookmarked}/>
       </Pressable>}
     </View>
     <Pressable onPress={onReadPromise} disabled={busy} accessibilityRole="button"
-      accessibilityLabel="Read & pray" accessibilityHint={displayed.ref+' · '+displayed.verse} style={p=>[s.verse,pressed(p)]}>
-      <Text style={s.verseText}>{displayed.verse}</Text>
+      accessibilityLabel="Read & pray" accessibilityHint={displayed.ref+' · '+displayed.verse} style={p=>[s.verse,compact&&s.compactRead,pressed(p)]}>
+      <Text style={[s.verseText,compact&&s.compactVerse]}>{displayed.verse}</Text>
       <View style={s.readRow}>
-        <Text style={[s.small,s.white]}>{displayed.ref}</Text>
-        <View style={s.row}><Text style={[s.body,s.white]}>Read &amp; pray</Text>
-          <Glyph name="ArrowRight" color={white}/></View>
+        <Text style={[s.small,compact?s.blue:s.white]}>{displayed.ref}</Text>
+        <View style={s.row}><Text style={[s.body,compact?s.blue:s.white]}>Read &amp; pray</Text>
+          <Glyph name="ArrowRight" color={foreground}/></View>
       </View>
     </Pressable>
   </View>;
@@ -71,13 +72,13 @@ function Week({summary}) {
   return <>
     <View style={s.weekTitle} accessibilityLiveRegion="polite">
       {first?<><Text style={s.emphasis}>{moodName(first.moodId)}</Text>
-        <Text style={[s.small,s.white]}>{'on '+first.count+' of '+summary.count+' check-in '+(summary.count===1?'day':'days')}</Text>
+        <Text style={[s.small,s.white]}>{summary.count===1?'·  One check-in':'on '+first.count+' of '+summary.count+' check-in days'}</Text>
       </>:<Text style={[s.body,s.white]}>No check-ins in the last 7 days.</Text>}
     </View>
     <View style={s.weekDays}>
       {summary.days.map(({day,weekday,moodId})=><View key={day} style={s.weekDay} accessible
         accessibilityLabel={dayLabel(day)+', '+(moodId?moodName(moodId):'no check-in')}>
-        <View style={s.dayIcon}>{moodId?<MoodFace id={moodId} inverse size={Math.min(35,(width-67)/7)}/>:
+        <View style={s.dayIcon}>{moodId?<MoodFace id={moodId} inverse size={Math.min(35,(width-88)/7)}/>:
           <View style={s.emptyDay}><View style={s.dash}/></View>}</View>
         <Text style={s.weekLabel}>{weekday.slice(0,narrow?1:3)}</Text>
       </View>)}
@@ -88,6 +89,10 @@ function Week({summary}) {
 function Month({summary}) {
   const {width,fontScale}=useWindowDimensions();
   const compact=(width-88)/fontScale<226||summary.feelings.some(item=>moodName(item.moodId).length>11);
+  if(!summary.count)return <View style={s.emptyMonth}>
+    <Text style={s.total}>Your last 30 days</Text>
+    <Text style={[s.small,s.white]}>Check in to see which feelings come up most often.</Text>
+  </View>;
   return <View accessibilityLiveRegion="polite">
     <Text style={s.total}>{summary.count+(summary.count===1?' day':' days')+' checked in'}</Text>
     {summary.feelings.map(({moodId,count},i)=><View key={moodId} style={[s.stat,compact&&s.statColumn]}>
@@ -100,39 +105,59 @@ function Month({summary}) {
   </View>;
 }
 
-function RecapCard({entries,today}) {
+const ranges=['week','month'];
+function RecapCard({entries,today,go,busy,first}) {
   const {width}=useWindowDimensions();
-  const [period,setPeriod]=useState('week');
-  const summary=useMemo(()=>dashboardSummary(entries,period,today),[entries,period,today]);
-  const start=useRef(null);
-  // Let vertical movement reach the page scroll view. This card only takes
-  // ownership of deliberate horizontal swipes, with buttons as a second input.
-  function direction({nativeEvent:e},threshold) {
-    if(!start.current)return 0;
-    const dx=e.pageX-start.current.x,dy=e.pageY-start.current.y;
-    return Math.abs(dx)>=threshold&&Math.abs(dx)>Math.abs(dy)*1.5?Math.sign(dx):0;
+  const pager=useRef(null);
+  const [index,setIndex]=useState(0);
+  const [pageWidth,setPageWidth]=useState(Math.min(width-40,512)-48);
+  const summaries=useMemo(()=>ranges.map(range=>dashboardSummary(entries,range,today)),[entries,today]);
+  const hasEntries=summaries[index].count>0;
+  const historyPage=first?'history':'journey';
+  function syncPage({nativeEvent:{contentOffset,layoutMeasurement}}) {
+    const selected=contentOffset.x>=(layoutMeasurement.width||pageWidth)/2?1:0;
+    if(index!==selected)setIndex(selected);
   }
-  return <View style={s.recap}
-    onTouchStart={({nativeEvent:e})=>{start.current={x:e.pageX,y:e.pageY};}}
-    onMoveShouldSetResponder={event=>!!direction(event,12)}
-    onResponderTerminate={()=>{start.current=null;}}
-    onResponderRelease={event=>{
-      const swipe=direction(event,36);
-      if(swipe)setPeriod(swipe<0?'month':'week');
-      start.current=null;
-    }}>
+  function measure({nativeEvent:{layout}}) {
+    if(layout.width>0&&layout.width!==pageWidth){
+      setPageWidth(layout.width);
+      pager.current?.scrollTo({x:layout.width*index,animated:false});
+    }
+  }
+  function choose(next) {
+    setIndex(next);
+    pager.current?.scrollTo({x:pageWidth*next,animated:true});
+  }
+  return <View style={s.recap}>
     <View style={s.recapHeader}>
-      <Text style={[s.white,s.cardTitle]} accessibilityRole="header">Your feelings</Text>
+      <Text style={s.cardTitle} accessibilityRole="header">Your feelings</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Recap period" style={s.segment}>
-        {['week','month'].map(key=><Pressable key={key} onPress={()=>setPeriod(key)}
-          accessibilityRole="radio" accessibilityState={{checked:period===key}}
-          accessibilityLabel={key==='week'?'7 days':'30 days'}
-          hitSlop={{top:6,bottom:6}} style={p=>[s.period,width<350&&s.narrowPeriod,period===key&&s.chosen,pressed(p)]}>
-          <Text style={[s.periodText,period===key&&s.blue]}>{key==='week'?'7 days':'30 days'}</Text>
+        {['7 days','30 days'].map((label,i)=><Pressable key={label} onPress={()=>choose(i)} disabled={busy}
+          accessibilityRole="radio" accessibilityState={{checked:index===i,disabled:busy}} accessibilityLabel={label}
+          hitSlop={{top:6,bottom:6}} style={p=>[s.period,width<350&&s.narrowPeriod,index===i&&s.chosen,pressed(p)]}>
+          <Text style={[s.periodText,index===i&&s.blue]}>{label}</Text>
         </Pressable>)}
       </View>
     </View>
-    {period==='week'?<Week summary={summary}/>:<Month summary={summary}/>}
+    <ScrollView ref={pager} horizontal pagingEnabled directionalLockEnabled scrollEnabled={!busy}
+      showsHorizontalScrollIndicator={false} onLayout={measure} style={s.pager}
+      onScrollEndDrag={syncPage} onMomentumScrollEnd={syncPage}>
+      {summaries.map((summary,i)=><View key={ranges[i]} style={{width:pageWidth}}
+        accessibilityElementsHidden={index!==i} importantForAccessibility={index===i?'auto':'no-hide-descendants'}>
+        {i===0?<Week summary={summary}/>:<Month summary={summary}/>}
+      </View>)}
+    </ScrollView>
+    <View style={s.recapFooter}>
+      <View style={s.dots} accessible={false}>
+        {ranges.map((key,i)=><View key={key} style={[s.dot,index===i&&s.activeDot]}/>)}
+      </View>
+      <Pressable onPress={()=>go(hasEntries?historyPage:'check')} disabled={busy}
+        accessibilityRole="button" accessibilityLabel={hasEntries?'View feeling history':'Start a check-in'}
+        style={p=>[s.linkAction,pressed(p)]}>
+        <Text style={[s.small,s.white]}>{hasEntries?'View history':'Start a check-in'}</Text>
+        <Glyph name="ArrowRight" size={17} color={white}/>
+      </Pressable>
+    </View>
   </View>;
 }
 
@@ -199,9 +224,10 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
   const firstName=name?.trim().split(/\s+/)[0];
   const saved=entries.find(row=>row.day===today);
   const first=firstJourneyEligible(entries,today,lockedCount,before);
-  const history=entries.some(row=>row.day<=today);
   const read=onReadPromise||(()=>open?open(promise.id):go('psalm'));
   const inspect=openEntry||(entry=>open?open(entry.moodId,entry):go('journey'));
+  const verse=<DailyPromise selected={selected} compact={showScore} onReadPromise={selected&&saved?()=>inspect(saved):read}
+    onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>;
   return <View style={s.page}>
     <View style={s.welcome}>
       <View style={s.grow}>
@@ -219,9 +245,9 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
     </View>
     <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
     <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
-    {showScore&&history&&!first?<RecapCard today={today} entries={entries}/>:
-      <DailyPromise selected={selected} onReadPromise={selected&&saved?()=>inspect(saved):read}
-        onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>}
+    {showScore?<RecapCard today={today} entries={entries} go={go} busy={busy} first={first}/>:verse}
+    <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
+    {showScore&&first&&verse}
     {selected&&bookmarked&&<View style={s.savedVerse}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Saved verse, '+promise.ref}
         style={p=>[s.grow,s.row,{minHeight:44},pressed(p)]} onPress={read} disabled={busy}>
@@ -232,7 +258,6 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
         <Glyph name="Bookmark" color={blue} filled/>
       </Pressable>
     </View>}
-    <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
     <SoFar entry={saved} first={first} go={go} openEntry={inspect} busy={busy} synced={synced}
       reading={reading?.day===today?reading:null}/>
     {miniPlayer}
@@ -315,7 +340,7 @@ const s=StyleSheet.create({
   row:{...row,gap:9},grow:{flex:1},shrink:{flexShrink:1},center:{textAlign:'center'},
   white:{color:white},soft:{color:muted},blue:{color:link},pressed:{opacity:.68},
   body,small,heading:{...text,fontSize:18,lineHeight:24,letterSpacing:-.6,flexShrink:1},
-  welcome:{...row,justifyContent:'space-between',gap:12,marginBottom:23},
+  welcome:{...row,justifyContent:'space-between',gap:12,marginBottom:14},
   greeting:{...text,fontSize:27,lineHeight:34,letterSpacing:-1.15,marginTop:7},
   narrowGreeting:{fontSize:23,letterSpacing:-.8},
   avatar:{alignItems:'center',justifyContent:'center',width:50,minHeight:50,borderRadius:25,backgroundColor:'#E8EBFF'},
@@ -335,7 +360,16 @@ const s=StyleSheet.create({
   verse:{flexGrow:1,justifyContent:'space-between',paddingTop:10,gap:18},
   verseText:{...serif,fontSize:22.5,lineHeight:30,color:white,maxWidth:292},
   readRow:{...row,flexWrap:'wrap',gap:8,justifyContent:'space-between'},
-  recap:{...card,paddingTop:16,paddingBottom:19},
+  compactPromise:{backgroundColor:'#F0F2FF',marginTop:0,marginBottom:15,minHeight:0,paddingTop:12,paddingBottom:15,borderRadius:19},
+  compactRead:{paddingTop:3,gap:9},
+  compactVerse:{fontSize:19,lineHeight:26,color:ink,maxWidth:'100%'},
+  recap:{...card,paddingTop:14,paddingBottom:4,marginVertical:18,elevation:3,
+    shadowColor:'#222993',shadowOpacity:.16,shadowOffset:{width:0,height:5},shadowRadius:10},
+  pager:{flexGrow:0,minHeight:116},
+  recapFooter:{...row,justifyContent:'space-between',flexWrap:'wrap',gap:6},
+  dots:{...row,gap:5},dot:{height:6,width:6,borderRadius:4,backgroundColor:'#9199FF'},
+  activeDot:{width:17,backgroundColor:white},
+  emptyMonth:{paddingTop:10,gap:6},
   recapHeader:{...row,justifyContent:'space-between',gap:10,flexWrap:'wrap',marginRight:-2},
   cardTitle:{...text,fontSize:16,lineHeight:23,color:white},
   segment:{...row,flexWrap:'wrap',padding:3,backgroundColor:'#2F36BC',borderRadius:20},
@@ -343,16 +377,16 @@ const s=StyleSheet.create({
   narrowPeriod:{minWidth:58,paddingHorizontal:5},
   periodText:{...text,fontSize:13.5,lineHeight:19,color:white,textAlign:'center'},
   chosen:{backgroundColor:white},
-  weekTitle:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:20,marginTop:10,minHeight:40,justifyContent:'flex-start'},
-  emphasis:{...serif,fontSize:26,lineHeight:35,color:white,letterSpacing:-.8},
-  weekDays:{...row,marginTop:19,marginHorizontal:-6},
+  weekTitle:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:10,marginTop:10,minHeight:35,justifyContent:'flex-start'},
+  emphasis:{...serif,fontSize:23,lineHeight:32,color:white,letterSpacing:-.8},
+  weekDays:{...row,marginTop:8},
   weekDay:{flex:1,alignItems:'center',gap:7},
   dayIcon:{height:35,alignItems:'center',justifyContent:'center'},
   emptyDay:{height:25,width:25,borderRadius:13,backgroundColor:'#5C64F0',alignItems:'center',justifyContent:'center'},
   dash:{height:1.5,width:7,backgroundColor:white,borderRadius:1},
   weekLabel:{...text,fontSize:12.5,lineHeight:18,color:white,textAlign:'center'},
   total:{...serif,fontSize:19,lineHeight:25,letterSpacing:-.55,marginTop:7,marginBottom:3,color:white},
-  stat:{...row,minHeight:32,gap:6},
+  stat:{...row,minHeight:27,gap:6},
   statColumn:{flexDirection:'column',alignItems:'flex-start',marginTop:8},
   statName:{width:84},meterRow:{...row,flex:1,gap:10},
   fill:{height:7,borderRadius:4},
@@ -362,7 +396,7 @@ const s=StyleSheet.create({
   activity:{...row,gap:9,justifyContent:'center',minHeight:52,flex:1,borderRadius:16,backgroundColor:surface,padding:6},
   column:{flexDirection:'column',gap:5},
   event:{...row,paddingHorizontal:3,gap:17,minHeight:51},
-  first:{paddingHorizontal:7,gap:15,minHeight:95},
+  first:{paddingHorizontal:12,gap:13,minHeight:63,backgroundColor:surface,borderRadius:16},
   eventText:{...text,fontSize:15.5,lineHeight:22},
   time:{...text,fontSize:13.5,lineHeight:19,color:muted},
   reading:{minHeight:51,borderTopColor:'#DCE0EB',borderTopWidth:1},

@@ -5,7 +5,7 @@ const {act,create} = require('react-test-renderer');
 const {loadScreen,mount} = require('./harness.cjs');
 const {nativeAccess} = require('../../mobile/arrivalRoute.mjs');
 
-async function entry(t,{configured=true,signIn,signUp,startSSOFlow,registration=false,mode,destination,initialPage}={}) {
+async function entry(t,{configured=true,signIn,signUp,startSSOFlow,registration=false,mode,destination,initialPage,onSignInShown}={}) {
   const routes=[], links=[], launches=[], ref={current:null},setup={current:null};
   const {Arrival,Registration,ArrivalConsent}=loadScreen('Arrival',{
     react:React,
@@ -24,7 +24,7 @@ async function entry(t,{configured=true,signIn,signUp,startSSOFlow,registration=
     auth:nativeAccess({signIn,signUp,startSSOFlow,setup,active:()=>true}),
     signIn:async()=>{launches.push('login');return false;},
     signUp:async()=>{launches.push('signup');return false;}};
-  const props={done:page=>routes.push(page),back:()=>routes.push('back'),account,returnPage:ref,
+  const props={onSignInShown,onOpenNotice:section=>routes.push(section),done:page=>routes.push(page),back:()=>routes.push('back'),account,returnPage:ref,
     initialPage,mode,destination};
   let tree;
   const component=mode==='consent'?ArrivalConsent:registration?Registration:Arrival;
@@ -158,6 +158,7 @@ test('cancelled sign-in and declined fallback leave the visitor signed out and n
   const app=await entry(t,{registration:true,mode:'login',
     startSSOFlow:async()=>({authSessionResult:{type:'cancel'}})});
   await app.tap('Continue with Google');assert.match(app.screen(),/Sign-in wasn’t completed/);
+  assert.doesNotMatch(app.screen(),/browser/i);
   await app.input('Email address','someone@example.org');await app.tap('Continue with email');
   assert.deepEqual(app.launches,[]);
   await app.tap('Continue secure verification');assert.match(app.screen(),/Sign-in wasn’t completed/);
@@ -165,14 +166,29 @@ test('cancelled sign-in and declined fallback leave the visitor signed out and n
   assert.deepEqual(app.launches,['login']);assert.deepEqual(app.routes,['back']);assert.equal(app.ref.current,null);
 });
 
-test('account notices open the configured site without activating a session',async t=>{
+test('reaching sign-in completes the intro before Google opens and an incomplete Google flow stays in Promises',async t=>{
+  const events=[];
+  const app=await entry(t,{onSignInShown:()=>events.push('intro'),
+    startSSOFlow:async()=>{events.push('google');throw {code:'additional_step'};}});
+  await app.tap('Next');await app.tap('Next');
+  assert.deepEqual(events,[]);
+  await app.tap('Sign in');
+  assert.deepEqual(events,['intro']);
+  await app.tap('Continue with Google');
+  assert.deepEqual(events,['intro','google']);
+  assert.match(app.screen(),/Google couldn’t finish signing you in/);
+  assert.ok(app.button('Continue with email'));
+  assert.doesNotMatch(app.screen(),/Welcome to Promises|browser|Continue secure verification/i);
+  assert.deepEqual(app.links,[]);
+  assert.deepEqual(app.launches,[]);
+});
+
+test('consent opens the in-app notice reader without a browser or sign-in',async t=>{
   const app=await entry(t,{mode:'consent'});
-  await app.tap('Terms and Conditions');await app.tap('Read the full Terms');await app.tap('Done');
-  await app.tap('Privacy and data use');await app.tap('Read the full privacy notice');await app.tap('Done');
-  assert.deepEqual(app.links,[
-    'https://ignite-promises-testing.vercel.app/web/operations-notices.html#terms',
-    'https://ignite-promises-testing.vercel.app/web/operations-notices.html#privacy'
-  ]);
+  await app.tap('Terms and Conditions');
+  await app.tap('Privacy and data use');
+  assert.deepEqual(app.routes,['terms','privacy']);
+  assert.deepEqual(app.links,[]);
   assert.deepEqual(app.launches,[]);assert.equal(app.ref.current,null);
 });
 
@@ -243,10 +259,10 @@ test('first offline prayer returns from Scripture with its private edit intact',
 
 test('music opens a catalogue item and Scripture without starting playback or joining Live',async t=>{
   const app=await visit(t);
-  await app.tap('Music');await app.tap('Choose Still');
-  app.has('Hillsong Worship');app.has('Read Psalm 46');
+  await app.tap('Music');await app.tap('Select queued song In the quiet');
+  app.has('In the quiet');app.has('Read Psalm 46');
   await app.tap('Read Psalm 46');app.has('World English Bible');
-  await app.tap('Back');app.has('Hillsong Worship');
+  await app.tap('Back');app.has('In the quiet');
   await app.tap('Minimise');app.has('How are you feeling?');
   assert.equal(app.links.length,0);assert.equal(app.calls.length,1);
 });
@@ -272,9 +288,27 @@ test('returning member sees the sign-in screen directly, then Google restores th
   }});
   app.has('Welcome back');assert.doesNotMatch(app.screen(),/Skip|Welcome to Promises/);
   await app.tap('Continue with Google');
-  assert.deepEqual(app.authLaunches,[{strategy:'oauth_google',oidcPrompt:'select_account',redirectUrl:'ignitepromises://auth-callback'}]);
+  assert.deepEqual(app.authLaunches,[{provider:'google',native:true,args:[]}]);
   await app.changeIdentity('Jordan');app.has('Jordan');app.has('How are you feeling?');
 });
+
+for(const [name,nativeGoogle,copy] of [
+  ['cancellation',async()=>({createdSessionId:null}),'Sign-in wasn’t completed.'],
+  ['provider failure',async()=>{throw Error('Internal failure');},'We couldn’t connect to your account.'],
+  ['verification',async()=>({signIn:{status:'needs_second_factor'}}),'Google couldn’t finish signing you in.']
+]){
+  test('Android native Google '+name+' stays in the app and keeps email available',async t=>{
+    const app=await mount(t,{platform:'android',firstUse:true,configured:true,nativeGoogle});
+    await app.tap('Sign in');
+    await app.tap('Continue with Google');
+    app.has('Welcome back');app.has(copy);app.has('Continue with email');
+    assert.doesNotMatch(app.screen(),/Welcome to Promises|browser|Continue secure verification|Internal failure/i);
+    assert.deepEqual(app.authLaunches,[{provider:'google',native:true,args:[]}]);
+    assert.deepEqual(app.links,[]);
+    assert.equal(app.stored.get('promises.welcome.v1'),'done');
+    assert.equal(app.calls.length,0);
+  });
+}
 
 test('Clerk session boundary exposes only its own email and signup age, then forgets them on switch',async t=>{
   let account,tree,session=null,user=null;

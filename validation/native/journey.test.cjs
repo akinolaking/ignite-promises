@@ -42,29 +42,28 @@ test('member check-ins rank words locally, accept manual choices and avoid loadi
   await input(draft);
   await tap('Find my feeling');
   has('Worried');
-  has('Overwhelmed');
-  has('Uncertain');
-  has('Tired');
+  has('Does this feel right?');
+  assert.equal(root.findAllByProps({accessibilityRole:'checkbox'}).length,1);
   has('None of these fit');
-  await tap('Tired');
   assert.equal(calls.length, 1, 'Ranking should be local');
   await tap('Worried');
   await tap('See my Promise');
   assert.equal(typeof root.findByProps({accessibilityLabel:'Make a card'}).props.onPress,'function');
-  assert.match(calls[1].url, /^\/v1\/media\?id=worried(-2)?$/);
+  has('Worried');
+  assert.equal(calls.length,1,'Reading is selected locally');
   await tap('Back');
   await tap('Check in');
   await manualFeeling({tap},'Grateful');
   await tap('Open my Promise');
   assert.equal(typeof root.findByProps({accessibilityLabel:'Make a card'}).props.onPress,'function');
-  assert.match(calls[2].url, /^\/v1\/media\?id=grateful(-2)?$/);
-  assert.equal(calls.length, 3);
+  has('Grateful');
+  assert.equal(calls.length,1);
   assert.ok(!JSON.stringify(calls).includes(draft));
   assert.ok(calls.slice(1).every(r => !r.body && !r.headers.authorization));
   await tap('Back');has('Open my Promise');
   await tap('Back');
   await tap('Check in');await tap('Use voice');
-  has('Voice isn’t available');
+  has('Tap to speak');
   await tap('Type instead');
   has('What’s on your mind?');
   assert.equal(speechLoads(), 0);
@@ -180,7 +179,7 @@ test('refresh restores access, missing speech falls back to text, suspension cle
   state.access = 'free';
   await setAppState('background');
   await setAppState('active');
-  has('Voice isn’t available');
+  has('Tap to speak');
   state.paused = true;
   await setAppState('background');
   await setAppState('active');
@@ -237,14 +236,14 @@ test('signed participant stays anonymous and must authenticate to resume hosting
   await tap('Back to Today');
 });
 
-test('first-use introductions support back and complete only after sign-in',async t=>{
+test('first-use introductions support back and finish before opening the native sign-in prompt',async t=>{
   const app=await mount(t,{firstUse:true,configured:true,authSucceeds:true,respond:memberBackend()});
   app.has('Welcome to Promises.');
   await app.tap('Next');app.has('Track your feelings.');
   await app.tap('Back');app.has('Welcome to Promises.');
   await app.tap('Next');await app.tap('Next');app.has('God’s promises');
   await app.tap('Sign in');app.has('Welcome back');
-  assert.equal(app.stored.has('promises.welcome.v1'),false);
+  assert.equal(app.stored.get('promises.welcome.v1'),'done');
   await app.tap('Continue with Google');await app.changeIdentity('Ada');
   assert.doesNotMatch(app.screen(),/guest|Continue offline/i);app.has('Today’s promise');
   assert.equal(app.stored.get('promises.welcome.v1'),'done');
@@ -371,7 +370,7 @@ test('Pro persists Bible preference, offers prayer variants and saves a long ref
   await app.tap('Another prayer');
   assert.notEqual(app.screen(),before);
   await app.tap('More songs');
-  assert.ok(app.screen().split('Spotify').length>=5);
+  assert.ok(app.screen().split('Promises · Instrumental').length>=5);assert.equal(app.links.length,0);
   await app.tap('NIV');
   assert.deepEqual(app.calls.at(-1).body,{profile:{translation:'NIV'}});
   await app.tap('Open NIV');
@@ -579,7 +578,7 @@ test('Back follows a nested check-in once, including the manual list and the ori
   await app.tap('journey');await app.tap('See all feelings');await app.tap('Choose feelings');await app.tap('Use my own words');
   app.has('What’s on your mind?');await app.input('I feel worried');await app.tap('Find my feeling');
   await app.tap('None of these fit');await app.tap('Worried');await app.tap('See my Promise');
-  await app.back();app.has('What feels closest?');app.has('Name it in your words');
+  await app.back();app.has('How are you feeling?');app.has('Name it in your words');
   await app.back();app.has('None of these fit');
   await app.back();assert.equal(app.field(),'I feel worried');
   await app.back();app.has('Open my Promise');
@@ -789,7 +788,7 @@ test('first visit offers native account choices and explicit verification withou
     {mode:'sign-up',redirectUrl:'ignitepromises://auth-callback'},
   ]);
   await app.back();app.has('Welcome back');
-  assert.equal(app.stored.has('promises.welcome.v1'),false);
+  assert.equal(app.stored.get('promises.welcome.v1'),'done');
   assert.doesNotMatch(app.screen(),/guest|Continue offline|How are you feeling/i);
   assert.equal(app.root.findAllByProps({accessibilityRole:'tab'}).length,0);
   assert.equal(app.calls.length,0);

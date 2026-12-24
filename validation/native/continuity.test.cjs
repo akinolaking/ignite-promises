@@ -56,11 +56,13 @@ test('member check-in survives the player, scripture, nested prayer, Android Bac
   await app.tap('Check in');await app.tap('Choose feelings');await app.tap('Peaceful');
   await app.tap('Review my feelings');await app.tap('Open my Promise');
   await app.tap('Edit prayer');await app.input(custom);await app.tap('Use my words');
-  await app.tap('Open player');app.has('Peace Be Still');app.has('Read Isaiah 26');
+  await app.tap('Open A gentle place by Promises');app.has('A gentle place');app.has('Read Isaiah 26');
+  app.has('Promises · Instrumental');assert.doesNotMatch(app.screen(),/Spotify|Lord, help me/i);
+  assert.deepEqual(app.deckEvents,[]);
   await app.tap('Read Isaiah 26');app.has('Isaiah 26:3');await app.tap('Today');
   assert.equal(app.alerts.at(-1).title,'Leave this check-in?');await app.chooseAlert('Keep reading');
   await app.tap('Pray with this verse');app.has(custom);
-  await app.back();await app.back();app.has('Peace Be Still');
+  await app.back();await app.back();app.has('A gentle place');app.has('Read Isaiah 26');
   await app.tap('Pray');app.has(custom);await app.tap('Finish prayer');
   await app.tap('Minimise');app.has('Your Promise');app.has(custom);
   await app.tap('Save to Journey');app.has('Your first check-in');
@@ -83,7 +85,9 @@ test('member Today, Bible, chapter, share, music and reflection use the saved mo
   await app.tap('Share Isaiah 26:3');assert.equal(app.shares.length,1);
   assert.match(app.shares[0].message,/Isaiah 26:3/);
   assert.doesNotMatch(app.shares[0].message,/Lord, help me|My private journal|Peaceful|Tired/);
-  await app.tap('Open player · Peace Be Still');app.has('Read Isaiah 26');
+  await app.tap('Open player · A gentle place');app.has('Read Isaiah 26');app.has('A gentle place');
+  assert.doesNotMatch(app.screen(),/My private journal|Lord, help me|Spotify/i);
+  assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
   await app.tap('Minimise');app.has('Continue in Bible.com');await app.back();app.has('How are you feeling?');
   await app.tap('Pray');app.has(custom);await app.tap('Read reflection');assert.equal(app.field(),peaceful.reflection);
   await app.back();app.has(custom);app.has('Peaceful · Tired');
@@ -107,9 +111,33 @@ test('an older entry keeps its own passage and private prayer, then returns to t
   const app=await mount(t,{platform:'android',signedIn:true,respond:member([prior])});
   await app.tap('Journey');await app.tap('Journal');await app.tap('Read entry');
   app.has('A prayer for this moment');app.has(custom);
-  await app.tap('Open music queue');app.has('For this moment');await app.back();
+  await app.tap('Open music queue');app.has('For this moment');app.has('A gentle place');
+  assert.doesNotMatch(app.screen(),/My private journal|Lord, help me|Spotify/i);
+  assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
+  await app.back();
   app.has(custom);await app.back();app.has('My journal');
   await app.tap('Today');await app.tap('Pray');assert.ok(!app.screen().includes(custom));
+});
+
+test('a saved check-in keeps its own offline queue, title and prayer without autoplay or third-party links',async t=>{
+  const app=await mount(t,{platform:'android',signedIn:true,respond:member()});
+  await app.setOnline(false);
+  const requests=app.calls.length;
+  await app.tap('Music');app.has('For this moment');
+  const tracks=()=>app.root.findAllByType('Pressable')
+    .map(p=>p.props.accessibilityLabel).filter(name=>name?.startsWith('Select queued song '));
+  const original=tracks();
+  assert.equal(original[0],'Select queued song A gentle place');
+  assert.equal(new Set(original).size,original.length);
+  assert.ok(original.length>1);
+  await app.tap(original[1]);app.has('Read Isaiah 26');
+  app.has(original[1].slice('Select queued song '.length));
+  await app.tap('Music queue');assert.deepEqual(tracks(),original);
+  assert.doesNotMatch(app.screen(),/My private journal|Lord, help me|Spotify/i);
+  await app.back();await app.tap('Minimise');app.has('Felt peaceful');
+  await app.tap('Pray');app.has(custom);
+  assert.deepEqual(app.deckEvents,[]);assert.deepEqual(app.links,[]);
+  assert.equal(app.calls.length,requests);
 });
 
 test('a bookmarked daily passage remains distinct from the check-in on Today and Journey',async t=>{
@@ -118,7 +146,9 @@ test('a bookmarked daily passage remains distinct from the check-in on Today and
   app.has('Psalm 107:1');await app.tap('Saved verse, Psalm 56:3');app.has('Psalm 56:3');
   await app.back();await app.tap('Read & pray');app.has('Psalm 107:1');
   await app.back();await app.tap('Pray');app.has('Psalm 107:1');
-  await app.tap('Psalm 107:1');await app.tap('Open player · Gratitude');await app.tap('Minimise');
+  await app.tap('Psalm 107:1');await app.tap('Open player · A grateful heart');app.has('Read Psalm 107');
+  app.has('A grateful heart');assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
+  await app.tap('Minimise');
   app.has('Continue in Bible.com');await app.back();app.has('Finish prayer');await app.back();app.has('Today so far');
   await app.tap('Journey');await app.tap('Saved verse, Psalm 56:3');app.has('Psalm 56:3');
   await app.back();app.has('Your first check-in');await app.tap('Grateful');app.has('Psalm 107:1');

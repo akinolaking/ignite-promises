@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
-import { ClerkProvider, useClerk, useAuth, useSession, useUser, useSignIn, useSignUp, useSSO } from '@clerk/expo';
+import { ClerkProvider, useClerk, useAuth, useSession, useUser, useSignIn, useSignUp } from '@clerk/expo';
 import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import {sessionCache} from './memberCache.mjs';
 import {getNetworkStateAsync,addNetworkStateListener} from 'expo-network';
@@ -9,7 +9,7 @@ import { googleFlow } from './googleReturn.mjs';
 import { useSignInWithGoogle } from '@clerk/expo/google';
 import { resourceCache } from '@clerk/expo/resource-cache';
 import * as authStore from 'expo-secure-store';
-import * as browser from 'expo-web-browser';
+
 import { tokenCache } from '@clerk/expo/token-cache';
 import { versionedRequest, mobileConfig } from './release.mjs';
 import { nativeAccess } from './arrivalRoute.mjs';
@@ -132,13 +132,13 @@ const signedOut = {
 function AccountSession({ children, session, user, signOut, setup, callback }) {
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
-  const { startSSOFlow } = useSSO();
+
   const clerk=useClerk();
   const {startGoogleAuthenticationFlow}=useSignInWithGoogle();
   const active=()=>!!owner.current&&!owner.current.signal.aborted&&!owner.current.session;
-  const google=production&&Platform?.OS==='android'&&clerk?.client?
-    googleFlow({clerk,store:authStore,linking:Linking,browser,active,
-      native:Platform.Version>=28?startGoogleAuthenticationFlow:null}):null;
+  const google=clerk?.client?
+    googleFlow({clerk,store:authStore,active,
+      native:startGoogleAuthenticationFlow}):null;
   const { startHostedAuth } = useHostedAuth();
   const [cloud, setCloud] = useState(null);
   const [error, setError] = useState('');
@@ -215,7 +215,14 @@ function AccountSession({ children, session, user, signOut, setup, callback }) {
         if (current.signal.aborted) return false;
         const next = plan(result);
         if (base && typeof result?.adFree !== 'boolean') throw changed();
-        if (cloud?.fromCache || cloud?.paused || cloud?.expired || cloud?.unverified) setCloud(await verified(result));
+        if (cloud?.fromCache || cloud?.paused || cloud?.expired || cloud?.unverified) {
+          const fresh=await verified(result);
+          if(cloud?.fromCache&&fresh.operations&&!fresh.paused){
+            fresh.resumeHome=await api('/api/operations');
+          }
+          if(current.signal.aborted)return false;
+          setCloud(fresh);
+        }
         else setCloud(old => old?.paused || old?.expired ? old : { ...old, proUntil:null, ...next });
         return next.access;
       } catch (err) {
@@ -315,8 +322,8 @@ function AccountSession({ children, session, user, signOut, setup, callback }) {
   const ready = !session || !base || !!cloud;
   const account = {
     ...signedOut, ...cloud, cache, configured: true, ready, api, refreshAccess, changePause,
-    auth: session ? undefined : nativeAccess({signIn, signUp, startSSOFlow:google?.launch||startSSOFlow, setup, active,
-      browserSSO:google&&Platform.Version>=28?options=>google.launch(options,true):null,
+    auth: session ? undefined : nativeAccess({signIn, signUp, startSSOFlow:google?.launch, setup, active,
+
       resumeSSO:google?()=>{
         const url=callback.current;
         callback.current=null;

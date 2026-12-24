@@ -30,7 +30,7 @@ export async function waitForGoogle(linking,open,grace=2400){
   }finally{clearTimeout(timer);subscription.remove();}
 }
 
-export function googleFlow({clerk,store,linking,browser,native,active,now=Date.now}){
+export function googleFlow({clerk,store,native,active,now=Date.now}){
   const requireOwner=()=>{if(!active()||clerk.session)throw cancelled();};
   async function finish(url,id){
     const challenge=nonce(url), {signIn,signUp}=clerk.client;
@@ -61,36 +61,16 @@ export function googleFlow({clerk,store,linking,browser,native,active,now=Date.n
     if(!(age>=0&&age<600000))throw cancelled();
     return finish(url,saved.id);
   }
-  async function launch(options,browserOnly=false){
+  async function launch(){
     requireOwner();
     await forget();
     requireOwner();
-    if(native&&!browserOnly){
-      try{
-        const result=await native();
-        requireOwner();
-        if(result?.createdSessionId)return result;
-        if(result?.signIn?.status==='needs_second_factor'||result?.signUp?.status==='missing_requirements')throw incomplete();
-        throw cancelled();
-      }catch(err){
-        // User dismissal must not reopen a provider. Unsupported phones and
-        // installations without matching Play credentials can still use OAuth.
-        if(['cancelled','SIGN_IN_CANCELLED','ERR_CANCELED','additional_step'].includes(err?.code)||err?.errors?.length)throw err;
-        requireOwner();
-      }
-    }
-    const {signIn}=clerk.client;
-    await signIn.create({...options,redirectUrl:googleReturnUrl});
+    if(!native)throw incomplete();
+    const result=await native();
     requireOwner();
-    const url=signIn.firstFactorVerification?.externalVerificationRedirectURL?.toString();
-    const id=signIn.id;
-    if(!id||!url?.startsWith('https://'))throw incomplete();
-    await store.setItemAsync(key,JSON.stringify({id,at:now()}),{keychainAccessible:store.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
-    try{
-      requireOwner();
-      const callback=await waitForGoogle(linking,()=>browser.openAuthSessionAsync(url,googleReturnUrl));
-      return await finish(callback,id);
-    }finally{await forget();}
+    if(result?.createdSessionId)return result;
+    if(result?.signIn?.status==='needs_second_factor'||result?.signUp?.status==='missing_requirements')throw incomplete();
+    throw cancelled();
   }
   return {launch,resume,forget};
 }

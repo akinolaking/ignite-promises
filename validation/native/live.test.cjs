@@ -369,7 +369,7 @@ for(const cold of [true,false]){
     noLiveAccess(app);
     await app.tap('Continue with Google');
     assert.equal(app.authLaunches.length,1);
-    assert.equal(app.authLaunches[0].strategy,'oauth_google');
+    assert.deepEqual(app.authLaunches[0],{provider:'google',native:true,args:[]});
     assert.doesNotMatch(JSON.stringify(app.authLaunches),/ab1234/i);
     assert.deepEqual(app.calls,[]);
     noLiveAccess(app);

@@ -175,3 +175,31 @@ test('iOS quiet authorization can display the reminder without a second prompt',
   assert.equal((await device.update('a','09:30')).enabled,true);
   assert.equal(device.events.some(v=>v?.ios),false);
 });
+
+for(const platform of ['android','ios'])test(platform+' · check-in and prayer use independent, private local schedules',async()=>{
+  const device=phone(platform);
+  const prayerService=()=>reminderService({...device,platform,kind:'prayer'});
+  const prayer=prayerService();
+  const member='member-123';
+  assert.equal((await prayer.reconcile(member)).time,'20:00');
+  await device.reconcile(member);
+  assert.deepEqual(device.events,[]);
+  await device.update(member,'08:00');
+  await prayer.update(member,'19:45');
+  assert.equal(device.records.size,2);
+  const [first,second]=device.events.filter(event=>event?.trigger);
+  assert.notEqual(first.identifier,second.identifier);
+  assert.deepEqual(second.content,{title:'Promises',body:'Pause for a moment of prayer.',sound:false});
+  assert.doesNotMatch(JSON.stringify(second),/member-123|mood|journal|name|email/);
+  if(platform==='android')assert.notEqual(first.trigger.channelId,second.trigger.channelId);
+  assert.equal((await prayerService().reconcile(member)).time,'19:45');
+  await prayer.update(member,'21:30');
+  assert.equal(device.records.size,2);
+  await device.update(member,null);
+  assert.equal(device.slots.has(first.identifier),false);
+  assert.equal((await prayer.reconcile(member)).time,'21:30');
+  assert.equal(device.records.size,1);
+  await prayer.reconcile('other');
+  assert.deepEqual([...device.slots.keys()],['other']);
+  assert.equal(device.records.size,0);
+});

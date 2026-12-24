@@ -158,9 +158,17 @@ test('a signed-in chapter uses authenticated GET and leaves Journey untouched',a
 
 test('Scripture opens the approved player and a verse reached from the player returns there',async t=>{
   const app=await mountMember(t);
-  await app.tap('Bible');await app.tap('Open player · Still');
-  app.has('Hillsong Worship');await app.tap('Read Psalm 46');app.has('World English Bible');
-  await app.tap('Back');app.has('Hillsong Worship');
+  await app.tap('Bible');await app.tap('Open player · Let go');
+  app.has('Let go');app.has('Promises · Instrumental');
+  assert.doesNotMatch(app.screen(),/Spotify|Hillsong Worship/i);
+  await app.tap('Music queue');app.has('For this moment');
+  const queued=app.root.findAllByType('Pressable').map(p=>p.props.accessibilityLabel)
+    .filter(label=>label?.startsWith('Select queued song '));
+  assert.equal(queued[0],'Select queued song Let go');
+  await app.tap('Back');app.has('Let go');
+  await app.tap('Read Psalm 46');app.has('World English Bible');
+  await app.tap('Back');app.has('Let go');app.has('Promises · Instrumental');
+  assert.deepEqual(app.deckEvents,[]);
   await app.tap('Minimise');app.has('How are you feeling?');
   assert.deepEqual(app.links,[]);assert.deepEqual(app.shares,[]);
   assert.equal(app.calls.length,2);

@@ -3,7 +3,7 @@ const test = require('node:test');
 const { act } = require('react-test-renderer');
 const { mount } = require('./harness.cjs');
 
-const version = 'phase-one-test-notices';
+const version = '2026-12-14.2';
 
 function memberProfile() {
   return Response.json({ access: 'free', sync: true, profile: {name:'Ada',age:32,gender:'undisclosed'}, history: [], journalLimit: 140 });

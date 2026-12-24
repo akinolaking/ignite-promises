@@ -27,7 +27,7 @@ const words = {
   lost: /\b(lost(?! (?:my|a|an|our|his|her|the|your|their|someone|everything|hope|faith)\b)|directionless|confused|stuck|no purpose|no direction|adrift|drifting|far from god|(?:god|jesus) (?:feels (?:far|distant)|(?:doesnt|does not) hear me))\b/g,
   tired: /\b(tired|exhausted|drained|fatigue|burn(?:t|ed)? out|burnout|worn out|weary|sleepy|exhaustion|knackered|shattered|wiped out|running on (?:empty|fumes)|don tire)\b/g,
   sad: /\b(sad|unhappy|hopeless|grief|grieving|loss|mourning|crying|sorrow|gutted|devastated|in tears|miscarriage|funeral|bereavement|weep(?:ing)?|miserable|heartbroken|heartbreak|broke (?:my|his|her|their) heart|broke up|bereaved|depressed|depression|disappointed|died|death|passed (?:away|on)|lost (?:my|our|a) (?:best |close |little |big )?(?:child|son|daughter|partner|baby|husband|wife|friend|brother|sister|mother|father|mum|mom|dad|grandmother|grandfather|gran|grandma|grandad|grandpa|papa|mama))\b/g,
-  overwhelmed: /\b(overwhelmed|overwhelming|too much|overloaded|swamped|drowning|under pressure|breaking point|stretched (?:thin|too far))\b/g,
+  overwhelmed: /\b(overwhelmed|falling apart|overwhelming|too much|overloaded|swamped|drowning|under pressure|breaking point|stretched (?:thin|too far))\b/g,
   uncertain: /\b(uncertain|unsure|undecided|hesitant|waiting|doubts?|uncertainty|in limbo|on the fence|torn between|cant decide|cannot decide|ungrateful)\b/g,
   financial: /\b(financial|finances|financially|(?:no (?:more |spare )?|not enough |out of )?money|poverty|broke(?! (?:my|our|the|a|up|his|her|their|your)\b)|debt|debts|rent|mortgage|bills|lost (?:my|our) (?:job|income)|cannot afford|cant afford|bankrupt|unemployed|eviction|overdraft|arrears|school fees|made redundant|make ends meet|no (?:get )?shishi)\b/g,
   lonely: /\b(alone|lonely|loneliness|isolated|abandoned|left out|unloved|invisible|disconnected|rejected|homesick|unseen|like an outsider)\b/g,
@@ -192,4 +192,27 @@ export function personaliseOptions(result, draft, history, enabled = false) {
   if (association) add(association[0]);
   for (const item of cards) add(item.id);
   return output;
+}
+
+// Mobile uses the bundled classifier on the edited transcript or text, never
+// the microphone buffer. Only suggest what the member can meaningfully confirm.
+export function matchFeeling(value,history=[]) {
+  const text=normalize(value);
+  if(needsSupport(text))return {source:'support',options:[]};
+  const {explicit,excluded}=lexical(text);
+  const scores=new Map(rankFaith(text).map(({id,score})=>[id,score]));
+  const known=moods.filter(m=>explicit.has(m.id)&&!excluded.has(m.id));
+  const score=m=>(explicit.get(m.id)||0)+(scores.get(m.id)||0);
+  if(text&&!known.length&&Array.isArray(history)){
+    const previous=history.slice(0,30).find(item=>normalize(item?.context?.ownFeeling)===text);
+    const mood=moods.find(item=>item.id===previous?.moodId);
+    if(mood&&!excluded.has(mood.id))known.push(mood);
+  }
+  const personal=/\b(?:i|im|ive|me|my|feeling|feel|cant|cannot|struggling)\b/.test(text);
+  if(!known.length&&personal&&!excluded.size&&!/\b(?:not|never|no longer|church|yesterday|last year|used to)\b/.test(text)){
+    const [first,second]=[...moods].sort((a,b)=>score(b)-score(a));
+    if(score(first)>=.77&&score(first)-score(second)>=.5)known.push(first);
+  }
+  const options=known.sort((a,b)=>score(b)-score(a)).slice(0,4).map(({id,label,hint})=>({id,label,hint}));
+  return {source:options.length?'model':'clarify',options};
 }

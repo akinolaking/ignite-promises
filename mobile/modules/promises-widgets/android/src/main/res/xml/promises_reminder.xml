@@ -1,0 +1,8 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/promises_reminder_caption"
+    android:minWidth="180dp" android:minHeight="110dp"
+    android:targetCellWidth="3" android:targetCellHeight="2"
+    android:initialLayout="@layout/promises_reminder" android:previewLayout="@layout/promises_reminder"
+    android:updatePeriodMillis="1800000"
+    android:resizeMode="horizontal"
+    android:widgetCategory="home_screen" />

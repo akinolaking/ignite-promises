@@ -61,7 +61,7 @@ test('offline launch and connection retries never bypass pending Clerk authentic
     assert.equal(app.stored.has('promises.welcome.v1'),false);
   };
   app.has('Welcome to Promises.');locked();
-  await act(async()=>t.mock.timers.tick(10000));app.has('Try again');locked();
+  await act(async()=>t.mock.timers.tick(25000));app.has('Try again');locked();
   await app.tap('Try again');locked();
   await app.link('ignitepromises://live/AB1234');await app.setOnline(true);locked();
   await app.changeIdentity(null);app.has('Welcome back');locked();

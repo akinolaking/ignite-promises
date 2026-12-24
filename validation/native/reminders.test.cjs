@@ -4,13 +4,14 @@ const React=require('react');
 const {act,create}=require('react-test-renderer');
 const {loadScreen}=require('./harness.cjs');
 
-async function screen(t,granted=true){
+async function screen(t,granted=true,platform="ios"){
   const events=[],listeners=new Set(),stored=new Map();
-  let slot;
-  const {Reminders,reconcileReminder}=loadScreen('Reminders',{
+  const slots=new Map(),responses=new Set();
+  let handler,last;
+  const {Reminders,reconcileReminder,listenForReminders,observeReminders}=loadScreen('Reminders',{
     react:React,
     'react-native':{
-      Platform:{OS:'ios'},StyleSheet:{create:styles=>styles},Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',
+      Platform:{OS:platform},StyleSheet:{create:styles=>styles},Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',
       AppState:{addEventListener(_event,fn){listeners.add(fn);return {remove:()=>listeners.delete(fn)};}},
       Linking:{openSettings:async()=>events.push('settings')},
     },
@@ -22,11 +23,18 @@ async function screen(t,granted=true){
     },
     'expo-notifications':{
       SchedulableTriggerInputTypes:{DAILY:'daily'},
-      getAllScheduledNotificationsAsync:async()=>slot?[slot]:[],
+      getAllScheduledNotificationsAsync:async()=>[...slots.values()],
+      AndroidImportance:{LOW:2,NONE:0},
+      setNotificationChannelAsync:async(id,config)=>config,
+      getNotificationChannelAsync:async()=>({importance:2}),
+      setNotificationHandler:value=>{handler=value;},
+      addNotificationResponseReceivedListener:callback=>{responses.add(callback);return {remove:()=>responses.delete(callback)};},
+      getLastNotificationResponse:()=>last,
+      clearLastNotificationResponse:()=>{last=null;},
       getPermissionsAsync:async()=>({granted,canAskAgain:true}),
       requestPermissionsAsync:async()=>{events.push('prompt');return {granted};},
-      scheduleNotificationAsync:async request=>{slot=request;events.push('schedule');return request.identifier;},
-      cancelScheduledNotificationAsync:async id=>{if(slot?.identifier===id)slot=null;},
+      scheduleNotificationAsync:async request=>{slots.set(request.identifier,request);events.push('schedule');return request.identifier;},
+      cancelScheduledNotificationAsync:async id=>{slots.delete(id);},
     },
   });
   let tree;
@@ -34,7 +42,7 @@ async function screen(t,granted=true){
   await act(async()=>{tree=create(render('first'));});
   t.after(async()=>{
     await act(async()=>tree.unmount());
-    assert.equal(listeners.size,0);
+    assert.equal(listeners.size,0);assert.equal(responses.size,0);
   });
   const label=n=>n.findAllByType('Text').map(item=>item.children.join('')).join(' ');
   const find=name=>tree.root.findAllByType('Pressable').find(n=>n.props.accessibilityLabel===name||label(n)===name);
@@ -48,7 +56,11 @@ async function screen(t,granted=true){
   const wake=()=>act(async()=>{for(const fn of listeners)fn('active');});
   const change=userId=>act(async()=>tree.update(render(userId)));
   return {enter,find,tap,events,field,wake,change,reconcileReminder,permission:v=>{granted=v;},
-    checked:()=>find('Daily reminder').props.accessibilityState.checked,read:()=>label(tree.root),slot:()=>slot};
+    checked:()=>find('Daily reminder').props.accessibilityState.checked,read:()=>label(tree.root),slot:()=>slots.get('promises.daily.v1')??null,
+    slots,observeReminders,listenForReminders,handler,
+    setLast:value=>{last=value;},
+    dispatch:value=>Promise.all([...responses].map(fn=>fn(value))),
+  };
 }
 
 test('member opts in, sets a local time, reviews it on return, then switches it off',async t=>{
@@ -108,4 +120,42 @@ for(const platform of ['ios','android'])test(platform+' · Today opens Profile, 
   await app.tap('Reminders');assert.equal(app.field(),'08:00');
   assert.equal(app.calls.length,before);
   assert.ok(!app.stored.has('promises.reminder.v1'));
+});
+
+for(const platform of ['android','ios'])test(platform+' · distinct check-in and prayer taps, widget times and sign-out cleanup',async t=>{
+  const app=await screen(t,true,platform);
+  const times=[],routes=[];
+  const unsubscribe=app.observeReminders(value=>times.push(value));
+  assert.deepEqual(times.at(-1),{daily:null,prayer:null});
+  await app.enter('0645');await app.tap('Daily reminder');
+  await app.tap('Prayer');
+  assert.equal(app.field().props.value,'20:00');
+  await app.enter('2015');await app.tap('Prayer reminder');
+  assert.match(app.read(),/Tap the notification to open Prayer/);
+  assert.deepEqual(times.at(-1),{daily:'06:45',prayer:'20:15'});
+  const response=(id,date)=>({notification:{request:app.slots.get('promises.'+id+'.v1'),date}});
+  const cold=response('prayer',1),warm=response('daily',2);
+  const presentation=await app.handler.handleNotification(cold.notification);
+  assert.deepEqual(presentation,{shouldShowBanner:true,shouldShowList:true,shouldSetBadge:false,shouldPlaySound:false});
+  app.setLast(cold);
+  const stop=app.listenForReminders(route=>routes.push(route));
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(routes,['prayer']);
+    await app.dispatch(cold);
+    await app.dispatch(warm);
+    await app.dispatch({notification:{request:{identifier:'unrelated'},date:3}});
+    assert.deepEqual(routes,['prayer','check']);
+    await app.tap('Check-in');
+    assert.equal(app.field().props.value,'06:45');
+    await app.tap('Daily reminder');
+    assert.deepEqual(times.at(-1),{daily:null,prayer:'20:15'});
+    await app.change('second');
+    assert.deepEqual(times.at(-1),{daily:null,prayer:null});
+    assert.equal(app.slots.size,0);
+    await app.dispatch({notification:{...cold.notification,date:4}});
+    assert.deepEqual(routes,['prayer','check']);
+  }finally{
+    unsubscribe();stop();
+  }
 });

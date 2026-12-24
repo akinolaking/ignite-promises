@@ -17,6 +17,11 @@
     },
     "android": {
       "package": "com.onenetservers.ignitepromises",
+      "adaptiveIcon": {
+        "foregroundImage": "./sun-foreground.png",
+        "backgroundColor": "#4148E8",
+        "monochromeImage": "./sun-foreground.png"
+      },
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -26,7 +31,8 @@
     },
     "plugins": [
       ["expo-splash-screen", {"backgroundColor": "#4148E8"}],
-      "expo-notifications",
+      ["expo-notifications", {"icon":"./sun-notification.png","color":"#4148E8"}],
+      "./plugins/withPromisesWidgets",
       "expo-secure-store",
       [
         "expo-local-authentication",

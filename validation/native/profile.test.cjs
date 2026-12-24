@@ -4,7 +4,7 @@ const React=require('react');
 const {act,create}=require('react-test-renderer');
 const {loadScreen}=require('./harness.cjs');
 
-async function openProfile(t,{initial={},firstSetup=false,age,initialEdit=false,api,width=402,fontScale=1,sync=true}={}){
+async function openProfile(t,{initial={},entries=[],firstSetup=false,age,initialEdit=false,api,width=402,fontScale=1,sync=true}={}){
   let back=null;
   const {MemberProfile,SetupProfile}=loadScreen('MemberProfile',{
     react:React,'./Glyph':{Glyph:'Icon'},
@@ -20,7 +20,7 @@ async function openProfile(t,{initial={},firstSetup=false,age,initialEdit=false,
   });
   const saved=[],events=[],go=name=>()=>events.push(name);
   const page=(owner,profile)=>React.createElement(firstSetup?SetupProfile:MemberProfile,{
-    account:{userId:owner,email:owner+'@example.com',sync,api,profile},profile,age,initialEdit,onSave:v=>saved.push(v),
+    account:{userId:owner,email:owner+'@example.com',sync,api,profile},profile,entries,age,initialEdit,onSave:v=>saved.push(v),
     onSubmit:v=>{saved.push(v);return api?.(v);},onOpenNotice:kind=>events.push(kind),onBack:go('back'),
     onPrivacy:go('privacy'),onReminders:go('reminders'),onSignOut:go('signOut'),
     onClose:go('close'),onSettings:go('settings'),
@@ -41,6 +41,21 @@ async function openProfile(t,{initial={},firstSetup=false,age,initialEdit=false,
   return {tap,type,field,action,saved,events,text:()=>text(tree.root),back:()=>act(async()=>{back();}),
     switchUser:(id,profile)=>act(async()=>tree.update(page(id,profile)))};
 }
+
+test('profile shows the current week without revealing feelings or notes, and respects hidden history',async t=>{
+  const {localDay,shiftDay}=require('../../mobile/historyCalendar.mjs');
+  const today=localDay();
+  const entries=[today,today,shiftDay(today,-6),shiftDay(today,-7)].map(day=>({
+    day,moodId:'worried',reflection:'Private reflection'
+  }));
+  const view=await openProfile(t,{initial:{name:'Ada'},entries});
+  assert.match(view.text(),/2 check-ins in the last 7 days/);
+  assert.doesNotMatch(view.text(),/worried|Private reflection/i);
+  await view.switchUser('second',{name:'Kai',showScore:false});
+  assert.doesNotMatch(view.text(),/in the last 7 days|Ada/);
+  await view.tap('My journey');
+  assert.deepEqual(view.events,['journey']);
+});
 
 const sample={name:'Jordan',age:28,gender:'undisclosed'};
 test('profile routes, edit, radio selection and verified readback return to the updated overview',async t=>{

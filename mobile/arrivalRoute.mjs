@@ -76,7 +76,7 @@ const checked = async request => {
 
 // The resources are from the active ClerkProvider only. A challenge is owned
 // by the mounted screen and cannot be used to sign in after the user leaves.
-export function nativeAccess({signIn, signUp, startSSOFlow, browserSSO, resumeSSO, setup, active}) {
+export function nativeAccess({signIn, signUp, startSSOFlow, resumeSSO, setup, active}) {
   function valid() {
     if (!active()) throw failure('cancelled');
   }
@@ -132,12 +132,11 @@ export function nativeAccess({signIn, signUp, startSSOFlow, browserSSO, resumeSS
       const restored=resumeSSO?.();
       if(restored)return restored.then(result=>googleResult(result,undefined));
     },
-    browserAvailable:!!browserSSO,
-    async google(throughBrowser=false) {
+    async google() {
       valid();
       if (!startSSOFlow) throw failure('additional_step');
       const priorSignup = signUp?.createdSessionId;
-      const result = await (throughBrowser&&browserSSO||startSSOFlow)({
+      const result = await startSSOFlow({
         strategy:'oauth_google', oidcPrompt:'select_account',
         redirectUrl:'ignitepromises://auth-callback'
       });

@@ -6,6 +6,8 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {memberDetails, profileGenders, saveMemberProfile, validAge, validGender} from '../modules/journey/index.mjs';
 import {useScreenLock} from './DeviceGate';
 import {Glyph} from './Glyph';
+import {localDay} from './historyCalendar.mjs';
+import {dashboardSummary} from './recap.mjs';
 
 const ink='#11162B', blue='#4148E8', link='#343DD2', soft='#60677D', pale='#F1F3F9', white='#FFFFFF';
 const pressed=({pressed})=>pressed && s.pressed;
@@ -35,10 +37,10 @@ function Bar({back,busy,title,onSettings}) {
 
 function Avatar({name='',small=false}) {
   const initial=Array.from(name.trim())[0]?.toLocaleUpperCase();
-  const size=small?72:82;
+  const size=small?62:72;
   return <View accessible={false} importantForAccessibility="no-hide-descendants"
     style={[s.avatar,{width:size,height:size,borderRadius:size/2}]}>
-    {initial?<Text allowFontScaling={false} style={[s.initial,{fontSize:small?34:38.5}]}>{initial}</Text>
+    {initial?<Text allowFontScaling={false} style={[s.initial,{fontSize:small?28:32}]}>{initial}</Text>
       :<Glyph name="UserRound" color={link} size={32}/>}
   </View>;
 }
@@ -58,7 +60,24 @@ function Row({icon,label,detail,onPress,toggle,disabled=false,exit=false}) {
   </Pressable>;
 }
 
-function Overview({profile,account,edit,onSettings,onClose,onJourney,onPrivacy,onReminders,remindersEnabled,onSignOut}) {
+function JourneySummary({entries,onPress}) {
+  const {days,count}=dashboardSummary(entries,'week',localDay());
+  const detail=count?count+(count===1?' check-in':' check-ins')+' in the last 7 days':'Check in to start your week.';
+  return <Pressable accessibilityRole="button" accessibilityLabel="My journey" accessibilityHint={detail}
+    onPress={onPress} style={state=>[s.journey,pressed(state)]}>
+    <View style={s.row}>
+      <Glyph name="NotebookPen" color={link} size={20}/>
+      <Text style={[s.choice,s.flex,s.link]}>My journey</Text>
+      <Glyph name="ChevronRight" size={18} color={link}/>
+    </View>
+    <Text style={s.detail}>{detail}</Text>
+    <View style={s.week} accessible={false}>
+      {days.map(({day,moodId})=><View key={day} style={[s.day,moodId&&s.filledDay]}/>)}
+    </View>
+  </Pressable>;
+}
+
+function Overview({profile,account,entries=[],edit,onSettings,onClose,onJourney,onPrivacy,onReminders,remindersEnabled,onSignOut}) {
   const name=profile.name?.trim()||account.name?.trim()||'';
   const lock=useScreenLock();
   const signOut=()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
@@ -77,14 +96,15 @@ function Overview({profile,account,edit,onSettings,onClose,onJourney,onPrivacy,o
         <Text style={[s.small,s.link]}>Edit profile</Text>
       </Pressable>
     </View>
-    <Row icon="NotebookPen" label="My journey" onPress={onJourney}/>
+    {profile.showScore===false?<Row icon="NotebookPen" label="My journey" onPress={onJourney}/>:
+      <JourneySummary entries={entries} onPress={onJourney}/>}
     <Row icon="LockKeyhole" label="Use screen lock" toggle={lock.enabled} onPress={lock.toggle} disabled={!lock.available}/>
     {!!lock.message&&<Text accessibilityLiveRegion="polite" style={s.detail}>{lock.message}</Text>}
     <Row icon="Bell" label="Reminders" onPress={onReminders||onSettings}
       detail={remindersEnabled===undefined?null:remindersEnabled?'On':'Off'}/>
     <Row icon="ShieldCheck" label="Privacy and data" onPress={onPrivacy||onSettings}/>
     <Row exit icon="LogOut" label="Sign out" onPress={onSignOut||signOut}/>
-    {!!account.error&&<Text accessibilityRole="alert" style={s.problem}>{account.error}</Text>}
+    {!!account.error&&<Text accessibilityRole="alert" style={s.problem}>We couldn’t refresh your account. Check your connection and try again.</Text>}
   </>;
 }
 
@@ -293,17 +313,17 @@ const s=StyleSheet.create({
   pressed:{opacity:.7},disabled:{opacity:.47},
   round:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:pale},
   spacer:{width:44},wordmark:title,barTitle:{...body,fontSize:18,lineHeight:26,letterSpacing:-.9},
-  heading:{...body,fontSize:29,lineHeight:38,letterSpacing:-1.2,marginTop:40},
-  small:{...body,fontSize:15,lineHeight:22,color:soft},question:{marginTop:10,marginBottom:33},
+  heading:{...body,fontSize:26,lineHeight:35,letterSpacing:-1,marginTop:30},
+  small:{...body,fontSize:15,lineHeight:22,color:soft},question:{marginTop:8,marginBottom:24},
   label:{...body,fontSize:14,lineHeight:20,marginBottom:9},
   field:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:16,borderWidth:1.15,borderColor:'#C9CFDB',borderRadius:15},
-  age:{marginTop:24},input:{...body,flex:1,minWidth:0,minHeight:52,paddingHorizontal:0,paddingVertical:12},
-  choices:{marginTop:34},choice:{...body,fontSize:15.5},
+  age:{marginTop:19},input:{...body,flex:1,minWidth:0,minHeight:52,paddingHorizontal:0,paddingVertical:12},
+  choices:{marginTop:22},choice:{...body,fontSize:15.5},
   radioRow:{minHeight:50,paddingHorizontal:18,paddingVertical:9,borderRadius:14,backgroundColor:pale,marginTop:6},
   checkedRow:{backgroundColor:'#F0F2FF'},link:{color:link},
   radio:{width:18,height:18,borderRadius:9,borderWidth:1.6,borderColor:'#AFB8C9',backgroundColor:white,alignItems:'center',justifyContent:'center'},
   selected:{borderColor:blue},fill:{height:10,width:10,borderRadius:5,backgroundColor:blue},
-  agreement:{flexDirection:'row',marginTop:61,marginLeft:-9},
+  agreement:{flexDirection:'row',marginTop:27,marginLeft:-9},
   agreementLine:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',columnGap:4},
   hitArea:{width:45,minHeight:45,paddingTop:7,alignItems:'center'},
   box:{width:21,height:21,borderRadius:5,borderWidth:1.4,borderColor:soft,alignItems:'center',justifyContent:'center'},
@@ -312,17 +332,20 @@ const s=StyleSheet.create({
   bottom:{marginTop:'auto',paddingTop:30,gap:14},
   action:{justifyContent:'center',alignItems:'center',minHeight:55,paddingHorizontal:14,paddingVertical:12,backgroundColor:blue,borderRadius:28},
   actionText:{...body,color:white,textAlign:'center'},
-  identity:{alignItems:'center',marginTop:42,marginBottom:29},
+  identity:{alignItems:'center',marginTop:20,marginBottom:20},
+  journey:{paddingHorizontal:16,paddingVertical:14,borderRadius:18,gap:8,backgroundColor:'#F0F2FF',marginBottom:6},
+  week:{flexDirection:'row',gap:5,marginTop:3},day:{flex:1,height:5,borderRadius:3,backgroundColor:'#D8DCFA'},
+  filledDay:{backgroundColor:blue},
   avatar:{alignSelf:'center',alignItems:'center',justifyContent:'center',backgroundColor:'#E8EBFF'},
   initial:{fontFamily:'Newsreader',color:link,letterSpacing:-.5},
-  name:{...title,marginTop:19,marginBottom:4},
-  editButton:{marginTop:22,paddingVertical:10,paddingHorizontal:19,minHeight:45,minWidth:150,borderRadius:23,
+  name:{...title,marginTop:13,marginBottom:2},
+  editButton:{marginTop:13,paddingVertical:10,paddingHorizontal:19,minHeight:45,minWidth:150,borderRadius:23,
     justifyContent:'center',backgroundColor:'#F0F2FF'},
-  editIdentity:{marginTop:40,marginBottom:47},
-  destination:{minHeight:62,gap:14},icon:{width:28,alignItems:'center'},
-  rowBody:{minHeight:62,paddingVertical:10,gap:7},divider:{borderBottomWidth:1,borderBottomColor:'#DCE0EB'},
+  editIdentity:{marginTop:21,marginBottom:25},
+  destination:{minHeight:56,gap:13},icon:{width:28,alignItems:'center'},
+  rowBody:{minHeight:56,paddingVertical:10,gap:7},divider:{borderBottomWidth:1,borderBottomColor:'#DCE0EB'},
   detail:{...body,fontSize:14,lineHeight:20,color:soft},
   track:{width:45,height:26,borderRadius:14,paddingHorizontal:2.5,justifyContent:'center',backgroundColor:'#CDD3DF'},
   active:{backgroundColor:blue,alignItems:'flex-end'},knob:{width:21,height:21,borderRadius:11,backgroundColor:white},
-  exit:{marginTop:22}
+  exit:{marginTop:9}
 });

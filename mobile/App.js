@@ -20,7 +20,8 @@ import {Glyph} from './Glyph';
 import {bookmarkKey,withBookmark} from './bookmark.mjs';
 import {firstJourneyEligible} from './recap.mjs';
 import {dailyVerse,defaultVerse,savedMoment} from './moment.mjs';
-import {Reminders,reconcileReminder} from './Reminders';
+import {clearHomeWidgets,widgetDestination,updateMusicWidget,updateReminderWidget} from './HomeWidgets';
+import {Reminders,reconcileReminder,observeReminders,listenForReminders} from './Reminders';
 import {SettingsMenu} from './SettingsMenu';
 import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
@@ -31,6 +32,8 @@ import {MemberProfile} from './MemberProfile';
 import {Feelings} from './Feelings';
 import {stopRoomMusic,useInstrumental} from './RoomMusic';
 import {movements} from './roomMusic.mjs';
+import {forMoment} from './soundtrack.mjs';
+import {useSoundtrack,stopSoundtrack} from './Soundtrack';
 import {MiniPlayer,WorshipPlayer} from './WorshipPlayer';
 import {Activity} from './AccountHome';
 import {Explore} from './Explore';
@@ -46,8 +49,8 @@ import {journeyPages,visibleHistory} from './journeyPages.mjs';
 import {inviteCode} from './release.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {addNetworkStateListener,getNetworkStateAsync} from 'expo-network';
-import {moods,chooseReading,localMedia,resolveMedia,readerUrl,translations,readingReason,loadChapter,preparePrayer,songSuggestions} from '../modules/recommendations/index.mjs';
-import {fallback, needsSupport, personaliseOptions} from '../modules/checkin/index.mjs';
+import {moods,chooseReading,localMedia,readerUrl,translations,readingReason,loadChapter,preparePrayer} from '../modules/recommendations/index.mjs';
+import {matchFeeling,fallback, needsSupport} from '../modules/checkin/index.mjs';
 import {feelingNames,toggleFeeling,snapshot,mergeEntry,saveEntry,savePreferences,clearEntries,journalLimit,characterCount} from '../modules/journey/index.mjs';
 
 const blue='#4148E8',ink='#11162B',mist='#F1F3F9',grey='#60677D',surface='#FFFFFF';
@@ -65,8 +68,6 @@ const sectionNames={reminders:'Reminders',ministryApplication:'Ministry applicat
 const plans={subscription:'Active subscription · Promises Pro',included:'Promises Pro · Included access',free:'Free plan',unavailable:'Plan unavailable'};
 const iso=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const open=url=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open this link.'));
-const artistLink=m=>m.spotifyUrl||(m.trackId?'https://open.spotify.com/track/'+m.trackId:
-  'https://open.spotify.com/search/'+encodeURIComponent(m.song+' '+m.artist));
 function Btn({text,press,icon,light=false,flat=false,disabled=false}){
   const color=flat?blue:light?ink:'white';
   return <Pressable onPress={press} disabled={disabled} accessibilityRole="button"
@@ -78,28 +79,15 @@ function Btn({text,press,icon,light=false,flat=false,disabled=false}){
 function Heading({children,white=false}){
   return <Text accessibilityRole="header" style={[s.h,white&&s.white]}>{children}</Text>;
 }
-function Song({m,available=true}){
-  return <Pressable onPress={()=>open(artistLink(m))} accessibilityRole="link"
-    disabled={!available} accessibilityState={{disabled:!available}} style={s.row}>
+function Song({track,onOpen}){
+  return <Pressable onPress={()=>onOpen(track.key)} accessibilityRole="button" accessibilityLabel={'Listen to '+track.title} style={s.row}>
     <Feather name="music" size={24} color={blue}/><View style={s.grow}>
-    <Text style={s.bold}>{m.song}</Text><Text style={s.note}>{m.artist} · Spotify</Text>
-    {!!m.songReason&&<Text style={s.note}>{m.songReason}</Text>}</View>
-    <Feather name="arrow-up-right" size={20} color={grey}/></Pressable>;
+    <Text style={s.bold}>{track.title}</Text><Text style={s.note}>Promises · Instrumental</Text></View>
+    <Feather name="play-circle" size={22} color={blue}/></Pressable>;
 }
-function MoreSongs({media,api,available}){
-  const [songs,setSongs]=useState(()=>songSuggestions(media));
-  useEffect(()=>{
-    let current=true;
-    const controller=new AbortController();
-    const request=path=>api(path,'GET',undefined,controller.signal);
-    const local=songSuggestions(media);
-    setSongs(local);
-    if(available)Promise.all(local.map(song=>resolveMedia(song,request).catch(()=>song))).then(results=>{
-      if(current)setSongs(results.map((song,i)=>({...song,songReason:local[i].songReason})));
-    });
-    return ()=>{current=false;controller.abort();};
-  },[media,api,available]);
-  return songs.map(song=><Song key={song.key} m={song} available={available}/>);
+function MoreSongs({media,onOpen}){
+  const songs=forMoment(media).slice(1,4);
+  return songs.map(song=><Song key={song.key} track={song} onOpen={onOpen}/>);
 }
 function Versions({value,onSelect,disabled}) {
   return <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="Bible translation">
@@ -159,6 +147,20 @@ function DisplaySettings({display,change}){
 }
 function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,changeDisplay}){
   const deviceVisible=useDeviceVisible();
+  const openRoute=useRef(null);
+  openRoute.current=route=>{
+    if(!route||a.paused||a.expired||a.unverified||busy)return;
+    if(route==='player')return openMusic(selected);
+    if(route==='reminders'||route==='prayer'||route==='check')go(route);
+  };
+  useEffect(()=>{
+    let active=true;
+    const visit=url=>{if(active)openRoute.current(widgetDestination(url));};
+    const sub=Linking.addEventListener('url',({url})=>visit(url));
+    if(!initialRoute.at)Linking.getInitialURL().then(visit).catch(()=>{});
+    const release=listenForReminders(route=>{if(active)openRoute.current(route);});
+    return ()=>{active=false;sub.remove();release?.();};
+  },[]);
   const scroll=useRef(null),prayerY=useRef(0);
   const playerQueue=useRef(null),journeyBack=useRef(null);
   const parentPage=useRef({models:'you',notices:'you',profileEdit:'today',offlineDraft:'journey',plan:'you'});
@@ -167,8 +169,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const hostSource=useRef(initialRoute.audio||null),prayerFrom=useRef('today');
   const resumePiece=initialRoute.page==='host'&&initialRoute.audio==='music'&&
     Object.hasOwn(movements,initialRoute.piece)?initialRoute.piece:null;
-  const [selected,setSelected]=useState(resumePiece||'spotify:Still'),[musicHistory,setMusicHistory]=useState([]);
-  const {key:piece,playing:hearing,title:songTitle,select:selectPiece}=useInstrumental();
+  const [selected,setSelected]=useState(resumePiece||null),[musicHistory,setMusicHistory]=useState([]);
+  const room=useInstrumental(),track=useSoundtrack();
+  const {select:selectPiece}=room;
+  const {key:piece,playing:hearing,title:songTitle}=track.key?track:room;
+  useEffect(()=>{if(track.key)setSelected(track.key);},[track.key]);
+  useEffect(()=>{
+    if(!track.key)updateMusicWidget(room.playing||room.loading?{title:room.title,playing:room.playing}:null);
+  },[room.title,room.playing,room.loading,track.key]);
+  useEffect(()=>{if(room.playing&&track.key)stopSoundtrack();},[room.playing,track.key]);
   useEffect(()=>{if(resumePiece)selectPiece(resumePiece,60);},[resumePiece,selectPiece]);
   useEffect(()=>{
     if(!hearing)return;
@@ -176,8 +185,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     const row={day:iso(),key:piece,title:songTitle,artist:'Promises'};
     setMusicHistory(list=>[row,...list.filter(i=>i.day!==row.day||i.key!==row.key)].slice(0,60));
   },[piece,hearing,songTitle]);
-  useEffect(()=>()=>stopRoomMusic(),[a.userId]);
-  useEffect(()=>{if(a.paused||a.expired)stopRoomMusic();},[a.paused,a.expired]);
+  useEffect(()=>()=>{stopRoomMusic();stopSoundtrack();updateMusicWidget(null);},[a.userId]);
+  useEffect(()=>{if(a.paused||a.expired){stopRoomMusic();stopSoundtrack();clearHomeWidgets();}},[a.paused,a.expired]);
   const [saveError,setSaveError]=useState('');
   const [keepOffline,setKeepOffline]=useState(!!a.cache&&a.cacheState?.enabled!==false);
   const [disconnected,setDisconnected]=useState(!!a.fromCache);
@@ -212,7 +221,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [live,setLive]=useState(null), [refreshing,setRefreshing]=useState(false);
   const identifiers=useRef({guests:new Map(), pending:null});
   const mic=useRef(null),stop=useRef(null),generation=useRef(0),previous=useRef('today');
-  const saved=entries.find(e=>e.day===day), dark=page==='voice'&&a.adFree;
+  const saved=entries.find(e=>e.day===day), dark=page==='voice';
   const journeyApi=a.sync?a.api:undefined;
   const limit=journalLimit(a.adFree);
   const noteCount=characterCount(note.trim());
@@ -360,7 +369,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     const subscription=addNetworkStateListener(state=>{updated=true;apply(state);});
     getNetworkStateAsync().then(state=>{if(!updated)apply(state);}).catch(()=>{});
     return ()=>{active=false;subscription.remove();};
-  },[]);
+  },[a.fromCache]);
   useEffect(()=>{
     if(a.adFree===oldAccess.current)return;
     oldAccess.current=a.adFree;
@@ -442,7 +451,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(next==='all'&&['check','options','type'].includes(page))allFrom.current=page;
     if(next==='loading')setWhy(false);
     if(next!=='reading')setListening(false);
-    if(next==='voice'&&!a.adFree)next='gate';
+
     setPage(next);
   }
   function back(){
@@ -511,10 +520,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     });
     return ()=>{sub.remove();cancel();generation.current++;};
   },[]);
-  useEffect(()=>{
-    if(page==='voice'&&!a.adFree)go('gate');
-    if(page==='gate'&&a.adFree)go('voice');
-  },[page,a.adFree]);
   async function refresh(){
     if(refreshing)return;
     const version=generation.current;
@@ -527,7 +532,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     }
   }
   function record(){
-    if(!a.adFree||mic.current)return;
+    if(mic.current)return;
+    if(room.broadcasting)return Alert.alert('End sharing before recording a check-in.');
+    if(room.playing)room.pause();
+    if(track.playing)track.pause();
     const work=mic.current=new AbortController();
     setStatus('Getting ready…');
     const current=()=>mic.current===work&&!work.signal.aborted;
@@ -555,10 +563,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     resetSelection();setDraft('');setVoice(false);go('support');
   }
   function find(){
-    const result=fallback(draft);
+    const result=matchFeeling(draft,a.sync&&profile.personalise===true?entries:[]);
     if(result.source==='support')return support();
     resetSelection();preferences.current=result.preferences||{};matchedWords.current=true;
-    const ranked=personaliseOptions(result,draft,entries,a.sync&&profile.personalise===true);
+    const ranked=result.options;
     setOptions(ranked);go(ranked.length?'options':'all');
   }
   async function show(id,entry,route='reading'){
@@ -576,7 +584,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     const selected=entry?restored:chooseReading(id,entries,preferences.current[id],undefined,{draft:words,moodIds});
     if(!selected)return Alert.alert('This passage is unavailable.', 'Your saved entry is unchanged.');
     go('loading');const version=generation.current;
-    const item=disconnected?localMedia(selected):await resolveMedia(selected,a.api).catch(()=>localMedia(selected));
+    const item=localMedia(selected);
     if(generation.current!==version)return;
     const date=entry?.day||iso();
     setEditionEdited(false);setReader(context?.translation||profile.translation||'KJV');
@@ -696,14 +704,18 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   }
   function openMusic(key){
     if(typeof key==='string'){
+      if(room.broadcasting&&key!==room.key)return Alert.alert('End sharing before changing the music.');
+      if(track.key&&key!==track.key)stopSoundtrack();
+      if(!Object.hasOwn(movements,key)&&room.playing)room.stop();
       if(Object.hasOwn(movements,key)&&!selectPiece(key))return Alert.alert('Stop sharing before changing the music.');
       setSelected(key);
     }
     go(key?'player':'listen');
   }
-  const miniPlayer=selected==='spotify:Still'&&!hearing?null:<MiniPlayer selected={selected} onOpen={openMusic}/>;
+  const miniPlayer=!selected&&!hearing?null:<MiniPlayer selected={selected} onOpen={openMusic}/>;
   function fromSong(source){
     if(disconnected||!a.connected)return Alert.alert('Live is unavailable','Return online to start a gathering.');
+    stopSoundtrack();
     hostSource.current=source;
     go('host');
   }
@@ -796,12 +808,6 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Btn text="Choose a feeling myself" flat press={()=>{resetSelection();go('check');}}/>
         {!!draft&&<Btn text="Discard my words" flat press={()=>{setDraft('');setVoice(false);resetSelection();go('check');}}/>}
       </>;
-      case 'gate':return <>
-        <Heading>Voice isn’t available on this account.</Heading>
-        {!!a.userId&&<Btn text={refreshing?'Checking…':'Refresh access'} disabled={refreshing} press={refresh}/>}
-        {!!a.error&&<Text style={s.note}>{a.error}</Text>}
-        <Btn text="Type instead" light press={()=>go('type')}/>
-      </>;
       case 'voice':return <View style={s.voice}>
         <Heading white>{stop.current?'Listening…':status||'Take a breath.\nI’m here.'}</Heading>
         {!status&&<Text style={[s.text,s.white]}>Speak for up to a minute.</Text>}
@@ -815,7 +821,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       case 'support':return <><Heading>You deserve support right now.</Heading><Text style={s.text}>If you may be in immediate danger, contact local emergency services now.</Text><Text style={s.text}>If it is safe, reach out to someone you trust who can stay with you. If someone is hurting you, choose someone outside that situation.</Text><Text style={s.text}>This app has not notified anyone. Please do not wait for a reply here.</Text><Btn text="Back to Today" press={()=>go('today')}/></>;
       case 'options':
       case 'all':return <>
-        <Heading>What feels closest?</Heading>
+        <Heading>{page==='all'?'How are you feeling?':options.length===1?'Does this feel right?':'Which feelings fit?'}</Heading>
         {page==='all'&&<>
           <Text style={s.bold}>Name it in your words</Text>
           <TextInput value={ownFeeling} accessibilityLabel="Name your feeling" placeholder="e.g. homesick" placeholderTextColor={grey}
@@ -858,7 +864,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             <Feather name="edit-3" size={20} color={blue}/><Text style={[s.bold,{color:blue}]}>{saved?.reflection?'Read reflection':'Write a reflection'}</Text>
           </Pressable>
         </View>
-        {hearing?miniPlayer:<MiniPlayer selected={'spotify:'+media.song} onOpen={openMusic}/>}
+        {hearing?miniPlayer:<MiniPlayer selected={forMoment(media)[0].key} onOpen={openMusic}/>}
         {media.reopened&&!media.edited&&!editionEdited?<Btn text="View in Journey" press={()=>go('journey')}/>:
           <Btn text={offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':'Save to Journey'}
             press={save} disabled={busy}/>}
@@ -907,11 +913,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {!!media.prayerTopic&&<Btn text="Pray about the feeling alone" flat
           disabled={busy} press={()=>renewPrayer(true)}/>}
         <Text accessibilityRole="header" style={s.section}>Music for this moment</Text>
-        {(disconnected)&&<Text style={s.note}>Spotify playback needs a connection.</Text>}
-        <Song m={media} available={!disconnected}/>
+        <Song track={forMoment(media)[0]} onOpen={openMusic}/>
         <Btn text="Open music queue" light icon="headphones" press={()=>go('listen')}/>
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
-        {listening&&<MoreSongs media={media} api={a.api} available={!disconnected}/>}
+        {listening&&<MoreSongs media={media} onOpen={openMusic}/>}
         {a.adFree&&canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
         {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
@@ -999,7 +1004,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <View style={s.days} accessibilityRole="radiogroup" accessibilityLabel="Weekly goal">{[1,2,3,4,5,6,7].map(goal=><Pressable accessibilityRole="radio"
           disabled={busy} accessibilityState={{checked:goal===prefs.goal,disabled:busy}} key={goal} onPress={()=>setPrefs({...prefs,goal})} accessibilityLabel={goal+(goal===1?' day':' days')}
           style={[s.day,(width<380||narrow)&&{flexBasis:'21%'},goal===prefs.goal&&s.selected]}><Text style={s.bold}>{goal}</Text></Pressable>)}</View>
-        <View style={s.spread}><Text style={[s.bold,s.grow]}>Show weekly score</Text><Switch disabled={busy} accessibilityLabel="Show weekly score" value={prefs.showScore}
+        <View style={s.spread}><Text style={[s.bold,s.grow]}>Show feeling history on Today</Text><Switch disabled={busy} accessibilityLabel="Show feeling history on Today" value={prefs.showScore}
           onValueChange={showScore=>setPrefs({...prefs,showScore})} trackColor={{true:blue}}/></View>
         {a.sync&&hasNewAPI&&<>
           <View style={s.spread}><Text style={[s.bold,s.grow]}>Personalise feeling suggestions</Text>
@@ -1079,13 +1084,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     onSettings={()=>go('you')} onJourney={()=>go('journey')} onRead={()=>go('psalm')} onToday={()=>go('today')}
     onReminders={()=>go('reminders')} onPrivacy={()=>go('notices')} onClose={()=>go(page==='profileEdit'?parentPage.current.profileEdit:'today')}/>;
   if(page==='player'||page==='listen')return <WorshipPlayer selected={selected} select={setSelected} backRef={playerBack}
-    api={a.api} queueRef={playerQueue} moment={currentPromise?.moodIds?currentPromise:null} readingLabel={'Read '+passage.ref.split(':')[0]}
+    api={a.api} queueRef={playerQueue} moment={currentPromise?.moodIds?currentPromise:playerFrom.current==='psalm'?passage:null} readingLabel={'Read '+passage.ref.split(':')[0]}
     initialQueue={page==='listen'} exit={()=>go(playerFrom.current,null,true)} onHost={fromSong} offline={disconnected}
     onPray={()=>go('prayer')} onCard={()=>go('songCard')} onRead={()=>go('psalm')}/>;
   if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:passage.verse,ref:passage.ref,version:passage.version}}
     scene={profile.scene} name={profile.name} backRef={studioBack} onBack={()=>go('player')}/></SafeAreaView>;
   if(page==='psalm')return <ScriptureInvitation bottomNav={bottomNav} api={a.api} pro={a.adFree} offline={disconnected}
-    moment={privatePrayer?{...passage,prayer:privatePrayer}:passage} display={display} onBack={back} onListen={()=>openMusic('spotify:'+passage.song)}
+    moment={{...passage,prayer:privatePrayer||passage.prayer,song:forMoment(passage)[0].title,artist:'Promises'}} display={display} onBack={back} onListen={()=>openMusic(forMoment(passage)[0].key)}
     miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
   if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null}
     initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={page==='explore'?draftRef:passageDraft}
@@ -1133,7 +1138,14 @@ function Start({account,returnPage,initialLinkRead}) {
   });
   const [display,setDisplay]=useState(defaultDisplay);
   useEffect(()=>{
-    if(account.userId)void reconcileReminder(account.paused||account.expired||account.unverified?null:account.userId||null);
+    if(!account.userId||account.paused||account.expired||account.unverified){
+      clearHomeWidgets();
+      void reconcileReminder(null);
+      return;
+    }
+    void reconcileReminder(account.userId);
+    const stop=observeReminders(({daily,prayer})=>updateReminderWidget({enabled:!!daily,time:daily,prayerTime:prayer}));
+    return stop;
   },[account.userId,account.paused,account.expired,account.unverified]);
   useEffect(()=>{
     if(!account.userId)return;
@@ -1177,7 +1189,7 @@ function Start({account,returnPage,initialLinkRead}) {
     return ()=>{active=false;sub.remove();};
   },[account.production,initialRoute.code,initialRoute.at,initialLinkRead]);
   if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
-  if(!account.userId)return <Arrival initialPage={welcome?undefined:'login'} account={account}
+  if(!account.userId)return <Arrival onSignInShown={()=>SecureStore.setItemAsync(firstOpen,'done').catch(()=>{})} initialPage={welcome?undefined:'login'} account={account}
     destination={invite?{page:'live',code:invite,from:'today'}:undefined} returnPage={returnPage}/>;
   return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account}>{(home,setHome,profile)=><Screen account={profile?{...account,profile}:account} home={home} setHome={setHome}
     initialRoute={initialRoute} display={display} changeDisplay={changeDisplay} invite={invite}
@@ -1212,7 +1224,7 @@ export default function App(){
         <Text style={s.h}>Sign-in is unavailable</Text>
         <Text style={s.text}>Update Promises to sign in.</Text>
       </View>;
-      if(!account.ready||!(fonts||error))return <Connecting retry={()=>{returnPage.current=null;retry(n=>n+1);}}/>;
+      if(!account.ready||!(fonts||error))return <Connecting retry={()=>{retry(n=>n+1);}}/>;
       return <Start account={account} returnPage={returnPage} initialLinkRead={initialLinkRead}/>;
     }}</Accounts>
   </SafeAreaProvider>;
@@ -1221,7 +1233,7 @@ export default function App(){
 function Connecting({retry}){
   const [waiting,setWaiting]=useState(false);
   useEffect(()=>{
-    const timer=setTimeout(()=>setWaiting(true),10000);
+    const timer=setTimeout(()=>setWaiting(true),25000);
     return ()=>clearTimeout(timer);
   },[]);
   return <View style={[s.loading,{padding:24}]}>

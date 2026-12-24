@@ -42,25 +42,40 @@ test('only the current verified Clerk attempt can win after app restart',async()
     assert.equal(await flow.resume(url),undefined);
   }
 });
-test('Google uses native flow, allows browser retry, transfers a new account and respects user cancellation',async()=>{
-  const {deps,signIn}=oauth();
-  let attempts=0;
+test('Google uses only native sign-in for success, cancellation, missing services and verification',async()=>{
+  const {deps}=oauth();
+  let attempts=0,redirects=0;
+  deps.browser.openAuthSessionAsync=async()=>{redirects++;throw Error('Unexpected browser launch');};
   deps.native=async()=>{attempts++;return {createdSessionId:'native'};};
-  assert.equal((await googleFlow(deps).launch({})).createdSessionId,'native');
-  assert.equal((await googleFlow(deps).launch({},true)).createdSessionId,'new');
+  await deps.store.setItemAsync('promises.google.pending.v1',JSON.stringify({id:'attempt',at:10}));
+  assert.equal((await googleFlow(deps).launch()).createdSessionId,'native');
+  assert.equal(deps.store.data.size,0);
   assert.equal(attempts,1);
   deps.native=async()=>({createdSessionId:null});
-  await assert.rejects(googleFlow(deps).launch({}),{code:'cancelled'});
+  await assert.rejects(googleFlow(deps).launch(),{code:'cancelled'});
   deps.native=async()=>{throw Error('no Play services');};
-  signIn.firstFactorVerification.status='transferable';
-  signIn.createdSessionId=null;
-  signIn.reload=async()=>{};
-  assert.equal((await googleFlow(deps).launch({})).createdSessionId,'transfer');
+  await assert.rejects(googleFlow(deps).launch(),/no Play services/);
+  deps.native=async()=>({signUp:{status:'missing_requirements'}});
+  await assert.rejects(googleFlow(deps).launch(),{code:'additional_step'});
+  deps.native=undefined;
+  await assert.rejects(googleFlow(deps).launch(),{code:'additional_step'});
+  assert.equal(redirects,0);
   assert.equal(deps.store.data.size,0);
-  const other=oauth();let active=true;
-  other.deps.active=()=>active;
-  other.signIn.reload=async()=>{active=false;};
-  await assert.rejects(googleFlow(other.deps).launch({}),{code:'cancelled'});
+});
+test('Google discards a result if the active account changed during the native prompt',async()=>{
+  const {deps}=oauth();
+  let active=true;
+  deps.active=()=>active;
+  deps.native=async()=>{active=false;return {createdSessionId:'stale'};};
+  await assert.rejects(googleFlow(deps).launch(),{code:'cancelled'});
+});
+test('a matching pre-upgrade callback can still transfer an existing Google sign-up',async()=>{
+  const {deps,signIn}=oauth();
+  signIn.firstFactorVerification.status='transferable';
+  signIn.reload=async()=>{};
+  await deps.store.setItemAsync('promises.google.pending.v1',JSON.stringify({id:'attempt',at:10}));
+  assert.equal((await googleFlow(deps).resume(url)).createdSessionId,'transfer');
+  assert.equal(deps.store.data.size,0);
 });
 test('member snapshots restore a bounded history, reject other users and sessions, expire, and erase across racing saves',async()=>{
   const store=memory(),session={id:'sess_1',status:'active',expireAt:1e9};

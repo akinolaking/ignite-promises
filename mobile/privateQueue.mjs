@@ -1,4 +1,4 @@
-import {listeningLimitMs} from './spotifyQueue.mjs';
+const listeningLimitMs=900000;
 
 // Only system picker grants. No URLs from another member, a link or a room.
 // The picker grants access to each document; never copy the library or upload it.
@@ -17,7 +17,7 @@ export function privateQueue(files,create,update) {
   let index=0,remaining=listeningLimitMs,player,subscription,timer,playing=false,ready=false;
   let closed=false,skipped=0;
   function view(message=''){
-    if(!closed)update({index,playing,ready,message,remaining,skipped,title:files[index]?.title});
+    if(!closed)update({index,playing,ready,message,remaining,skipped,position:player?.currentTime||0,duration:player?.duration||0,title:files[index]?.title});
   }
   function release(){
     const previous=player;
@@ -25,6 +25,7 @@ export function privateQueue(files,create,update) {
     clearTimeout(timer);
     subscription?.remove();subscription=null;
     try{previous?.pause();}catch{}
+    try{previous?.clearLockScreenControls?.();}catch{}
     try{previous?.remove();}catch{}
   }
   function load(){
@@ -40,7 +41,7 @@ export function privateQueue(files,create,update) {
       index++;load();
     }
     try{
-      const p=player=create({uri:files[index].uri},{updateInterval:250});
+      const p=player=create(files[index].asset??{uri:files[index].uri},{updateInterval:250});
       const status=s=>{
         if(closed||p!==player)return;
         if(s.playbackState==='error')return advance(true);
@@ -49,8 +50,9 @@ export function privateQueue(files,create,update) {
           const ms=Math.ceil(s.duration*1000);
           if(!Number.isSafeInteger(ms)||ms>remaining)return advance(true);
           clearTimeout(timer);remaining-=ms;ready=true;
+          try{p.setActiveForLockScreen?.(true,{title:files[index].asset?files[index].title:'Your music',artist:'Promises'});}catch{}
           try{p.play();playing=true;view();}catch{advance(true);}
-        }else if(ready&&s.playing!==playing&&!s.isBuffering){playing=s.playing;view();}
+        }else if(ready&&!s.isBuffering){playing=s.playing;view();}
       };
       timer=setTimeout(()=>{if(p===player&&!ready)advance(true);},12000);
       subscription=p.addListener('playbackStatusUpdate',status);
@@ -61,8 +63,9 @@ export function privateQueue(files,create,update) {
   return {
     toggle(){
       if(!ready||closed)return;
-      if(playing)player.pause();else player.play();
-      playing=!playing;view();
+      const next=!playing;
+      if(next)player.play();else player.pause();
+      playing=next;view();
     },
     next(){if(!closed&&files[index]){index++;load();}},
     close(){closed=true;release();}

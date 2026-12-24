@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/promises_root" android:layout_width="match_parent" android:layout_height="match_parent"
+  android:background="@drawable/promises_midnight" android:orientation="vertical" android:padding="14dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="24dp" android:gravity="center_vertical">
+    <TextView android:id="@+id/promises_label" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:text="Worship" android:textSize="13sp" android:textColor="#EBECFF" />
+    <ImageView android:layout_width="38dp" android:layout_height="24dp" android:src="@drawable/promises_wave" />
+  </LinearLayout>
+  <TextView android:id="@+id/promises_first" android:layout_width="match_parent" android:layout_height="0dp"
+    android:layout_weight="1" android:text="Choose music" android:textSize="18sp" android:textColor="#FFFFFF"
+    android:maxLines="2" android:ellipsize="end" android:gravity="center_vertical" />
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Open player   ›" android:textSize="13sp" android:textColor="#EBECFF" />
+</LinearLayout>

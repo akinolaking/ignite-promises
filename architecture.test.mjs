@@ -41,6 +41,10 @@ function dependencies(file) {
     }
     let target = path.normalize(name.startsWith('/') ? name.slice(1) : path.join(path.dirname(file), name));
     if (!path.extname(target) && file.startsWith('mobile/')) target += '.js';
+    if (file === 'mobile/Soundtrack.js' && /^mobile\/music\/[0-9]\d?\.m4a$/.test(target)) {
+      assert.ok(existsSync(new URL(target,root)), `Missing bundled track: ${target}`);
+      continue;
+    }
     assert.ok(sources.has(target), `Unresolved or untracked dependency: ${file} → ${target}`);
     result.push(target);
   }

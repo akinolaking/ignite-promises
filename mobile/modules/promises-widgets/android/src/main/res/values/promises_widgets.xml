@@ -1,0 +1,6 @@
+<resources>
+  <string name="promises_reminder_widget">Daily reminders</string>
+  <string name="promises_music_widget">Worship player</string>
+  <string name="promises_reminder_caption">Check in or pray, and see your daily reminders.</string>
+  <string name="promises_music_caption">See the current track and open your player.</string>
+</resources>

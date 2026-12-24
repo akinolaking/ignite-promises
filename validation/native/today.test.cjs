@@ -14,7 +14,7 @@ const week=[peaceful,{day:'2026-12-23',moodId:'peaceful'},{day:'2026-12-21',mood
 async function render(t,props={},component='Today',dimensions={width:402,height:874,fontScale:1}) {
   const screen=loadScreen(component==='Feelings'?'Feelings':'Today',{
     react:React,
-    'react-native':{View:'View',Pressable:'Pressable',Text:'Text',useWindowDimensions:()=>dimensions,
+    'react-native':{View:'View',ScrollView:'ScrollView',Pressable:'Pressable',Text:'Text',useWindowDimensions:()=>dimensions,
       StyleSheet:{create:s=>s}},
     '@expo/vector-icons/Feather':'Icon',
     'react-native-svg':{default:'Svg',SvgXml:'SvgXml',Path:'Path',__esModule:true},
@@ -46,12 +46,19 @@ async function render(t,props={},component='Today',dimensions={width:402,height:
     checkLabels();
   };
   const swipe=async(dx,dy=0)=>{
-    const card=tree.root.findAllByType('View').find(n=>n.props.onMoveShouldSetResponder);
-    const end={nativeEvent:{pageX:145+dx,pageY:400+dy}};
-    card.props.onTouchStart({nativeEvent:{pageX:145,pageY:400}});
-    if(card.props.onMoveShouldSetResponder(end))await act(async()=>card.props.onResponderRelease(end));
+    const pager=tree.root.findByType('ScrollView');
+    assert.ok(pager.props.horizontal&&pager.props.pagingEnabled&&pager.props.directionalLockEnabled);
+    const width=dimensions.width-88;
+    await act(async()=>pager.props.onLayout({nativeEvent:{layout:{width}}}));
+    if(Math.abs(dx)>Math.abs(dy))await act(async()=>pager.props.onMomentumScrollEnd({
+      nativeEvent:{contentOffset:{x:dx<0?width:0},layoutMeasurement:{width}}
+    }));
   };
-  return {tap,swipe,update,screen:()=>words(tree.root),root:tree.root,routes,actions};
+  const visible=()=>tree.root.findAllByType('Text').filter(n=>{
+    for(let parent=n.parent;parent;parent=parent.parent)if(parent.props.accessibilityElementsHidden)return false;
+    return true;
+  }).map(n=>n.children.join('')).join(' ');
+  return {tap,swipe,update,screen:visible,root:tree.root,routes,actions};
 }
 
 test('first visit uses the actual daily verse and five distinct single-tap check-ins',async t=>{
@@ -59,7 +66,12 @@ test('first visit uses the actual daily verse and five distinct single-tap check
   assert.match(home.screen(),/Thursday, 24 December Good (morning|afternoon|evening), Ada/);
   assert.match(home.screen(),/Today’s promise When I am afraid, I will put my trust in you. Psalm 56:3 Read & pray/);
   assert.match(home.screen(),/Your first check-in will appear here/);
-  assert.doesNotMatch(home.screen(),/Your feelings|Saved to your journey/);
+  assert.match(home.screen(),/Your feelings 7 days 30 days No check-ins in the last 7 days/);
+  assert.doesNotMatch(home.screen(),/Saved to your journey/);
+  await home.swipe(-70);
+  assert.match(home.screen(),/Your last 30 days Check in to see/);
+  await home.tap('Start a check-in');
+  assert.deepEqual(home.routes.splice(0),['check']);
   for(const action of ['Edit profile','Save verse','Read & pray','Worried','Sad','Tired','Peaceful','Grateful',
     'Check in','Music','Go live','Pray','Open my journey'])await home.tap(action);
   assert.deepEqual(home.actions,['edit','bookmark','promise','worried','sad','tired','peaceful','grateful']);
@@ -72,7 +84,12 @@ test('first visit uses the actual daily verse and five distinct single-tap check
 test('first check-in respects member privacy and only opens the actual saved entry',async t=>{
   const home=await render(t,{entries:[peaceful],synced:true});
   assert.match(home.screen(),/Felt peaceful 9:12 am Saved to your journey/);
-  assert.doesNotMatch(home.screen(),/private note|Saved for this session|Your feelings/);
+  assert.doesNotMatch(home.screen(),/private note|Saved for this session/);
+  assert.match(home.screen(),/Your feelings 7 days 30 days Peaceful ·  One check-in/);
+  await home.tap('30 days');
+  assert.match(home.screen(),/1 day checked in Peaceful 1/);
+  await home.tap('View feeling history');
+  assert.deepEqual(home.routes,['history']);
   await home.tap('Felt peaceful');
   assert.deepEqual(home.actions,[['open',peaceful]]);
   await home.update({synced:true,bookmarked:true});
@@ -98,6 +115,18 @@ test('returning dashboard switches periods by tap and directional swipe without 
   assert.match(home.screen(),/3 of 5/);
   await home.tap('Return to Ignite Live');
   assert.deepEqual(home.routes,['live']);
+});
+
+test('a quiet week still gives access to a previous check-in in the 30-day card',async t=>{
+  const home=await render(t,{entries:[{...peaceful,day:'2026-11-25'}]});
+  assert.match(home.screen(),/No check-ins in the last 7 days/);
+  await home.tap('30 days');
+  assert.match(home.screen(),/1 day checked in Peaceful 1/);
+  await home.tap('View feeling history');
+  assert.deepEqual(home.routes,['journey']);
+  await home.update({busy:true});
+  assert.equal(home.root.findByType('ScrollView').props.scrollEnabled,false);
+  assert.ok(home.root.findAllByType('Pressable').every(n=>n.props.disabled));
 });
 
 test('dismissed score, earlier reading, narrow layouts and disabled inputs stay safe',async t=>{
@@ -204,4 +233,26 @@ test('member quick check-in requires a matching save, preserves an existing day 
   app.has('Your first check-in will appear here');
   assert.ok(app.root.findByProps({accessibilityLabel:'Save verse'}));
   assert.doesNotMatch(app.screen(),/Felt peaceful|Saved to your journey/);
+});
+
+test('member follows empty dashboard through a check-in, history, profile and back home',async t=>{
+  const app=await mountMember(t,{save:true});
+  await app.tap('Start a check-in');
+  app.has('How are you feeling today?');
+  await app.back();
+  app.has('Your feelings');
+  await app.tap('Peaceful');
+  app.has('Felt peaceful');
+  await app.tap('30 days');
+  app.has('1 day checked in');
+  await app.tap('View feeling history');
+  app.has('Last 30 days');
+  await app.tap('Today');
+  await app.tap('You');
+  app.has('1 check-in in the last 7 days');
+  await app.tap('My journey');
+  app.has('Your first check-in');
+  await app.tap('Back to Today');
+  app.has('Felt peaceful');
+  assert.deepEqual(app.calls.filter(c=>c.method==='POST').map(c=>c.body.moodId),['peaceful']);
 });

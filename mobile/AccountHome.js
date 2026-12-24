@@ -4,6 +4,8 @@ import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-nati
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {dayLabel, localDay, validDay} from './historyCalendar.mjs';
 import {movements} from './roomMusic.mjs';
+import {originals} from './soundtrack.mjs';
+const musicTitles={...movements,...Object.fromEntries(originals.map(item=>[item.key,item.title]))};
 
 const ink='#11162B',soft='#60677D',blue='#4148E8',pale='#F1F3F9',rule='#E2E4EE',green='#116C64';
 const pressed=state=>state.pressed&&s.pressed;
@@ -43,7 +45,7 @@ export function AccountHome({account,profile,busy=false,onToday,onProfile,onPlan
       <View style={{width:46}}/>
     </View>
     <Text style={[s.name,compact&&s.tight]}>{profile?.name?.trim()||'Your space'}</Text>
-    <Text style={[s.intro,compact&&s.tight]}>Your profile, plan and saved information.</Text>
+    <Text style={[s.intro,compact&&s.tight]}>Manage your account and privacy.</Text>
     <View style={[s.links,compact&&s.tight]}>
       <Destination label="Profile details" note="Update your name, age and gender." onPress={onProfile} busy={busy}/>
       <Destination label="Plan and billing" note="View your plan and access." onPress={onPlan} busy={busy}/>
@@ -62,8 +64,8 @@ export function AccountHome({account,profile,busy=false,onToday,onProfile,onPlan
 function previews(items,today) {
   if(!Array.isArray(items))return [];
   return items.filter(item=>validDay(item?.day)&&item.day<=today&&
-    typeof item.key==='string'&&Object.hasOwn(movements,item.key)&&
-    item.title===movements[item.key]&&item.artist==='Promises')
+    typeof item.key==='string'&&Object.hasOwn(musicTitles,item.key)&&
+    item.title===musicTitles[item.key]&&item.artist==='Promises')
     .map(({day,key,title,artist})=>({day,key,title,artist}))
     .sort((a,b)=>b.day.localeCompare(a.day));
 }
@@ -121,11 +123,11 @@ export function Activity({account,musicHistory,offline=false,onListen,onPlan,onT
       </Pressable>}
     </>}
     {!entries.length?<View style={s.empty}>
-      <MaterialIcons name="headphones" size={36} color={soft}/>
+      <View style={s.headphones}><MaterialIcons name="headphones" size={28} color={blue}/></View>
       <Text style={s.emptyTitle}>{review?'No listening history yet':'No activity yet'}</Text>
-      <Text style={s.explanation}>Music you play in Promises will appear here for this session.</Text>
+      <Text style={s.explanation}>Play a song to find it here again until you close Promises.</Text>
       <Quiet busy={busy} onPress={()=>onListen()}>Open player</Quiet>
-    </View>:<Text style={s.explanation}>Listening activity stays in this session.</Text>}
+    </View>:<Text style={s.explanation}>This list clears when you close Promises.</Text>}
     {offline&&<Quiet busy={busy} onPress={onToday}>Back to Today</Quiet>}
   </View>;
 }
@@ -136,11 +138,11 @@ const s=StyleSheet.create({
   flex:{flex:1},row:{flexDirection:'row',alignItems:'center'},pressed:{opacity:0.65},
   label,note,center:{textAlign:'center'},home:{marginHorizontal:2,marginTop:-8},
   back:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',backgroundColor:pale},
-  name:{...label,fontSize:22,lineHeight:29,marginTop:49,marginHorizontal:2},
-  intro:{...label,color:soft,marginTop:38,marginHorizontal:2},
-  links:{marginHorizontal:10,marginTop:61},
-  destination:{flexDirection:'row',alignItems:'center',gap:12,minHeight:82,paddingTop:22,paddingBottom:10,borderBottomColor:rule,borderBottomWidth:1},
-  subtitle:{marginTop:3},return:{marginTop:67},tight:{marginTop:22},
+  name:{...label,fontFamily:'Newsreader',fontSize:24,lineHeight:32,marginTop:32,marginHorizontal:2},
+  intro:{...label,color:soft,marginTop:9,marginHorizontal:2},
+  links:{marginHorizontal:2,marginTop:23},
+  destination:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,paddingVertical:14,borderBottomColor:rule,borderBottomWidth:1},
+  subtitle:{marginTop:3},return:{marginTop:34},tight:{marginTop:22},
   action:{...label,fontSize:16,lineHeight:23,color:blue,textAlign:'center'},
   button:{backgroundColor:pale,justifyContent:'center',alignItems:'center',paddingVertical:13,paddingHorizontal:12,minHeight:54,borderRadius:27},
   inbox:{flexGrow:1,backgroundColor:'#F4F5FB',marginHorizontal:-20,marginTop:-14,marginBottom:-24,paddingHorizontal:22,paddingBottom:24},
@@ -150,7 +152,8 @@ const s=StyleSheet.create({
   badge:{width:44,height:44,borderRadius:22,backgroundColor:'#DBF4EB',alignItems:'center',justifyContent:'center'},
   account:{backgroundColor:'#E9E9FF'},artist:{...label,color:'#4A5978',marginTop:5},
   date:{...note,fontSize:13,marginTop:6},more:{minHeight:48,justifyContent:'center',marginTop:15},
-  empty:{alignItems:'center',paddingHorizontal:8,marginTop:70},
-  emptyTitle:{...label,fontSize:19,lineHeight:26,marginTop:26,textAlign:'center'},
-  explanation:{...label,color:soft,textAlign:'center',marginTop:18,marginBottom:30,paddingHorizontal:12}
+  headphones:{width:60,height:60,borderRadius:30,alignItems:'center',justifyContent:'center',backgroundColor:'#E8EBFF'},
+  empty:{alignItems:'center',paddingHorizontal:10,marginTop:48},
+  emptyTitle:{...label,fontSize:19,lineHeight:26,marginTop:16,textAlign:'center'},
+  explanation:{...label,color:soft,textAlign:'center',marginTop:10,marginBottom:23,paddingHorizontal:12}
 });

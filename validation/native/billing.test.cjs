@@ -60,10 +60,12 @@ test('Free comparison and Pro feature details never start purchases or claim a r
   await tap('Plan and billing');
   await tap('Plan details');
   for(const feature of ['Promises Free','30 days','All days','140','2,000','Text or voice','Recaps'])has(feature);
+  assert.match(screen(),/Check-in Text or voice Text or voice/);
   await tap('Explore Promises Pro');
   has('Revisit any day');
   has('Write a longer reflection');
-  has('Check in by voice');
+  has('Read the full chapter');
+  assert.doesNotMatch(screen(),/check in by voice|voice check-in|upgrade for voice/i);
   assert.doesNotMatch(screen(),/checkout|continue to google play|99999|stripe|restor|unrelated/i);
   await tap('Compare with Free');
   has('Promises Free');

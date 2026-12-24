@@ -55,7 +55,7 @@ test('signed mobile check-in uses an existing custom label only after opt-in',as
   await app.tap('Check in');await app.tap('Type it out');
   await app.input('my lavender garden');
   await app.tap('Find my feeling');
-  app.has('Sad');
+  app.has('Does this feel right?'); app.has('Sad');
   assert.ok(!JSON.stringify(app.calls).includes('my lavender garden'));
 });
 
@@ -68,5 +68,5 @@ test('signed mobile check-in leaves the ranking unchanged with personalisation o
   await app.tap('Check in');await app.tap('Type it out');
   await app.input('my lavender garden');
   await app.tap('Find my feeling');
-  assert.ok(!app.screen().includes('Sad'));
+  app.has('Name it in your words');assert.ok(!app.screen().includes('Does this feel right?'));
 });

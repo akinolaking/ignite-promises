@@ -1,7 +1,7 @@
 import {sansFamily} from './typography';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  Alert, BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable,
+  BackHandler, KeyboardAvoidingView, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -9,7 +9,6 @@ import {StatusBar} from 'expo-status-bar';
 import {Glyph} from './Glyph';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {SvgXml} from 'react-native-svg';
-import {publicPage} from './release.mjs';
 import {authIssue, canAuthenticate, registrationAge, startEntryAuth} from './arrivalRoute.mjs';
 import {googleMark} from './googleMark.mjs';
 
@@ -63,7 +62,7 @@ function Introduction({step, change, signIn}) {
     <View style={[s.row,s.introTop]}>
       <View style={s.row} accessible accessibilityLabel={`Introduction ${step+1} of 3`}>
         {[0,1,2].map(i=><View key={i} style={[s.track,{backgroundColor:
-          i<=step?(light?blue:foreground):light?rule:'#868DF1'}]}/>)}
+          i===step?(light?blue:foreground):light?rule:step===0?'#969DF6':'#4D536E',width:i===step?36:14}]}/>)}
       </View>
       {step<2&&<Pressable accessibilityRole="button" style={s.skip} onPress={signIn}>
         <Text style={[s.text,{color:foreground}]}>Skip</Text>
@@ -72,8 +71,8 @@ function Introduction({step, change, signIn}) {
     <View style={s.introText} onTouchStart={e=>{touchStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};}}
       onTouchEnd={swipe} onTouchCancel={()=>{touchStart.current=null;}}>
       <View accessible accessibilityRole="header" accessibilityLiveRegion="polite">
-        {step===0?<>{line('Welcome to',23,32,-0.8)}{line('Promises.',55,68,-2.4,true)}</>:
-          step===1?<>{line('Track your feelings.',30,42,-1.2)}{line('See what changes.',33,44,-1.8,true,blue)}</>:
+        {step===0?<>{line('Welcome to',19,31,-0.45)}{line('Promises.',48,62,-1.8,true)}</>:
+          step===1?<>{line('Track your feelings.',25,36,-0.9)}{line('See what changes.',32,43,-1.1,true,blue)}</>:
           <>{line('Find comfort in',24,35,-0.9)}{line('God’s promises',32,43,-1.1,true,'#B6BEFF')}
             {line('through Scripture,',24,33,-0.9)}{line('prayer and music.',24,33,-0.9)}</>}
       </View>
@@ -92,51 +91,10 @@ function Introduction({step, change, signIn}) {
   </>;
 }
 
-const noticeSections = {
-  terms: [
-    ['Using Promises','Promises is a Christian reflection and worship app. This pilot is for invited testers. Use sample entries and keep your account secure. Features may change or be unavailable.'],
-    ['Looking out for others','Respect other participants. Do not harass, pressure or impersonate anyone. Keep other people’s information private. Ask permission before recording anyone and only share media you have the right to use.'],
-    ['', 'Use Report to flag a prayer. You can ask for another review. Abusive behaviour can lead to restricted access.'],
-    ['Payments during the pilot','Use test payment details only. A test checkout does not create a paid subscription.'],
-  ],
-  privacy: [
-    ['What you save','When you save to Journey, we keep the date, confirmed feelings, Scripture reference and translation, prayer, source and reflection. We leave out the original draft and voice transcript.'],
-    ['Your choices','We record the version and time of your agreement and privacy acknowledgement. Training is optional and only applies to examples you separately submit for review.'],
-    ['Who sees what','Partners see your chosen name and only the feelings you share. Clerk handles sign-in. Neon stores account and session records.'],
-    ['', 'You can export or remove entries in Journey. Clearing entries leaves support requests and consent records in place.'],
-  ],
-};
-
-function Notice({section, account, back}) {
-  const url = publicPage(account.base,'/web/operations-notices.html#'+section);
-  const openFull = ()=>Linking.openURL(url).catch(()=>Alert.alert('Couldn’t open the notice. Please try again.'));
-  return <>
-    <Header title={section==='terms'?'Terms and Conditions':'Privacy and data use'} back={back}/>
-    <Text style={[s.small,s.soft,{marginTop:34}]}>Key points  ·  14 December 2026</Text>
-    {noticeSections[section].map(([title,copy],i)=>
-      <View key={i} style={{marginTop:title?24:15}}>
-        {!!title&&<Text accessibilityRole="header" style={s.heading}>{title}</Text>}
-        <Text selectable style={[s.body,s.soft,title&&{marginTop:12}]}>{copy}</Text>
-      </View>
-    )}
-    <View style={{flexGrow:1,minHeight:16}}/>
-    {!!url&&<Button label={section==='terms'?'Read the full Terms':'Read the full privacy notice'}
-      press={openFull} kind="bare"/>}
-    <Button label="Done" press={back} kind="quiet"/>
-  </>;
-}
-
-export function ArrivalConsent({account,version,terms,privacy,setTerms,setPrivacy,saving,save}) {
-  const [open,setOpen] = useState('');
-  useEffect(()=>{
-    if (!open) return;
-    const handler=BackHandler.addEventListener('hardwareBackPress',()=>{setOpen('');return true;});
-    return ()=>handler.remove();
-  },[open]);
-  if (open) return <Notice section={open} account={account} back={()=>setOpen('')}/>;
+export function ArrivalConsent({onOpenNotice,version,terms,privacy,setTerms,setPrivacy,saving,save}) {
   function acknowledgement(section,title,label,checked,change) {
     return <View style={s.acknowledgement}>
-      <Pressable accessibilityRole="link" disabled={saving} onPress={()=>setOpen(section)}
+      <Pressable accessibilityRole="link" disabled={saving||!onOpenNotice} onPress={()=>onOpenNotice(section)}
         style={state=>[s.noticeLink,action(state)]}>
         <Text style={[s.text,s.flex,s.blue]}>{title}</Text>
         <MaterialIcons name="chevron-right" size={22} color={blue}/>
@@ -184,6 +142,7 @@ const errors = {
   cancelled:'Sign-in wasn’t completed. Try again or use email.',
   failed:'We couldn’t connect to your account. Check your connection and try again.',
   unavailable:'Sign-in isn’t available right now.',
+  googleRetry:'Google couldn’t finish signing you in. Try again or use your email address.',
 };
 
 function Problem({issue}) {
@@ -296,7 +255,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
     const handler=BackHandler.addEventListener('hardwareBackPress',()=>{goBack();return true;});
     return ()=>handler.remove();
   });
-  async function run(work) {
+  async function run(work,provider) {
     if (busy||sending.current) return;
     if (!available) return setIssue('unavailable');
     if (returnPage.current) return setIssue('pending');
@@ -304,7 +263,10 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
     setBusy(true);
     clear();
     try {await work();}
-    catch (error) {if(active.current)setIssue(authIssue(error));}
+    catch (error) {
+      const reason=authIssue(error);
+      if(active.current)setIssue(provider==='google'&&reason==='additional'?'googleRetry':reason);
+    }
     finally {
       sending.current=false;
       if (active.current) setBusy(false);
@@ -313,7 +275,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
   useEffect(()=>{
     if(!account.auth?.resumeGoogle)return;
     const pending=account.auth.resumeGoogle();
-    if(pending)void run(async()=>{const result=await pending;if(result)await finish(result);});
+    if(pending)void run(async()=>{const result=await pending;if(result)await finish(result);},'google');
   },[]);
   function checkAge() {
     if (registrationAge(age)) return true;
@@ -332,11 +294,11 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
   }
   function start(provider) {
     if (creating&&!checkAge()) return;
-    if (!account.auth) return setIssue('additional');
-    if (provider==='google'||provider==='browser') return run(async()=>{
-      const result=await account.auth.google(provider==='browser');
+    if (!account.auth) return setIssue(provider==='google'?'googleRetry':'additional');
+    if (provider==='google') return run(async()=>{
+      const result=await account.auth.google();
       await finish(result);
-    });
+    },'google');
     const address=email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setIssue('invalidEmail');
     return run(async()=>{
@@ -379,7 +341,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
     <Header back={goBack} disabled={busy}/>
     {challenge?.setPassword ? <PasswordStep {...{busy,issue,clear,change}} submit={submitPassword}/> :
       challenge ? <Verify {...{challenge,creating,email,busy,change,verify,resend,issue,clear,code,setCode,deadline}}/> : <>
-      <Text style={[s.title,{marginTop:google?48:creating?36:80}]} accessibilityRole="header">
+      <Text style={[s.title,{marginTop:google?42:creating?32:58}]} accessibilityRole="header">
         {google?'Finish joining':creating?'Create an account':'Welcome back'}
       </Text>
       {google?<View style={{marginTop:18}}>
@@ -409,11 +371,9 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
         <View style={s.spring}/>
         <Button kind="bare" label="Use another account" disabled={busy} press={()=>reset()}/>
       </>:<>
-        <View style={{marginTop:creating?44:49}}>
+        <View style={{marginTop:creating?28:38}}>
           <Button kind="google" label="Continue with Google" icon={<SvgXml width={24} height={24} xml={googleMark}/>}
             disabled={busy||!available} press={()=>start('google')}/>
-          {account.auth?.browserAvailable&&['cancelled','failed','additional'].includes(issue)&&
-            <Button kind="bare" label="Try Google in your browser" disabled={busy||!available} press={()=>start('browser')}/>}
         </View>
         <View style={[s.row,s.or]}>
           <View style={s.rule}/><Text style={[s.small,s.soft]}>or</Text><View style={s.rule}/>
@@ -464,7 +424,7 @@ export function Registration({mode='signup', ...props}) {
   return <EntryFrame><Access mode={mode} busy={busy} setBusy={setBusy} {...props}/></EntryFrame>;
 }
 
-export function Arrival({account,returnPage,initialPage,destination}) {
+export function Arrival({account,returnPage,initialPage,destination,onSignInShown}) {
   const [step,setStep]=useState(initialPage==='login'?3:0);
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
@@ -472,8 +432,12 @@ export function Arrival({account,returnPage,initialPage,destination}) {
     const handler=BackHandler.addEventListener('hardwareBackPress',()=>{setStep(step-1);return true;});
     return ()=>handler.remove();
   },[step]);
+  function signIn(){
+    onSignInShown?.();
+    setStep(3);
+  }
   return <EntryFrame step={step}>
-    {step<3?<Introduction step={step} change={setStep} signIn={()=>setStep(3)}/>:
+    {step<3?<Introduction step={step} change={setStep} signIn={signIn}/>:
       <Access account={account} returnPage={returnPage} mode="login" back={()=>setStep(2)}
         busy={busy} setBusy={setBusy} destination={destination}/>}
   </EntryFrame>;
@@ -498,7 +462,7 @@ const s = StyleSheet.create({
   button:{flexDirection:'row',gap:12,minHeight:55,borderRadius:28,alignItems:'center',justifyContent:'center',
     paddingHorizontal:15,paddingVertical:12},
   primary:{backgroundColor:blue},quiet:{backgroundColor:pale},bare:{backgroundColor:'transparent'},
-  google:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#BFC4CE'},
+  google:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:rule,elevation:2,shadowColor:ink,shadowOpacity:.09,shadowOffset:{width:0,height:3},shadowRadius:7},
   off:{opacity:0.56},
   header:{flexDirection:'row',alignItems:'center',marginTop:18,minHeight:44},
   circle:{height:44,width:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:pale},
@@ -507,13 +471,14 @@ const s = StyleSheet.create({
   agreement:{flexDirection:'row',alignItems:'center',minHeight:53,gap:12,paddingVertical:8},
   consentAside:{flexDirection:'row',alignItems:'flex-start',gap:16,marginVertical:28},
   introTop:{justifyContent:'space-between',marginTop:15,minHeight:46},
-  track:{height:3,width:30,borderRadius:2,marginRight:6},
+  track:{height:4,borderRadius:2,marginRight:6},
   skip:{minHeight:44,minWidth:60,alignItems:'flex-end',justifyContent:'center'},
-  introText:{flexGrow:1,minHeight:210,justifyContent:'center',paddingTop:16,paddingBottom:99},
-  introBottom:{justifyContent:'space-between'},
+  introText:{flexGrow:1,minHeight:210,justifyContent:'center',paddingTop:24,paddingBottom:58},
+  introBottom:{justifyContent:'space-between',flexWrap:'wrap',gap:10},
   back:{minHeight:48,gap:9},
-  advance:{borderRadius:28,gap:18,minHeight:56,minWidth:142,justifyContent:'center',paddingHorizontal:15},
-  or:{height:70,gap:20},
+  advance:{borderRadius:28,gap:16,minHeight:56,minWidth:142,justifyContent:'center',paddingHorizontal:17,
+    elevation:3,shadowColor:ink,shadowOpacity:.12,shadowOffset:{width:0,height:4},shadowRadius:9},
+  or:{minHeight:60,gap:18},
   rule:{flex:1,height:1,backgroundColor:rule},
   field:{marginTop:9,minHeight:54,borderRadius:15,borderWidth:1,borderColor:'#C9CFDB',paddingHorizontal:17},
   age:{paddingVertical:12},

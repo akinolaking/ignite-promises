@@ -71,7 +71,8 @@ function backend({paid=true,accepted=true}={}) {
 const capture=()=>({started:0,stopped:0,requests:0,permission(){this.requests++;return {granted:false};}});
 const liveActions=app=>app.calls.filter(row=>row.url==='/v1/live').map(row=>row.body.action);
 async function listen(app,title) {
-  await app.tap('Music');app.has('Promises music');
+  await app.tap('Music');app.has('Music for gatherings');
+  if (title==='In the quiet') return app.tap('Select queued song '+title);
   await app.tap('Choose '+title);
 }
 async function play(app,title) {
@@ -91,31 +92,32 @@ async function play(app,title) {
 test('Listen keeps queue, source, instrumental preview and prayer on the correct back stack',async t=>{
   const app=await mountMember(t,{environment:release,platform:'android'});
   await app.tap('Music');await app.back();app.has('How are you feeling?');
-  await listen(app,'Way Maker');app.has('Sinach');
-  await app.tap('Music queue');await app.tap('Back');app.has('Go Live');app.has('Way Maker');
-  await app.tap('Go Live');app.has('This Spotify track stays on your phone');
+  await listen(app,'In the quiet');app.has('Promises · Instrumental');
+  await app.tap('Music queue');await app.tap('Back');app.has('Go Live');app.has('In the quiet');
+  await app.tap('Go Live');app.has('Your private queue stays on this phone');
   await app.tap('Promises music');app.has('Use Still waters');
   await app.back();app.has('What will people hear?');
-  await app.tap('Keep listening privately');app.has('Way Maker');
+  await app.tap('Keep listening privately');app.has('In the quiet');
   await app.tap('Pray');app.has('Psalm 46:1');
-  await app.tap('Back');app.has('Way Maker');app.has('Go Live');
+  await app.tap('Back');app.has('In the quiet');app.has('Go Live');
   await app.tap('Minimise');app.has('How are you feeling?');
-  await app.tap('Open Way Maker by Sinach');
+  await app.tap('Open In the quiet by Promises');
   assert.deepEqual(app.links,[]);
-  await app.tap('Play Way Maker in Spotify');
-  assert.deepEqual(app.links,['https://open.spotify.com/track/4jJ0CynHMdzrgK5IOVMX08']);
+  assert.deepEqual(app.deckEvents,[]);
+  await app.tap('Play In the quiet');app.has('Now playing');
+  assert.deepEqual(app.links,[]);assert.doesNotMatch(app.screen(),/Spotify/);
   assert.deepEqual(app.calls.map(r=>r.url),['/v1/me','/v1/operations']);
-  assert.deepEqual(app.shares,[]);assert.deepEqual(app.deckEvents,[]);
+  assert.deepEqual(app.shares,[]);assert.deepEqual(app.deckEvents,['play']);
 });
 
-test('a member going offline keeps local listening and Scripture but cannot use Spotify or host',async t=>{
+test('a member going offline keeps local listening and Scripture and cannot host',async t=>{
   const app=await mountMember(t,{environment:release,platform:'android'});
   await app.setOnline(false);
-  await listen(app,'Still');app.has('Choose offline music');
+  await listen(app,'In the quiet');app.has('In the quiet');
   await app.tap('Go Live');await app.tap('Microphone');
   assert.match(app.alerts.at(-1).title,/offline/i);
   await app.tap('Keep listening privately');
-  await app.tap('Choose offline music');await app.tap('Choose Rest');
+  await app.tap('Music queue');await app.tap('Choose Rest');
   await play(app,'Rest');await app.tap('Go live with music');
   assert.equal(app.alerts.length,2);assert.match(app.alerts.at(-1).title,/offline/i);
   await app.tap('Read Psalm 46');app.has('God is our refuge');
@@ -123,9 +125,9 @@ test('a member going offline keeps local listening and Scripture but cannot use 
   await app.tap('Pray with this verse');await app.tap('Finish prayer');
   await app.back();app.has('Rest');app.has('Now playing');
   await app.tap('Pause music');app.has('Paused');
-  await app.tap('Next track');app.has('Still');app.has('Choose offline music');
+  assert.ok(app.disabled('Next track'));await app.tap('Previous track');app.has('Lift');
   assert.deepEqual(app.deckEvents.slice(-2),['release','delete']);
-  await app.setOnline(true);app.has('Open in Spotify');
+  await app.setOnline(true);app.has('Lift');assert.doesNotMatch(app.screen(),/Spotify/);
   assert.deepEqual(app.calls.map(r=>r.url),['/v1/me','/v1/operations']);
   assert.deepEqual(app.authLaunches,[]);assert.deepEqual(app.links,[]);
 });
@@ -133,7 +135,7 @@ test('a member going offline keeps local listening and Scripture but cannot use 
 test('an offline launch and cancelled sign-in keep listening and hosting locked after reconnecting',async t=>{
   const app=await mount(t,{environment:release,configured:true,authLoaded:false,online:false,respond:backend()});
   const locked=()=>{
-    assert.doesNotMatch(app.screen(),/Promises music|How are you feeling|Go Live|Open in Spotify|Music queue/i);
+    assert.doesNotMatch(app.screen(),/Play this queue|How are you feeling|Go Live|Music for gatherings|Music queue/i);
     assert.deepEqual(app.calls,[]);assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
   };
   locked();
@@ -176,7 +178,7 @@ test('signed-in listening passes the active instrumental into a gathering withou
 test('a free host gets no instrumental share control despite an available phone relay',async t=>{
   const audioCapture=capture();
   const app=await mount(t,{environment:release,signedIn:true,respond:backend({paid:false}),audioCapture});
-  await listen(app,'Still');await app.tap('Go Live');
+  await listen(app,'In the quiet');await app.tap('Go Live');
   await app.tap('Promises music');await app.tap('Use Still waters');
   await app.input(room.title);await app.tap('Start session');
   app.has('A Pro account is required to share music');
@@ -191,9 +193,9 @@ test('a new member must sign in and accept the terms before choosing an encoder,
   await app.tap('Continue with Google');
   assert.equal(app.authLaunches.length,1);assert.deepEqual(app.calls,[]);
   await app.changeIdentity('Ada');app.has('Before you begin');
-  assert.doesNotMatch(app.screen(),/Promises music|Go Live|Connect an encoder/i);
+  assert.doesNotMatch(app.screen(),/Play this queue|Go Live|Connect an encoder/i);
   await app.tap('I accept the terms');await app.tap('I’ve read');await app.tap('Continue');
-  await listen(app,'Still');await app.tap('Go Live');await app.tap('Connect an encoder');
+  await listen(app,'In the quiet');await app.tap('Go Live');await app.tap('Connect an encoder');
   app.has('Connect your encoder after creating the room');
   assert.deepEqual(liveActions(app),[]);
   await app.back();app.has('Your gatherings');await app.back();app.has('Go Live');
@@ -248,7 +250,7 @@ test('signing out during host setup clears the active instrumental before a diff
 
 test('returning from host setup never displays a Promises instrumental as a Spotify recording',async t=>{
   const app=await mount(t,{environment:release,signedIn:true,respond:backend()});
-  await listen(app,'Way Maker');await app.tap('Go Live');
+  await listen(app,'In the quiet');await app.tap('Go Live');
   await app.tap('Promises music');await app.tap('Use Still waters');
   await app.tap('Back to gatherings');app.has('Your gatherings');await app.back();
   app.has('Still waters');app.has('Go live with music');app.has('Paused');
@@ -256,52 +258,45 @@ test('returning from host setup never displays a Promises instrumental as a Spot
   assert.deepEqual(liveActions(app),['rooms']);assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
 });
 
-test('a free member builds a capped list and opens each verified Spotify link explicitly, even after returning',async t=>{
-  const {localMedia,readings}=require('../../modules/recommendations/index.mjs');
-  let lookups=0;
-  const base=backend({paid:false});
-  const app=await mount(t,{environment:release,signedIn:true,platform:'android',respond:req=>{
-    if(!req.url.startsWith('/v1/media?'))return base(req);
-    const {url,method,body,headers}=req;
-    assert.equal(method,'GET');assert.equal(body,undefined);assert.equal(headers.authorization,undefined);
-    const key=/^\/v1\/media\?id=([a-z0-9-]+)$/.exec(url)?.[1];
-    const row=readings.find(entry=>entry.key===key);
-    assert.ok(row);
-    return Response.json({...localMedia(row),sources:{music:'spotify'},durationMs:450000,
-      spotifyUrl:'https://open.spotify.com/track/'+String(++lookups).padStart(22,'0')});
-  }});
-  await app.tap('Music');assert.equal(lookups,0);
-  await app.tap('Build my queue');
-  app.has('15:00 · 2 songs');assert.deepEqual(app.links,[]);
-  await app.tap('Select queued song Still');
-  assert.ok(app.disabled('Previous track'));app.has('1 of 2');
-  await app.tap('Next track');app.has('2 of 2');assert.ok(app.disabled('Next track'));
-  assert.deepEqual(app.links,[]);
-  await app.tap('Open in Spotify');
-  assert.deepEqual(app.links,['https://open.spotify.com/track/'+'2'.padStart(22,'0')]);
-  const start=lookups;
-  await app.tap('Minimise');await app.tap('Music');
-  app.has('15:00 · 2 songs');assert.equal(lookups,start);
-  await app.setOnline(false);assert.doesNotMatch(app.screen(),/15:00|Build my queue/);
-  await app.setOnline(true);app.has('15:00 · 2 songs');assert.deepEqual(app.deckEvents,[]);
+const {originals,forMoment,clock}=require('../../mobile/soundtrack.mjs');
+function checkQueue(app,tracks) {
+  const ms=tracks.reduce((sum,row)=>sum+row.durationMs,0);
+  assert.ok(tracks.length>=2&&ms<=900000);
+  assert.equal(new Set(tracks.map(t=>t.key)).size,tracks.length);
+  app.has(tracks.length+' songs · '+clock(ms/1000)+' · Available offline');
+  tracks.forEach(t=>app.has(t.title));
+  assert.doesNotMatch(app.screen(),/Spotify|https?:/i);
+}
+
+test('a free member plays a capped in-app queue across offline and online sessions',async t=>{
+  const app=await mount(t,{environment:release,signedIn:true,platform:'android',respond:backend({paid:false})});
+  const queue=forMoment(null);
+  await app.tap('Music');checkQueue(app,queue);
+  assert.deepEqual(app.deckEvents,[]);
+  await app.setOnline(false);checkQueue(app,queue);
+  await app.tap('Play this queue');
+  app.has(queue[0].title);app.has('Now playing');
+  assert.ok(app.disabled('Previous track'));
+  await app.tap('Next track');app.has(queue[1].title);app.has('Now playing');
+  assert.deepEqual(app.deckEvents,['play','pause','release','play']);
+  await app.tap('Minimise');await app.tap('Music');checkQueue(app,queue);
+  await app.setOnline(true);checkQueue(app,queue);
+  await app.tap('Back');await app.tap('Open '+queue[1].title+' by Promises');
+  app.has('Now playing');app.has(queue[1].title);
+  for(const item of queue.slice(2)){
+    await app.tap('Next track');app.has(item.title);app.has('Now playing');
+  }
+  assert.ok(app.disabled('Next track'));
+  assert.deepEqual(app.links,[]);assert.ok(!app.calls.some(r=>r.url.startsWith('/v1/media')));
 });
 
 test('a signed-in listening list starts from the saved passage, hides prayer text and clears on account change',async t=>{
-  const {localMedia,readings}=require('../../modules/recommendations/index.mjs');
+  const {readings}=require('../../modules/recommendations/index.mjs');
   const base=backend(),row=readings.find(r=>r.key==='grateful');
   const when=new Date();when.setMinutes(when.getMinutes()-when.getTimezoneOffset());
   const today=when.toISOString().slice(0,10);
   let first=true;
-  const queries=[];
   const app=await mount(t,{environment:release,signedIn:true,platform:'android',respond:async req=>{
-    if(req.url.startsWith('/v1/media?')){
-      const key=/^\/v1\/media\?id=([a-z0-9-]+)$/.exec(req.url)?.[1];
-      assert.equal(req.headers.authorization,undefined);
-      assert.equal(req.body,undefined);
-      queries.push(key);
-      return Response.json({...localMedia(readings.find(r=>r.key===key)),sources:{music:'spotify'},
-        spotifyUrl:'https://open.spotify.com/track/'+String(queries.length).padStart(22,'0'),durationMs:300000});
-    }
     const result=base(req);
     if(first&&req.url==='/v1/me'){
       first=false;
@@ -310,23 +305,98 @@ test('a signed-in listening list starts from the saved passage, hides prayer tex
     }
     return result;
   }});
-  await app.tap('Music');app.has('For this moment');await app.tap('Build my queue');
-  assert.equal(queries[0],row.key);app.has('15:00 · 3 songs');
-  await app.tap('Select queued song Gratitude');app.has('1 of 3');app.has('Read Psalm 107');
+  const queue=forMoment({moodIds:[row.id],ref:row.ref});
+  await app.tap('Music');app.has('For this moment');checkQueue(app,queue);
+  await app.tap('Select queued song '+queue[0].title);app.has('Read Psalm 107');
   assert.doesNotMatch(app.screen(),/Keep these words private/);
-  await app.changeIdentity('Sam');await app.tap('Music');app.has('Build my queue');
-  assert.doesNotMatch(app.screen(),/15:00|Keep these words private/);
+  await app.tap('Play '+queue[0].title);app.has('Now playing');
+  await app.changeIdentity('Sam');await app.tap('Music');app.has('A quiet pause');
+  assert.deepEqual(app.deckEvents.slice(-2),['pause','release']);
+  assert.doesNotMatch(app.screen(),/For this moment|Keep these words private/);
   assert.deepEqual(app.links,[]);
 });
 
-test('searching the full library and choosing the private player never starts audio or opens Spotify without a tap',async t=>{
+test('library search, player selection and private files stay in Promises and only play on request',async t=>{
   const app=await mountMember(t,{environment:release,platform:'android'});
-  await app.tap('Music');await app.tap('Browse all 38 songs');
-  await app.input('Jireh');
-  app.has('Jireh');assert.doesNotMatch(app.screen(),/Way Maker/);
-  await app.tap('Choose Jireh');assert.equal(app.disabled('Play Jireh in Spotify'),false);
-  assert.deepEqual(app.links,[]);
+  assert.ok(originals.length>32);
+  await app.tap('Music');await app.tap('Browse all '+originals.length+' songs');
+  await app.input('Grace for today');
+  app.has('Grace for today');assert.doesNotMatch(app.screen(),/In the quiet/);
+  await app.tap('Choose Grace for today');assert.equal(app.disabled('Play Grace for today'),false);
+  assert.ok(app.disabled('Next track'));
+  assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
+  await app.tap('Play Grace for today');app.has('Now playing');
   await app.tap('Music queue');await app.tap('Play from this phone');app.has('Choose audio files');
+  assert.deepEqual(app.deckEvents,['play','pause','release']);
   await app.back();app.has('Music queue');
   assert.deepEqual(app.links,[]);
+});
+
+test('a private queue is retired before selecting a gathering instrumental and no track is shared automatically', async t=>{
+  const audioCapture=capture();
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend(),audioCapture});
+  await app.tap('Music');await app.tap('Play this queue');app.has('Now playing');
+  await app.tap('Go Live');app.has('Your private queue stays on this phone');
+  await app.tap('Promises music');await app.tap('Use Still waters');
+  assert.deepEqual(app.deckEvents,['play','pause','release']);
+  assert.deepEqual(liveActions(app),[]);
+  await app.input(room.title);await app.tap('Start session');
+  app.has('Play Still waters');assert.ok(app.disabled(broadcast));
+  assert.deepEqual(liveActions(app),['create','roleInfo']);
+  assert.equal(audioCapture.requests,0);
+  await app.tap('Back to music');app.has('Still waters');app.has('Paused');
+  assert.deepEqual(app.links,[]);
+});
+
+
+test('a pause from the in-app player permits resume without restarting the track',async t=>{
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend()});
+  await app.tap('Music');await app.tap('Play this queue');app.has('Now playing');
+  await app.tap('Pause music');
+  const title=forMoment(null)[0].title;
+  assert.equal(app.disabled('Play '+title),false);
+  await app.tap('Play '+title);app.has('Now playing');
+  assert.deepEqual(app.deckEvents,['play','pause','play']);
+  assert.deepEqual(app.links,[]);
+});
+
+test('choosing a later song keeps access to earlier items once playback begins',async t=>{
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend()});
+  const queue=forMoment(null);
+  await app.tap('Music');await app.tap('Select queued song '+queue[2].title);
+  await app.tap('Play '+queue[2].title);app.has('Now playing');
+  assert.equal(app.disabled('Previous track'),false);
+  await app.tap('Previous track');app.has(queue[1].title);app.has('Now playing');
+  await app.tap('Previous track');app.has(queue[0].title);app.has('Now playing');
+  assert.equal(app.disabled('Previous track'),true);
+  assert.deepEqual(app.links,[]);
+});
+
+test('opening an earlier original from Journey stops the current song and keeps the selected title',async t=>{
+  const app=await mount(t,{environment:release,signedIn:true,respond:backend()});
+  await app.tap('Music');await app.tap('Play this queue');
+  const [first,second]=forMoment(null);
+  await app.tap('Next track');app.has(second.title);app.has('Now playing');
+  await app.tap('Minimise');await app.tap('Journey');await app.tap('History');await app.tap('Music');
+  await app.tap('Listen to '+first.title+' by Promises');
+  app.has(first.title);
+  assert.deepEqual(app.deckEvents.slice(-2),['pause','release']);
+  await app.tap('Minimise');app.has('History');
+  await app.link('ignitepromises://widget/player');app.has(first.title);
+  assert.deepEqual(app.links,[]);
+});
+
+test('each saved passage reopens a stable queue within 15 minutes and the full catalogue is reachable',()=>{
+  const {readings}=require('../../modules/recommendations/index.mjs');
+  const found=new Set();
+  for (const row of readings) {
+    const moment={moodIds:[row.id],ref:row.ref};
+    const queue=forMoment(moment);
+    assert.deepEqual(queue,forMoment({...moment,prayer:'Private text'}));
+    assert.ok(queue.length>1);
+    assert.equal(new Set(queue.map(t=>t.key)).size,queue.length);
+    assert.ok(queue.reduce((total,t)=>total+t.durationMs,0)<=900000);
+    queue.forEach(t=>found.add(t.key));
+  }
+  assert.deepEqual(found,new Set(originals.map(t=>t.key)));
 });

@@ -27,7 +27,7 @@ function loadScreen(name, mocks, fetch, config=env) {
   const mod = {};
   compiled.get(name)(id => {
     if(id==='expo-network'&&!mocks[id])return {};
-    if(id==='@clerk/expo/google')return {useSignInWithGoogle:()=>({})};
+    if(id==='@clerk/expo/google'&&!mocks[id])return {useSignInWithGoogle:()=>({})};
     if(id==='@clerk/expo/resource-cache')return {resourceCache:()=>({})};
     if(id==='@clerk/expo'&&mocks[id])return {useClerk:()=>null,...mocks[id]};
     if((id==='expo-secure-store'||id==='expo-web-browser')&&!mocks[id])return {};
@@ -35,13 +35,14 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
-    if (['./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (id.endsWith('.m4a'))return 123;
+    if (['./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
 }
 
-async function mount(t, { environment, testingHost=false, authSucceeds=false, signedIn = false, configured = signedIn, authLoaded=true, online=true,
+async function mount(t, { environment, testingHost=false, authSucceeds=false, nativeGoogle, signedIn = false, configured = signedIn, authLoaded=true, online=true,
   platform = 'ios', apiLevel=36, respond, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
   const config=environment|| (testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env);
   const stateListeners = new Set(), networkListeners=new Set(), urlListeners=new Set(), links=[], stored=new Map();
@@ -102,18 +103,20 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, si
     expo: { isRunningInExpoGo: () => !configured },
     '@clerk/expo': {
       useSignIn:()=>({}), useSignUp:()=>({}),
-      useSSO:()=>({startSSOFlow:async options=>{
-        authLaunches.push(options);
-        if(!authSucceeds)return {authSessionResult:{type:'cancel'}};
-        const createdSessionId=session.id;
-        return {createdSessionId,signIn:{createdSessionId,status:'complete'},
-          setActive:async args=>assert.deepEqual(args,{session:createdSessionId})};
-      }}),
+      useClerk:()=>({client:{signIn:{},signUp:{}},session:signedIn?session:null}),
       ClerkProvider: ({ children }) => children,
       useAuth: () => ({ isLoaded: authLoaded, isSignedIn: signedIn, userId: user.id, sessionId: session.id }),
       useSession: () => ({ session: signedIn ? session : null }),
       useUser: () => ({ user: signedIn ? user : null }),
     },
+    '@clerk/expo/google': { useSignInWithGoogle:()=>({startGoogleAuthenticationFlow:async (...args)=>{
+      authLaunches.push({provider:'google',native:true,args});
+      if(nativeGoogle)return nativeGoogle(...args);
+      if(!authSucceeds)return {createdSessionId:null};
+      const createdSessionId=session.id;
+      return {createdSessionId,signIn:{createdSessionId,status:'complete'},
+        setActive:async options=>assert.deepEqual(options,{session:createdSessionId})};
+    }}) },
     '@clerk/expo/hosted-auth': { useHostedAuth: () => ({startHostedAuth:async options=>{authLaunches.push(options);return authSucceeds?{createdSessionId:session.id}:{};}}) },
     '@clerk/expo/token-cache': { tokenCache: {} },
     'expo-network':{
@@ -130,12 +133,12 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, si
     'expo-audio': {
       async setAudioModeAsync(mode){assert.equal(mode.allowsRecording,false);},
       createAudioPlayer(source){
-        assert.match(source.uri,/^memory:\/promises-score-/);
+        if(typeof source!=='number')assert.match(source.uri,/^memory:\/promises-score-/);
         let listener;
-        return {isLoaded:true,isBuffering:false,currentTime:2,playing:false,addListener(name,callback){
+        return {isLoaded:true,isBuffering:false,currentTime:2,playing:false,...(typeof source==='number'?{currentStatus:{isLoaded:true,duration:104},duration:104}:{}),addListener(name,callback){
             assert.equal(name,'playbackStatusUpdate');listener=callback;return {remove:()=>{listener=null;}};
           },
-          setActiveForLockScreen(active,metadata){assert.equal(metadata.title,'Instrumental');},
+          setActiveForLockScreen(active,metadata){assert.ok(metadata.title);},
           clearLockScreenControls(){},remove(){deckEvents.push('release');},
           play(){this.playing=true;deckEvents.push('play');listener?.({isLoaded:true,playing:true,currentTime:2});},
           pause(){this.playing=false;deckEvents.push('pause');listener?.({isLoaded:true,playing:false,currentTime:2});}

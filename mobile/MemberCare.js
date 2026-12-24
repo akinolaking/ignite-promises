@@ -1,12 +1,11 @@
 import {sansFamily} from './typography';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator, Alert, Modal, AppState, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, Alert, Modal, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {SvgXml} from 'react-native-svg';
 import {morning, sprig, receipt, shield} from './careArt.mjs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
 import Feather from '@expo/vector-icons/Feather';
-import {publicPage} from './release.mjs';
 import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
 import {bookmarkKey,withBookmark} from './bookmark.mjs';
@@ -34,22 +33,26 @@ function Check({label,checked,toggle,disabled=false}) {
 
 // Keep this bundled copy in sync with web/operations-notices.html. The native
 // notice tests check every section against the same version, including headings.
-const noticeEdition="Testing programme · 14 December 2026 · Version 2026-12-14.2";
+const noticeEdition="Version 2026-12-14.2";
+const matchesEdition=version=>noticeEdition==='Version '+version;
 const bundledNotices={
   terms:[
-    "Promises is a Christian reflection and worship app. This pilot is for invited testers. Features may change or be unavailable. Use sample entries during testing and keep your account secure.",
+    "Promises is a Christian reflection and worship app for people aged 16 and over. Keep your account secure and never share a sign-in code.",
     "Respect other participants. Do not harass, pressure or impersonate anyone. Do not disclose another person’s information, record participants without permission or share music and other media you have no right to use.",
     "Use Report to flag a prayer. You can request another review. Abusive behaviour may result in restricted access. For help, review requests and questions about your data, contact the Promises team. Keep private entries, passwords and login codes out of email.",
     {address:"onenetservers@gmail.com"},
-    "Payments in this test are simulated. Use only test payment details. A test checkout does not create a paid subscription.",
+    "A checkout preview does not charge you or start a paid subscription. Do not enter real payment details in a preview.",
   ],
   privacy:[
-    "Guest check-ins use the current session. When you choose Save to Journey, we save the date, up to four confirmed feelings, any custom feeling you choose to add, the Scripture reference and translation, the displayed prayer and its source (including your edits), and any reflection you enter. Your original typed draft and voice transcript are not part of that record. Your words can describe sensitive matters, including your faith. Use only sample details in the pilot.",
-    "We store the version and time of your agreement, notice acknowledgement and optional training preference. These records help us honour your choices. Change your training preference under Terms and data.",
+    "Your check-ins can include personal details about your feelings and faith. When you save to Journey, we keep the date, up to four confirmed feelings, any custom feeling you add, the Scripture reference and translation, your prayer and its source, your edits and any reflection you enter. The original typed draft and voice transcript are separate from this record.",
+    "We store the version and time of your agreement, notice acknowledgement and optional training preference. These records help us honour your choices. You can change this preference in Your data choices.",
     "Older entries can be kept after they leave the 30-day Free view. Use the Journey controls to remove saved entries. Export your history before deleting your account. For corrections or deletion support, email the Promises team. Clearing Journey does not erase separate support requests or records of agreement.",
     {address:"onenetservers@gmail.com"},
+    {heading:"On this phone"},
+    "When offline access is on, Promises can keep a copy of your profile, recent Journey entries and a draft on this phone. You can manage these copies under Storage and offline use.",
+    "If you turn on reminders, your phone stores the times you choose. Notifications may appear on your lock screen. They do not include your name, feelings or journal entries. Widgets and playback controls may show reminder times or the title of a track.",
     {heading:"Deleting your account"},
-    "Choose Delete account under You and confirm after a recent sign-in. This permanently removes your journal, profile, requests, consent records, partnerships and hosted sessions. You can also request deletion before accepting new terms. If your sign-in could not be removed, retry deletion. Resolve active subscriptions and hand over staff responsibilities first. Cancel any recurring payments with the provider separately.",
+    "Open Account settings, choose Delete account and confirm after a recent sign-in. This permanently removes your journal, profile, requests, consent records, partnerships and hosted sessions. You can also request deletion before accepting new terms. If your sign-in could not be removed, retry deletion. Resolve active subscriptions and hand over staff responsibilities first. Cancel any recurring payments with the provider separately.",
     "We keep a hash of the account identifier to prevent records from being recreated. Payment receipts and staff audit records can remain under replacement identifiers. Payment providers may keep their own records. Information shared with others, copies outside Promises and backups may remain after deletion.",
     {heading:"Trusted partners"},
     "You can invite someone you trust. Confirm their identity separately before sharing. Your partner sees your chosen name and only the feelings you choose to share. An update lasts up to a day. A seven-day permission still requires you to choose each update. Your journal, original words and voice recordings stay out of partner updates.",
@@ -66,18 +69,15 @@ const bundledNotices={
   ],
   ai:[
     "Before a check-in becomes a prayer, an English-language safety check runs on your device. It can miss risks or interrupt a harmless message. The support screen does not contact a minister or emergency service. If anyone may be in immediate danger, contact local emergency services directly.",
-    "Software suggests possible feelings, readings and prayers. It can misread your words or offer an unsuitable suggestion. Review what you share, correct the feeling or choose another option. Check Scripture against the named edition.",
-    "On supported devices voice and classification models can run locally after download. You can use text instead. The training preference is optional. It applies to examples you separately offer for review. A journal entry, prayer request or recording is never automatically submitted for training.",
+    "Promises suggests feelings, Scripture, prayers and music based on your check-in. It can misread your words or offer an unsuitable suggestion. Review what you share, correct the feeling or choose another option. Check Scripture against the named edition.",
+    "On supported phones, Promises can download files to recognise speech and suggest feelings on your device. Voice check-ins need microphone access. You can type instead and review your words before continuing. The training preference is optional. It applies to examples you separately offer for review. A journal entry, prayer request or recording is never automatically submitted for training.",
     "Promises cannot provide medical advice, emergency assistance or continuous pastoral care. Contact someone you trust for personal support. In an emergency, contact your local emergency services.",
   ],
   providers:[
     "Clerk manages sign-in and email verification. If you choose a social sign-in, the selected provider shares the identity details you approve. Vercel hosts the app and APIs. Neon stores account and session records. Model and asset downloads may contact Hugging Face, jsDelivr or Google Fonts. These services may receive technical data such as network addresses.",
-    "Scripture or music lookups may send references or search terms to Bible providers or Spotify. Opening an external service can require a separate account or licence. Availability varies by location and provider. Follow the provider’s terms for listening, copying or sharing content.",
-    "Personal Spotify links open Spotify directly. Where an in-page player is available, it loads only if you choose to allow it. Spotify and its partners may receive your network address, browser details and the chosen track, and may use cookies and similar technologies for playback, analytics and browsing activity. You can decline by leaving the player closed, close it to stop playback, and block or remove cookies in your browser settings. See Spotify’s cookie policy and Spotify’s privacy policy.",
-    {address:"https://www.spotify.com/legal/cookies-policy/"},
-    {address:"https://www.spotify.com/legal/privacy-policy/"},
-    "Spotify is for individual listening. Never feed its playback into a live session, venue sound system or recording.",
-    "Stripe or Paystack may process a test checkout. Do not enter personal payment details. A link to a service does not imply endorsement.",
+    "Scripture searches may send the reference and translation to a Bible provider. Availability depends on the provider and your location.",
+    "Listen to music in Promises or select an audio file from your device. Only share or broadcast music you have permission to use.",
+    "Stripe or Paystack may provide a checkout preview. Do not enter real payment details in a preview. A link to a service does not imply endorsement.",
   ],
 };
 
@@ -91,42 +91,52 @@ function NoticeText({section}) {
   </View>;
 }
 
-export function Notices({account={},additionalOnly=false}) {
-  const [expanded,setExpanded]=useState('');
-  const [failed,setFailed]=useState('');
-  const unavailable=!!account.userId&&!account.sync;
-  const legacy=!!account.userId&&account.sync&&account.operations===false;
-  async function openOnline(section,url) {
-    try{
-      await Linking.openURL(url);
-      setFailed('');setExpanded('');
-    }catch{
-      setFailed(section);setExpanded(section);
-    }
-  }
-  return <View>
-    {unavailable&&<Text style={s.note}>You can still read the notices here.</Text>}
-    {legacy&&<Text style={s.note}>You can read the notices, but you can’t change your data choices right now.</Text>}
-    {Object.entries(labels).map(([section,label])=>{
-      if(additionalOnly&&(section==='terms'||section==='privacy'))return null;
-      const url=account.offline?null:publicPage(account.base,'/web/operations-notices.html#'+section);
-      const local=!url||failed===section;
-      const visible=expanded===section;
-      return <View key={section}>
-        <Pressable accessibilityRole={local?'button':'link'} accessibilityLabel={label}
-          accessibilityState={local?{expanded:visible}:undefined}
-          onPress={()=>local?setExpanded(visible?'':section):openOnline(section,url)} style={s.row}>
-          <Text style={[c.link,s.flex]}>{label}</Text>
-          <Feather name={!local?'arrow-up-right':visible?'chevron-up':'chevron-down'} size={20} color={iris}/>
+function NoticeLinks({open,selected,additionalOnly=false,except}) {
+  return Object.entries(labels).map(([section,label])=>{
+    if(section===except||(additionalOnly&&(section==='terms'||section==='privacy')))return null;
+    return <Pressable key={section} accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{expanded:selected===section}} onPress={()=>open(section)} style={s.row}>
+      <Text style={[c.link,s.flex]}>{label}</Text>
+      <Feather name="chevron-right" size={20} color={iris}/>
+    </Pressable>;
+  });
+}
+
+function NoticeSheet({section,close,children}) {
+  const [related,setRelated]=useState('');
+  const back=()=>related?setRelated(''):close();
+  return <Modal visible animationType="slide" onRequestClose={back}>
+    <SafeAreaView style={s.page}>
+      <View style={s.noticeBar}>
+        <Pressable accessibilityRole="button" accessibilityLabel={related?'Back to '+labels[section]:'Close notice'}
+          onPress={back} style={s.noticeBack}>
+          <Feather name={related?'chevron-left':'x'} size={20} color={iris}/>
+          <Text style={c.link}>{related?'Back':'Close'}</Text>
         </Pressable>
-        {local&&visible&&<>
-          {failed===section&&<Text accessibilityRole="alert" style={s.note}>The online notice couldn’t open. You’re reading the copy included with this app.</Text>}
-          <NoticeText section={section}/>
-          {!!url&&<Action label="Try the online notice again" plain onPress={()=>openOnline(section,url)}/>}
-          <Action label="Close notice" plain onPress={()=>setExpanded('')}/>
-        </>}
-      </View>;
-    })}
+      </View>
+      <ScrollView style={related?s.hidden:s.flex} contentContainerStyle={s.noticeInner}
+        accessibilityElementsHidden={!!related} importantForAccessibility={related?'no-hide-descendants':'auto'}>
+        <Text style={s.title} accessibilityRole="header">{labels[section]}</Text>
+        <NoticeText section={section}/>
+        <Text accessibilityRole="header" style={c.section}>Related notices</Text>
+        <NoticeLinks open={setRelated} selected={related} except={section}/>
+        {children}
+      </ScrollView>
+      {!!related&&<ScrollView key={related} style={s.flex} contentContainerStyle={s.noticeInner}>
+        <Text style={s.title} accessibilityRole="header">{labels[related]}</Text>
+        <NoticeText section={related}/>
+      </ScrollView>}
+    </SafeAreaView>
+  </Modal>;
+}
+
+export function Notices({account={},additionalOnly=false}) {
+  const [section,setSection]=useState('');
+  return <View>
+    {!!account.userId&&!account.sync&&<Text style={s.note}>You can still read the notices here.</Text>}
+    {!!account.userId&&account.sync&&account.operations===false&&<Text style={s.note}>You can read the notices, but you can’t change your data choices right now.</Text>}
+    <NoticeLinks open={setSection} selected={section} additionalOnly={additionalOnly}/>
+    {!!section&&<NoticeSheet section={section} close={()=>setSection('')}/>}
   </View>;
 }
 const deletionErrors={
@@ -198,6 +208,7 @@ export function DeleteAccount({account}) {
 }
 
 function Terms({account,version,previous,onSuccess}) {
+  const [section,setSection]=useState('');
   const [terms,setTerms]=useState(!!previous);
   const [privacy,setPrivacy]=useState(!!previous);
   const [training,setTraining]=useState(previous?.training===true);
@@ -213,10 +224,14 @@ function Terms({account,version,previous,onSuccess}) {
       Alert.alert('Unable to save your choices.','Check your connection and try again.');
     } finally {setSaving(false);}
   }
+  if(!matchesEdition(version))return <Text accessibilityRole="alert" style={s.body}>
+    Update Promises to read the latest notices and change your choices.
+  </Text>;
   if(!previous)return <>
-    <ArrivalConsent account={account} version={version} terms={terms} privacy={privacy}
+    <ArrivalConsent account={account} onOpenNotice={setSection} version={version} terms={terms} privacy={privacy}
       setTerms={setTerms} setPrivacy={setPrivacy} saving={saving} save={save}/>
-    <Notices account={account} additionalOnly/>
+    <NoticeLinks open={setSection} selected={section} additionalOnly/>
+    {!!section&&<NoticeSheet section={section} close={()=>setSection('')}/>}
   </>;
   return <>
     <Text style={s.title} accessibilityRole="header">Your data choices</Text>
@@ -250,7 +265,10 @@ function QuietExit({account}){
 
 export function MemberGate({account,children}) {
   const visible=useDeviceVisible();
-  const [home,setHome]=useState(null);
+  const [storedHome,setHome]=useState(null);
+  const applied=useRef(null);
+  const resume=account.resumeHome?.version?account.resumeHome:null;
+  const home=resume&&resume!==applied.current?resume:storedHome;
   const [confirmed,setConfirmed]=useState(null);
   const [protection,setProtection]=useState(false);
   const [notice,setNotice]=useState('');
@@ -262,16 +280,21 @@ export function MemberGate({account,children}) {
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     if(!account.userId||!account.operations||account.paused||account.fromCache) return;
-    const controller=new AbortController();
     setFailed(false);
+    if(resume&&resume!==applied.current){
+      applied.current=resume;
+      setHome(resume);
+      return;
+    }
+    const controller=new AbortController();
     account.api(path,'GET',undefined,controller.signal).then(result=>{
       if(!result?.version)throw Error('Missing notices');
       if(!controller.signal.aborted)setHome(result);
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
     return ()=>controller.abort();
-  },[account.userId,account.operations,account.api,account.paused,account.fromCache,retry]);
+  },[account.userId,account.operations,account.api,account.paused,account.fromCache,resume,retry]);
   if(!account.userId)return <SafeAreaView style={s.page}><Text style={s.body}>Sign in to continue.</Text></SafeAreaView>;
-  if(account.fromCache&&account.cache?.allowed(account.cacheState)&&noticeEdition.endsWith('Version '+account.cacheState.version)){
+  if(account.fromCache&&account.cache?.allowed(account.cacheState)&&matchesEdition(account.cacheState.version)){
     const {version}=account.cacheState;
     return children({version,consent:{version},workspaces:[]},setHome);
   }
@@ -311,20 +334,23 @@ export function MemberGate({account,children}) {
       if(current()){pending.current=null;setSaving(false);}
     }
   }
+  if(home?.version&&!matchesEdition(home.version)&&(!currentVersion||memberDetails(profile).error)){
+    return <SafeAreaView style={s.page}>
+      <ScrollView contentContainerStyle={s.wrap}>
+        <Text accessibilityRole="header" style={s.title}>Your notices have changed</Text>
+        <Text style={s.body}>Update Promises to read the latest terms and privacy notice before you continue.</Text>
+        <Action label="Sign out" plain onPress={account.signOut}/>
+        <QuietExit account={account}/><DeleteAccount account={account}/>
+      </ScrollView>
+    </SafeAreaView>;
+  }
   if(protection)return <DeviceSetup userId={account.userId} onDone={()=>setProtection(false)}/>;
   if(home?.version&&memberDetails(profile).error)return <>
     <SetupProfile account={account} age={account.setupAge} busy={saving} error={problem}
       onOpenNotice={setNotice} onSubmit={submit}/>
-    {!!notice&&visible&&<Modal visible animationType="slide" onRequestClose={()=>setNotice('')}>
-      <SafeAreaView style={s.page}>
-        <ScrollView contentContainerStyle={s.wrap}>
-          <Text style={s.title} accessibilityRole="header">{labels[notice]}</Text>
-          {noticeEdition.endsWith('Version '+home.version)?<><NoticeText section={notice}/><Notices account={account} additionalOnly/></>:<Notices account={account}/>}
-          <QuietExit account={account}/><DeleteAccount account={account}/>
-        </ScrollView>
-        <Action label="Close notice" plain onPress={()=>setNotice('')}/>
-      </SafeAreaView>
-    </Modal>}
+    {!!notice&&visible&&<NoticeSheet section={notice} close={()=>setNotice('')}>
+      <QuietExit account={account}/><DeleteAccount account={account}/>
+    </NoticeSheet>}
   </>;
   if(currentVersion)return children(home,setHome,confirmed);
   if(!failed&&!home)return <SafeAreaView style={s.page}>
@@ -645,6 +671,10 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   </>;
 }
 const s=StyleSheet.create({
+  noticeBar:{paddingHorizontal:12,borderBottomWidth:1,borderBottomColor:'#EEF0F7',alignItems:'flex-start'},
+  noticeBack:{minHeight:48,flexDirection:'row',gap:6,alignItems:'center',paddingHorizontal:8},
+  noticeInner:{alignSelf:'center',width:'100%',maxWidth:580,paddingHorizontal:24,paddingTop:10,paddingBottom:40},
+  hidden:{display:'none'},
   noticeText:{gap:14,paddingTop:4,paddingBottom:22},
   flex:{flex:1},page:{flex:1,backgroundColor:'#FFF'},wrap:{alignSelf:'center',width:'100%',maxWidth:580,padding:24,gap:16,flexGrow:1,justifyContent:'center'},
   title:{fontFamily:'Newsreader',fontSize:23,lineHeight:30,color:'#121A34',marginVertical:12},

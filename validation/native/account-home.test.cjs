@@ -67,6 +67,26 @@ test('Activity shows only preview metadata in local day order and can reopen the
   assert.equal(feed.text(),'');
 });
 
+test('Activity reopens verified in-app music, ignores unverifiable metadata and leaves private text out',async t=>{
+  const {originals}=require('../../mobile/soundtrack.mjs');
+  const songs=originals.map(track=>({...track,day:localDay(),reflection:'Private reflection'}));
+  assert.ok(songs.length>32);
+  const feed=await view(t,Activity,{musicHistory:[
+    ...songs,{...songs[0],key:'hymn-12345',title:'Unknown title'},
+    {...songs[0],title:'Edited title'}, {...songs[0],artist:'Hidden artist'},
+    {...songs[0],key:'__proto__',title:'Bad key'}
+  ]});
+  const screen=feed.text();
+  assert.doesNotMatch(screen,/Private reflection|Unknown title|Edited title|Hidden artist|Bad key/);
+  for(const track of songs){
+    assert.ok(screen.includes(track.title+' Promises'));
+    await feed.tap('Listen to '+track.title+' by Promises');
+  }
+  assert.deepEqual(feed.calls,songs.map(track=>['Listen',track.key]));
+  await feed.update({account:{...account,expired:true}});
+  assert.equal(feed.text(),'');
+});
+
 test('the empty and offline inbox offer real navigation while hiding stale account alerts',async t=>{
   const feed=await view(t,Activity);
   assert.match(feed.text(),/No activity yet/);
