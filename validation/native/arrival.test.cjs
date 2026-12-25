@@ -415,3 +415,21 @@ for(const [apiLevel,family] of [[25,'sans-serif'],[27,'sans-serif'],[28,'InterRe
     hasLabel('Today’s promise');
   });
 }
+
+for(const [age,online,shown] of [[17,true,false],[undefined,true,false],[26,false,false],[26,true,true]]){
+  test('personal Spotify discovery age '+age+' online '+online,async t=>{
+    const app=await mount(t,{signedIn:true,online,respond:()=>Response.json({
+      profile:{age,name:'Ella'},adFree:true,access:'included',proEnabled:false,history:[],sync:true})});
+    assert.ok(!app.screen().includes('Spotify'));
+    await app.tap('Music');
+    assert.equal(app.screen().includes('Discover on Spotify'),shown);
+    if(!shown)return;
+    await app.tap('Discover on Spotify');app.has('Open in Spotify');
+    const {readings,localMedia}=require('../../modules/recommendations/index.mjs');
+    const track=localMedia(readings[0]);
+    assert.equal(app.links.length,0);
+    await app.tap(track.song);assert.deepEqual(app.links,[track.spotifyUrl]);
+    assert.match(track.spotifyUrl,/^https:\/\/open\.spotify\.com\/(search|track)\//);
+    await app.tap('Back');app.has('Play this queue');
+  });
+}

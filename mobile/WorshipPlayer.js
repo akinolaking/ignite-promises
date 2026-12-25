@@ -106,7 +106,7 @@ function SpotifyLinks({moment,stop}){
   const options=chosen?[localMedia(chosen),...songSuggestions({id:chosen.id,ref:chosen.ref,moodIds:[chosen.id]})]:readings.map(localMedia);
   const list=options.filter((item,i)=>options.findIndex(x=>x.song===item.song&&x.artist===item.artist)===i);
   return <><Text style={s.heading}>Discover on Spotify</Text>
-    {list.map(item=><Link key={item.key} icon="open-in-new" label={item.song}
+    {list.map(item=><Link key={item.spotifyUrl} icon="open-in-new" label={item.song}
       caption={item.artist+' · Open in Spotify'} tap={async()=>{
         stop();
         try{await Linking.openURL(item.spotifyUrl);}catch{Alert.alert('Couldn’t open Spotify','Please try again when you’re online.');}
