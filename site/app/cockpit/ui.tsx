@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {pageRange} from './reports'
+import {Children,useEffect,useRef,useState,type ReactNode} from 'react'
 import {Button, type ButtonProps} from '@astryxdesign/core/Button'
 import {Badge} from '@astryxdesign/core/Badge'
 import {CheckCircle2, CircleAlert, Search} from 'lucide-react'
@@ -63,8 +64,28 @@ export function Confirm({command,cancel,submit,busy}:{command:Command;cancel:()=
     </div>
   </dialog>
 }
+export function Pages({children,headers}:{children:ReactNode;headers?:string[]}) {
+ const [page,setPage]=useState(0),[size,setSize]=useState(10)
+ const all=Children.toArray(children)
+ const {start,end,current,pages}=pageRange(all.length,page,size)
+ const visible=all.slice(start,end)
+ return <>
+  {headers?<div tabIndex={0} role="region" aria-label={headers.join(', ')} className="ops-table">
+   <table><thead><tr>{headers.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{visible}</tbody></table>
+  </div>:visible}
+  {all.length>10&&<div className="ops-tools ops-pager">
+    <span aria-live="polite">{start+1}–{end} of {all.length}</span>
+    <label>Rows <select value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0)}}>{[10,25,50].map(n=><option key={n}>{n}</option>)}</select></label>
+    <Btn disabled={current===0} onClick={()=>setPage(current-1)}>Previous</Btn>
+    <Btn disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next</Btn>
+  </div>}
+ </>
+}
 export function Table({headers,children}:{headers:string[];children:ReactNode}) {
-  return <div tabIndex={0} role="region" aria-label={headers.join(', ')} className="ops-table">
-    <table><thead><tr>{headers.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{children}</tbody></table>
-  </div>
+ return <Pages headers={headers}>{children}</Pages>
+}
+export function Filter({name,value,change,choices}:{name:string;value:string;change:(value:string)=>void;choices:Record<string,string>}) {
+ return <select aria-label={name} value={value} onChange={e=>change(e.target.value)}>
+  <option value="">{name}</option>{Object.entries(choices).map(([k,label])=><option value={k} key={k}>{label}</option>)}
+ </select>
 }

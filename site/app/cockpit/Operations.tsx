@@ -1,17 +1,38 @@
 import {Switch} from '@astryxdesign/core/Switch'
 import {useState} from 'react'
-import {Badge,Btn,Choice,Empty,Find,Panel,Row,Table} from './ui'
+import {statusMatches} from './reports'
+import {Badge,Btn,Choice,Empty,Find,Filter,Pages,Panel,Row,Table} from './ui'
 import {HealthTable} from './Overview'
 import {count,incidentCategory,matches,services,time,title,type AreaProps,type ServiceCall} from './model'
 
 export type Trip = {at:number;ms:number;path:string;method:string}
 export function Health({data,trips,link}:AreaProps&{trips:Trip[];link:(row:ServiceCall)=>void}) {
   const [q,setQ]=useState('')
-  const rows=(data.events??[]).filter(x=>matches(q,x.route,x.status,x.id,x.method))
+  const [status,setStatus]=useState(''),[method,setMethod]=useState(''),[sort,setSort]=useState('recent')
+  const events=data.events??[]
+  const rows=events.filter(x=>statusMatches(x.status,status)&&(!method||x.method===method)&&matches(q,x.route,x.status,x.id,x.method))
+    .sort((a,b)=>sort==='slow'?b.ms-a.ms:Date.parse(b.at)-Date.parse(a.at))
+  const health=data.health??[]
+  const total=health.reduce((n,h)=>n+Number(h.total),0)
+  const failed=health.reduce((n,h)=>n+Number(h.failures),0)
+  const limited=health.reduce((n,h)=>n+Number(h.throttled),0)
+  const ok=health.reduce((n,h)=>n+Number(h.ok),0)
   return <>
-    <Panel title="API performance" description="Last 15 minutes · P95 is the response time that 95% of requests meet."><HealthTable rows={data.health}/></Panel>
+    <Panel title="API performance" description="Last 15 minutes · P95 is the response time that 95% of requests meet.">
+      {total>0&&<div className="ops-traffic">
+       <strong>{count(total)} requests</strong><span>{(100*ok/total).toFixed(1)}% successful · {count(limited)} rate limited · {count(failed)} server errors</span>
+       <div className="ops-track" aria-hidden="true"><i style={{width:(100*ok/total)+'%'}}/><i style={{width:(100*limited/total)+'%'}}/><i style={{width:(100*failed/total)+'%'}}/></div>
+      </div>}
+      <HealthTable rows={data.health}/></Panel>
     <Panel title="System log" description="Latest 60 requests" action={<Find value={q} change={setQ} label="Route, status or request ID"/>}>
-      {rows.length?<Table headers={['Time','Route','Status','Duration','Request ID','Action']}>
+      <div className="ops-tools">
+       <Filter name="All statuses" value={status} change={setStatus} choices={{'2':'2xx · Success','3':'3xx · Redirect','4':'4xx · Client error','5':'5xx · Server error'}}/>
+       <Filter name="All methods" value={method} change={setMethod} choices={Object.fromEntries([...new Set(events.map(x=>x.method))].sort().map(m=>[m,m]))}/>
+       <select aria-label="Request order" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Newest first</option><option value="slow">Slowest first</option></select>
+       <Btn onClick={()=>{setQ('');setStatus('');setMethod('');setSort('recent')}}>Reset</Btn>
+       <span role="status">{rows.length} of {events.length} requests</span>
+      </div>
+      {rows.length?<Table key={JSON.stringify([q,status,method,sort])} headers={['Time','Route' ,'Status','Duration','Request ID','Action']}>
         {rows.map(x=><tr key={x.id}><td>{time(x.at)}</td><td>{x.method} {x.route}</td>
           <td><Badge label={x.status} variant={x.status>=400?'warning':'success'}/></td><td>{count(x.ms)} ms</td><td><code>{x.id}</code></td>
           <td>{x.status>=400?<Btn onClick={()=>link(x)}>Link to incident</Btn>:'—'}</td></tr>)}
@@ -43,8 +64,10 @@ function Capacity() {
 
 const outcomes={recovered:'Service restored',mitigated:'Impact reduced',duplicate:'Duplicate','false-alarm':'False alarm'}
 export function Incidents({data,ask,trace,clear}:AreaProps&{trace?:ServiceCall;clear:()=>void}) {
+  const [q,setQ]=useState(''),[priority,setPriority]=useState(''),[owner,setOwner]=useState('')
+  const incidents=(data.incidents??[]).filter(x=>matches(q,x.category,services[x.category],x.id,x.trace)&&(!priority||priority===x.priority)&&(!owner||(owner==='mine'?x.mine:!x.claimed)))
   return <>
-    <Panel title="Open an incident" description="Use the request ID from the system log to connect an incident to a failed request.">
+    <Panel title="Open an incident"  description="Use the request ID from the system log to connect an incident to a failed request.">
       <form className="ops-fields grid items-end gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr_auto]" autoComplete="off" onSubmit={e=>{
         e.preventDefault()
         const form=e.currentTarget
@@ -61,21 +84,28 @@ export function Incidents({data,ask,trace,clear}:AreaProps&{trace?:ServiceCall;c
         <Btn type="submit" variant="primary">Open incident</Btn>
       </form>
     </Panel>
-    <Panel title="Open incidents">
-      {data.incidents?.length?data.incidents.map(x=><Row key={x.id}
+    <Panel title="Open incidents" action={<Find label="Service or request ID" value={q} change={setQ}/>}>
+      <div className="ops-tools">
+       <Filter name="All priorities" value={priority} change={setPriority} choices={{urgent:'Urgent',standard:'Standard'}}/>
+       <Filter name="All assignments" value={owner} change={setOwner} choices={{mine:'Assigned to me',free:'Unassigned'}}/>
+       <Btn onClick={()=>{setQ('');setPriority('');setOwner('')}}>Reset</Btn>
+      </div>
+      {incidents.length?<Pages key={JSON.stringify([q,priority,owner])}>{incidents.map(x=><Row key={x.id}
         title={<>{services[x.category]||x.category}<Badge label={title(x.priority)} variant={x.priority==='urgent'?'error':'neutral'}/></>}
         meta={<>{time(x.opened)} · {x.id}{x.trace&&<><br/>Request {x.trace}</>}</>}
         actions={!x.claimed?<Btn onClick={()=>ask({title:'Take incident',message:'You will be responsible for '+x.id+'.',action:'claimIncident',fields:{id:x.id}})}>Take incident</Btn>:
-          x.mine||data.role==='admin'?<Choice label="Resolve incident" options={outcomes} run={resolution=>ask({title:'Resolve incident',message:x.id+' · '+outcomes[resolution as keyof typeof outcomes],action:'resolveIncident',fields:{id:x.id,resolution}})}/>:<Badge label="Assigned"/>}/>):<Empty>No open incidents.</Empty>}
+          x.mine||data.role==='admin'?<Choice label="Resolve incident" options={outcomes} run={resolution=>ask({title:'Resolve incident',message:x.id+' · '+outcomes[resolution as keyof typeof outcomes],action:'resolveIncident',fields:{id:x.id,resolution}})}/>:<Badge label="Assigned"/>}/>)}</Pages>:<Empty>No matching open incidents.</Empty>}
     </Panel>
   </>
 }
 
 const reasons={safety:'Safety',abuse:'Abuse',rights:'Music rights'}
 export function Live({data,ask}:AreaProps) {
+  const [q,setQ]=useState('')
+  const rooms=(data.rooms??[]).filter(x=>matches(q,x.title,x.host,x.handle))
   return <>
-    <Panel title="On air" description="Latest 100 active sessions. Connection counts do not confirm audible playback.">
-      {data.rooms?.length?data.rooms.map(x=><Row key={x.handle} title={x.title}
+    <Panel title="On air" action={<Find label="Title, host or room" value={q} change={setQ}/>} description="Latest 100 active sessions. Connection counts do not confirm audible playback.">
+      {rooms.length?<Pages key={q}>{rooms.map(x=><Row key={x.handle} title={x.title}
         meta={'Host '+x.host+' · Room '+x.handle.slice(0,12)+' · '+time(x.started)}
         actions={<Choice label="End session" danger options={reasons} run={reason=>ask({title:'End session',danger:true,
           message:'End “'+x.title+'” for everyone due to '+reasons[reason as keyof typeof reasons].toLowerCase()+'? This cannot be undone.',
@@ -83,7 +113,7 @@ export function Live({data,ask}:AreaProps) {
         <p>{x.audio?x.audio.connected+' of '+x.audio.limit+' audio seats connected':x.relay?'External broadcast configured':'No active feed'}
           {x.audience&&' · '+x.audience.admitted+' admitted · '+x.audience.waiting+' waiting'}</p>
         {x.quality&&<p>{x.quality.seatLeases} seat leases · {x.quality.plays} playback starts · {x.quality.current} recent checks · {x.quality.stalls} stalls · {x.quality.reconnects} reconnects · {x.quality.lost} lost packets · {x.quality.samples?'P95 '+x.quality.p95+' ms across '+x.quality.samples+' starts':'No start samples'}</p>}
-      </Row>):<Empty>No active broadcasts.</Empty>}
+      </Row>)}</Pages>:<Empty>{q?"No matching broadcasts.":"No active broadcasts."}</Empty>}
     </Panel>
     <Panel title="Listener reports">
       {data.liveReports?.length?data.liveReports.map(x=><Row key={x.id} title={x.title||'Ended session'}
