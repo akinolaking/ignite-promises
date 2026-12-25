@@ -4,9 +4,19 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 : "${ANDROID_HOME:?Install the Android SDK}"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager --install 'platform-tools' 'emulator' "$image" > "$RUNNER_TEMP/android-sdk.log"
 echo no | avdmanager create avd --name promises21 --package "$image" --device pixel_6
+if [[ ! -f "$ANDROID_AVD_HOME/promises21.ini" ]]; then
+  ini=$(find "$HOME" -name promises21.ini -print -quit)
+  test -n "$ini"
+  cp "$ini" "$ANDROID_AVD_HOME/promises21.ini"
+fi
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -x promises21
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -accel-check
 "$ANDROID_HOME/emulator/emulator" -avd promises21 -port 5554 -no-audio -no-boot-anim -no-window -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -cores 2 -memory 2048 >"$RUNNER_TEMP/emulator.log" 2>&1 &
