@@ -13,7 +13,7 @@ function secureLink(raw: string | undefined) {
 }
 
 const stores = [
-  { name: 'Android', url: '/downloads/Promises-1.0.0-17.apk' },
+  { name: 'Android', url: '/downloads/Promises-1.0.0-18.apk' },
   { name: 'iPhone', url: secureLink(process.env.NEXT_PUBLIC_IOS_URL) },
 ];
 const available = stores.some(item => item.url);

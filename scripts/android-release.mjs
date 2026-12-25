@@ -26,15 +26,15 @@ async function fetchBase(expected) {
 }
 
 export async function publishAndroid(out, localBase) {
-  const {parts, size, sha256, baseSha256, ranges} = JSON.parse(await readFile(new URL('17.json', release)))
+  const {parts, size, sha256, baseSha256, ranges} = JSON.parse(await readFile(new URL('18.json', release)))
   const base = localBase ? await readFile(localBase) : await fetchBase(baseSha256)
   if (hash(base) !== baseSha256) throw Error('Android base failed integrity check')
-  const deltas = await Promise.all(Array.from({length: parts}, (_, i) => readFile(new URL('17-'+i+'.bin', release))))
+  const deltas = await Promise.all(Array.from({length: parts}, async (_, i) => Buffer.from(await readFile(new URL('18-'+i+'.b64', release),'ascii'),'base64')))
   const sources = [base, inflateSync(Buffer.concat(deltas), {maxOutputLength: 12 * 1024 * 1024})]
   const bytes = Buffer.concat(ranges.map(([source,start,length]) => sources[source].subarray(start,start+length)))
   if (bytes.length !== size || hash(bytes) !== sha256) throw Error('Android download failed integrity check')
   const dir = join(out, 'downloads')
-  const file = 'Promises-1.0.0-17.apk'
+  const file = 'Promises-1.0.0-18.apk'
   await mkdir(dir,{recursive:true})
   await writeFile(join(dir,file),bytes)
   await writeFile(join(dir,file+'.sha256'),sha256+'  '+file+'\n')
