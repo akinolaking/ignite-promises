@@ -6,6 +6,9 @@ import { readFile,mkdir,writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { assets } from '../../web/assets.mjs';
 
+// This suite exercises the legacy guest shell, which the production Next
+// export intentionally excludes. Build it locally before starting the server.
+if (process.env.CI === 'true') await import('../../scripts/build-web.mjs');
 const require=createRequire(import.meta.url);
 const mime={mjs:'text/javascript',js:'text/javascript',html:'text/html;charset=utf-8',css:'text/css',svg:'image/svg+xml',json:'application/json'};
 const folder='validation/browser/results';

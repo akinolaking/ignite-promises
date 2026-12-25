@@ -26,8 +26,9 @@ function directory(env) {
       id,name,ministry,key:createHash('sha256').update(JSON.stringify([id,name,ministry])).digest('hex').slice(0,32)
     }));
 }
-function requireMfa({factorAge},maxAge=60) {
-  if(!Number.isInteger(factorAge)||factorAge<0||factorAge>maxAge)
+function requireMfa({factorAge,staffVerificationAge,staffVerificationMethod},maxAge=60) {
+  const recent=age=>Number.isInteger(age)&&age>=0&&age<=maxAge;
+  if(!recent(factorAge)&&!(staffVerificationMethod==='clerk_email_code'&&recent(staffVerificationAge)&&staffVerificationAge<maxAge))
     throw new Problem(403,'Sign in again with two-step verification.','mfa_required');
 }
 export function operationsService(store,env,gateways) {

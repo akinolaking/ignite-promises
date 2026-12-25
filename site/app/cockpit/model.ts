@@ -5,14 +5,14 @@ export const roles: Record<Role | Scope, string> = {
   reviewer:'Prayer reviewer',minister:'Minister',invited:'Invitation',independent:'Independent reviewer',
 }
 export const sections = {
-  overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
+  today:'Battle Today', members:'Members', overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
   alerts:'Follow-ups', reviews:'Independent review', reports:'Prayer reports',
   resources:'Ministry resources', access:'Staff access', applications:'Applications',
   providers:'Content & services', audit:'Audit log', invitation:'Staff invitation',
 }
 export type Section = keyof typeof sections
 export const permissions:Record<Role, Section[]> = {
-  admin:['overview','live','health','incidents','alerts','reviews','resources','applications','access','providers','finance','audit'],
+  admin:['overview','today','members','live','health','incidents','alerts','reviews','resources','applications','access','providers','finance','audit'],
   technical:['health','incidents'], safeguarding:['alerts','reviews'], reviewer:['reports'],
   independent:['reviews'], invited:['invitation'],
 }
@@ -83,7 +83,7 @@ export function incidentCategory(route:string) {
 }
 export function accessError(error:unknown,writing=false) {
   const {status,code}=(error??{}) as {status?:number;code?:string}
-  if(code==='mfa_required'||status===401)return 'Sign out and sign in again with two-step verification. Make privileged changes within five minutes.'
+  if(code==='mfa_required'||status===401)return 'Sign out and sign in again using your assigned email code or two-step verification. Make privileged changes within five minutes.'
   if(status===403)return 'This account does not have access to this workspace. Check your assignment with an administrator.'
   if(status===429)return 'Too many requests. Wait a moment, then refresh.'
   if(status===409)return 'This item has changed. Refresh before trying again.'

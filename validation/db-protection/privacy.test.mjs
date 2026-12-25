@@ -18,7 +18,7 @@ async function fixture(t){
   t.after(async()=>{neonConfig.fetchFunction=previous;await db.close()});
   // A non-superuser owns the schema so FORCE RLS applies inside the erasure functions too.
   await db.exec('CREATE ROLE migration_owner CREATEROLE NOLOGIN; ALTER SCHEMA public OWNER TO migration_owner; SET ROLE migration_owner;');
-  for(const name of ['schema','live','production','journal','billing','live-audio','operations','partners','privacy','privacy'])
+  for(const name of ['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','privacy','privacy'])
     await db.exec(await readFile(new URL('../../db/'+name+'.sql',import.meta.url),'utf8'));
   await db.exec('RESET ROLE');
   const parsers=Object.fromEntries([16,20,23,25,114,1184,3802].map(id=>[id,x=>x]));

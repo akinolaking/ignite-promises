@@ -7,6 +7,8 @@ import {
   LayoutDashboard,LogOut,Menu,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,
   TriangleAlert,UsersRound,WalletCards,X,type LucideIcon
 } from 'lucide-react'
+import {Members} from './Members'
+import {TodayEditorial} from '../../components/TodayEditorial'
 import {StaffAccess,type StaffContext} from '../../components/StaffAccess'
 import {accessError,permissions,roles,sections,time,type Command,type Dashboard,type ReviewList,type Section,type ServiceCall} from './model'
 import {Btn,Confirm} from './ui'
@@ -16,7 +18,7 @@ import {Audit,Overview,Providers} from './Overview'
 import {Finance,Health,Incidents,Live,type Trip} from './Operations'
 
 const icons:Record<Section,LucideIcon>={
-  overview:LayoutDashboard,live:Radio,health:Activity,incidents:TriangleAlert,alerts:HeartHandshake,
+  today:BookOpen,members:UsersRound,overview:LayoutDashboard,live:Radio,health:Activity,incidents:TriangleAlert,alerts:HeartHandshake,
   reviews:ShieldCheck,reports:Flag,resources:BookOpen,access:UsersRound,applications:ClipboardCheck,
   providers:SlidersHorizontal,finance:WalletCards,audit:FileClock,invitation:ContactRound,
 }
@@ -38,6 +40,8 @@ export function Workspace({request,signOut,email}:StaffContext) {
   const [section,setSection]=useState<Section>('overview')
   const [independent,setIndependent]=useState(false)
   const [auto,setAuto]=useState(true)
+  const [inspecting,setInspecting]=useState(false)
+  useEffect(()=>setInspecting(false),[section])
   const [updated,setUpdated]=useState<number>()
   const [menu,setMenu]=useState(false)
   const current=useRef<AbortController|null>(null)
@@ -132,10 +136,10 @@ export function Workspace({request,signOut,email}:StaffContext) {
     if(section==='reviews'&&!reviews&&!reviewIssue&&!busy&&data&&permissions[data.role].includes(section)&&!independent)void load()
   },[data,section,reviews,reviewIssue,busy,load,independent])
   useEffect(()=>{
-    if(!auto||!canPoll(data)||busy||confirm||error||finished)return
+    if(inspecting||!auto||!canPoll(data)||busy||confirm||error||finished)return
     const id=window.setTimeout(()=>void load(),15000)
     return ()=>clearTimeout(id)
-  },[busy,data,load,auto,error,finished,confirm])
+  },[busy,data,load,auto,error,finished,confirm,inspecting])
   useEffect(()=>{
     if(!success)return
     const id=window.setTimeout(()=>setSuccess(''),5000)
@@ -166,7 +170,7 @@ export function Workspace({request,signOut,email}:StaffContext) {
   const available=permissions[data.role]
   const selected=available.includes(section)?section:available[0]
   const props={data,ask:(c:Command)=>{if(!busy)setConfirm(c)},go}
-  const Panel=selected==='reviews'||selected==='health'||selected==='incidents'?null:panels[selected]
+  const Panel=selected==='today'||selected==='members'||selected==='reviews'||selected==='health'||selected==='incidents'?null:panels[selected]
   return <div className="ops ops-shell">
     <a href="#ops-content" className="ops-skip">Skip to workspace</a>
     <aside>
@@ -192,17 +196,19 @@ export function Workspace({request,signOut,email}:StaffContext) {
     <main id="ops-content">
       <header className="ops-intro">
         <div><h1 ref={heading} tabIndex={-1}>{sections[selected]}</h1>
-          <p>{busy?'Refreshing…':'Updated '+time(updated)}</p>
+          <p>{busy?'Refreshing…':inspecting&&auto?'Auto-refresh paused · '+time(updated):'Updated '+time(updated)}</p>
         </div>
         <div className="ops-actions">
-          {canPoll(data)&&<Switch label="Auto-refresh" value={auto} onChange={setAuto}/>}
+          {canPoll(data)&&<Switch label="Auto-refresh" value={auto&&!inspecting} onChange={value=>{setInspecting(false);setAuto(value)}}/>}
           <Btn icon={<RefreshCw size={15} aria-hidden/>} disabled={busy} onClick={()=>void load()}>Refresh</Btn>
         </div>
       </header>
       {error&&<p className="ops-error" role="alert">{error}</p>}
       {success&&<p className="ops-success" role="status"><Check size={16} aria-hidden/>{success}</p>}
-      <fieldset disabled={busy} className="grid min-w-0 gap-5" key={data.role+selected} aria-label={sections[selected]}>
-        {Panel?<Panel {...props}/>:selected==='health'?<Health {...props} trips={trips} link={x=>go('incidents',x)}/>:
+      <fieldset onFocusCapture={e=>{if(auto&&canPoll(data)&&e.target.closest('.ops-tools,.ops-find,.ops-table,input,textarea,select'))setInspecting(true)}}
+        onClickCapture={e=>{if(auto&&canPoll(data)&&e.target instanceof Element&&e.target.closest('.ops-pager'))setInspecting(true)}}
+        disabled={busy} className="grid min-w-0 gap-5" key={data.role+selected} aria-label={sections[selected]}>
+        {selected==='members'?<Members request={request}/>:selected==='today'?<TodayEditorial request={request} signOut={signOut}/>:Panel?<Panel {...props}/>:selected==='health'?<Health {...props} trips={trips} link={x=>go('incidents',x)}/>:
           selected==='incidents'?<Incidents {...props} trace={trace} clear={()=>setTrace(undefined)}/>:
           <Reviews {...props} list={reviews} problem={reviewIssue}/>}
       </fieldset>

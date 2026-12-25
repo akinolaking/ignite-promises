@@ -21,7 +21,7 @@
       "destination": "/Console.html"
     },
     {
-      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews)",
+      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews|today|todayEditorial|staffMfa|staffMembers)",
       "destination": "/api?__action=:action"
     },
     {
@@ -157,6 +157,26 @@
     {
       "source": "/",
       "destination": "/Website.html"
+    },
+    {
+      "source": "/v1/today",
+      "destination": "/api?__action=today"
+    },
+    {
+      "source": "/v1/todayEditorial",
+      "destination": "/api?__action=todayEditorial"
+    },
+    {
+      "source": "/contributor",
+      "destination": "/contributor.html"
+    },
+    {
+      "source": "/v1/staffMfa",
+      "destination": "/api?__action=staffMfa"
+    },
+    {
+      "source": "/v1/staffMembers",
+      "destination": "/api?__action=staffMembers"
     }
   ],
   "headers": [

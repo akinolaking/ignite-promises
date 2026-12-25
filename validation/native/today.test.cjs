@@ -64,7 +64,7 @@ async function render(t,props={},component='Today',dimensions={width:402,height:
 test('first visit uses the actual daily verse and five distinct single-tap check-ins',async t=>{
   const home=await render(t);
   assert.match(home.screen(),/Thursday, 24 December Good (morning|afternoon|evening), Ada/);
-  assert.match(home.screen(),/Today’s promise When I am afraid, I will put my trust in you. Psalm 56:3 Read & pray/);
+  assert.match(home.screen(),/Your personal promise When I am afraid, I will put my trust in you. Psalm 56:3 Read & pray/);
   assert.match(home.screen(),/Your first check-in will appear here/);
   assert.match(home.screen(),/Your feelings 7 days 30 days No check-ins in the last 7 days/);
   assert.doesNotMatch(home.screen(),/Saved to your journey/);
@@ -102,7 +102,7 @@ test('returning dashboard switches periods by tap and directional swipe without 
   const home=await render(t,{entries:week,live:true,miniPlayer:React.createElement('Text',null,'Active music')});
   assert.match(home.screen(),/Peaceful on 3 of 5 check-in days Fri Sat Sun Mon Tue Wed Thu/);
   assert.match(home.screen(),/Active music/);
-  assert.doesNotMatch(home.screen(),/private note|Today’s promise|Read Psalm/);
+  assert.doesNotMatch(home.screen(),/private note|Your personal promise|Read Psalm/);
   await home.swipe(-80,135);
   assert.doesNotMatch(home.screen(),/6 days checked in/);
   await home.tap('30 days');

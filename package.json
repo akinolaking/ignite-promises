@@ -15,6 +15,7 @@
     "ws": "8.23.2"
   },
   "devDependencies": {
-    "jsdom": "31.3.0"
+    "jsdom": "31.3.0",
+    "@noble/hashes": "1.4.0"
   }
 }

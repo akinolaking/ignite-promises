@@ -16,6 +16,7 @@ import {isGoogleReturn} from './googleReturn.mjs';
 import {Accounts} from './Account';
 import {Billing} from './Billing';
 import {Today,FirstJourney} from './Today';
+import {TodayCard,DevotionalReader,SavedToday} from './DailyDevotional';
 import {Glyph} from './Glyph';
 import {bookmarkKey,withBookmark} from './bookmark.mjs';
 import {firstJourneyEligible} from './recap.mjs';
@@ -205,6 +206,27 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
   const [inputCode,setInputCode]=useState(initialRoute.code||'');
   const [today,setToday]=useState(iso);
+  const [todayFeed,setTodayFeed]=useState(null),[todayError,setTodayError]=useState(false),[todayRetry,setTodayRetry]=useState(0);
+  const [devotionalSnapshot,setDevotionalSnapshot]=useState(null);
+  const [journalFilter,setJournalFilter]=useState('personal');
+  const devotionalFrom=useRef('today'),todayEpoch=useRef(0),todayLoaded=useRef('');
+  useEffect(()=>{
+    if(!['today','journey','history'].includes(page))return;
+    const requestedKey=[a.userId||'guest',today,todayRetry].join(':');
+    if(todayLoaded.current===requestedKey)return;
+    let active=true;const epoch=++todayEpoch.current;
+    a.api(a.userId?'/api/today':'/api/today?scope=public').then(data=>{
+      if(active&&epoch===todayEpoch.current&&Array.isArray(data?.slots)&&data.slots.length===7){todayLoaded.current=requestedKey;setTodayFeed(data);setTodayError(false);}
+    }).catch(()=>{if(active&&epoch===todayEpoch.current){todayLoaded.current=requestedKey;setTodayError(true)}});
+    return ()=>{active=false;};
+  },[a.userId,today,page,todayRetry]);
+  function openDevotional(card=null){devotionalFrom.current=page;setDevotionalSnapshot(card);go('devotional');}
+  async function devotionalAction(action,id){
+    const epoch=++todayEpoch.current;
+    const result=await a.api('/api/today','POST',{action,id});
+    if(epoch===todayEpoch.current&&Array.isArray(result?.slots))setTodayFeed(result);
+  }
+
   const entries=visibleHistory(rows,a.adFree,today);
   const oldAccess=useRef(a.adFree);
   const syncGeneration=useRef(0);
@@ -458,6 +480,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(busy)return;
     if(editing)return closeEditor();
     if(['history','journey'].includes(page)&&journeyBack.current)return journeyBack.current();
+    if(page==='devotional')return go(devotionalFrom.current);
     if(page==='history')return go('journey');
     if(page==='profile')return go('today');
     if(Object.hasOwn(parentPage.current,page))return go(parentPage.current[page]);
@@ -756,7 +779,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   function content(){
     switch(page){
       case 'today':return <Today {...profile} {...sharedToday} before={before} lockedCount={locked}
-        synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
+        devotional={<TodayCard feed={todayFeed} error={todayError} retry={()=>setTodayRetry(v=>v+1)} open={()=>openDevotional()}/>} synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
         promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
           {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
         onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
@@ -940,8 +963,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
         </>}</>;
       case 'journey':case 'history':return <>
-        {offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
-        {page==='journey'&&firstJourneyEligible(entries,today,locked,before)?<>
+        {todayFeed&&<SavedToday feed={todayFeed} open={openDevotional} filter={journalFilter} setFilter={setJournalFilter}/>}
+        {journalFilter==='personal'&&offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
+        {journalFilter==='today'&&todayFeed?null:page==='journey'&&firstJourneyEligible(entries,today,locked,before)?<>
           {!!status&&<Text style={s.note} accessibilityLiveRegion="polite">{status}</Text>}
           <FirstJourney {...sharedToday} onHistory={()=>go('history')} onReflect={entry=>show(entry.moodId,entry,'reflection')}/>
         </>:<Journey backRef={journeyBack} onBack={()=>go(page==='history'?'journey':'today')} confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
@@ -1079,6 +1103,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       </Pressable>;
     })}
   </View></View>;
+  if(page==='devotional'&&todayFeed)return <SafeAreaView style={{flex:1,backgroundColor:'white'}}><StatusBar style="dark"/><DevotionalReader feed={todayFeed} snapshot={devotionalSnapshot}
+    signedIn={!!a.userId} onClose={()=>go(devotionalFrom.current)} onAction={devotionalAction} onSignIn={()=>go('you')}/></SafeAreaView>;
   if((page==='profile'||page==='profileEdit')&&a.userId)return <MemberProfile key={page}
     profile={profile} account={a} entries={entries} initialEdit={page==='profileEdit'} bottomNav={bottomNav}
     onSave={v=>{setProfile(v);setPrefs(v);if(page==='profileEdit')go('profile');}}

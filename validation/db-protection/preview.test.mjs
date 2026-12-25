@@ -32,7 +32,7 @@ test('isolated preview migrates twice and uses restricted scoping across context
  for(const expected of [true,true,false,false]) assert.equal((await debit())[0].ok,expected);
  assert.equal((await connect({userId:'user_owner'})`SELECT public.promises_charge_request(${key},2) AS ok`)[0].ok,false);
  await assert.rejects(async()=>await bucket`SELECT * FROM promises_throttle`);
- const app=createApp({env,connect,hasDatabase:()=>true,clerk:{billingEnabled:()=>false,verify:async({authorization:id})=>({userId:id,user:{publicMetadata:{adFree:id==='user_owner'}}})}});
+ const app=createApp({env,connect,readProPolicy:async()=>true,hasDatabase:()=>true,clerk:{billingEnabled:()=>false,verify:async({authorization:id})=>({userId:id,user:{publicMetadata:{adFree:id==='user_owner'}}})}});
  const run=async(user,path,body)=>{
    const res={setHeader(){},status(n){this.code=n;return this},json(data){return {code:this.code,data}}};
    return app({method:body?'POST':'GET',headers:{authorization:user,'content-type':'application/json'},url:'/api/'+path,body},res);
@@ -44,7 +44,11 @@ test('isolated preview migrates twice and uses restricted scoping across context
    assert.ok(version);
    assert.equal((await run(uid,'operations',{action:'consent',version,accepted:true,training:false,privacy:true})).code,200);
  }
- assert.equal((await post(friend,{action:'invite',name:'Test'})).code,403);
+ // Invitations are available to free members. Only Ghost Mode is a paid action.
+ assert.equal((await post(friend,{action:'ghost'})).code,403);
+ const freeInvite=await post(friend,{action:'invite',name:'Test'});
+ assert.equal(freeInvite.code,200);
+ assert.equal((await post(friend,{action:'stop',id:freeInvite.data.linkId})).code,200);
  const {data:{token}}=await post(owner,{action:'invite',name:'Test'});
  assert.equal(token?.length,64);
  assert.equal((await post(friend,{action:'accept',name:'Test',token})).code,200);
@@ -120,7 +124,7 @@ test('the exact Expo target reads current sandbox access only, with terms and ac
   let providerCalls = 0;
   function requester(settings) {
     const app = createApp({
-      env:settings, connect:ctx => scopedNeon(raw,ctx,settings), hasDatabase:() => true,
+      env:settings, readProPolicy:async()=>true, connect:ctx => scopedNeon(raw,ctx,settings), hasDatabase:() => true,
       fetcher:async () => { providerCalls++; throw new Error('No gateway access'); },
       clerk:{
         billingEnabled:() => true,
@@ -141,7 +145,7 @@ test('the exact Expo target reads current sandbox access only, with terms and ac
   const run = requester(env);
   statements.length = 0;
   assert.deepEqual(await run(owner,'me?access=1'), {
-    code:200, data:{billingEnabled:false,access:'subscription',adFree:true}
+    code:200, data:{billingEnabled:false,access:'subscription',adFree:true,proEnabled:true}
   });
   assert.deepEqual(await run(owner,'billing'),{code:200,data:{plan:'pro',readOnly:true}});
   assert.deepEqual(await run(stranger,'billing'),{code:200,data:{plan:'free',readOnly:true}});

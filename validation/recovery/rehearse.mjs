@@ -85,6 +85,7 @@ try {
   databases.delete(blank);
   const source=await database({database:'neondb',loadDataDir:template});
   await source.exec('CREATE ROLE neondb_owner CREATEROLE; GRANT CREATE ON SCHEMA public TO neondb_owner; SET ROLE neondb_owner');
+  if((await readFile(join(older.dir,'db','privacy.sql'),'utf8')).includes('promises_today_follows'))schema.splice(schema.indexOf('privacy'),0,'today','staff-mfa');
   for(const file of schema)await source.exec(await readFile(join(older.dir,'db',file+'.sql'),'utf8'));
   await source.exec('SET ROLE promises_runtime');
 

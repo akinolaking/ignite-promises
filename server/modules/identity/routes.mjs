@@ -3,6 +3,8 @@ import { bad } from '../../shared/errors.mjs';
 
 export function identityRoutes(service) {
   return {
+    staffMembers:endpoint(['GET','POST'],req=>service.members(req.headers,req.params,req.method==='POST'?readBody(req,['action','id','confirmation']):null)),
+    staffMfa:endpoint(['GET'],req=>{if(req.params?.size)bad();return service.staffMfa(req.headers);}),
     account: endpoint(['POST'], req => {
       if (req.params?.size) bad();
       const body = readBody(req, ['action','confirmation','challenge']);

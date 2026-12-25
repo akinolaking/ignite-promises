@@ -15,9 +15,9 @@ const draft = 'Father, I bring my fears about work to you. Give me shelter in th
 
 function endpoint({ subscriber = true, policy, providers } = {}) {
   const {routes} = createMedia(providers, {policy, authenticate:async (headers,billing) => {
-    assert.equal(billing,true);
+    assert.equal(billing,false);
     if (headers.authorization !== 'signed') throw new Problem(401,'Sign in');
-    return {adFree:subscriber};
+    return {userId:'user_Reader',adFree:subscriber};
   }});
   return async (path, authorization='signed') => {
     const out = {};
@@ -91,11 +91,12 @@ test('all 36 readings have a full, attributed WEB chapter without sending input 
   assert.equal(outbound.mock.callCount(),0);
 });
 
-test('chapter reading requires verified Pro, a fixed reading and a matching WEB response',async () => {
+test('chapter reading requires a verified member, a fixed reading and a matching WEB response',async () => {
   const get = endpoint();
   const valid = '/api/media?id=worried&chapter=WEB';
   assert.equal((await get(valid,'other')).status,401);
-  assert.equal((await endpoint({subscriber:false})(valid)).status,403);
+  assert.equal((await endpoint({subscriber:false})(valid)).status,200);
+  assert.equal((await endpoint({subscriber:false})(valid,'unsigned')).status,401);
   for (const invalid of [valid+'&adFree=true',valid+'&chapter=WEB',valid.replace('worried','other'),valid.replace('WEB','NIV')]) {
     assert.equal((await get(invalid)).status,400);
   }

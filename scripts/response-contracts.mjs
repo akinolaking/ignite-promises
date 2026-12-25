@@ -99,7 +99,17 @@ const reviewState=choice('assigned','in_review','resolved','not_resolved','inter
 const reviews=record({role:choice('independent','admin','safeguarding'),reviewers:list(record({key:text,name:text})),
   cases:list(record({id:uuid,status:reviewState,level:choice(2,3),reason:choice('boundaries','pressure','conduct','other'),
     timeline:list(record({status:reviewState,at:timestamp})),liaison:record({name:text,email:text})}))});
+const todayContent={topic:text,title:text,reference:text,scripture:text,excerpt:{type:'string',maxLength:250},prayer:text,sourceUrl:nullable(text),sourceTitle:nullable(text),sourceSpeaker:nullable(text),sourceNote:nullable(text)};
+const devotional=record({...todayContent,id:uuid,day:text,contributorId:uuid,contributor:text,ministry:text,avatar:nullable(text),series:text,isDefault:flag});
+const contributor=record({id:uuid,name:text,ministry:text,avatar:nullable(text),active:flag,claimed:flag},['active','claimed']);
+const todayFeed=record({today:text,start:text,slots:list(record({day:text,locked:flag,card:nullable(devotional)})),contributors:list(contributor),followed:list(uuid),saved:list(record({...devotional.properties,savedAt:timestamp}))});
+const todayEditorial=record({role:choice('admin','contributor','invitee'),invited:flag,contributors:list(contributor),series:list(record({id:uuid,contributorId:uuid,title:text,status:text,start:nullable(text),isDefault:flag,days:list(record(todayContent))})),audit:list(record({actor:text,event:text,subject:uuid,at:timestamp}))},['invited','audit']);
+const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_email_code','clerk_mfa')},['factorAge','method']);
+const staffMembers=record({total:count,offset:count,users:list(record({id:text,name:text,email:nullable(text),verified:flag,banned:flag,locked:flag,selfPaused:flag,createdAt:count,lastSignInAt:nullable(count),protected:flag}))});
 const publicResponses={
+  staffMembers:{GET:staffMembers},
+  staffMfa:{GET:staffMfa},
+  today:{GET:todayFeed},todayEditorial:{GET:todayEditorial},
   reviews:{GET:reviews},
   config:{GET:record({clerkPublishableKey:text,generated:flag},['generated'])},
   me:{GET:either(record(access,['proEnabled','proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
@@ -207,6 +217,10 @@ add('billing','playVerify',record({plan:choice('free','pro'),state:text,until:nu
   'Signed-in member presenting a valid Play receipt bound to their account.',
   'Verify the same receipt after an uncertain response. Do not start a second checkout to restore a receipt.');
 
+add('staffMembers','suspend restore',record({id:text,banned:flag}),'Super administrator with fresh verification; protected admins cannot be targeted.');
+add('today','follow unfollow save unsave',todayFeed,'Signed-in member; only delivered cards can be saved.');
+add('todayEditorial','claim submit',todayEditorial,'Verified invitee or assigned contributor with fresh MFA.');
+add('todayEditorial','invite publish retire revoke',todayEditorial,'Super administrator with fresh MFA and editorial review.');
 export function actionResponse(route,name){
   const response=actions[route]?.[name];
   if(!response)throw Error('Missing response contract '+route+'/'+name);

@@ -65,7 +65,9 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const chapter = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+&chapter=WEB$/.test(path);
   const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
   const live = path === '/api/live' && method === 'POST';
-  const anonymous = media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
+  const devotionalPublic=method==='GET'&&path==='/api/today?scope=public'&&data===undefined;
+  const devotional=path==='/api/today'&&(method==='GET'&&data===undefined||method==='POST'&&['save','unsave','follow','unfollow'].includes(data?.action));
+  const anonymous = devotionalPublic || media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
   const ministry = path === '/api/ministry' && (method === 'GET' || method === 'POST');
   const staff = ((path==='/api/reviews'||path==='/api/reviews?scope=staff')&&method==='GET'&&data===undefined)
@@ -76,10 +78,11 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const operations = ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
-  if (!anonymous && !chapter && !status && !operations && !journey && !billing &&
+  if (!anonymous && !chapter && !status && !operations && !devotional && !journey && !billing &&
       !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
+  if(staff||ministry)headers['X-Promises-Staff-Mfa']='1';
   if (journey) {
     try { headers['x-time-zone'] = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
     catch { headers['x-time-zone'] = 'UTC'; }

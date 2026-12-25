@@ -225,6 +225,7 @@ test('single Node router preserves parameter checks, methods and authentication 
 test('only verified user identity can reach a journey store and only validated fields are written', async () => {
   const contexts = [], calls = [];
   const app = createApp({
+    readProPolicy:async()=>true,
     clerk: {
       publicKey: () => null,
       billingEnabled: () => false,

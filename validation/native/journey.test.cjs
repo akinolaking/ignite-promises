@@ -245,7 +245,7 @@ test('first-use introductions support back and finish before opening the native 
   await app.tap('Sign in');app.has('Welcome back');
   assert.equal(app.stored.get('promises.welcome.v1'),'done');
   await app.tap('Continue with Google');await app.changeIdentity('Ada');
-  assert.doesNotMatch(app.screen(),/guest|Continue offline/i);app.has('Today’s promise');
+  assert.doesNotMatch(app.screen(),/guest|Continue offline/i);app.has('Your personal promise');
   assert.equal(app.stored.get('promises.welcome.v1'),'done');
   assert.deepEqual(app.calls.map(c=>c.url),['/v1/me','/v1/operations']);
 });

@@ -18,9 +18,9 @@ function exercise(options={}){
   };
   return {request,events,headers};
 }
-test('public contract and all fourteen versioned routes use their original handlers',async()=>{
+test('public contract and all eighteen versioned routes use their original handlers',async()=>{
   const api=contract(),{request}=exercise({env:{}});
-  assert.equal(Object.keys(api.paths).length,14);
+  assert.equal(Object.keys(api.paths).length,18);
   const {rewrites}=JSON.parse(readFileSync('vercel.json'));
   for(const [path,name] of Object.entries(versions)){
     const route='/v1/'+path;

@@ -5,7 +5,7 @@ import {Client, neonConfig} from '@neondatabase/serverless';
 // A distinct role and schema for the one integrated preview. Nothing is
 // copied from pre-existing tables. No preview SQL executes on production.
 export async function previewSQL() {
-  const names=['schema','live','production','journal','billing','live-audio','operations','partners','transport','privacy'];
+  const names=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','privacy'];
   const scripts=await Promise.all(names.map(n=>readFile(new URL('../db/'+n+'.sql', import.meta.url),'utf8')));
   const sql=scripts.join('\n').replace(/^(BEGIN|COMMIT);\s*$/gm,'')
     .replace(/\bpublic\b/g,'promises_edge')
@@ -26,7 +26,12 @@ export async function previewSQL() {
     COMMIT;`;
 }
 export async function migrate(env=process.env) {
-  if (env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!=='feature/promises-edge-checkin') return;
+  const existing=env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin';
+  const testing=env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b'&&
+    env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app'&&
+    env.VERCEL_GIT_COMMIT_REF==='feature/today-contributors-cockpit'&&env.VERCEL_ENV==='production';
+  if(!existing&&!testing)return;
+  if(testing&&(!env.CLERK_SECRET_KEY?.startsWith('sk_test_')||!env.CLERK_PUBLISHABLE_KEY?.startsWith('pk_test_')))throw Error('Verify sandbox identity binding');
   if (env.NEON_PROJECT_ID!=='rough-queen-87958143'||!env.DATABASE_URL) throw Error('Verify branch preview database binding');
   const url=env.DATABASE_URL_UNPOOLED||env.DATABASE_URL;
   if (!URL.parse(url)?.hostname.endsWith('.neon.tech')) throw Error('Preview Neon endpoint missing');
@@ -35,6 +40,7 @@ export async function migrate(env=process.env) {
   try {
     await client.connect();
     await client.query(await previewSQL());
+    if(testing)await (await import('./today-sandbox.mjs')).seedSandbox(client,env);
     console.log('Preview schema ready. Restricted role verified.');
   }catch(e){
     console.error('Preview migration stopped', /^[A-Z0-9]{5}$/.test(e.code)?e.code:'transport',Number(e.position)||0);
