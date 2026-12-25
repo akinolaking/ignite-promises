@@ -13,13 +13,14 @@ function secureLink(raw: string | undefined) {
 }
 
 const stores = [
-  { name: 'Android', url: '/downloads/Promises-1.0.0-18.apk' },
+  { name: 'Android', url: '/downloads/Promises-1.0.0-21.apk' },
   { name: 'iPhone', url: secureLink(process.env.NEXT_PUBLIC_IOS_URL) },
 ];
 const available = stores.some(item => item.url);
 
 const questions = [
   ['What happens after I check in?', 'Choose a feeling, type a few words or speak. You can change the suggested feelings before you continue. Promises offers a Bible passage, a prayer you can edit and an instrumental music queue.'],
+  ['How does Today work?', 'A new devotional opens each morning. Swipe through the readings you missed since Friday, read the full scripture and finish with a prayer. Save a reading in Journey under From Today.'],
   ['Can I look back at earlier days?', 'Save a check-in to Journey and add a reflection if you like. The Today screen shows your last seven or 30 days. You can turn off the recap in your reading and display settings.'],
   ['Can I listen without another music app?', 'Yes. Play instrumental music in Promises, choose a song or listen to a queue of up to 15 minutes. You can also pick an audio file from your phone for private listening.'],
   ['Can I pray with someone else?', 'Go live and invite people to join through a link or a QR code. You can share a Promises instrumental with the gathering. Music you choose from your phone stays private.'],
@@ -84,12 +85,19 @@ export default function Home() {
         <section id="app" className={s.download}>
           <img src="/icon.png" width="76" height="76" alt="" />
           <h2>{available ? 'Get Promises' : 'Promises for your phone'}</h2>
-          <p>Promises is currently in testing. You must be 16 or older to join.</p>
+          <p>Build 21 includes Today, with a daily reading, reflection and prayer. You must be 16 or older to join.</p>
           <div className="flex flex-wrap justify-center gap-3">
             {stores.map(({ name, url }) => url ?
-              <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK" : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
+              <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK · 21" : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
               <span key={name}>{name} · Coming soon</span>
             )}
+          </div>
+          <div className={s.releaseNotes}>
+            <p>For new installations and Build 19 with Explore faith on the dashboard. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data.</p>
+            <div>
+              <a href="/downloads/Promises-1.0.0-21.apk.sha256">Verify Build 21 (SHA-256)</a>
+              <a href="/downloads/Promises-1.0.0-18.apk">Previous release · Build 18</a>
+            </div>
           </div>
         </section>
       </main>

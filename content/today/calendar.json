@@ -2,85 +2,97 @@
   {
     "file": "01.json",
     "title": "Forgiveness without pretending",
-    "proposedFriday": "2027-01-01",
+    "proposedFriday": "2026-12-25",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Pastor Tosin Babalola"
   },
   {
     "file": "02.json",
     "title": "Boundaries that protect peace",
-    "proposedFriday": "2027-01-08",
+    "proposedFriday": "2027-01-01",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Pastor Tosin Babalola"
   },
   {
     "file": "03.json",
     "title": "Healing after hurt",
-    "proposedFriday": "2027-01-15",
+    "proposedFriday": "2027-01-08",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Pastor Tosin Babalola"
   },
   {
     "file": "04.json",
     "title": "Restoring trust with wisdom",
-    "proposedFriday": "2027-01-22",
+    "proposedFriday": "2027-01-15",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Pastor Tosin Babalola"
   },
   {
     "file": "05.json",
     "title": "A heart without bitterness",
-    "proposedFriday": "2027-01-29",
+    "proposedFriday": "2027-01-22",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Pastor Tosin Babalola"
   },
   {
     "file": "06.json",
     "title": "Community without losing yourself",
-    "proposedFriday": "2027-02-05",
+    "proposedFriday": "2027-01-29",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Pastor Tosin Babalola"
   },
   {
     "file": "07.json",
     "title": "Faith that becomes action",
-    "proposedFriday": "2027-02-12",
+    "proposedFriday": "2027-02-05",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Promises Editorial"
   },
   {
     "file": "08.json",
     "title": "Faithfulness in the little things",
-    "proposedFriday": "2027-02-19",
+    "proposedFriday": "2027-02-12",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Promises Editorial"
   },
   {
     "file": "09.json",
     "title": "Money with purpose",
-    "proposedFriday": "2027-02-26",
+    "proposedFriday": "2027-02-19",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Promises Editorial"
   },
   {
     "file": "10.json",
     "title": "Waiting without wasting",
-    "proposedFriday": "2027-03-05",
+    "proposedFriday": "2027-02-26",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Promises Editorial"
   },
   {
     "file": "11.json",
     "title": "Character before achievement",
-    "proposedFriday": "2027-03-12",
+    "proposedFriday": "2027-03-05",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Promises Editorial"
   },
   {
     "file": "12.json",
     "title": "Called to make a difference",
-    "proposedFriday": "2027-03-19",
+    "proposedFriday": "2027-03-12",
     "days": 7,
-    "status": "draft: requires scripture, attribution and rights approval"
+    "status": "scheduled",
+    "contributor": "Promises Editorial"
   }
 ]

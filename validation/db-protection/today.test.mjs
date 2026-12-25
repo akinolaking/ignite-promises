@@ -35,6 +35,11 @@ test('real restricted database: invitation, ownership, disclosure, scheduling, d
  assert.equal((await svc.editorial({...author,userId:'user_Other',verifiedEmail:'someone@example.test'})).invited,false);
  assert.equal((await svc.editorial(author,{action:'claim'})).contributors[0].active,true);
  await assert.rejects(svc.editorial(author,{action:'claim'}),{status:409});
+ await db.exec("INSERT INTO promises_edge.promises_today_contributors(name,ministry,active) VALUES('Promises Editorial','Promises',true)");
+ const directory=(await svc.editorial(admin)).contributors;
+ assert.equal(directory.length,2);
+ assert.equal(directory.find(p=>p.name==='Promises Editorial').editorial,true);
+ assert.deepEqual((await svc.editorial(author)).contributors.map(p=>p.id),[contributorId]);
  const entry=await svc.editorial(author,{action:'submit',contributorId,...series});
  assert.equal(entry.series[0].days.length,7);
  assert.equal((await svc.feed(null)).slots.some(s=>s.card),false);
@@ -60,7 +65,7 @@ test('real restricted database: invitation, ownership, disclosure, scheduling, d
  assert.equal((await svc.member(a,{action:'unsave',id:card.id})).saved.length,0);
  assert.equal((await svc.member(a,{action:'unfollow',id:contributorId})).followed.length,0);
  const revoked=await svc.editorial(admin,{action:'revoke',id:contributorId});
- assert.equal(revoked.contributors[0].active,false);
+ assert.equal(revoked.contributors.find(p=>p.id===contributorId).active,false);
  assert.ok(revoked.audit.some(x=>x.event==='publish'));
  await assert.rejects(svc.editorial(author,{action:'submit',contributorId,...series}),{status:403});
 });
