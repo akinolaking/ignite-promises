@@ -3,7 +3,7 @@ import {Problem,bad} from '../../shared/errors.mjs';
 const uuid=v=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v))bad();return v};
 const text=(v,max)=>{if(typeof v!=='string'||!v.trim()||Array.from(v.trim()).length>max||/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(v))bad('Check the content length and text.');return v.trim()};
 const has=(env,id)=>/^user_[A-Za-z0-9]+$/.test(id||'')&&(env.PROMISES_SUPER_ADMINS||'').split(',').map(x=>x.trim()).includes(id);
-const mfa=(p,max=60)=>{const recent=age=>Number.isInteger(age)&&age>=0&&age<=max;if(!recent(p.factorAge)&&!(p.staffVerificationMethod==='clerk_first_factor'&&recent(p.staffVerificationAge)))throw new Problem(403,'Sign in again with two-step verification.','mfa_required')};
+const mfa=(p,max=60)=>{const recent=age=>Number.isInteger(age)&&age>=0&&age<=max;if(!recent(p.factorAge)&&!(p.staffVerificationMethod==='clerk_email_code'&&recent(p.staffVerificationAge)&&p.staffVerificationAge<max))throw new Problem(403,'Sign in again with two-step verification.','mfa_required')};
 const denied=()=>{throw new Problem(403,'This workspace is not assigned to your account.','staff_required')};
 const unavailable=()=>{throw new Problem(409,'This item is no longer available. Refresh and try again.')};
 const hash=(id,day)=>createHash('sha256').update('today-v1:'+id+':'+day).digest().readUInt32BE();

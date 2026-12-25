@@ -1,12 +1,7 @@
 'use client'
 import {useEffect,useState,useMemo,useRef} from 'react'
 import {ShieldCheck,Radio} from 'lucide-react'
-type Verification={status:string;supportedFirstFactors?:{strategy:string;emailAddressId?:string}[]}
-type Session={id:string;getToken:(options?:{skipCache?:boolean})=>Promise<string|null>;
- startVerification:(params:{level:'first_factor'})=>Promise<Verification>;
- prepareFirstFactorVerification:(params:{strategy:'email_code';emailAddressId:string})=>Promise<Verification>;
- attemptFirstFactorVerification:(params:{strategy:'email_code';code:string})=>Promise<Verification>}
-
+type Session={id:string;getToken:(options?:{skipCache?:boolean})=>Promise<string|null>}
 type Identity={session?:Session|null;user?:{id:string;primaryEmailAddress?:{id:string;emailAddress:string;verification?:{status:string}}|null}|null}
 type Clerk=Identity&{
  load:(options:unknown)=>Promise<void>
@@ -17,7 +12,7 @@ type Clerk=Identity&{
 }
 type PublicWindow=Window&{Clerk?:Clerk;__internal_ClerkUICtor?:unknown}
 export type StaffContext={
- email:string;signOut:()=>Promise<void>;sendStaffCode:()=>Promise<void>;verifyStaffCode:(code:string)=>Promise<void>
+ email:string;signOut:()=>Promise<void>
  request:<T>(path:string,method?:'GET'|'POST'|'DELETE'|'PATCH',body?:unknown,signal?:AbortSignal)=>Promise<T>
 }
 function endpoint(path:string){
@@ -57,17 +52,6 @@ function workspace(client:Clerk,sessionId:string,email:string,userId:string,owne
  const current=()=>!owner.signal.aborted&&client.session?.id===sessionId&&client.user?.id===userId
  function valid(){if(!current())throw Object.assign(Error('Sign in again to continue.'),{status:401})}
  return {email,
-   async sendStaffCode(){
-    valid();const address=client.user?.primaryEmailAddress;
-    if(!address?.id||address.verification?.status!=='verified')throw Error('Verified primary email required.');
-    const result=await client.session!.startVerification({level:'first_factor'});valid();
-    if(!result.supportedFirstFactors?.some(f=>f.strategy==='email_code'&&f.emailAddressId===address.id))throw Error('Email verification unavailable.');
-    await client.session!.prepareFirstFactorVerification({strategy:'email_code',emailAddressId:address.id});valid();
-   },
-   async verifyStaffCode(code){
-    valid();const result=await client.session!.attemptFirstFactorVerification({strategy:'email_code',code});valid();
-    if(result.status!=='complete')throw Error('Verification not complete.');
-   },
    async signOut(){
     valid()
     await client.signOut({sessionId})
@@ -85,7 +69,7 @@ function workspace(client:Clerk,sessionId:string,email:string,userId:string,owne
     valid()
     if(!reply.ok||!data){
       const reason=data?.code||data?.error?.code
-      const message=reason==='mfa_required'?'Sign out and use two-step verification to continue.':reply.status===403?'This account doesn’t have access.':reply.status===401?'Sign in again.':reply.status===429?'Please wait a moment and try again.':'Couldn’t complete the request. Please try again.'
+      const message=reason==='mfa_required'?'Sign out and sign in with your assigned email code or two-step verification.':reply.status===403?'This account doesn’t have access.':reply.status===401?'Sign in again.':reply.status===429?'Please wait a moment and try again.':'Couldn’t complete the request. Please try again.'
       throw Object.assign(Error(message),{status:reply.status,code:reason})
     }
     return data as T
@@ -100,29 +84,26 @@ function Login({client,allowSignUp=false}:{client:Clerk;allowSignUp?:boolean}){
  },[client,allowSignUp])
  return <div ref={ref} className="mx-auto mt-6 flex min-h-24 justify-center" />
 }
-type StepUp={state:'verified'|'unavailable'|'unassigned'|'send'|'sent';factorAge?:number;method?:'clerk_first_factor'|'clerk_mfa'}
+type StepUp={state:'verified'|'unavailable'|'unassigned'|'send';factorAge?:number;method?:'clerk_email_code'|'clerk_mfa'}
 function StaffVerification({ctx,children}:{ctx:StaffContext;children:React.ReactNode}){
- const [status,setStatus]=useState<StepUp>(),[error,setError]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[step,setStep]=useState(false)
- useEffect(()=>{const controller=new AbortController();ctx.request<StepUp>('/api/staffMfa','GET',undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setStatus(data)}).catch(()=>{if(!controller.signal.aborted)setError('Could not verify staff security. Refresh or sign out.');});return()=>controller.abort()},[ctx,refresh])
- async function command(action:'send'|'verify'){
-  if(busy)return;setBusy(true);setError('')
-  try{
-   if(action==='send'){await ctx.sendStaffCode();setStatus({state:'sent',method:'clerk_first_factor'});setCode('')}
-   else {await ctx.verifyStaffCode(code);const data=await ctx.request<StepUp>('/api/staffMfa','GET');if(data.state!=='verified'||(data.factorAge??999)>5)throw Error();setStatus(data);setCode('');setStep(false)}
-  }
-  catch(e){const reason=(e as {status?:number}).status;setError(reason===429?'Wait before requesting another code.':reason===403?'Code incorrect, expired, or staff verification is not assigned.':'Could not complete verification. Please try again.')}
-  finally{setBusy(false)}
- }
- if(status?.state==='verified'&&!step)return <>{status.method==='clerk_first_factor'&&<div className="flex justify-end bg-[#f0f2ff] px-5 py-2 text-sm text-[#343DD2]"><button onClick={()=>{setStep(true);setStatus({state:'send',method:'clerk_first_factor'})}}>Verify privileged actions again</button></div>}{children}</>
+ const [status,setStatus]=useState<StepUp>(),[error,setError]=useState(false),[refresh,setRefresh]=useState(0)
+ useEffect(()=>{
+  const controller=new AbortController()
+  setError(false)
+  ctx.request<StepUp>('/api/staffMfa','GET',undefined,controller.signal)
+   .then(data=>{if(!controller.signal.aborted)setStatus(data)})
+   .catch(()=>{if(!controller.signal.aborted)setError(true)})
+  return()=>controller.abort()
+ },[ctx,refresh])
+ if(status?.state==='verified')return <>{status.method==='clerk_email_code'&&<div className="flex justify-end bg-[#f0f2ff] px-5 py-2 text-sm text-[#343DD2]"><button onClick={()=>void ctx.signOut()}>Sign out to request a fresh email code</button></div>}{children}</>
  return <main className="mx-auto max-w-md px-5 py-12 space-y-4 text-[#11162B]">
   <h1 className="font-serif text-2xl">Verify staff access</h1>
-  <p className="text-sm leading-6 text-slate-600">Signed in as {ctx.email}. Verify access using the code sent to your assigned email. Clerk sends and verifies your email code. Privileged changes require authentication within five minutes. Email-only verification is not independent MFA.</p>
-  {status?.state==='unavailable'&&<p role="alert">The administrator has not enabled the staff email verification policy. Clerk MFA remains supported.</p>}
-  {status?.state==='unassigned'&&<p role="alert">No staff verification assignment is linked to this account. Contact your administrator.</p>}
-  {error&&<p role="alert" className="text-red-700">{error}</p>}
-  {status?.state==='sent'&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void command('verify')}}><label className="block">Email verification code<input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} className="w-full rounded-lg border border-slate-300 p-3 mt-2" maxLength={6}/></label><button disabled={busy||code.length!==6} className="rounded-lg bg-[#4148E8] text-white p-3 disabled:opacity-50">Verify access</button></form>}
-  {(status?.state==='send'||status?.state==='sent')&&<button disabled={busy} onClick={()=>void command('send')} className="rounded-lg bg-[#4148E8] text-white p-3 disabled:opacity-50">{status.state==='sent'?'Send another code':'Send verification code'}</button>}
-  <div className="flex gap-4 text-[#343DD2]"><button onClick={()=>setRefresh(x=>x+1)}>Refresh</button><button onClick={()=>void ctx.signOut()}>Sign out</button></div>
+  <p className="text-sm leading-6 text-slate-600">Signed in as {ctx.email}</p>
+  {status?.state==='send'&&<p>Sign out, then sign in with the code sent to your assigned email. If you see a password prompt, choose another method and select the email code. Use a private window if you have multiple accounts. Privileged changes require a sign-in within five minutes.</p>}
+  {status?.state==='unavailable'&&<p role="alert">This account requires recent two-step verification.</p>}
+  {status?.state==='unassigned'&&<p role="alert">No matching staff assignment was found. Check your email address with an administrator.</p>}
+  {error&&<p role="alert">Could not check staff access. Refresh or sign out.</p>}
+  {!status&&!error?<p role="status">Checking access…</p>:<div className="flex gap-4 text-[#343DD2]"><button onClick={()=>setRefresh(x=>x+1)}>Refresh</button><button onClick={()=>void ctx.signOut()}>Sign out</button></div>}
  </main>
 }
 type State={client:Clerk;identity:Identity;owner:AbortController}

@@ -79,7 +79,7 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
   async function staffFactor(verified,principal,credentials){
     if(credentials['x-promises-staff-mfa']!=='1'||!staffMfa)return principal;
     const alternate=await staffMfa.factorAge(verified).catch(()=>undefined);
-    return Number.isInteger(alternate)?{...principal,staffVerificationAge:alternate,staffVerificationMethod:'clerk_first_factor'}:principal;
+    return Number.isInteger(alternate)?{...principal,staffVerificationAge:alternate,staffVerificationMethod:'clerk_email_code'}:principal;
   }
   return {
     async changeStatus(headers, action) {
@@ -159,7 +159,7 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
       if(!admins.includes(principal.userId)||!await verified.sessionActive?.())throw new Problem(403,'Administrator access required.','staff_required');
       const max=body?5:60;
       const recent=age=>Number.isInteger(age)&&age>=0&&age<=max;
-      if(!recent(principal.factorAge)&&!(principal.staffVerificationMethod==='clerk_first_factor'&&recent(principal.staffVerificationAge)))throw new Problem(403,'Verify staff access again.','mfa_required');
+      if(!recent(principal.factorAge)&&!(principal.staffVerificationMethod==='clerk_email_code'&&recent(principal.staffVerificationAge)&&principal.staffVerificationAge<max))throw new Problem(403,'Verify staff access again.','mfa_required');
       if(!body){
         const offset=Number(query.get('offset')||'0'),search=query.get('search')||'';
         if(!Number.isSafeInteger(offset)||offset<0||offset>10000||search.length>100||[...query.keys()].some(k=>!['offset','search'].includes(k))||query.getAll('offset').length>1||query.getAll('search').length>1)bad();

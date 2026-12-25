@@ -12,10 +12,8 @@ function pinnedAdmin(env,id,email){
 function minister(env,id){
  try{return JSON.parse(env.PROMISES_MINISTERS||'[]').some(x=>x.id===id)}catch{return false}
 }
-// Explicit operator opt-in to recent first-factor verification for staff on
-// Clerk Hobby. The client chooses email-code reverification, but Clerk's signed
-// fva[0] claims first-factor freshness, not the factor's precise strategy.
-// This must never be represented as satisfying true two-factor authentication.
+// Require a recent, single-session Clerk email-code sign-in; password
+// reverification cannot extend it. This is not an independent second factor.
 export function createStaffMfa(store,env){
  async function eligible(account,email){
   if(!validId(account.userId)||!email)return false;
@@ -24,20 +22,22 @@ export function createStaffMfa(store,env){
   return listed(env,'PROMISES_REVIEWERS',account.userId)||minister(env,account.userId)||await store.eligible(account.userId,email);
  }
  async function factorAge(account){
-   if(env.PROMISES_STAFF_EMAIL_STEPUP!=='true'||!account.sessionId||!await account.sessionActive?.())return undefined;
+   if(env.PROMISES_STAFF_EMAIL_SIGNIN!=='true'||!account.sessionId||!await account.sessionActive?.())return undefined;
    const email=primaryEmail(account);
    if(!await eligible(account,email))return undefined;
-   return Number.isInteger(account.firstFactorAge)&&account.firstFactorAge>=0&&account.firstFactorAge<=60?account.firstFactorAge:undefined;
+   if(account.user.twoFactorEnabled||account.user.emailAddresses.length!==1||!Number.isInteger(account.firstFactorAge)||account.firstFactorAge<0||account.firstFactorAge>=60)return;
+   const age=await account.emailCodeSessionAge?.();
+   if(Number.isInteger(age)&&age>=0&&age<60)return Math.max(age,account.firstFactorAge);
  }
  return {
   factorAge,
   async status(account){
     if(!account.sessionId||!await account.sessionActive?.())throw new Problem(401,'Sign in again.');
     if(Number.isInteger(account.factorAge)&&account.factorAge>=0&&account.factorAge<=60)return {state:'verified',factorAge:account.factorAge,method:'clerk_mfa'};
-    if(env.PROMISES_STAFF_EMAIL_STEPUP!=='true')return {state:'unavailable'};
+    if(env.PROMISES_STAFF_EMAIL_SIGNIN!=='true')return {state:'unavailable'};
     if(!await eligible(account,primaryEmail(account)))return {state:'unassigned'};
     const age=await factorAge(account);
-    return Number.isInteger(age)?{state:'verified',factorAge:age,method:'clerk_first_factor'}:{state:'send',method:'clerk_first_factor'};
+    return Number.isInteger(age)?{state:'verified',factorAge:age,method:'clerk_email_code'}:{state:'send',method:'clerk_email_code'};
   }
  };
 }

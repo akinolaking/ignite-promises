@@ -83,7 +83,7 @@ export function incidentCategory(route:string) {
 }
 export function accessError(error:unknown,writing=false) {
   const {status,code}=(error??{}) as {status?:number;code?:string}
-  if(code==='mfa_required'||status===401)return 'Sign out and sign in again with two-step verification. Make privileged changes within five minutes.'
+  if(code==='mfa_required'||status===401)return 'Sign out and sign in again using your assigned email code or two-step verification. Make privileged changes within five minutes.'
   if(status===403)return 'This account does not have access to this workspace. Check your assignment with an administrator.'
   if(status===429)return 'Too many requests. Wait a moment, then refresh.'
   if(status===409)return 'This item has changed. Refresh before trying again.'

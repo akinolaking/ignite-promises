@@ -104,7 +104,7 @@ const devotional=record({...todayContent,id:uuid,day:text,contributorId:uuid,con
 const contributor=record({id:uuid,name:text,ministry:text,avatar:nullable(text),active:flag,claimed:flag},['active','claimed']);
 const todayFeed=record({today:text,start:text,slots:list(record({day:text,locked:flag,card:nullable(devotional)})),contributors:list(contributor),followed:list(uuid),saved:list(record({...devotional.properties,savedAt:timestamp}))});
 const todayEditorial=record({role:choice('admin','contributor','invitee'),invited:flag,contributors:list(contributor),series:list(record({id:uuid,contributorId:uuid,title:text,status:text,start:nullable(text),isDefault:flag,days:list(record(todayContent))})),audit:list(record({actor:text,event:text,subject:uuid,at:timestamp}))},['invited','audit']);
-const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_first_factor','clerk_mfa')},['factorAge','method']);
+const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_email_code','clerk_mfa')},['factorAge','method']);
 const staffMembers=record({total:count,offset:count,users:list(record({id:text,name:text,email:nullable(text),verified:flag,banned:flag,locked:flag,selfPaused:flag,createdAt:count,lastSignInAt:nullable(count),protected:flag}))});
 const publicResponses={
   staffMembers:{GET:staffMembers},
