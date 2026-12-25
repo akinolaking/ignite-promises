@@ -125,7 +125,7 @@ test('the exact Expo target reads current sandbox access only, with terms and ac
   let providerCalls = 0;
   function requester(settings) {
     const app = createApp({
-      env:settings, readProPolicy:async()=>true, connect:ctx => scopedNeon(raw,ctx,settings), hasDatabase:() => true,
+      env:settings, connect:ctx => scopedNeon(raw,ctx,settings), hasDatabase:() => true,
       fetcher:async () => { providerCalls++; throw new Error('No gateway access'); },
       clerk:{
         billingEnabled:() => true,
