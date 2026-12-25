@@ -20,11 +20,14 @@ export const newKey=()=>crypto.randomUUID();
 export const newPass=()=>newKey().replaceAll('-','').slice(0,12);
 export const validCode=(code:string)=>/^[A-Z0-9]{6}$/.test(code);
 export const message=(error:unknown)=>{
-  const status=(error as {status?:number})?.status;
+  const {status,code}=(error || {}) as {status?:number;code?:string};
+  if(code==='consent_required')return 'Open Promises on your phone and review the terms and privacy notice. Then try again here.';
+  if(code==='mfa_required')return 'Sign in again with two-step verification to continue.';
+  if(code==='self_paused'||code==='account_paused')return 'Your account is paused. Open Promises to review your account.';
   switch(status){
     case 400: return 'Check the details and try again.';
     case 401: return 'Sign in again to continue.';
-    case 403: return 'You no longer have access to this action. Check your role and plan.';
+    case 403: return 'This action is unavailable for your account. Check that you’re signed in as the host or an approved co-host.';
     case 404: return 'We couldn’t find that gathering. Check the code.';
     case 409: return 'The gathering has changed. Refresh before trying again.';
     case 410: return 'This gathering or invitation has ended.';

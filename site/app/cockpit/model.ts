@@ -5,7 +5,7 @@ export const roles: Record<Role | Scope, string> = {
   reviewer:'Prayer reviewer',minister:'Minister',invited:'Invitation',independent:'Independent reviewer',
 }
 export const sections = {
-  overview:'Overview', finance:'Payments', live:'Live sessions', health:'Service health', incidents:'Incidents',
+  overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
   alerts:'Follow-ups', reviews:'Independent review', reports:'Prayer reports',
   resources:'Ministry resources', access:'Staff access', applications:'Applications',
   providers:'Content & services', audit:'Audit log', invitation:'Staff invitation',
