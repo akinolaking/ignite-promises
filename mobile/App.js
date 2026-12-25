@@ -228,13 +228,18 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [journalFilter,setJournalFilter]=useState('personal');
   const devotionalFrom=useRef('today'),todayEpoch=useRef(0),todayLoaded=useRef('');
   useEffect(()=>{
-    if(!['today','journey','history'].includes(page))return;
+    if(!['today','journey','history','devotional'].includes(page))return;
     const requestedKey=[a.userId||'guest',today,todayRetry].join(':');
     if(todayLoaded.current===requestedKey)return;
     let active=true;const epoch=++todayEpoch.current;
+    setTodayError(false);
     a.api(a.userId?'/api/today':'/api/today?scope=public').then(data=>{
-      if(active&&epoch===todayEpoch.current&&Array.isArray(data?.slots)&&data.slots.length===7){todayLoaded.current=requestedKey;setTodayFeed(data);setTodayError(false);}
-    }).catch(()=>{if(active&&epoch===todayEpoch.current){todayLoaded.current=requestedKey;setTodayError(true)}});
+      if(!Array.isArray(data?.slots)||data.slots.length!==7||!data.slots.some(slot=>slot.day===data.today))throw Error('Invalid Today response');
+      if(active&&epoch===todayEpoch.current){
+        todayLoaded.current=data.slots.some(slot=>slot.day===data.today&&slot.card)?requestedKey:'';
+        setTodayFeed(data);setTodayError(false);
+      }
+    }).catch(()=>{if(active&&epoch===todayEpoch.current){todayLoaded.current='';setTodayError(true)}});
     return ()=>{active=false;};
   },[a.userId,today,page,todayRetry]);
   function openDevotional(card=null){devotionalFrom.current=page;setDevotionalSnapshot(card);go('devotional');}
@@ -562,7 +567,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   });
   useEffect(()=>{
     const sub=AppState.addEventListener('change',state=>{
-      if(state==='active')setToday(iso());
+      if(state==='active'){setToday(iso());setTodayRetry(v=>v+1);}
       if(state==='background'&&mic.current&&permissionTask.current!==mic.current){cancel();setStatus('');}
     });
     return ()=>{sub.remove();cancel();generation.current++;};
@@ -806,7 +811,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     switch(page){
       case 'today':return <Today {...profile} {...sharedToday} partner={canCare} staff={hasStaff&&!disconnected}
         hasDraft={!!offlineDraft} signedIn={!!a.userId} before={before} lockedCount={locked}
-        devotional={<TodayCard feed={todayFeed} error={todayError} retry={()=>setTodayRetry(v=>v+1)} open={()=>openDevotional()}/>} synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
+        devotional={<TodayCard feed={todayFeed} error={todayError} open={()=>openDevotional()}/>} synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
         promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
           {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
         onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
@@ -1139,6 +1144,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       </Pressable>;
     })}
   </View></View>;
+  if(page==='devotional'&&!devotionalSnapshot&&!todayFeed?.slots?.some(x=>x.day===todayFeed.today&&x.card)){
+    return <SafeAreaView style={{flex:1,backgroundColor:'white',padding:24,justifyContent:'center'}}>
+      <Text accessibilityRole="header" style={s.note}>{todayError?'Couldn’t load Today. Check your connection.':todayFeed?'Today’s reading is not available yet.':'Loading Today…'}</Text>
+      <Btn text="Refresh Today" press={()=>setTodayRetry(v=>v+1)}/>
+      <Btn text="Close Today" flat press={()=>go(devotionalFrom.current)}/>
+    </SafeAreaView>;
+  }
   if(page==='devotional'&&todayFeed)return <SafeAreaView style={{flex:1,backgroundColor:'white'}}><StatusBar style="dark"/><DevotionalReader feed={todayFeed} snapshot={devotionalSnapshot}
     signedIn={!!a.userId} onClose={()=>go(devotionalFrom.current)} onAction={devotionalAction} onSignIn={()=>go('you')}/></SafeAreaView>;
   if((page==='profile'||page==='profileEdit')&&a.userId)return <MemberProfile key={page}

@@ -9,14 +9,14 @@ const dateLabel=(day,weekday='short')=>new Date(day+'T12:00:00Z').toLocaleDateSt
 const weekday=day=>dateLabel(day).split(' ')[0];
 function Avatar({name,avatar}){const [failed,setFailed]=useState(false);return avatar&&!failed?<Image accessibilityLabel={name} onError={()=>setFailed(true)} source={{uri:avatar}} style={s.avatar}/>:<View style={s.avatar}><Text style={s.initial}>{(name||'P').split(' ').map(x=>x[0]).slice(0,2).join('')}</Text></View>}
 function Author({card}){return <View style={s.row}><Avatar name={card.contributor} avatar={card.avatar}/><View style={s.flex}><Text style={s.bold}>{card.contributor}</Text><Text style={s.small}>{card.ministry}</Text></View></View>}
-export function TodayCard({feed,open,retry,error}){
+export function TodayCard({feed,open,error}){
   const card=feed?.slots?.find(x=>x.day===feed.today)?.card;
   return <View style={s.home}>
-    <View style={s.row}><Text style={s.heading}>Battle Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
-    <Pressable disabled={!card&& !error} accessibilityRole="button" accessibilityLabel={card?'Read Battle Today, '+card.title:'Refresh Battle Today'} onPress={card?open:retry} style={s.hero}>
+    <View style={s.row}><Text style={s.heading}>Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
+    <Pressable accessibilityRole="button" accessibilityLabel={card?'Read Today, '+card.title:'Open Today'} onPress={open} style={s.hero}>
       <View style={s.art}><SvgXml xml={morning} width="100%" height="100%"/></View>
       <View style={s.heroCopy}><Text style={s.eyebrow}>{card?.topic||'TODAY'}</Text><Text style={s.title}>{card?.title||(error?'Couldn’t load today':'A new word each day')}</Text>
-        <Text style={s.small}>{card?.reference||(error?'Tap to try again.':'Your next devotional will appear here.')}</Text>
+        <Text style={s.small}>{card?.reference||(error?'Tap to try again.':'Tap to check for today’s reading.')}</Text>
         {!!card&&<><Author card={card}/><View style={s.row}><Text style={[s.eyebrow,s.flex]}>READ TODAY</Text><Glyph name="ArrowRight" size={20}/></View></>}
       </View>
     </Pressable>
@@ -41,7 +41,7 @@ export function DevotionalReader({feed,snapshot,onClose,onAction,signedIn,onSign
   function panel(i){setStep(i);scroll.current?.scrollTo({x:i*width,animated:true})}
   async function act(action,id){if(!signedIn){onSignIn();return}if(busy)return;setBusy(true);setNotice('');try{await onAction(action,id);setNotice(action==='save'?'Saved in Journey · From Today':action==='follow'?'You’ll see this contributor more often.':'Change saved.')}catch{setNotice('Could not confirm the change. Please try again.')}finally{setBusy(false)}}
   return <View style={s.reader}>
-    <View style={[s.row,s.header]}><Pressable accessibilityRole="button" accessibilityLabel="Close Battle Today" onPress={onClose} style={s.icon}><Glyph name="ArrowLeft" size={23} color={ink}/></Pressable><Text style={[s.heading,s.flex]}>{snapshot?'From Today':'Battle Today'}</Text><Text style={s.small}>{dateLabel(day)}</Text></View>
+    <View style={[s.row,s.header]}><Pressable accessibilityRole="button" accessibilityLabel="Close Today" onPress={onClose} style={s.icon}><Glyph name="ArrowLeft" size={23} color={ink}/></Pressable><Text style={[s.heading,s.flex]}>{snapshot?'From Today':'Today'}</Text><Text style={s.small}>{dateLabel(day)}</Text></View>
     {!snapshot&&<View style={s.days} onTouchStart={e=>{touch.current=e.nativeEvent.pageX}} onTouchEnd={e=>{const delta=e.nativeEvent.pageX-touch.current;touch.current=null;if(Math.abs(delta)>45){const next=slots[dayIndex+(delta<0?1:-1)];if(next)setDay(next.day)}}}>{feed.slots.map(x=><Pressable key={x.day} accessibilityRole="button" accessibilityLabel={dateLabel(x.day,'long')+(x.locked?', not released':'')} disabled={!x.card} accessibilityState={{disabled:!x.card,selected:x.day===day}} onPress={()=>setDay(x.day)} style={[s.day,x.day===day&&s.dayActive,!x.card&&{opacity:.4}]}><Text style={[s.small,x.day===day&&{color:'white'}]}>{weekday(x.day)}</Text><Text style={[s.bold,x.day===day&&{color:'white'}]}>{Number(x.day.slice(-2))}</Text></Pressable>)}</View>}
     {card?<><View style={[s.progress,s.header]}>{[0,1,2].map(i=><Pressable accessibilityRole="button" accessibilityLabel={['Devotional','Full scripture','Prayer'][i]} key={i} onPress={()=>panel(i)} style={[s.bar,i<=step&&s.barCurrent]}/>)}</View>
       <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={e=>setStep(Math.max(0,Math.min(2,Math.round(e.nativeEvent.contentOffset.x/width))))} style={s.flex}>
