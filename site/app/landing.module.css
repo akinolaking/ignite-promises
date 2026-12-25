@@ -172,3 +172,9 @@
 .today .checkTitle:last-child {margin-top:3.5cqw}
 .landscape circle {transform-box:fill-box;transform-origin:center;transform:scaleY(.545)}
 .page .download h2 {color:white}
+
+.download .releaseNotes {max-width:34rem;margin:22px auto 0}
+.download .releaseNotes p {font-size:15px;margin:0 auto 12px;line-height:1.5;max-width:34rem}
+.releaseNotes div {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px}
+.download .releaseNotes a {font-size:14px;background:transparent;color:#e0e5ff;text-decoration:underline;text-underline-offset:4px;line-height:1.5;padding:10px 2px;border-radius:4px}
+.download .releaseNotes a:focus-visible {outline:2px solid currentColor;outline-offset:3px}
