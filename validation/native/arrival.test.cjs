@@ -433,3 +433,12 @@ for(const [age,online,shown] of [[17,true,false],[undefined,true,false],[26,fals
     await app.tap('Back');app.has('Play this queue');
   });
 }
+
+test('generic email failure keeps the address in place and offers explicit recovery',async t=>{
+  const app=await entry(t,{signIn:{emailCode:{sendCode:async()=>{throw Error('Untrusted failure');}}}});
+  await app.tap('Sign in');await app.input('Email address','ella@example.org');
+  await app.tap('Continue with email');
+  assert.ok(app.button('Continue in browser'));
+  assert.doesNotMatch(app.screen(),/Untrusted failure/);
+  assert.deepEqual(app.launches,[]);
+});

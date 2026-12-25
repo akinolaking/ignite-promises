@@ -96,7 +96,6 @@ export function Live({data,ask}:AreaProps) {
 export function Finance({data,ask}:AreaProps) {
   const access=data.controls?.find(c=>c.provider==='pro')
   const f=data.finance
-  if(!f)return <Panel title="Payments"><p className="ops-row" role="status">Payment information is unavailable.</p></Panel>
   return <>
     {data.role==='admin'&&<Panel title="Promises Pro" description="Control which member features require a subscription.">
       {access?<Row title={access.enabled?'Pro limits on':'Pro limits off'} meta={'Last changed '+time(access.changed)}
@@ -107,6 +106,7 @@ export function Finance({data,ask}:AreaProps) {
             action:'control',danger:enabled,fields:{provider:'pro',enabled}})
         }}/>}/>:<Empty>Access settings are unavailable.</Empty>}
     </Panel>}
+    {!f?<Panel title="Payments"><p className="ops-row" role="status">Payment information is unavailable.</p></Panel>:<>
     <Panel title="Payment providers"  description="Current gateway settings. Credentials are managed separately.">
       {f.providers.length?f.providers.map(x=><Row title={title(x.provider)} key={x.provider}
         meta={x.configured?'Configured':'Setup incomplete'} actions={<Badge label={x.enabled?'Enabled':'Disabled'} variant={x.enabled?'success':'neutral'}/>}/>):<Empty>No providers listed.</Empty>}
@@ -116,5 +116,6 @@ export function Finance({data,ask}:AreaProps) {
         <Table headers={['Provider','Current status','Accounts']}>{f.summary.map(x=>
           <tr key={x.provider+'-'+x.status}><th scope="row">{title(x.provider)}</th><td>{title(x.status)}</td><td>{count(x.count)}</td></tr>)}</Table>:<Empty>No subscription records.</Empty>}
     </Panel>
+    </>}
   </>
 }

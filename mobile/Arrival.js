@@ -127,6 +127,7 @@ export function ArrivalConsent({onOpenNotice,version,terms,privacy,setTerms,setP
 }
 
 const errors = {
+  restrictedAddress:'Choose another email address to continue.',
   invalidAge:'Enter your age in whole years, up to 120.',
   invalidEmail:'Enter a valid email address.',
   incomplete:'Enter all six digits.',
@@ -401,7 +402,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
         </View>}
       </>}
     </>}
-    {issue==='googleRetry'&&<Button label="Continue in browser" kind="quiet" press={extraVerification} disabled={busy}/>}
+    {(issue==='googleRetry'||issue==='failed')&&<Button label="Continue in browser" kind="quiet" press={extraVerification} disabled={busy}/>}
     {issue==='additional'&&<Button label="Continue secure verification" kind="quiet"
       press={extraVerification} disabled={busy}/>}
   </>;

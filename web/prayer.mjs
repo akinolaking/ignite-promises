@@ -203,7 +203,7 @@ export function mountPrayer(root, media, model=globalThis.LanguageModel, {onChan
   let reader, loading;
   // The full local chapter is WEB. Keep it separate from the member's
   // selected external Bible.com edition to avoid mislabelling either text.
-  if (pro && request && details?.querySelector('.reader-picker')) {
+  if (request && details?.querySelector('.reader-picker')) {
     reader = el('details','journal-songs');
     const summary = el('summary','', 'Read ' + media.ref.split(':')[0] + ' in Promises · WEB');
     const message = el('span','credit');

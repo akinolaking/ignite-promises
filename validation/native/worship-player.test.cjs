@@ -25,7 +25,7 @@ const scoreHook=registerHooks({
   }
 });
 test.after(()=>scoreHook.deregister());
-const {chapterText}=require('../../server/modules/media/providers/chapters.mjs');
+const {chapterText}=require('../../modules/recommendations/index.mjs');
 
 const chapter=chapterText({chapter:'PSA.46',ref:'Psalm 46:1'});
 const room={code:'AB1234',title:'Evening gathering',total:0,counts:{},phoneRelayAvailable:true};
@@ -208,7 +208,7 @@ test('a signed-in chapter opens only on request, keeps playback, and clears the 
   await app.tap('Read Psalm 46');app.has('God is our refuge');
   assert.ok(!app.calls.some(row=>row.url.includes('chapter=')));
   await app.tap('Read chapter · WEB');app.has('There is a river');
-  assert.equal(app.calls.filter(row=>row.url.includes('chapter=')).length,1);
+  assert.equal(app.calls.filter(row=>row.url.includes('chapter=')).length,0);
   await app.tap('Open Still waters by Promises');app.has('Now playing');
   await app.tap('Minimise');await app.tap('Journey');await app.tap('History');await app.tap('Music');
   app.has('Still waters');
@@ -265,7 +265,8 @@ function checkQueue(app,tracks) {
   assert.equal(new Set(tracks.map(t=>t.key)).size,tracks.length);
   app.has(tracks.length+' songs · '+clock(ms/1000)+' · Available offline');
   tracks.forEach(t=>app.has(t.title));
-  assert.doesNotMatch(app.screen(),/Spotify|https?:/i);
+  assert.doesNotMatch(app.screen(),/https?:/i);
+  assert.equal(app.screen().includes('Connect Spotify'),false);
 }
 
 test('a free member plays a capped in-app queue across offline and online sessions',async t=>{

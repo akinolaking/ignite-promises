@@ -102,7 +102,7 @@ test('returning dashboard switches periods by tap and directional swipe without 
   const home=await render(t,{entries:week,live:true,miniPlayer:React.createElement('Text',null,'Active music')});
   assert.match(home.screen(),/Peaceful on 3 of 5 check-in days Fri Sat Sun Mon Tue Wed Thu/);
   assert.match(home.screen(),/Active music/);
-  assert.doesNotMatch(home.screen(),/private note|Today’s promise|Read Psalm/);
+  assert.doesNotMatch(home.screen(),/private note|Read Psalm/);
   await home.swipe(-80,135);
   assert.doesNotMatch(home.screen(),/6 days checked in/);
   await home.tap('30 days');

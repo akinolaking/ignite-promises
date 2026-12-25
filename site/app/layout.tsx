@@ -7,5 +7,5 @@ export const metadata:Metadata={
   icons:{icon:'/icon.png'}
 }
 export default function RootLayout({children}:{children:React.ReactNode}){
- return <html lang="en-GB"><body><Providers>{children}</Providers></body></html>
+ return <html lang="en-GB" data-theme="light"><body><Providers>{children}</Providers></body></html>
 }

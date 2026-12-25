@@ -149,6 +149,21 @@ function DisplaySettings({display,change}){
 }
 function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,changeDisplay}){
   const deviceVisible=useDeviceVisible();
+  useEffect(()=>{
+    if(!a.userId||!a.adFree||a.paused||a.expired||a.unverified||process.env.EXPO_PUBLIC_BUILD_CHANNEL!=='production')return;
+    let mounted=true,seen=false,installer;
+    const check=state=>{
+      if(!mounted)return;
+      if(state?.type!=='WIFI'||!state.isConnected||state.isInternetReachable===false){
+        installer?.pauseAutomaticVoice();return;
+      }
+      installer=require('./voiceInstall');
+      installer.automaticVoice(SecureStore).catch(()=>{});
+    };
+    const watch=addNetworkStateListener(state=>{seen=true;check(state);});
+    getNetworkStateAsync().then(state=>{if(!seen)check(state);}).catch(()=>{});
+    return ()=>{mounted=false;watch.remove();installer?.pauseAutomaticVoice();};
+  },[a.userId,a.adFree,a.paused,a.expired,a.unverified]);
   const openRoute=useRef(null);
   openRoute.current=route=>{
     if(!route||a.paused||a.expired||a.unverified||busy)return;
@@ -1218,21 +1233,6 @@ function Start({account,returnPage,initialLinkRead}) {
     clearInvite={()=>setInvite('')}/>}</MemberGate></DeviceGate>;
 }
 export default function App(){
-  useEffect(()=>{
-    if(process.env.EXPO_PUBLIC_BUILD_CHANNEL!=='production')return;
-    let mounted=true,seen=false,installer;
-    const check=state=>{
-      if(!mounted)return;
-      if(state?.type!=='WIFI'||!state.isConnected||state.isInternetReachable===false){
-        installer?.pauseAutomaticVoice();return;
-      }
-      installer=require('./voiceInstall');
-      installer.automaticVoice(SecureStore).catch(()=>{});
-    };
-    const watch=addNetworkStateListener(state=>{seen=true;check(state);});
-    getNetworkStateAsync().then(state=>{if(!seen)check(state);}).catch(()=>{});
-    return ()=>{mounted=false;watch.remove();installer?.pauseAutomaticVoice();};
-  },[]);
   const returnPage=useRef(null);
   const initialLinkRead=useRef(false);
   const [attempt,retry]=useState(0);

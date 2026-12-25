@@ -4,7 +4,12 @@
   color:var(--ink);background:var(--surface);min-height:100svh;
   text-align:left;letter-spacing:-.014em;overflow-wrap:anywhere;
 }
-.ops h1,.ops h2,.ops strong,.ops th {font-weight:400}
+.ops h1,.ops h2,.ops strong,.ops th {font-weight:400;color:var(--ink)}
+.ops-gate .ops-button {color:#283269;background:#fff;border:1px solid #c6cce2}
+.ops-gate .ops-button:hover:not(:disabled) {background:#ebeefe}
+.ops-gate .ops-button:first-child {background:#4148d9;color:white;border-color:#4148d9}
+.ops-gate .ops-button:first-child:hover:not(:disabled) {background:#3038ba}
+.ops-gate .ops-button:focus-visible {outline:3px solid #535bfa;outline-offset:3px}
 .ops h1 {font-size:clamp(24px,2.4vw,32px);line-height:1.25;letter-spacing:-.048em}
 .ops h1:focus {outline:0}
 .ops h2 {font-size:17px;line-height:1.4;letter-spacing:-.035em}

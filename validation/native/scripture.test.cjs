@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const React=require('react');
 const {act,create}=require('react-test-renderer');
 const {loadScreen,mount}=require('./harness.cjs');
-const {chapterText}=require('../../server/modules/media/providers/chapters.mjs');
+const {chapterText}=require('../../modules/recommendations/index.mjs');
 const chapter=chapterText({chapter:'PSA.46',ref:'Psalm 46:1'});
 const url='https://www.bible.com/bible/206/PSA.46';
 
@@ -12,6 +12,7 @@ async function invitation(t,options={}) {
   const actions=[],links=[],alerts=[],shares=[],calls=[];
   const {ScriptureInvitation}=loadScreen('ScriptureInvitation',{
     react:React,
+    ...(options.respond?{'./readChapter.mjs':{readChapter:(passage,version,request)=>request('/api/media?id=worried&chapter=WEB')}}:{}),
     'react-native':{
       View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Modal:'Modal',
       StyleSheet:{create:styles=>styles},
@@ -51,7 +52,7 @@ test('Psalm 46 opens in the three-verse excerpt, shares only the verse and opens
   assert.match(content,/Scripture Tt Psalm 46 World English Bible/);
   for(const line of chapter.text.split('\n\n').slice(0,3))assert.ok(content.includes(line));
   assert.doesNotMatch(content,/There is a river|Worried|Save to Journey/);
-  assert.ok(!view.button('Read chapter · WEB'));
+  assert.ok(view.button('Read chapter · WEB'));
   assert.equal(view.button('Larger reading text').props.accessibilityState.checked,false);
   await view.tap('Larger reading text');
   assert.equal(view.button('Larger reading text').props.accessibilityState.checked,true);
@@ -67,17 +68,15 @@ test('Psalm 46 opens in the three-verse excerpt, shares only the verse and opens
   assert.deepEqual(view.calls,[]);
 });
 
-test('an entitled explicit reading requests the approved chapter, renders all 11 verses and closes it',async t=>{
+test('an explicit reading opens the bundled chapter, renders all 11 verses and closes it',async t=>{
   const view=await invitation(t,{pro:true});
   assert.deepEqual(view.calls,[]);
   await view.tap('Read chapter · WEB');
-  assert.equal(view.calls.length,1);
-  assert.deepEqual(view.calls[0].slice(0,3),['/api/media?id=worried&chapter=WEB','GET',undefined]);
-  assert.equal(view.calls[0][3].aborted,false);
+  assert.equal(view.calls.length,0);
   for(const line of chapter.text.split('\n\n'))assert.ok(view.text().includes(line));
   assert.match(view.text(),/World English Bible \(2006\)/);
   await view.tap('Close chapter');assert.doesNotMatch(view.text(),/There is a river/);
-  assert.equal(view.calls.length,1);assert.deepEqual(view.shares,[]);
+  assert.equal(view.calls.length,0);assert.deepEqual(view.shares,[]);
 });
 
 test('offline reading, prayer and text enlargement remain available without a request or an invented player state',async t=>{
@@ -89,7 +88,7 @@ test('offline reading, prayer and text enlargement remain available without a re
   assert.equal(view.button('Larger reading text').props.accessibilityState.checked,true);
   assert.ok(view.button('Continue in Bible.com').props.disabled);
   assert.match(view.text(),/Reconnect to continue/);
-  assert.ok(!view.button('Read chapter · WEB'));
+  assert.ok(view.button('Read chapter · WEB'));
   await view.tap('Pray with this verse');
   await act(async()=>view.tree.root.findByType('Modal').props.onRequestClose());
   assert.equal(view.tree.root.findAllByType('Modal').length,0);
@@ -104,12 +103,12 @@ test('incomplete chapter, failed native link and sharing all preserve the excerp
   assert.match(view.text(),/God is our refuge/);assert.doesNotMatch(view.text(),/partial response/);
 });
 
-test('revocation aborts an active chapter read and late responses cannot extend the excerpt',async t=>{
+test('leaving the passage aborts an active chapter read and late responses cannot extend the excerpt',async t=>{
   let resolve,pending;
   const view=await invitation(t,{pro:true,respond:()=>new Promise(done=>{resolve=done;})});
   await act(async()=>{pending=view.button('Read chapter · WEB').props.onPress();});
   assert.ok(view.button('Opening…').props.disabled);
-  await view.update({pro:false});
+  await view.update({moment:{...require('../../modules/recommendations/index.mjs').readings.find(r=>r.ref==='Psalm 46:1'),chapter:null}});
   assert.equal(view.calls[0][3].aborted,true);
   await act(async()=>{resolve(chapter);await pending;});
   assert.doesNotMatch(view.text(),/There is a river|Close chapter|Opening…/);
@@ -138,7 +137,7 @@ test('Today → Scripture → prayer → Today never creates a mood or a Journey
   assert.equal(app.calls.length,2);
 });
 
-test('a signed-in chapter uses authenticated GET and leaves Journey untouched',async t=>{
+test('a signed-in chapter opens offline and leaves Journey untouched',async t=>{
   const app=await mount(t,{signedIn:true,respond:({url,method,body,headers})=>{
     assert.equal(method,'GET');assert.equal(body,undefined);assert.equal(headers.authorization,'Bearer test-token');
     if(url==='/v1/me'||url==='/v1/me?access=1')return Response.json({profile:{},history:[],adFree:true,sync:true,access:'subscription'});
@@ -152,7 +151,7 @@ test('a signed-in chapter uses authenticated GET and leaves Journey untouched',a
   await app.setAppState('active');
   app.has('Amen.');await app.back();
   app.has('Close chapter');await app.back();app.has('How are you feeling?');
-  assert.equal(app.calls.filter(c=>c.url.startsWith('/v1/media')).length,1);
+  assert.equal(app.calls.filter(c=>c.url.startsWith('/v1/media')).length,0);
   assert.equal(app.calls.filter(c=>c.url.startsWith('/v1/entries')).length,0);
 });
 
