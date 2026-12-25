@@ -7,7 +7,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {Glyph} from './Glyph';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {SvgXml} from 'react-native-svg';
 import {authIssue, canAuthenticate, registrationAge, startEntryAuth} from './arrivalRoute.mjs';
 import {googleMark} from './googleMark.mjs';
@@ -127,6 +127,7 @@ export function ArrivalConsent({onOpenNotice,version,terms,privacy,setTerms,setP
 }
 
 const errors = {
+  restrictedAddress:'Choose another email address to continue.',
   invalidAge:'Enter your age in whole years, up to 120.',
   invalidEmail:'Enter a valid email address.',
   incomplete:'Enter all six digits.',
@@ -140,7 +141,7 @@ const errors = {
   address:'Check your email address. If you already have an account, sign in.',
   pending:'A sign-in is already in progress.',
   cancelled:'Sign-in wasn’t completed. Try again or use email.',
-  failed:'We couldn’t connect to your account. Check your connection and try again.',
+  failed:'Sign-in didn’t finish. Try again or use another sign-in method.',
   unavailable:'Sign-in isn’t available right now.',
   googleRetry:'Google couldn’t finish signing you in. Try again or use your email address.',
 };
@@ -265,7 +266,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
     try {await work();}
     catch (error) {
       const reason=authIssue(error);
-      if(active.current)setIssue(provider==='google'&&reason==='additional'?'googleRetry':reason);
+      if(active.current)setIssue(provider==='google'&&['additional','failed'].includes(reason)?'googleRetry':reason);
     }
     finally {
       sending.current=false;
@@ -401,6 +402,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
         </View>}
       </>}
     </>}
+    {(issue==='googleRetry'||issue==='failed')&&<Button label="Continue in browser" kind="quiet" press={extraVerification} disabled={busy}/>}
     {issue==='additional'&&<Button label="Continue secure verification" kind="quiet"
       press={extraVerification} disabled={busy}/>}
   </>;

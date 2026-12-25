@@ -4,6 +4,7 @@ export const bookmarkKey = id => typeof id==='string' && /^[A-Za-z0-9_-]{1,128}$
 
 // Read, write and erase in the same order as taps, including across remounts.
 // A late write must never recreate a bookmark after an account was deleted.
+export const libraryKey=id=>bookmarkKey(id)?'promises.reading.v1.'+id:null;
 const pending=new Map();
 export function withBookmark(key,action){
   if(!key)return Promise.reject(new Error('Bookmark unavailable.'));

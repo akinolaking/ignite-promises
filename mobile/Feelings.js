@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import Svg, {Path, SvgXml} from 'react-native-svg';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {faces} from './todayArt.mjs';
 import {moods} from '../modules/recommendations/index.mjs';
 import {indexDays, localDay, shiftDay, weekday} from './historyCalendar.mjs';

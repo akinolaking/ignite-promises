@@ -134,7 +134,7 @@ test('chapter opens on demand, editing notifies Journey, navigation cancels pend
   const media = {...sample,...preparePrayer(sample)};
   let calls = 0, changed;
   const get = endpoint();
-  const stop = mountPrayer(root,media,null,{pro:true,request:async path=>{
+  const stop = mountPrayer(root,media,null,{pro:false,request:async path=>{
     calls++;
     return (await get(path)).data;
   },onChange:updated=>{changed = updated.prayer;}});

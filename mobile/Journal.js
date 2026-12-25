@@ -1,7 +1,7 @@
 import {sansFamily} from './typography';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import Svg, {Defs, LinearGradient, Path, Stop} from 'react-native-svg';
 import {chooseReading} from '../modules/recommendations/index.mjs';
 import {downloadJourney, recap, periods, recapPrompt, feelingNames, filterJourney} from '../modules/journey/index.mjs';

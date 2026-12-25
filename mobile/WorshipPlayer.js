@@ -1,10 +1,11 @@
 import {sansFamily} from './typography';
 import React,{useEffect,useRef,useState} from 'react';
-import {View,TextInput,Pressable,Text,ScrollView,StyleSheet,Alert,useWindowDimensions} from 'react-native';
+import {Linking,View,TextInput,Pressable,Text,ScrollView,StyleSheet,Alert,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
-import Icon from '@expo/vector-icons/MaterialIcons';
+import Icon from './ScreenIcon';
+import {songSuggestions,localMedia,readings} from '../modules/recommendations/index.mjs';
 import {playerArt} from './playerArt.mjs';
 import {movements} from './roomMusic.mjs';
 import {useInstrumental} from './RoomMusic';
@@ -100,7 +101,18 @@ function BrowseMusic({row}){
   </>;
 }
 
-export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard,onHost,backRef,initialQueue=false,
+function SpotifyLinks({moment,stop}){
+  const chosen=readings.find(x=>x.id===moment?.id&&x.ref===moment?.ref);
+  const options=chosen?[localMedia(chosen),...songSuggestions({id:chosen.id,ref:chosen.ref,moodIds:[chosen.id]})]:readings.map(localMedia);
+  const list=options.filter((item,i)=>options.findIndex(x=>x.song===item.song&&x.artist===item.artist)===i);
+  return <><Text style={s.heading}>Discover on Spotify</Text>
+    {list.map(item=><Link key={item.spotifyUrl} icon="open-in-new" label={item.song}
+      caption={item.artist+' · Open in Spotify'} tap={async()=>{
+        stop();
+        try{await Linking.openURL(item.spotifyUrl);}catch{Alert.alert('Couldn’t open Spotify','Please try again when you’re online.');}
+      }}/>)}</>;
+}
+export function WorshipPlayer({discover=false,selected,select,exit,offline,onRead,onPray,onCard,onHost,backRef,initialQueue=false,
   api,moment,queueRef,readingLabel='Read Psalm 46'}){
   const queue=forMoment(moment);
   const record=useSoundtrack(),room=useInstrumental();
@@ -112,7 +124,7 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
   const {width,height}=useWindowDimensions();
   const w=Math.min(width,510),h=Math.min(w*(local ? .82 : .90),Math.max(218,height*.41));
   const libraryPanel=useRef(initialQueue?'library':'queue');
-  const back=()=>panel==='browse'||panel==='files'?setPanel(libraryPanel.current):panel==='main'||panel==='library'?exit():setPanel(panel==='track'?'source':'main');
+  const back=()=>panel==='browse'||panel==='files'||panel==='spotify'?setPanel(libraryPanel.current):panel==='main'||panel==='library'?exit():setPanel(panel==='track'?'source':'main');
   useEffect(()=>{backRef.current=back;return ()=>{backRef.current=null;};});
   function choose(item,autoplay=false){
     if(room.broadcasting)return Alert.alert('End sharing before changing the music.');
@@ -142,8 +154,8 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
   if(panel!=='main')return <SafeAreaView style={[s.grow,s.white]}><StatusBar style="dark"/>
     <ScrollView key={panel} keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
       <View style={s.row}><Control tap={back} label="Back" icon="arrow-back" light/>
-        <Text style={[s.copy,s.center,s.grow]}>{heading}</Text><View style={{width:46}}/></View>
-      {panel==='browse'?<BrowseMusic row={trackRow}/>:panel==='files'?<PersonalMusic/>:panel==='queue'||panel==='library'?<>
+        <Text style={[s.copy,s.center,s.grow]}>{panel==='spotify'?'Spotify':heading}</Text><View style={{width:46}}/></View>
+      {panel==='spotify'?(!room.broadcasting&&discover&&!offline?<SpotifyLinks moment={moment} stop={()=>{stopSoundtrack();room.stop();}}/>:<Text style={s.secondary}>Spotify is unavailable right now.</Text>):panel==='browse'?<BrowseMusic row={trackRow}/>:panel==='files'?<PersonalMusic/>:panel==='queue'||panel==='library'?<>
         <Text style={s.heading}>{moment?'For this moment':'A quiet pause'}</Text>
         <Text style={s.secondary}>{queue.length} songs · {clock(queue.reduce((n,t)=>n+t.durationMs,0)/1000)} · Available offline</Text>
         <Pill label="Play this queue" tap={()=>{
@@ -153,7 +165,9 @@ export function WorshipPlayer({selected,select,exit,offline,onRead,onPray,onCard
         {queue.map(item=>trackRow(item,true))}
         <Link icon="search" label={'Browse all '+songs.length+' songs'} caption="Find a song to play here"
           tap={()=>{libraryPanel.current=panel;setPanel('browse');}}/>
-        {!room.broadcasting&&<Link icon="folder-open" label="Play from this phone" caption="Listen privately, even offline"
+        {discover&&!room.broadcasting&&!offline&&<Link icon="open-in-new" label="Discover on Spotify" caption="Open a song in Spotify"
+          tap={()=>{libraryPanel.current=panel;setPanel('spotify');}}/>}
+        {!room.broadcasting&&<Link icon="folder-open"  label="Play from this phone" caption="Listen privately, even offline"
           tap={()=>{stopSoundtrack();room.stop();libraryPanel.current=panel;setPanel('files');}}/>}
         <Text style={s.heading}>Music for gatherings</Text>
         <Text style={s.secondary}>Listen privately or share an instrumental live.</Text>

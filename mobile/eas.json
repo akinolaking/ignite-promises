@@ -1,6 +1,6 @@
 {
   "cli": {
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -52,6 +52,7 @@
       }
     },
     "release-apk": {
+      "autoIncrement": false,
       "extends": "production",
       "environment": "production",
       "distribution": "internal",

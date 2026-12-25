@@ -5,7 +5,7 @@ const {mount}=require('./harness.cjs');
 const {localDay,shiftDay}=require('../../mobile/historyCalendar.mjs');
 const {savedMoment}=require('../../mobile/moment.mjs');
 const {readings}=require('../../modules/recommendations/index.mjs');
-const {chapterText}=require('../../server/modules/media/providers/chapters.mjs');
+const {chapterText}=require('../../modules/recommendations/index.mjs');
 
 const today=localDay();
 const custom='Lord, help me carry this peace into the afternoon.';
@@ -112,7 +112,8 @@ test('an older entry keeps its own passage and private prayer, then returns to t
   await app.tap('Journey');await app.tap('Journal');await app.tap('Read entry');
   app.has('A prayer for this moment');app.has(custom);
   await app.tap('Open music queue');app.has('For this moment');app.has('A gentle place');
-  assert.doesNotMatch(app.screen(),/My private journal|Lord, help me|Spotify/i);
+  assert.doesNotMatch(app.screen(),/My private journal|Lord, help me/i);
+  app.has('Discover on Spotify');
   assert.deepEqual(app.links,[]);assert.deepEqual(app.deckEvents,[]);
   await app.back();
   app.has(custom);await app.back();app.has('My journal');

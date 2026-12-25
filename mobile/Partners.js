@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React,{useEffect,useState,useRef} from 'react';
 import {Alert,AppState,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SvgXml} from 'react-native-svg';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {birds,away,feeling,letter} from './careArt.mjs';
 import {publicPage} from './release.mjs';
 
@@ -169,7 +169,7 @@ export function Partners({account,media,onSkip}) {
       <TextInput accessibilityLabel="Confirmation code" style={[s.input,s.code]} autoCorrect={false} autoCapitalize="characters"
         placeholder="Eight-character code" placeholderTextColor="#586788" value={code} maxLength={8} onChangeText={v=>setCode(v.trim())}/>
       <Text style={[s.note,s.center]}>Nothing has been shared yet.</Text>
-      <Action label="Confirm this friend" disabled={!account.adFree||!/^[a-f0-9]{8}$/i.test(code)}
+      <Action label="Confirm this friend" disabled={!/^[a-f0-9]{8}$/i.test(code)}
         onPress={()=>load({action:'verify',id:item.linkId,code})}/>
     </>:<>
       <Text style={s.label}>Waiting for {item.name}</Text>
@@ -217,7 +217,7 @@ export function Partners({account,media,onSkip}) {
           {!owner.ghost&&<Responses item={owner} confirm={confirm}/>}
           {owner.weekUntil&&<><Text style={s.body}>Permission ends {when(owner.weekUntil)}. Choose each feeling separately.</Text>
             <Action label="Stop seven-day sharing" soft onPress={()=>load({action:'revoke',id:owner.linkId})}/></>}
-          {!owner.ghost&&account.adFree&&media&&!media.reopened&&media.confirmedAt>0&&
+          {!owner.ghost&&media&&!media.reopened&&media.confirmedAt>0&&
             !(lastShare&&lastShare.id===owner.linkId&&lastShare.at===media.confirmedAt)&&<>
             {Date.now()-media.confirmedAt<=900000?<>
               <SharePreview media={media} partner={owner.name}/>
@@ -237,7 +237,7 @@ export function Partners({account,media,onSkip}) {
         </>}
         {!owner.pending&&<Action label="Block partner" soft onPress={()=>block(owner)}/>}
         <Action label={owner.pending?'Cancel invitation':owner.unverified?'Revoke invitation':'End partnership'} soft onPress={()=>end(owner)}/>
-      </View>:account.adFree&&prefix?<><View style={s.horizon} accessible={false}>
+      </View>:prefix?<><View style={s.horizon} accessible={false}>
           <SvgXml xml={birds} width="100%" height="100%"/>
         </View>
         <Text accessibilityRole="header" style={s.title}>Invite someone you trust</Text>
@@ -272,7 +272,7 @@ export function Partners({account,media,onSkip}) {
       </View>}
     </>}
     {!busy&&(!accepting||status!=='ready')&&<Action label="Refresh partners" plain onPress={()=>load()}/>}
-    {web&&account.adFree&&<Action label="Open partners in browser" plain
+    {web&&<Action label="Open partners in browser" plain
       onPress={()=>Linking.openURL(web).catch(()=>Alert.alert('Your browser couldn’t open.'))}/>}
   </>;
 }

@@ -1,7 +1,7 @@
 import {sansFamily} from './typography';
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {dayLabel, localDay, validDay} from './historyCalendar.mjs';
 import {movements} from './roomMusic.mjs';
 import {originals} from './soundtrack.mjs';

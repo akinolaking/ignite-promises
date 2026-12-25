@@ -48,7 +48,7 @@ export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry
       </Pressable>
       {route('Bell','Activity and notifications','activity')}
       {route('UserRoundPen','Manage account','profileEdit')}
-      {route('BookHeart','Plan and billing','plan')}
+      {account.proEnabled&&route('BookHeart','Plan and billing','plan')}
       {route('ShieldCheck','Privacy and AI','notices')}
       {route('LockKeyhole','App lock','protection')}
       {route('Smartphone','Storage and offline use','storage')}

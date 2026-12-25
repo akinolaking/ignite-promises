@@ -6,7 +6,7 @@ const { mount } = require('./harness.cjs');
 const version = '2026-12-14.2';
 
 function memberProfile() {
-  return Response.json({ access: 'free', sync: true, profile: {name:'Ada',age:32,gender:'undisclosed'}, history: [], journalLimit: 140 });
+  return Response.json({ proEnabled:true, access: 'free', sync: true, profile: {name:'Ada',age:32,gender:'undisclosed'}, history: [], journalLimit: 140 });
 }
 
 function notices(consent,workspaces=[]) {

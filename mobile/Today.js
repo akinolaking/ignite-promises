@@ -215,7 +215,26 @@ function SoFar({entry,first,openEntry,go,busy,synced,reading}) {
   </View>;
 }
 
-export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
+function Shortcuts({go,busy,partner,staff,hasDraft}){
+  const items=[
+    hasDraft&&['NotebookPen','Continue reflection','offlineDraft'],
+    partner&&['HeartHandshake','Prayer partners','partners'],
+    ['Bookmark','Saved verses','savedVerses'],
+    ['BookOpen','Explore faith','explore'],
+    ['Bell','Reminders','reminders'],
+    staff&&['LayoutGrid','Mobile Console','staff']
+  ].filter(Boolean);
+  return <View style={s.shortcuts}>
+    {items.map(([icon,label,route],i)=><Pressable key={route} accessibilityRole="button" accessibilityLabel={label}
+      onPress={()=>go(route)} disabled={busy} style={p=>[s.quickRow,i>0&&s.divide,pressed(p)]}>
+      <View style={s.quickIcon}><Glyph name={icon} size={19}/></View>
+      <Text style={[s.body,s.grow]}>{label}</Text>
+      <Glyph name="ChevronRight" color={muted} size={17}/>
+    </Pressable>)}
+  </View>;
+}
+
+export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
   onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,
   synced=true,today=localDay(),reading,devotional}) {
   const {width}=useWindowDimensions();
@@ -236,6 +255,8 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
           {'Good '+greeting+(firstName?', '+firstName:'')}
         </Text>
       </View>
+      {signedIn&&<Pressable accessibilityRole="button" accessibilityLabel="Recent activity" disabled={busy}
+        onPress={()=>go('activity')} style={p=>[s.bell,pressed(p)]}><Glyph name="Bell" size={21} color={ink}/></Pressable>}
       <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={onEditProfile?'Edit profile':'Your account'}
         onPress={onEditProfile||(()=>go('you'))} style={p=>[s.avatar,pressed(p)]}>
         {firstName?<Text style={s.initial}>{Array.from(firstName)[0].toLocaleUpperCase()}</Text>:
@@ -248,7 +269,7 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
     <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
     {showScore?<RecapCard today={today} entries={entries} go={go} busy={busy} first={first}/>:verse}
     <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
-    {showScore&&first&&verse}
+    {showScore&&verse}
     {selected&&bookmarked&&<View style={s.savedVerse}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Saved verse, '+promise.ref}
         style={p=>[s.grow,s.row,{minHeight:44},pressed(p)]} onPress={read} disabled={busy}>
@@ -261,6 +282,7 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
     </View>}
     <SoFar entry={saved} first={first} go={go} openEntry={inspect} busy={busy} synced={synced}
       reading={reading?.day===today?reading:null}/>
+    {signedIn&&<Shortcuts go={go} busy={busy} partner={partner} staff={staff} hasDraft={hasDraft}/>}
     {miniPlayer}
   </View>;
 }
@@ -341,6 +363,11 @@ const s=StyleSheet.create({
   row:{...row,gap:9},grow:{flex:1},shrink:{flexShrink:1},center:{textAlign:'center'},
   white:{color:white},soft:{color:muted},blue:{color:link},pressed:{opacity:.68},
   body,small,heading:{...text,fontSize:18,lineHeight:24,letterSpacing:-.6,flexShrink:1},
+  bell:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  shortcuts:{marginVertical:18,borderColor:'#E2E4EE',borderWidth:1,borderRadius:20,paddingHorizontal:16,backgroundColor:white},
+  quickRow:{...row,gap:12,minHeight:60,paddingVertical:10},
+  quickIcon:{height:36,width:36,borderRadius:12,backgroundColor:surface,alignItems:'center',justifyContent:'center'},
+  divide:{borderTopWidth:1,borderTopColor:'#EDF0F6'},
   welcome:{...row,justifyContent:'space-between',gap:12,marginBottom:14},
   greeting:{...text,fontSize:27,lineHeight:34,letterSpacing:-1.15,marginTop:7},
   narrowGreeting:{fontSize:23,letterSpacing:-.8},

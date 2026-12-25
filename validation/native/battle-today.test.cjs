@@ -22,6 +22,7 @@ test('Dashboard opens Battle Today, switches days, follows, saves and reopens a 
   assert.fail('Unexpected request '+method+' '+url);
  }});
  app.has('Battle Today');
+ for(const label of ['Music','Go live','Pray','Prayer partners','Saved verses','Explore faith','Reminders','Your personal promise'])app.has(label);
  await app.tap('Read Battle Today, '+slots[1].card.title);
  app.has(slots[1].card.title);
  await app.tap('Previous day');

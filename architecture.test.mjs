@@ -22,7 +22,7 @@ const database = 'server/shared/database.mjs';
 const driver = 'db/scoped-neon.mjs';
 const entries = ['api/index.mjs', 'server/app.mjs', http, errors, database, driver, ...server, ...shared, ...serverShared, ...browser];
 const client = ['app.mjs', 'engine.mjs', 'sw.js', ...files('modules'), ...files('web'),
-  ...files('mobile', false).filter(file => !['mobile/metro.config.js', 'mobile/check-release.mjs'].includes(file))
+  ...files('mobile/webu'), ...files('mobile', false).filter(file => !['mobile/metro.config.js', 'mobile/check-release.mjs'].includes(file))
 ].filter(code);
 const sources = new Set([...client, ...files('api').filter(code), ...files('server').filter(code), driver]);
 

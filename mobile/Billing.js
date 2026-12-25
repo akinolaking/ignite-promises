@@ -3,7 +3,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {SvgXml} from 'react-native-svg';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {journalLimit} from '../modules/journey/index.mjs';
 import {receipt, sprig, sunrise, waiting} from './billingArt.mjs';
 
@@ -62,7 +62,7 @@ function Free() {
     <Comparison header title="Included" free="Free" pro="Pro"/>
     <Comparison title="Your history" free="30 days" pro="All days"/>
     <Comparison title="Journal characters" free={String(journalLimit(false))} pro={characters}/>
-    <Comparison title="Check-in" free="Text or voice" pro="Text or voice"/>
+    <Comparison title="Check-in" free="Text" pro="Text or voice"/>
     <Comparison title="Recaps in Journey" free="—" pro="Included"/>
     <Text style={[s.muted,s.center,s.space]}>Already subscribed? Refresh your access.</Text>
   </>;
@@ -96,8 +96,8 @@ function ProDetails({back,refresh,disabled}) {
       <Benefit icon="edit" tint="#E8EFFC" title="Write a longer reflection">
         Keep up to {characters} characters in each journal entry.
       </Benefit>
-      <Benefit last icon="book-open" tint="#DFF4EC" color={green} title="Read the full chapter">
-        Explore the verses around your reading.
+      <Benefit last icon="book-open" tint="#DFF4EC" color={green} title="Speak your check-in">
+        Review your words before you continue.
       </Benefit>
     </View>
     <View style={s.summary}>

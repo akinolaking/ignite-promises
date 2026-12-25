@@ -8,7 +8,7 @@ export const assets = Object.freeze([
   'web/welcome/index.mjs', 'web/operations.mjs', 'web/operations-cockpit.mjs',
   'web/operations-ministry.mjs', 'web/operations-notices.html', 'Cockpit.html', 'Console.html',
   'modules/live/index.mjs','modules/live/score.mjs','web/live/studio.mjs','web/live/audio.mjs','web/live/qr.mjs','web/prayer.mjs', 'modules/journey/limits.mjs',
-  'modules/recommendations/translations.mjs', 'modules/recommendations/prayer.mjs',
+  'modules/recommendations/chapters.mjs','modules/recommendations/translations.mjs', 'modules/recommendations/prayer.mjs',
   'modules/recommendations/moments.mjs','modules/recommendations/topic-head.mjs','modules/recommendations/context.mjs',
   'web/identity/index.mjs', 'web/voice/index.mjs', 'web/voice/speech-worker.mjs',
   'web/live/index.mjs', 'web/shared/request.mjs', 'web/shared/invite.mjs',

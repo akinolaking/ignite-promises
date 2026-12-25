@@ -5,8 +5,9 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
 import {playerArt} from './playerArt.mjs';
-import Feather from '@expo/vector-icons/Feather';
-import {readings, loadChapter, localMedia} from '../modules/recommendations/index.mjs';
+import Feather from './ScreenIcon';
+import {readChapter} from './readChapter.mjs';
+import {readings, localMedia} from '../modules/recommendations/index.mjs';
 
 const ink='#11162B',blue='#4148E8',soft='#60677D',pale='#F1F3F9',navy='#121A34';
 const reading=readings.find(row=>row.ref==='Psalm 46:1'&&row.chapter==='PSA.46');
@@ -14,7 +15,7 @@ const defaultPassage=localMedia(reading);
 // Verse counts in the licensed WEB edition served by the chapter endpoint.
 const lengths={"1PE.5":14,"1TH.5":28,"2CO.8":24,"EPH.4":32,"GAL.6":18,"HEB.10":39,"ISA.26":21,"ISA.40":31,"JAS.1":27,"JHN.14":31,"MAT.11":30,"MAT.5":48,"MAT.6":34,"MRK.6":56,"PHP.4":23,"PRO.3":35,"PSA.107":43,"PSA.119":176,"PSA.126":6,"PSA.130":8,"PSA.141":10,"PSA.147":20,"PSA.23":6,"PSA.25":22,"PSA.27":14,"PSA.34":22,"PSA.4":8,"PSA.46":11,"PSA.56":13,"PSA.61":8,"PSA.94":23,"ROM.12":21,"ROM.15":33};
 // The public-domain WEB invitation uses exactly the three verses in the
-// source. Further verses always come from the authenticated chapter route.
+// source.
 const invitation=[
   defaultPassage.verse,
   "Therefore we won't be afraid, though the earth changes, though the mountains are shaken into the heart of the seas;",
@@ -36,7 +37,7 @@ const windowArt=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 225"><
  <path d="M98 194l10 -25q24 -2 33 9q15 -11 33 -9l12 25q-28 0 -42 7q-15 -7 -46 -7Z" fill="#FFF8DD"/>
  <path d="M141 177l3 24M112 179l20 2M111 184l19 1M153 180l19 -2M153 185l20 -2" stroke="#D8B498" fill="none" stroke-width="1.8"/></svg>`;
 
-function Header({title,onBack,large,changeSize}) {
+export function Header({title,onBack,large,changeSize}) {
   return <View style={s.header}>
     <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={s.round}>
       <Feather name="arrow-left" color={ink} size={21}/>
@@ -92,7 +93,7 @@ async function shareVerse(passage) {
   catch{Alert.alert('Couldn’t open sharing.');}
 }
 
-function Verses({passage,pro,api,offline,large,contrast}) {
+function Verses({passage,api,offline,large,contrast}) {
   const [title,focus]=passage.ref.split(':');
   const excerpt=passage.ref===defaultPassage.ref&&passage.version==='WEB'
     ?[passage.verse,...invitation.slice(1)]:[passage.verse];
@@ -100,7 +101,7 @@ function Verses({passage,pro,api,offline,large,contrast}) {
   const [pending,setPending]=useState(false);
   const [failed,setFailed]=useState(false);
   const active=useRef(null);
-  const canRead=!!(pro&&api&&!offline);
+  const canRead=!!passage?.chapter;
   useEffect(()=>{
     if(!canRead){setChapter(null);setPending(false);setFailed(false);}
     return ()=>{active.current?.abort();active.current=null;};
@@ -113,7 +114,7 @@ function Verses({passage,pro,api,offline,large,contrast}) {
     active.current=task;
     setPending(true);setFailed(false);
     try{
-      const result=await loadChapter(passage,'WEB',path=>api(path,'GET',undefined,task.signal));
+      const result=await readChapter(passage,'WEB',offline||!api?null:path=>api(path,'GET',undefined,task.signal));
       if(task.signal.aborted)return;
       const verses=result?.text.split(/\r?\n\r?\n/);
       // Never present a truncated response as a complete chapter.
@@ -150,11 +151,11 @@ function Verses({passage,pro,api,offline,large,contrast}) {
   </>;
 }
 
-export function ScriptureInvitation({moment:passage=defaultPassage,bottomNav,api,pro=false,offline=false,display={},onBack,onListen,miniPlayer,visible=true,initialPrayer=false}) {
+export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottomNav,api,offline=false,display={},onBack,onListen,miniPlayer,visible=true,initialPrayer=false}) {
   const [large,setLarge]=useState(!!display.large);
   const [praying,setPraying]=useState(initialPrayer);
   const {height,fontScale}=useWindowDimensions();
-  const compact=height<620||height/fontScale<545;
+  const compact=height<620||height/fontScale<545||Boolean(browse&&(height<760||height/fontScale<690));
   const changeSize=()=>setLarge(v=>!v);
   const footer=<View style={s.footer}>
     {miniPlayer||(onListen&&<PlayerLink passage={passage} onListen={onListen}/>)}
@@ -171,7 +172,8 @@ export function ScriptureInvitation({moment:passage=defaultPassage,bottomNav,api
     <View style={s.page}>
       <Header title="Scripture" onBack={onBack} large={large} changeSize={changeSize}/>
       <ScrollView style={s.grow} contentContainerStyle={s.content}>
-        <Verses key={passage.ref} passage={passage} api={api} pro={pro} offline={offline} large={large} contrast={display.contrast}/>
+        {browse&&<Pressable accessibilityRole="button" onPress={browse} style={[s.action,{backgroundColor:pale,marginHorizontal:20,marginBottom:18}]}><Text style={s.link}>Browse the Bible</Text></Pressable>}
+        <Verses key={passage.ref} passage={passage} api={api} offline={offline} large={large} contrast={display.contrast}/>
         {compact&&footer}
       </ScrollView>
       {!compact&&footer}

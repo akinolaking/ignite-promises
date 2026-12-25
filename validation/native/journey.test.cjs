@@ -14,7 +14,7 @@ function backend() {
     }
     if (url === '/v1/me' || url === '/v1/me?access=1') {
       assert.equal(headers.authorization, 'Bearer test-token');
-      const access = { adFree: state.access === 'subscription', access: state.access };
+      const access = { proEnabled:true, adFree: state.access === 'subscription', access: state.access };
       return Response.json(url === '/v1/me' ? {
         ...access, profile: { name: 'Sarah' }, history: [], sync: true,
       } : access);
@@ -63,7 +63,7 @@ test('member check-ins rank words locally, accept manual choices and avoid loadi
   await tap('Back');has('Open my Promise');
   await tap('Back');
   await tap('Check in');await tap('Use voice');
-  has('Tap to speak');
+  has('Voice check-ins are a Pro feature.');
   await tap('Type instead');
   has('What’s on your mind?');
   assert.equal(speechLoads(), 0);
@@ -179,7 +179,7 @@ test('refresh restores access, missing speech falls back to text, suspension cle
   state.access = 'free';
   await setAppState('background');
   await setAppState('active');
-  has('Tap to speak');
+  has('Voice check-ins are a Pro feature.');
   state.paused = true;
   await setAppState('background');
   await setAppState('active');
@@ -498,7 +498,7 @@ test('mobile confirms mixed feelings and restores edited prayer and reader acros
   await app.tap('today');await app.tap('Felt worried');app.has('Lord, thank you. Amen.');
 });
 
-test('native Pro uses authenticated chapter access and filters earlier years locally',async t=>{
+test('native Pro reads bundled chapters and filters earlier years locally',async t=>{
   const history=[{day:'2025-01-20',moodId:'worried',ref:'Psalm 46:1',reflection:'Guidance'},
     {day:'2024-03-01',moodId:'grateful',ref:'Psalm 107:1',reflection:'Quiet garden'}];
   const member=memberBackend({paid:true,history});
@@ -512,8 +512,8 @@ test('native Pro uses authenticated chapter access and filters earlier years loc
   }});
   await app.tap('journey');
   await app.tap('Search Journey');await app.tap('2025');app.has('1 entry');assert.ok(!app.screen().includes('Psalm 107:1'));
-  app.has('Worried');await app.tap('Read entry');await app.tap('Read chapter · WEB');app.has('Sample reading for this test');
-  await app.tap('Close chapter');assert.ok(!app.screen().includes('Sample reading for this test'));
+  app.has('Worried');await app.tap('Read entry');await app.tap('Read chapter · WEB');app.has('Therefore');assert.ok(!app.calls.some(r=>r.url.includes('chapter=WEB')));
+  await app.tap('Close chapter');assert.ok(!app.screen().includes('Therefore'));
   await app.tap('Back');app.has('1 entry');await app.tap('Clear filters');
   const count=app.calls.length;
   await app.input('garden');app.has('1 entry');app.has('Psalm 107:1');assert.ok(!app.screen().includes('Psalm 46:1'));

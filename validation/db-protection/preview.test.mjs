@@ -53,27 +53,28 @@ test('isolated preview migrates twice and uses restricted scoping across context
  assert.equal(token?.length,64);
  assert.equal((await post(friend,{action:'accept',name:'Test',token})).code,200);
  assert.equal((await post(friend,{action:'accept',name:'Test',token})).code,409);
- const link=(await post(friend)).data.links[0],id=link.linkId;
+ const link=(await post(friend)).data.links.find(x=>x.verificationCode),id=link.linkId;
  assert.equal((await post(owner,{action:'share',moodId:'worried'})).code,400);
  assert.equal((await post(owner,{action:'verify',code:link.verificationCode,id})).code,200);
  const feeling={moodId:'worried',id,scope:'once',confirmedAt:Date.now()};
  const ready=await post(owner,{action:'prepare',...feeling});
  assert.equal(ready.code,200);
  assert.equal((await post(owner,{action:'share',...feeling,token:ready.data.token})).code,200);
- assert.equal((await post(friend)).data.links[0].feeling,'Worried');
+ assert.equal((await post(friend)).data.links.find(x=>x.linkId===id).feeling,'Worried');
  assert.equal((await post('user_other')).data.links.length,0);
  assert.equal((await post(owner,{action:'ghost'})).code,200);
- assert.equal((await post(friend)).data.links[0].feeling,null);
- assert.equal((await post(friend)).data.links[0].ghost,true);
+ assert.equal((await post(friend)).data.links.find(x=>x.linkId===id).feeling,null);
+ assert.equal((await post(friend)).data.links.find(x=>x.linkId===id).ghost,true);
  // Removing consent must hide the shared notice and block responses while
  // preserving every path that reduces exposure.
- const noticeId=(await post(friend)).data.links[0].noticeId;
+ const noticeId=(await post(friend)).data.links.find(x=>x.linkId===id).noticeId;
  await db.exec("DELETE FROM promises_edge.promises_consents WHERE owner_id='user_friend'");
  const redacted=(await post(friend)).data;
+ const hidden=redacted.links.find(x=>x.linkId===id);
  assert.equal(redacted.consentRequired,true);
- assert.equal(redacted.links[0].linkId,id);
+ assert.equal(hidden.linkId,id);
  for(const field of ['noticeId','ghost','verificationCode','callState','feeling','moment'])
-   assert.equal(Object.hasOwn(redacted.links[0],field),false);
+   assert.equal(Object.hasOwn(hidden,field),false);
  assert.equal((await post(friend,{action:'ack',id:noticeId})).data.code,'consent_required');
  assert.equal((await post(friend,{action:'stop',ownerId:owner})).code,200);
  await db.exec("UPDATE promises_edge.promises_consents SET version='older' WHERE owner_id='user_owner'");
@@ -143,6 +144,8 @@ test('the exact Expo target reads current sandbox access only, with terms and ac
     };
   }
   const run = requester(env);
+  assert.equal((await run(stranger,'me?access=1')).data.access,'included');
+  await db.exec("UPDATE promises_edge.promises_controls SET enabled=true WHERE provider='pro'");
   statements.length = 0;
   assert.deepEqual(await run(owner,'me?access=1'), {
     code:200, data:{billingEnabled:false,access:'subscription',adFree:true,proEnabled:true}
@@ -179,7 +182,9 @@ test('the exact Expo target reads current sandbox access only, with terms and ac
   ]) {
     statements.length = 0;
     const other = requester({...env,...override});
-    assert.equal((await other(owner,'me?access=1')).data.adFree,false);
+    const denied=await other(owner,'me?access=1');
+    if(denied.code===503)assert.equal(denied.data.adFree,undefined);
+    else {assert.equal(denied.code,200);assert.equal(denied.data.adFree,false);}
     assert.ok(!statements.some(query => query.includes('promises_test_checkouts')));
   }
   await web`UPDATE promises_test_checkouts SET paid_until=now() - interval '1 day' WHERE owner_id=${owner}`;

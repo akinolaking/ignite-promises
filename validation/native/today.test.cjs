@@ -102,7 +102,8 @@ test('returning dashboard switches periods by tap and directional swipe without 
   const home=await render(t,{entries:week,live:true,miniPlayer:React.createElement('Text',null,'Active music')});
   assert.match(home.screen(),/Peaceful on 3 of 5 check-in days Fri Sat Sun Mon Tue Wed Thu/);
   assert.match(home.screen(),/Active music/);
-  assert.doesNotMatch(home.screen(),/private note|Your personal promise|Read Psalm/);
+  assert.doesNotMatch(home.screen(),/private note|Read Psalm/);
+  assert.match(home.screen(),/Your personal promise/);
   await home.swipe(-80,135);
   assert.doesNotMatch(home.screen(),/6 days checked in/);
   await home.tap('30 days');
@@ -255,4 +256,18 @@ test('member follows empty dashboard through a check-in, history, profile and ba
   await app.tap('Back to Today');
   app.has('Felt peaceful');
   assert.deepEqual(app.calls.filter(c=>c.method==='POST').map(c=>c.body.moodId),['peaceful']);
+});
+
+test('Build 18 dashboard actions coexist with Battle Today for signed-in returning members',async t=>{
+  const devotional=React.createElement('Text',null,'Battle Today');
+  const home=await render(t,{entries:week,signedIn:true,partner:true,staff:true,hasDraft:true,devotional});
+  assert.match(home.screen(),/Battle Today.*How are you feeling/);
+  assert.match(home.screen(),/Your personal promise/);
+  for(const label of ['Music','Go live','Pray','Recent activity','Continue reflection','Prayer partners','Saved verses','Explore faith','Reminders','Mobile Console']) await home.tap(label);
+  assert.deepEqual(home.routes,['listen','live','prayer','activity','offlineDraft','partners','savedVerses','explore','reminders','staff']);
+  await home.update({partner:false,staff:false,hasDraft:false});
+  assert.doesNotMatch(home.screen(),/Prayer partners|Mobile Console|Continue reflection/);
+  await home.update({signedIn:false});
+  assert.doesNotMatch(home.screen(),/Saved verses|Explore faith|Reminders/);
+  assert.match(home.screen(),/Battle Today/);
 });

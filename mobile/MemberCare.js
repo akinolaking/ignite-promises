@@ -5,10 +5,10 @@ import {SvgXml} from 'react-native-svg';
 import {morning, sprig, receipt, shield} from './careArt.mjs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
-import {bookmarkKey,withBookmark} from './bookmark.mjs';
+import {bookmarkKey,libraryKey,withBookmark} from './bookmark.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {DeviceSetup,useDeviceVisible} from './DeviceGate';
 import {ArrivalConsent} from './Arrival';
@@ -174,7 +174,7 @@ export function DeleteAccount({account}) {
       }
       cancel();
       const key=bookmarkKey(account.userId);
-      if(key&&(data?.identityPending||data?.deleted))await withBookmark(key,k=>SecureStore.deleteItemAsync(k)).catch(()=>{});
+      if(key&&(data?.identityPending||data?.deleted))await Promise.all([key,libraryKey(account.userId)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');

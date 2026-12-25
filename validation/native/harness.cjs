@@ -26,6 +26,7 @@ function loadScreen(name, mocks, fetch, config=env) {
   }
   const mod = {};
   compiled.get(name)(id => {
+    if(id==='./ScreenIcon'&&!mocks[id])return 'Icon';
     if(id==='expo-network'&&!mocks[id])return {};
     if(id==='@clerk/expo/google'&&!mocks[id])return {useSignInWithGoogle:()=>({})};
     if(id==='@clerk/expo/resource-cache')return {resourceCache:()=>({})};
@@ -36,7 +37,7 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
     if (id.endsWith('.m4a'))return 123;
-    if (['./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (['./BibleReader','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;

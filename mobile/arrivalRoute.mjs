@@ -63,6 +63,7 @@ export function authIssue(error) {
       code === 'form_param_format_invalid' ||
       code === 'captcha_invalid' || code === 'captcha_not_enabled' ||
       code === 'form_param_missing' || code === 'form_param_not_allowed') return 'additional';
+  if (['form_identifier_not_allowed_access','form_identifier_not_allowed','email_address_not_allowed','form_identifier_restricted'].includes(code))return 'restrictedAddress';
   if (code === 'form_identifier_exists' || code === 'form_identifier_not_found') return 'address';
   if (['cancelled','SIGN_IN_CANCELLED','ERR_CANCELED'].includes(code)) return 'cancelled';
   return 'failed';

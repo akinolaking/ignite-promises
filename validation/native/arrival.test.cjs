@@ -178,7 +178,7 @@ test('reaching sign-in completes the intro before Google opens and an incomplete
   assert.deepEqual(events,['intro','google']);
   assert.match(app.screen(),/Google couldn’t finish signing you in/);
   assert.ok(app.button('Continue with email'));
-  assert.doesNotMatch(app.screen(),/Welcome to Promises|browser|Continue secure verification/i);
+  assert.doesNotMatch(app.screen(),/Welcome to Promises|Continue secure verification/i);
   assert.deepEqual(app.links,[]);
   assert.deepEqual(app.launches,[]);
 });
@@ -294,7 +294,7 @@ test('returning member sees the sign-in screen directly, then Google restores th
 
 for(const [name,nativeGoogle,copy] of [
   ['cancellation',async()=>({createdSessionId:null}),'Sign-in wasn’t completed.'],
-  ['provider failure',async()=>{throw Error('Internal failure');},'We couldn’t connect to your account.'],
+  ['provider failure',async()=>{throw Error('Internal failure');},'Google couldn’t finish signing you in.'],
   ['verification',async()=>({signIn:{status:'needs_second_factor'}}),'Google couldn’t finish signing you in.']
 ]){
   test('Android native Google '+name+' stays in the app and keeps email available',async t=>{
@@ -302,7 +302,8 @@ for(const [name,nativeGoogle,copy] of [
     await app.tap('Sign in');
     await app.tap('Continue with Google');
     app.has('Welcome back');app.has(copy);app.has('Continue with email');
-    assert.doesNotMatch(app.screen(),/Welcome to Promises|browser|Continue secure verification|Internal failure/i);
+    assert.equal(app.screen().includes('Continue in browser'),name!=='cancellation');
+    assert.doesNotMatch(app.screen(),/Welcome to Promises|Continue secure verification|Internal failure/i);
     assert.deepEqual(app.authLaunches,[{provider:'google',native:true,args:[]}]);
     assert.deepEqual(app.links,[]);
     assert.equal(app.stored.get('promises.welcome.v1'),'done');
@@ -414,3 +415,30 @@ for(const [apiLevel,family] of [[25,'sans-serif'],[27,'sans-serif'],[28,'InterRe
     hasLabel('Your personal promise');
   });
 }
+
+for(const [age,online,shown] of [[17,true,false],[undefined,true,false],[26,false,false],[26,true,true]]){
+  test('personal Spotify discovery age '+age+' online '+online,async t=>{
+    const app=await mount(t,{signedIn:true,online,respond:()=>Response.json({
+      profile:{age,name:'Ella'},adFree:true,access:'included',proEnabled:false,history:[],sync:true})});
+    assert.ok(!app.screen().includes('Spotify'));
+    await app.tap('Music');
+    assert.equal(app.screen().includes('Discover on Spotify'),shown);
+    if(!shown)return;
+    await app.tap('Discover on Spotify');app.has('Open in Spotify');
+    const {readings,localMedia}=require('../../modules/recommendations/index.mjs');
+    const track=localMedia(readings[0]);
+    assert.equal(app.links.length,0);
+    await app.tap(track.song);assert.deepEqual(app.links,[track.spotifyUrl]);
+    assert.match(track.spotifyUrl,/^https:\/\/open\.spotify\.com\/(search|track)\//);
+    await app.tap('Back');app.has('Play this queue');
+  });
+}
+
+test('generic email failure keeps the address in place and offers explicit recovery',async t=>{
+  const app=await entry(t,{signIn:{emailCode:{sendCode:async()=>{throw Error('Untrusted failure');}}}});
+  await app.tap('Sign in');await app.input('Email address','ella@example.org');
+  await app.tap('Continue with email');
+  assert.ok(app.button('Continue in browser'));
+  assert.doesNotMatch(app.screen(),/Untrusted failure/);
+  assert.deepEqual(app.launches,[]);
+});

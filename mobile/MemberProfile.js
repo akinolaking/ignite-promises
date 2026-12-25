@@ -77,7 +77,7 @@ function JourneySummary({entries,onPress}) {
   </Pressable>;
 }
 
-function Overview({profile,account,entries=[],edit,onSettings,onClose,onJourney,onPrivacy,onReminders,remindersEnabled,onSignOut}) {
+function Overview({openTool,canCare,staff,profile,account,entries=[],edit,onSettings,onClose,onJourney,onPrivacy,onReminders,remindersEnabled,onSignOut}) {
   const name=profile.name?.trim()||account.name?.trim()||'';
   const lock=useScreenLock();
   const signOut=()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
@@ -98,7 +98,19 @@ function Overview({profile,account,entries=[],edit,onSettings,onClose,onJourney,
     </View>
     {profile.showScore===false?<Row icon="NotebookPen" label="My journey" onPress={onJourney}/>:
       <JourneySummary entries={entries} onPress={onJourney}/>}
-    <Row icon="LockKeyhole" label="Use screen lock" toggle={lock.enabled} onPress={lock.toggle} disabled={!lock.available}/>
+    {openTool&&<>
+      {canCare&&<Row icon="HeartHandshake" label="Prayer partners" onPress={()=>openTool('partners')}/>}
+      <Row icon="BookOpen" label="Bible" onPress={()=>openTool('psalm')}/>
+      <Row icon="Bookmark" label="Saved verses" onPress={()=>openTool('savedVerses')}/>
+      <Row icon="Headphones" label="Music" onPress={()=>openTool('listen')}/>
+      <Row icon="Radio" label="Live gatherings" onPress={()=>openTool('live')}/>
+      {staff&&<Row icon="LayoutGrid" label="Mobile Console" onPress={()=>openTool('staff')}/>}
+      <Row icon="Smartphone" label="Downloads" onPress={()=>openTool('models')}/>
+      <Row icon="Bell" label="Recent activity" onPress={()=>openTool('activity')}/>
+      {account.proEnabled&&<Row icon="BookHeart" label="Plan and billing" onPress={()=>openTool('plan')}/>}
+      <Row icon="CircleHelp" label="Help and support" onPress={()=>openTool('requests')}/>
+    </>}
+    <Row icon="LockKeyhole"  label="Use screen lock" toggle={lock.enabled} onPress={lock.toggle} disabled={!lock.available}/>
     {!!lock.message&&<Text accessibilityLiveRegion="polite" style={s.detail}>{lock.message}</Text>}
     <Row icon="Bell" label="Reminders" onPress={onReminders||onSettings}
       detail={remindersEnabled===undefined?null:remindersEnabled?'On':'Off'}/>

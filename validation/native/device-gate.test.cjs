@@ -203,7 +203,7 @@ async function member(t){
   const {mount}=require('./harness.cjs');
   return mount(t,{signedIn:true,respond:({url})=>{
     if(url==='/v1/me'||url==='/v1/me?access=1')
-      return Response.json({sync:true,adFree:true,profile:{},history:[]});
+      return Response.json({sync:true,adFree:true,proEnabled:true,profile:{},history:[]});
     if(url==='/v1/billing/checkout')return Response.json({plan:'pro'});
     if(url.startsWith('/v1/media?'))return Response.json({},{status:503});
     assert.fail('Unexpected request '+url);

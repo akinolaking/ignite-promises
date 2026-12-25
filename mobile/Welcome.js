@@ -4,7 +4,7 @@ import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo, Animated, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {Landscape} from './Art';
 
 const scenes=[
