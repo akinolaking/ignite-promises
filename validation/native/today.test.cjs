@@ -258,10 +258,10 @@ test('member follows empty dashboard through a check-in, history, profile and ba
   assert.deepEqual(app.calls.filter(c=>c.method==='POST').map(c=>c.body.moodId),['peaceful']);
 });
 
-test('Build 18 dashboard actions coexist with Battle Today for signed-in returning members',async t=>{
-  const devotional=React.createElement('Text',null,'Battle Today');
+test('Build 18 dashboard actions coexist with Today for signed-in returning members',async t=>{
+  const devotional=React.createElement('Text',null,'Today');
   const home=await render(t,{entries:week,signedIn:true,partner:true,staff:true,hasDraft:true,devotional});
-  assert.match(home.screen(),/Battle Today.*How are you feeling/);
+  assert.match(home.screen(),/Today.*How are you feeling/);
   assert.match(home.screen(),/Your personal promise/);
   for(const label of ['Music','Go live','Pray','Recent activity','Continue reflection','Prayer partners','Saved verses','Explore faith','Reminders','Mobile Console']) await home.tap(label);
   assert.deepEqual(home.routes,['listen','live','prayer','activity','offlineDraft','partners','savedVerses','explore','reminders','staff']);
@@ -269,5 +269,5 @@ test('Build 18 dashboard actions coexist with Battle Today for signed-in returni
   assert.doesNotMatch(home.screen(),/Prayer partners|Mobile Console|Continue reflection/);
   await home.update({signedIn:false});
   assert.doesNotMatch(home.screen(),/Saved verses|Explore faith|Reminders/);
-  assert.match(home.screen(),/Battle Today/);
+  assert.match(home.screen(),/Today/);
 });
