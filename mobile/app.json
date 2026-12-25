@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.onenetservers.ignitepromises",
-      "versionCode": 19,
+      "versionCode": 20,
       "adaptiveIcon": {
         "foregroundImage": "./sun-foreground.png",
         "backgroundColor": "#4148E8",
