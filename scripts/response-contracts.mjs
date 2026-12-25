@@ -101,7 +101,7 @@ const reviews=record({role:choice('independent','admin','safeguarding'),reviewer
     timeline:list(record({status:reviewState,at:timestamp})),liaison:record({name:text,email:text})}))});
 const todayContent={topic:text,title:text,reference:text,scripture:text,excerpt:{type:'string',maxLength:250},prayer:text,sourceUrl:nullable(text),sourceTitle:nullable(text),sourceSpeaker:nullable(text),sourceNote:nullable(text)};
 const devotional=record({...todayContent,id:uuid,day:text,contributorId:uuid,contributor:text,ministry:text,avatar:nullable(text),series:text,isDefault:flag});
-const contributor=record({id:uuid,name:text,ministry:text,avatar:nullable(text),active:flag,claimed:flag},['active','claimed']);
+const contributor=record({id:uuid,name:text,ministry:text,avatar:nullable(text),active:flag,claimed:flag,editorial:flag},['active','claimed','editorial']);
 const todayFeed=record({today:text,start:text,slots:list(record({day:text,locked:flag,card:nullable(devotional)})),contributors:list(contributor),followed:list(uuid),saved:list(record({...devotional.properties,savedAt:timestamp}))});
 const todayEditorial=record({role:choice('admin','contributor','invitee'),invited:flag,contributors:list(contributor),series:list(record({id:uuid,contributorId:uuid,title:text,status:text,start:nullable(text),isDefault:flag,days:list(record(todayContent))})),audit:list(record({actor:text,event:text,subject:uuid,at:timestamp}))},['invited','audit']);
 const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_email_code','clerk_mfa')},['factorAge','method']);

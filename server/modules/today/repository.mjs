@@ -64,8 +64,8 @@ export function todayRepository(connect) {
     },
     async editorial(p,admin){
       const [contributors,series,audit]=await run(p,admin?'admin':'editor',sql=>[
-        sql`SELECT c.id,c.name,c.ministry,c.avatar,c.active,(a.owner_id IS NOT NULL) AS claimed
-        FROM public.promises_today_contributors c JOIN public.promises_today_access a USING(id) ORDER BY c.name`,
+        sql`SELECT c.id,c.name,c.ministry,c.avatar,c.active,(a.owner_id IS NOT NULL) AS claimed,(a.id IS NULL) AS editorial
+        FROM public.promises_today_contributors c LEFT JOIN public.promises_today_access a USING(id) WHERE ${admin} OR a.owner_id=${p.userId} ORDER BY c.name`,
         sql`SELECT s.id,s.contributor_id AS "contributorId",s.title,s.status,to_char(s.start_date,'YYYY-MM-DD') AS start,s.is_default AS "isDefault",
         (SELECT coalesce(jsonb_agg(d.content ORDER BY d.position),'[]'::jsonb) FROM public.promises_today_days d WHERE d.series_id=s.id) AS days
         FROM public.promises_today_series s WHERE ${admin} OR EXISTS(SELECT 1 FROM public.promises_today_access a WHERE a.id=s.contributor_id AND a.owner_id=${p.userId})

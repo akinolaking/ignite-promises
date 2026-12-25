@@ -60,3 +60,21 @@ test('no cross-contributor submissions, incomplete series, or unverified claim',
  await assert.rejects(svc.editorial(p,{action:'submit',contributorId:id,title:'Series',days:[day]}),{status:400});
  await assert.rejects(svc.editorial(p,{action:'claim'}),{status:409});
 });
+test('all 84 scripture texts match the reviewed ASV verse list and all Fridays are consecutive',()=>{
+ const records=JSON.parse(readFileSync(new URL('./content/today/calendar.json',import.meta.url)));
+ const verses=new Map(readFileSync(new URL('./content/today/scriptures.tsv',import.meta.url),'utf8').trim().split(/\r?\n/).map(row=>row.split('|')));
+ assert.equal(records.length,12);
+ const excerpts=new Set();
+ for(const [i,{file,title,proposedFriday}] of records.entries()){
+  assert.equal(proposedFriday,calendar.shiftDay('2026-12-25',7*i));
+  const week=JSON.parse(readFileSync(new URL('./content/today/'+file,import.meta.url)));
+  assert.equal(week.title,title);
+  assert.equal(week.days.length,7);
+  for(const d of week.days){
+   assert.match(d.reference,/ \(ASV\)$/);
+   assert.equal(d.scripture,verses.get(d.reference.replace(/ \(ASV\)$/,'')),d.reference);
+   excerpts.add(d.excerpt);
+  }
+ }
+ assert.equal(excerpts.size,84);
+});

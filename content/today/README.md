@@ -1,4 +1,7 @@
-# Battle Today editorial queue
-84 original draft reflections and prayers across 12 Friday–Thursday series. Two verified transcript sources from The Elevation Church Manchester were used as thematic starting points, not reproduced. The second service's speaker is unconfirmed; never credit it as Pastor Tosin's own writing. Each daily source note identifies the relevant sermon segment for review. Scripture quotations are prepared from the public-domain American Standard Version (1901); the editorial reviewer must verify wording, context, source credit and portrait rights against the approved Bible edition before scheduling.
+# Today publication calendar
 
-The dates in calendar.json are proposed, not live database schedules. Import each numbered JSON file into the contributor editor. The invite must be claimed by the verified email holder, with MFA, before publication; each weekly series needs explicit editorial and rights approval. If the January 1 date is missed, move the complete series to a later Friday. No automatic insertion into the live database, credential creation, or claim of authorship occurs from this pack.
+The 84 readings run from Friday 25 December 2026 through Thursday 18 March 2027. Each day unlocks at midnight in London. The production calendar is already populated. Do not re-import the JSON files.
+
+The first six weeks adapt Pastor Tosin Babalola’s teaching on forgiveness. Promises Editorial prepared the reflections and prayers. The following six weeks are credited to Promises Editorial because the speaker in the second recording is unconfirmed. The source notes in the daily records identify the relevant sermon segments. Contributor publication and private login ownership are separate.
+
+The 78 unique references use the [1901 American Standard Version](https://github.com/openbibleinfo/American-Standard-Version-Bible/tree/master/usx-english-only). The reference list contains verse text without footnotes or editorial headings. The calendar test checks all 84 records against this list.
