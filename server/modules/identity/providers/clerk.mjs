@@ -63,6 +63,14 @@ export async function verify({ authorization, origin: source }) {
     userId, sessionId, firstFactorAge: sessionClaims?.fva?.[0], factorAge: sessionClaims?.fva?.[1],
     // A valid short-lived token can outlast a revoked session. Recheck the
     // Clerk session itself before issuing or consuming erasure confirmation.
+    async emailCodeSessionAge() {
+      if (sessionClaims?.act || user.twoFactorEnabled || user.emailAddresses?.length !== 1) return;
+      const session = await clerk.sessions.getSession(sessionId);
+      if (!session.clientId || session.id !== sessionId || session.userId !== userId ||
+          session.actor || session.status !== 'active') return;
+      const client = await clerk.clients.getClient(session.clientId);
+      return emailCodeSessionAge(session, client, sessionClaims?.fva?.[0]);
+    },
     async sessionActive() {
       const current = await clerk.sessions.getSession(sessionId);
       return current.id === sessionId && current.userId === userId && current.status === 'active' &&
@@ -116,4 +124,20 @@ export async function updatePause(clerk,userId,paused) {
     // No provider details or session IDs belong in application logs.
     console.warn('Session revocation deferred. Pre-pause sessions remain blocked.');
   }
+}
+
+// Clerk reports the strategy at client level. Never infer it from token age.
+// Only accept a client with exactly one session, bound to this account. Cap
+// freshness at session creation even if another method was used to reverify.
+export function emailCodeSessionAge(session,client,factorAge,now=Date.now()) {
+  if (!session?.id || !session.userId || !session.clientId || session.actor || session.status!=='active' ||
+      client?.id!==session.clientId || client.lastActiveSessionId!==session.id ||
+      client.lastAuthenticationStrategy!=='email_code' ||
+      client.sessionIds?.length!==1 || client.sessionIds[0]!==session.id ||
+      client.sessions?.length!==1 || client.sessions[0]?.id!==session.id ||
+      client.sessions[0].userId!==session.userId || client.sessions[0].actor ||
+      client.sessions[0].status!=='active' || !Number.isSafeInteger(session.createdAt) ||
+      session.createdAt>now || !Number.isInteger(factorAge) || factorAge<0) return;
+  const age=Math.max(factorAge, Math.floor((now-session.createdAt)/60000));
+  return age<60 ? age : undefined;
 }

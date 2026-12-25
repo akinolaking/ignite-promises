@@ -4,18 +4,18 @@ import {pinnedStaffVerificationAge,identityService} from './server/modules/ident
 import {requireMfa} from './server/modules/operations/service.mjs';
 const id='user_TestAdmin';
 const email='admin@example.test';
-const env={PROMISES_STAFF_EMAIL_STEPUP:'true',PROMISES_SUPER_ADMINS:id,PROMISES_STAFF_ADMIN_EMAILS:JSON.stringify({[id]:email})};
-const baseline=()=>({userId:id,sessionId:'session',firstFactorAge:0,factorAge:-1,user:{primaryEmailAddressId:'primary',emailAddresses:[{id:'primary',emailAddress:email,verification:{status:'verified'}}]},sessionActive:async()=>true});
+const env={PROMISES_STAFF_EMAIL_SIGNIN:'true',PROMISES_SUPER_ADMINS:id,PROMISES_STAFF_ADMIN_EMAILS:JSON.stringify({[id]:email})};
+const baseline=()=>({userId:id,sessionId:'session',firstFactorAge:0,factorAge:-1,user:{primaryEmailAddressId:'primary',emailAddresses:[{id:'primary',emailAddress:email,verification:{status:'verified'}}]},sessionActive:async()=>true,emailCodeSessionAge:async()=>0});
 test('only an opted-in, exactly pinned super-admin with a fresh active non-impersonated session receives the alternate age',async()=>{
  assert.equal(await pinnedStaffVerificationAge(baseline(),env),0);
- for(const overrides of [{PROMISES_STAFF_EMAIL_STEPUP:'false'},{PROMISES_SUPER_ADMINS:'user_Other'},{PROMISES_STAFF_ADMIN_EMAILS:'{}'},{PROMISES_STAFF_ADMIN_EMAILS:'invalid'}])assert.equal(await pinnedStaffVerificationAge(baseline(),{...env,...overrides}),undefined);
- for(const overrides of [{userId:'user_Other'},{sessionId:null},{firstFactorAge:61},{firstFactorAge:-1},{firstFactorAge:0.5},{sessionActive:async()=>false},{sessionActive:async()=>{throw Error()}},{user:{primaryEmailAddressId:'primary',emailAddresses:[{id:'primary',emailAddress:email,verification:{status:'unverified'}}]}},{user:{primaryEmailAddressId:'other',emailAddresses:baseline().user.emailAddresses}}])assert.equal(await pinnedStaffVerificationAge({...baseline(),...overrides},env),undefined);
+ for(const overrides of [{PROMISES_STAFF_EMAIL_SIGNIN:'false'},{PROMISES_SUPER_ADMINS:'user_Other'},{PROMISES_STAFF_ADMIN_EMAILS:'{}'},{PROMISES_STAFF_ADMIN_EMAILS:'invalid'}])assert.equal(await pinnedStaffVerificationAge(baseline(),{...env,...overrides}),undefined);
+ for(const overrides of [{userId:'user_Other'},{sessionId:null},{emailCodeSessionAge:undefined},{emailCodeSessionAge:async()=>undefined},{emailCodeSessionAge:async()=>60},{firstFactorAge:61},{firstFactorAge:-1},{firstFactorAge:0.5},{sessionActive:async()=>false},{sessionActive:async()=>{throw Error()}},{user:{primaryEmailAddressId:'primary',emailAddresses:[{id:'primary',emailAddress:email,verification:{status:'unverified'}}]}},{user:{primaryEmailAddressId:'other',emailAddresses:baseline().user.emailAddresses}}])assert.equal(await pinnedStaffVerificationAge({...baseline(),...overrides},env),undefined);
 });
 test('privileged writes use five minutes; true MFA remains supported; first factor is never relabelled as MFA',async()=>{
  const a=baseline();a.firstFactorAge=6;
  const service=identityService({verify:async()=>a,billingEnabled:()=>false},{env});
  const p=await service.authenticate({});
- assert.deepEqual(p,{userId:id,staffVerificationAge:6,staffVerificationMethod:'clerk_first_factor'});
+ assert.deepEqual(p,{userId:id,staffVerificationAge:6,staffVerificationMethod:'clerk_email_code'});
  assert.doesNotThrow(()=>requireMfa(p,60));
  assert.throws(()=>requireMfa(p,5),e=>e.code==='mfa_required'||e.status===403);
  assert.throws(()=>requireMfa({staffVerificationAge:0},5));

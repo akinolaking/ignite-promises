@@ -28,7 +28,7 @@ function directory(env) {
 }
 export function requireMfa({factorAge,staffVerificationAge,staffVerificationMethod},maxAge=60) {
   const recent=age=>Number.isInteger(age)&&age>=0&&age<=maxAge;
-  if(!recent(factorAge)&&!(staffVerificationMethod==='clerk_first_factor'&&recent(staffVerificationAge)))
+  if(!recent(factorAge)&&!(staffVerificationMethod==='clerk_email_code'&&recent(staffVerificationAge)&&staffVerificationAge<maxAge))
     throw new Problem(403,'Sign in again using the verification method assigned to your staff account.','mfa_required');
 }
 export function operationsService(store,env,gateways) {
