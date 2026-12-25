@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Badge,Btn,Choice,Empty,Find,Panel,Row} from './ui'
+import {Badge,Btn,Choice,Empty,Find,Filter,Pages,Panel,Row} from './ui'
 import {matches,roles,time,type AreaProps,type Scope} from './model'
 
 const corrections={affiliation:'Affiliation',reference:'Reference',training:'Training'}
@@ -25,9 +25,10 @@ export function Access({data,ask}:AreaProps) {
   const [verified,verify]=useState(false)
   const [checked,check]=useState(false)
   const [q,setQ]=useState('')
+  const [role,setRole]=useState(''),[state,setState]=useState('')
   const vetted=scope==='minister'||scope==='safeguarding'
   const reset=()=>{verify(false);check(false)}
-  const rows=(data.assignments??[]).filter(x=>matches(q,x.user,x.name,x.ministry,roles[x.scope],x.approver,x.accepted?'active':'pending'))
+  const rows=(data.assignments??[]).filter(x=>(!role||x.scope===role)&&(!state||(state==='active'?!!x.accepted:!x.accepted))&&matches(q,x.user,x.name,x.ministry,roles[x.scope],x.approver,x.accepted?'active':'pending'))
   return <>
     <Panel title="Invite a staff member" description="Invitations expire in 24 hours. Staff must sign in with two-step verification and accept in Cockpit or the ministry Console.">
       <form className="ops-fields" autoComplete="off" onReset={()=>{reset();setScope('reviewer')}}
@@ -58,13 +59,19 @@ export function Access({data,ask}:AreaProps) {
       </form>
     </Panel>
     <Panel title="Invitations and assignments" action={<Find label="Name, ID or role" change={setQ} value={q}/>}>
-      {rows.length?rows.map(x=>{
+      <div className="ops-tools">
+        <Filter name="All roles" value={role} change={setRole} choices={{minister:roles.minister,reviewer:roles.reviewer,safeguarding:roles.safeguarding,technical:roles.technical}}/>
+        <Filter name="All states" value={state} change={setState} choices={{active:'Active',pending:'Pending'}}/>
+        <Btn onClick={()=>{setQ('');setRole('');setState('')}}>Reset</Btn>
+        <span role="status">{rows.length} of {data.assignments?.length||0} assignments</span>
+      </div>
+      {rows.length?<Pages key={JSON.stringify([q,role,state])}>{rows.map(x=>{
         const verb=x.accepted?'Revoke access':'Cancel invitation'
         return <Row key={x.id} title={<>{x.name}<Badge label={x.accepted?'Active':'Pending'} variant={x.accepted?'success':'warning'}/></>}
           meta={<>{roles[x.scope]} · {x.user}{x.ministry&&' · '+x.ministry}<br/>Approved by {x.approver} · Expires {time(x.expires)}</>}
           actions={<Btn onClick={()=>ask({title:verb,message:x.name+' · '+roles[x.scope]+' · '+x.user,
             danger:true,action:'offboard',fields:{id:x.id}})}>{verb}</Btn>}/>
-      }):<Empty>{q?'No matching assignments.':'No assignments or pending invitations.'}</Empty>}
+      })}</Pages>:<Empty>{q||role||state?'No matching assignments.':'No assignments or pending invitations.'}</Empty>}
     </Panel>
     {!!data.staff?.length&&<Panel title="Temporary reviewer grants">
       {data.staff.map(x=><Row key={x.reviewer} title={x.reviewer} meta={'Expires '+time(x.expiresAt)}

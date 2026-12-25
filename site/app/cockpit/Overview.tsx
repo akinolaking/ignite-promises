@@ -1,13 +1,16 @@
 import {useState} from 'react'
 import {ArrowUpRight,BookOpenText,Radio,Flag,UsersRound} from 'lucide-react'
 import {count,matches,time,title,type AreaProps,type Dashboard,type Section} from './model'
-import {Badge,Btn,Empty,Find,Panel,Row,Table} from './ui'
+import {dateMatches,downloadReport} from './reports'
+import {Badge,Btn,Empty,Filter,Find,Panel,Row,Table} from './ui'
 
 const series={first:'First consents',saves:'Saved entries',rooms:'Live sessions'}
 export function Overview({data,go}:AreaProps) {
   const {metrics:m,trends:t}=data
   const [metric,setMetric]=useState<keyof typeof series>('saves')
-  const days=[...(t?.activity??[])].reverse()
+  const [period,setPeriod]=useState(7),[tabular,setTabular]=useState(false)
+  const days=[...(t?.activity??[])].sort((a,b)=>a.day.localeCompare(b.day)).slice(-period)
+  const total=days.reduce((n,d)=>n+Number(d[metric]),0)
   const max=Math.max(1,...days.map(day=>day[metric]))
   const work:[Section,string,number][]=[
     ['incidents','Open incidents',data.incidents?.length??0],['alerts','Care follow-ups',data.alerts?.length??0],
@@ -24,12 +27,19 @@ export function Overview({data,go}:AreaProps) {
       </div>)}
     </section>
     <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-      <Panel title="Activity" description="Last seven days, by UTC date" action={
+      <Panel title="Activity" description={days.length?count(total)+" "+series[metric].toLowerCase()+" · UTC dates":"By UTC date"} action={
         <select aria-label="Activity measure" value={metric} onChange={e=>setMetric(e.target.value as keyof typeof series)}>
           {Object.entries(series).map(([k,v])=><option key={k} value={k}>{v}</option>)}
         </select>}>
-        {days.length?<div className="ops-bars" role="list" aria-label={series[metric]}>
-          {days.map(day=><div role="listitem" key={day.day}>
+        <div className="ops-tools">
+          <select aria-label="Activity period" value={period} onChange={e=>setPeriod(Number(e.target.value))}>
+           <option value="7">Last 7 days</option><option value="3">Last 3 days</option><option value="1">Today</option>
+          </select>
+          <Btn onClick={()=>setTabular(!tabular)}>{tabular?'Chart view':'Table view'}</Btn>
+          <Btn disabled={!days.length} onClick={()=>downloadReport('activity',[['Date (UTC)',...Object.values(series)],...days.map(d=>[d.day,d.first,d.saves,d.rooms])])}>Export CSV</Btn>
+        </div>
+        {tabular&&days.length?<Table headers={['Date (UTC)',series[metric]]}>{days.map(d=><tr key={d.day}><td>{d.day}</td><td>{count(d[metric])}</td></tr>)}</Table>:days.length?<div className="ops-bars" role="list" aria-label={series[metric]}>
+          {days.map(day=><div role="listitem" key={day.day} title={day.day+" · "+count(day[metric])}>
             <span>{count(day[metric])}</span><i aria-hidden style={{height:Math.round(day[metric]/max*138)+'px'}}/>
             <time dateTime={day.day}>{new Date(day.day).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short'})}</time>
           </div>)}
@@ -56,11 +66,24 @@ export function HealthTable({rows=[]}:{rows?:Dashboard['health']}) {
 }
 export function Audit({data}:AreaProps) {
   const [q,setQ]=useState('')
-  const rows=(data.audit??[]).filter(x=>matches(q,x.actor,x.role,x.event,title(x.event),x.subject))
+  const [role,setRole]=useState(''),[event,setEvent]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[oldest,setOldest]=useState(false)
+  const log=data.audit??[]
+  const values=(key:'role'|'event')=>Object.fromEntries([...new Set(log.map(x=>x[key]))].sort().map(k=>[k,title(k)]))
+  const rows=log.filter(x=>(!role||role===x.role)&&(!event||event===x.event)&&dateMatches(x.at,from,to)&&matches(q,x.actor,x.role,x.event,title(x.event),x.subject))
+   .sort((a,b)=>(oldest?1:-1)*(Date.parse(a.at)-Date.parse(b.at)))
   return <Panel title="Staff activity" description="Latest 250 actions, in UTC" action={<Find label="Actor, event or reference" value={q} change={setQ}/>}>
-    {rows.length?<Table headers={['Time','Actor','Role','Event','Reference']}>
+    <div className="ops-tools">
+     <Filter name="All roles" value={role} change={setRole} choices={values('role')}/>
+     <Filter name="All events" value={event} change={setEvent} choices={values('event')}/>
+     <label>From<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+     <label>To<input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+     <Btn onClick={()=>setOldest(!oldest)}>{oldest?'Oldest first':'Newest first'}</Btn>
+     <Btn onClick={()=>{setQ('');setRole('');setEvent('');setFrom('');setTo('');setOldest(false)}}>Reset</Btn>
+     <span role="status">{rows.length} of {log.length} events</span>
+    </div>
+    {rows.length?<Table key={JSON.stringify([q,role,event,from,to,oldest])} headers={['Time','Actor' ,'Role','Event','Reference']}>
       {rows.map((x,i)=><tr key={i}><td>{time(x.at)}</td><td>{x.actor}</td><td>{title(x.role)}</td><td>{title(x.event)}</td><td>{x.subject||'—'}</td></tr>)}
-    </Table>:<Empty>{q?'No matching events.':'No staff actions recorded.'}</Empty>}
+    </Table>:<Empty>{log.length?'No matching events.':'No staff actions recorded.'}</Empty>}
   </Panel>
 }
 export function Providers({data,ask}:AreaProps) {
