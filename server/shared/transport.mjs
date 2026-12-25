@@ -7,7 +7,7 @@ export const versions=Object.freeze({
   config:'config', me:'me', entries:'entries', live:'live', media:'media',
   'billing/checkout':'billing', 'webhooks/stripe':'stripeWebhook',
   'webhooks/paystack':'paystackWebhook', partners:'partners', account:'account',
-  operations:'operations', cockpit:'cockpit', ministry:'ministry', reviews:'reviews'
+  operations:'operations', cockpit:'cockpit', ministry:'ministry', reviews:'reviews', today:'today', todayEditorial:'todayEditorial',staffMfa:'staffMfa',staffMembers:'staffMembers'
 });
 export const appSites=['https://mypromises.xyz','https://app.mypromises.xyz',
   'https://live.mypromises.xyz','https://console.mypromises.xyz','https://cockpit.mypromises.xyz'];
@@ -20,7 +20,7 @@ export function acceptedOrigins(env) {
   return hosts.filter(h=>URL.parse(h)?.origin===h&&h.startsWith('https://'));
 }
 const buckets={account:10,partners:35,billing:15,media:90,me:90,entries:35,
-  live:360,operations:70,cockpit:90,ministry:70,reviews:40,config:90};
+  live:360,operations:70,cockpit:90,ministry:70,reviews:40,today:60,todayEditorial:35,staffMfa:12,staffMembers:20,config:90};
 const hooks=new Set(['stripeWebhook','paystackWebhook']);
 const allowedMethods=['GET','POST','DELETE','PUT','OPTIONS'];
 export function transport({env,connect,recordRequest}) {
@@ -55,7 +55,7 @@ export function transport({env,connect,recordRequest}) {
         res.setHeader('Access-Control-Allow-Origin',origin);
         res.setHeader('Access-Control-Expose-Headers','X-Request-Id, Retry-After');
         if(method==='OPTIONS'){
-          res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-Time-Zone');
+          res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-Time-Zone, X-Promises-Staff-Mfa');
           res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, DELETE');
           res.setHeader('Access-Control-Max-Age','600');
           return res.status(204).end();

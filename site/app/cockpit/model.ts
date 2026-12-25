@@ -5,14 +5,14 @@ export const roles: Record<Role | Scope, string> = {
   reviewer:'Prayer reviewer',minister:'Minister',invited:'Invitation',independent:'Independent reviewer',
 }
 export const sections = {
-  overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
+  today:'Battle Today', members:'Members', overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
   alerts:'Follow-ups', reviews:'Independent review', reports:'Prayer reports',
   resources:'Ministry resources', access:'Staff access', applications:'Applications',
   providers:'Content & services', audit:'Audit log', invitation:'Staff invitation',
 }
 export type Section = keyof typeof sections
 export const permissions:Record<Role, Section[]> = {
-  admin:['overview','live','health','incidents','alerts','reviews','resources','applications','access','providers','finance','audit'],
+  admin:['overview','today','members','live','health','incidents','alerts','reviews','resources','applications','access','providers','finance','audit'],
   technical:['health','incidents'], safeguarding:['alerts','reviews'], reviewer:['reports'],
   independent:['reviews'], invited:['invitation'],
 }

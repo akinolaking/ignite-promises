@@ -46,7 +46,7 @@ function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact
   return <View style={[s.promise,compact&&s.compactPromise]}>
     <View style={s.row}>
       <Glyph name="BookOpen" size={19} color={foreground}/>
-      <Text style={[s.small,compact?s.blue:s.white,s.grow]}>Today’s promise</Text>
+      <Text style={[s.small,compact?s.blue:s.white,s.grow]}>Your personal promise</Text>
       {!!onBookmark&&!selected&&<Pressable accessibilityRole="button" disabled={busy}
         accessibilityHint={bookmarked?'Psalm 56:3':undefined} accessibilityLabel={bookmarked?'Remove saved verse':'Save verse'} accessibilityState={{selected:!!bookmarked}}
         onPress={onBookmark} style={p=>[s.bookmark,pressed(p)]}>
@@ -217,7 +217,7 @@ function SoFar({entry,first,openEntry,go,busy,synced,reading}) {
 
 export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
   onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,
-  synced=true,today=localDay(),reading}) {
+  synced=true,today=localDay(),reading,devotional}) {
   const {width}=useWindowDimensions();
   const hour=new Date().getHours();
   const greeting=hour<12?'morning':hour<18?'afternoon':'evening';
@@ -243,6 +243,7 @@ export function Today({name='',entries=[],go,open,openEntry,live=false,miniPlaye
         <View style={s.edit}><Glyph name="Pencil" size={10} strokeWidth={2} color={white}/></View>
       </Pressable>
     </View>
+    {devotional}
     <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
     <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
     {showScore?<RecapCard today={today} entries={entries} go={go} busy={busy} first={first}/>:verse}

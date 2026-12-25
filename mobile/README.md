@@ -1,6 +1,6 @@
 # Promises for iOS and Android
 
-[OneNet Servers / Promises](https://expo.dev/accounts/onenet-servers/projects/promises) is linked through the EAS project ID in app.json. Use this repository’s feature branch, with mobile as the Expo project directory. Include [the shared modules](../modules/) in the checkout and build archive. Mobile and web use the same public entry points for feeling suggestions, recommendations, cards and Journey.
+[Promises App / Promises](https://expo.dev/accounts/promises-app/projects/promises) is linked through the EAS project ID in app.json. Use this repository’s feature branch, with mobile as the Expo project directory. Include [the shared modules](../modules/) in the checkout and build archive. Mobile and web use the same public entry points for feeling suggestions, recommendations, cards and Journey.
 
 ## Development
 
@@ -13,7 +13,7 @@ Use current Node 24, npm, and the iOS or Android toolchain. In mobile, run `npm 
 
 ## Internal testing
 
-In [Expo Builds](https://expo.dev/accounts/onenet-servers/projects/promises/builds), choose Build from GitHub and set the base directory to `mobile`. Select the verified commit of the mobile candidate after it has been pushed. The earlier Phase 2 branch and internal build 8 predate these screens. Keep store submission off for acceptance testing. Select Preview for the test builds and configure `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` for the test account.
+In [Expo Builds](https://expo.dev/accounts/promises-app/projects/promises/builds), choose Build from GitHub and set the base directory to `mobile`. Select the verified commit of the mobile candidate after it has been pushed. The earlier Phase 2 branch and internal build 8 predate these screens. Keep store submission off for acceptance testing. Select Preview for the test builds and configure `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` for the test account.
 
 | EAS profile | Android | iOS | Backend |
 | --- | --- | --- | --- |
@@ -73,3 +73,6 @@ For a future release, review the model and test the runtime on physical devices.
 The host must serve the exact manifest with a Content-Length and the model with byte ranges, identity encoding, 206 responses and exact Content-Range values. Redirects are rejected. The download starts only on request and defaults to Wi-Fi. Mobile data requires confirmation. Leaving the page, backgrounding the app or losing the allowed network pauses the transfer. Resume uses the stored prefix. The app checks size and reads the entire file in 256 KiB chunks for SHA-256 verification before promoting it. Device storage pressure may evict this cache. To remove a partial or installed file, open You → Account settings → Storage and offline use → Offline files.
 
 Run `node --test validation/native/model-pack.test.cjs` from the project root after installing validation dependencies. These tests use synthetic streams and files. They cannot certify device throughput, native execution or content quality.
+
+### Battle Today candidate
+New Expo project ID: `94c80ffc-3182-4882-9123-3f6d691dc50e`. The prior application identifiers are unchanged. Before a production build, transfer the existing signing credentials and verify environment bindings, remote version counters, Clerk redirect configuration, and store identity. Never regenerate release signing keys for the installed application. Test with an isolated backend/identity project after the Today migration and seeded approved test content.

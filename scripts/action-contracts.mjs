@@ -4,6 +4,9 @@ import { actionResponse } from './response-contracts.mjs';
 // Required fields are listed first. A trailing ? denotes a conditional or optional field.
 const invitations={acceptInvite:'id induction',declineInvite:'id'};
 export const actions={
+  staffMembers:{suspend:'id confirmation',restore:'id confirmation'},
+  today:{follow:'id',unfollow:'id',save:'id',unsave:'id'},
+  todayEditorial:{claim:'',invite:'name email ministry avatar?',submit:'contributorId title days',publish:'id start isDefault reviewed rights',retire:'id',revoke:'id'},
   account:{pause:'',resume:'',deleteRequest:'',deleteConfirm:'challenge confirmation'},
   partners:{
     invite:'name',accept:'name token',decline:'token',verify:'id code',stop:'id? ownerId?',
@@ -36,6 +39,9 @@ export const actions={
     accept:'id',close:'id',reply:'id reply',escalate:'id',returnCase:'id'}
 };
 const instructions={
+  staffMembers:'Super administrator only. Recent verification required. Protected admin accounts cannot be suspended.',
+  today:'Signed-in members can follow contributors and save a delivered card. Public reads use scope=public.',
+  todayEditorial:'Staff and contributors must use fresh MFA for writes. Only administrators publish, schedule, invite or revoke.',
   account:'The account owner uses a recent session for deletion. Request a new single-use challenge before confirming. A retried deletion may require a new challenge.',
   partners:'Use the member session. Pro starts a partnership. Confirm the recipient separately. A single-use prepared token binds sharing to the selected feeling and timestamp. Protective actions remain available without a subscription.',
   live:'Host actions use Clerk. Co-hosts require an active delegated seat. Guests stay anonymous with a room-bound token. Reuse the create requestId and the same listener token on connection retries. Keep passes and tokens out of URLs.',
@@ -48,6 +54,13 @@ const boolean=new Set('accepted privacy training evidence adult consent verified
 const integer=new Set(['confirmedAt','at','days']);
 const writeOnly=new Set(['token','pass','code','seat','challenge','confirmation','sdp']);
 function field(name,key){
+  if(name==='today'||name==='todayEditorial'){
+    if(['id','contributorId'].includes(key))return {type:'string',format:'uuid'};
+    if(key==='start')return {type:'string',format:'date'};
+    if(key==='isDefault')return {type:'boolean'};
+    if(['rights','reviewed'].includes(key))return {const:true};
+    if(key==='days'){const limits={topic:44,title:72,reference:90,scripture:1800,excerpt:250,prayer:500,sourceUrl:250,sourceTitle:180,sourceSpeaker:120,sourceNote:200};return {type:'array',minItems:7,maxItems:7,items:{type:'object',required:['topic','title','reference','scripture','excerpt','prayer'],additionalProperties:false,properties:Object.fromEntries(Object.entries(limits).map(([k,maxLength])=>[k,{type:'string',maxLength}]))}};}
+  }
   if(name==='reviews'){
     if(key==='id')return {type:'string',format:'uuid'};
     if(key==='reason')return {enum:['boundaries','pressure','conduct','other']};
@@ -61,7 +74,7 @@ function field(name,key){
     return {type:'object',required,additionalProperties:false,properties:Object.fromEntries(
       required.map(field=>[field,{type:'integer',minimum:0,maximum:10800000}]))};
   }
-  if(key==='confirmation')return {const:'DELETE'};
+  if(key==='confirmation')return name==='staffMembers'?{enum:['SUSPEND','RESTORE']}:{const:'DELETE'};
   if(key==='code'&&name==='live')return {type:'string',pattern:'^[A-Za-z0-9]{6}$'};
   if(key==='pass')return {type:'string',pattern:'^[a-fA-F0-9]{12}$',writeOnly:true};
   if(key==='mode'&&name==='live')return {const:'phone'};

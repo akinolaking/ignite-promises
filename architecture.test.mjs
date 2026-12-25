@@ -10,8 +10,9 @@ const files = (dir, recursive = true) => readdirSync(new URL(dir + '/', root), {
   .filter(entry => entry.isFile())
   .map(entry => path.relative(import.meta.dirname, path.join(entry.parentPath, entry.name)));
 const code = file => /\.[cm]?[jt]sx?$/.test(file) && !file.includes('.test.');
-const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations'];
+const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations', 'today'];
 const shared = ['recommendations', 'checkin', 'cards', 'journey', 'live'].map(name => `modules/${name}/index.mjs`);
+const serverShared=['modules/today/index.mjs'];
 const server = domains.map(name => `server/modules/${name}/index.mjs`);
 const browser = ['identity', 'live', 'voice', 'billing', 'journal', 'listen', 'welcome', 'partners'].map(name => `web/${name}/index.mjs`);
 browser.push('web/prayer.mjs','web/operations.mjs','web/operations-ministry.mjs','web/operations-cockpit.mjs');
@@ -19,7 +20,7 @@ const http = 'server/shared/http.mjs';
 const errors = 'server/shared/errors.mjs';
 const database = 'server/shared/database.mjs';
 const driver = 'db/scoped-neon.mjs';
-const entries = ['api/index.mjs', 'server/app.mjs', http, errors, database, driver, ...server, ...shared, ...browser];
+const entries = ['api/index.mjs', 'server/app.mjs', http, errors, database, driver, ...server, ...shared, ...serverShared, ...browser];
 const client = ['app.mjs', 'engine.mjs', 'sw.js', ...files('modules'), ...files('web'),
   ...files('mobile', false).filter(file => !['mobile/metro.config.js', 'mobile/check-release.mjs'].includes(file))
 ].filter(code);
@@ -62,7 +63,7 @@ function allowed(file, target) {
     const dir = file.split('/').slice(0, 3).join('/') + '/';
     if (target === http) return file === dir + 'routes.mjs';
     if (file.startsWith(dir + 'providers/') && target.startsWith(dir + 'providers/')) return true;
-    return target === errors || (file === dir + 'index.mjs' && (shared.includes(target) || target.startsWith(dir)));
+    return target === errors || (file === dir + 'index.mjs' && ([...shared,...serverShared].includes(target) || target.startsWith(dir)));
   }
   if (shared.includes(target)) return true;
   if (file.startsWith('modules/')) return target.startsWith(file.split('/').slice(0, 2).join('/') + '/');

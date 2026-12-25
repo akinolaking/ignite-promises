@@ -228,7 +228,7 @@ ALTER TABLE public.promises_ops_audit ADD CONSTRAINT promises_ops_audit_event_ch
   'resource.rejected','resource.retired','incident.opened','incident.claimed','incident.resolved',
   'provider.enabled','provider.paused','live.resolved','health.read','safeguarding.read','care.followup','care.concern','care.reviewed','care.returned',
   'reports.appealed','staff.denied','dashboard.read','resource.revised','minister.applied','minister.cancelled','minister.returned',
-  'independent.read','independent.assigned','independent.in_review','independent.resolved','independent.not_resolved','independent.intervention'));
+  'independent.read','independent.assigned','independent.in_review','independent.resolved','independent.not_resolved','independent.intervention','members.read','members.suspend.requested','members.restore.requested','members.suspended','members.restored'));
 
 CREATE TABLE IF NOT EXISTS public.promises_assignments(
   user_id text PRIMARY KEY, invite_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -294,7 +294,7 @@ CREATE TABLE IF NOT EXISTS public.promises_requests(
 ALTER TABLE public.promises_requests DROP CONSTRAINT IF EXISTS promises_requests_route_check;
 ALTER TABLE public.promises_requests ADD CONSTRAINT promises_requests_route_check CHECK(route IN
   ('config','account','me','entries','operations','cockpit','ministry','reviews','partners','billing',
-   'stripeWebhook','paystackWebhook','live','media','unknown'));
+   'stripeWebhook','paystackWebhook','live','media','today','todayEditorial','staffMfa','staffMembers','unknown'));
 CREATE INDEX IF NOT EXISTS promises_requests_at ON public.promises_requests(at DESC);
 REVOKE ALL ON public.promises_assignments,public.promises_resources,public.promises_escalations,
   public.promises_incidents,public.promises_controls,public.promises_requests FROM PUBLIC,promises_runtime;

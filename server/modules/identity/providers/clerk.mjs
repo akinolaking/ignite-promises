@@ -81,6 +81,22 @@ export async function verify({ authorization, origin: source }) {
       }
     },
     setPaused: paused => updatePause(clerk,userId,paused),
+    async memberPage(offset,query) {
+      const page=await clerk.users.getUserList({limit:25,offset,...(query?{query}:{})});
+      return {total:page.totalCount,users:page.data.map(member=>{
+        const primary=member.emailAddresses?.find(e=>e.id===member.primaryEmailAddressId);
+        return {id:member.id,name:[member.firstName,member.lastName].filter(Boolean).join(' ')||primary?.emailAddress||'Member',
+          email:primary?.emailAddress??null,verified:primary?.verification?.status==='verified',
+          banned:!!member.banned,locked:!!member.locked,selfPaused:member.privateMetadata?.selfPaused===true,
+          createdAt:member.createdAt,lastSignInAt:member.lastSignInAt??null};
+      })};
+    },
+    async memberExists(target){return (await clerk.users.getUser(target)).id===target;},
+    async memberStatus(target,suspend) {
+      const member=await (suspend?clerk.users.banUser(target):clerk.users.unbanUser(target));
+      if(member.id!==target||member.banned!==suspend)throw new Problem(503,'Could not confirm the account change.');
+      return {id:target,banned:member.banned};
+    },
     user,
     subscription: () => clerk.billing.getUserBillingSubscription(userId),
     plans: offset => clerk.billing.getPlanList({ payerType: 'user', limit: 100, offset })

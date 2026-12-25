@@ -6,6 +6,10 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const routes={
+  staffMembers:['GET POST','Administrator-only member directory and account access controls'],
+  staffMfa:['GET','Staff-only Clerk reverification policy and session freshness'],
+  today:['GET POST','Current Friday–Thursday devotional window, follows and saved journal snapshots'],
+  todayEditorial:['GET POST','MFA-protected contributor workspace and editorial scheduling'],
   config:['GET','Client configuration and optional capabilities'],
   me:['GET PUT','Profile, membership, paged personal history or owner export'],
   entries:['POST DELETE','Save a reflection or clear the signed-in member’s journal'],
@@ -29,7 +33,7 @@ const schemas={
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
-const query={live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
+const query={staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},today:{scope:{const:'public'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
 export function contract(){
   const paths={};
   for(const [path,name] of Object.entries(versions)){
@@ -37,7 +41,7 @@ export function contract(){
     const item=paths['/v1/'+path]={};
     for(const method of methods.split(' ')){
       const hook=name.endsWith('Webhook');
-      const optional=['media','live'].includes(name);
+      const optional=['media','live'].includes(name)||name==='today'&&method==='GET';
       const security=hook?[{[name]:[]}]:name==='config'?[]:[...(optional?[{}]:[]),{member:[]}];
       const op=item[method.toLowerCase()]={operationId:name+'_'+method.toLowerCase(),summary,security,
         responses:{

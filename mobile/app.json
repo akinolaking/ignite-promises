@@ -2,7 +2,7 @@
   "expo": {
     "name": "Promises",
     "slug": "promises",
-    "owner": "onenet-servers",
+    "owner": "promises-app",
     "version": "1.0.0",
     "scheme": "ignitepromises",
     "orientation": "portrait",
@@ -30,8 +30,19 @@
       ]
     },
     "plugins": [
-      ["expo-splash-screen", {"backgroundColor": "#4148E8"}],
-      ["expo-notifications", {"icon":"./sun-notification.png","color":"#4148E8"}],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#4148E8"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./sun-notification.png",
+          "color": "#4148E8"
+        }
+      ],
       "./plugins/withPromisesWidgets",
       "expo-secure-store",
       [
@@ -55,7 +66,7 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "0320351c-f983-4bd9-8750-559e852aa533"
+        "projectId": "94c80ffc-3182-4882-9123-3f6d691dc50e"
       }
     },
     "icon": "./icon.png"

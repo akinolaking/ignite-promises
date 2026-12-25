@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Problem } from '../../shared/errors.mjs';
+import { Problem, bad } from '../../shared/errors.mjs';
 
 // A canceled item can still cover the remainder of a paid period.
 function currentItem(item, now) {
@@ -75,7 +75,12 @@ const fresh = age => Number.isInteger(age) && age >= 0 && age < 5;
 const challengeHash = (user,session,token) => createHash('sha256')
   .update(JSON.stringify(['promises-erasure-v1',user,session,token])).digest('hex');
 
-export function identityService({ publicKey, verify, billingEnabled }, {privacy, policy, env={}}={}) {
+export function identityService({ publicKey, verify, billingEnabled }, {privacy, staffMfa, policy, env={}}={}) {
+  async function staffFactor(verified,principal,credentials){
+    if(credentials['x-promises-staff-mfa']!=='1'||!staffMfa)return principal;
+    const alternate=await staffMfa.factorAge(verified).catch(()=>undefined);
+    return Number.isInteger(alternate)?{...principal,staffVerificationAge:alternate,staffVerificationMethod:'clerk_first_factor'}:principal;
+  }
   return {
     async changeStatus(headers, action) {
       if (!['pause','resume'].includes(action)) throw new Problem(400,'Invalid status');
@@ -147,9 +152,47 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
       try { if (await account.remove()) return {deleted:true}; } catch {}
       return {deleted:false, identityPending:true};
     },
+    async members(credentials,query,body) {
+      const verified=await verify(credentials);
+      const principal=await staffFactor(verified,await accountAccess(verified,false,billingEnabled()),credentials);
+      const admins=(env.PROMISES_SUPER_ADMINS||'').split(',').map(x=>x.trim());
+      if(!admins.includes(principal.userId)||!await verified.sessionActive?.())throw new Problem(403,'Administrator access required.','staff_required');
+      const max=body?5:60;
+      const recent=age=>Number.isInteger(age)&&age>=0&&age<=max;
+      if(!recent(principal.factorAge)&&!(principal.staffVerificationMethod==='clerk_first_factor'&&recent(principal.staffVerificationAge)))throw new Problem(403,'Verify staff access again.','mfa_required');
+      if(!body){
+        const offset=Number(query.get('offset')||'0'),search=query.get('search')||'';
+        if(!Number.isSafeInteger(offset)||offset<0||offset>10000||search.length>100||[...query.keys()].some(k=>!['offset','search'].includes(k))||query.getAll('offset').length>1||query.getAll('search').length>1)bad();
+        await privacy.staffAudit(principal.userId,'members.read');
+        const result=await verified.memberPage(offset,search);
+        return {total:result.total,offset,users:result.users.map(x=>({...x,protected:admins.includes(x.id)}))};
+      }
+      if(query.size||!['suspend','restore'].includes(body.action)||!/^user_[A-Za-z0-9]+$/.test(body.id||'')||body.confirmation!==body.action.toUpperCase())bad();
+      if(admins.includes(body.id)||body.id===principal.userId)throw new Problem(403,'Super-admin accounts must be managed by the authorised identity operator.');
+      if(!await verified.memberExists(body.id))throw new Problem(404,'Member not found.');
+      await privacy.staffAudit(principal.userId,body.action==='suspend'?'members.suspend.requested':'members.restore.requested',body.id);
+      if(body.action==='suspend'&&!await privacy.endSharing(body.id))throw new Problem(503,'Could not safely end existing sharing.');
+      const result=await verified.memberStatus(body.id,body.action==='suspend');
+      await privacy.staffAudit(principal.userId,body.action==='suspend'?'members.suspended':'members.restored',body.id);
+      return result;
+    },
+    async staffMfa(credentials) {
+      const verified=await verify(credentials);
+      await accountAccess(verified,false,billingEnabled());
+      if(!await verified.sessionActive?.())throw new Problem(401,'Sign in again.');
+      return staffMfa.status(verified);
+    },
+    async authenticateEditorial(credentials) {
+      const verified=await verify(credentials);
+      const principal=await accountAccess(verified,false,billingEnabled());
+      if(!await verified.sessionActive?.())throw new Problem(401,'Sign in again to continue.');
+      const email=verified.user.emailAddresses?.find(e=>e.id===verified.user.primaryEmailAddressId&&e.verification?.status==='verified');
+      return {...await staffFactor(verified,principal,credentials),verifiedEmail:email?.emailAddress};
+    },
     async authenticate(credentials, withBilling = false) {
       const verified = await verify(credentials);
-      return accountAccess(verified, withBilling, billingEnabled());
+      const principal=await accountAccess(verified,withBilling,billingEnabled());
+      return withBilling?principal:staffFactor(verified,principal,credentials);
     }
   };
 }

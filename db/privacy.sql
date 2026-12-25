@@ -142,7 +142,9 @@ BEGIN
     ('promises_resources','author_id,reviewed_by'), ('promises_escalations','handled_by'),
     ('promises_incidents','opened_by,assigned_to,resolved_by'),
     ('promises_test_checkouts','owner_id'), ('promises_test_billing_events','owner_id'),
-    ('promises_paid_checkouts','owner_id'), ('promises_paid_billing_events','owner_id')
+    ('promises_paid_checkouts','owner_id'), ('promises_paid_billing_events','owner_id'),
+    ('promises_today_follows','owner_id'), ('promises_today_deliveries','owner_id'), ('promises_today_saves','owner_id'),
+    ('promises_today_access','owner_id'), ('promises_today_audit','actor_id')
   ) AS list(rel,fields) LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS promises_prevent_recreation ON public.%I',item.rel);
     EXECUTE format('CREATE TRIGGER promises_prevent_recreation BEFORE INSERT OR UPDATE ON public.%I
@@ -191,6 +193,12 @@ BEGIN
   guard:=public.promises_erase_guard(uid);
   IF guard IS NOT NULL THEN RETURN guard; END IF;
   IF NOT retry THEN
+    DELETE FROM public.promises_today_follows WHERE owner_id=uid;
+    DELETE FROM public.promises_today_deliveries WHERE owner_id=uid;
+    DELETE FROM public.promises_today_saves WHERE owner_id=uid;
+    UPDATE public.promises_today_contributors SET active=false WHERE id IN(SELECT id FROM public.promises_today_access WHERE owner_id=uid);
+    DELETE FROM public.promises_today_access WHERE owner_id=uid;
+    UPDATE public.promises_today_audit SET actor_id=retired WHERE actor_id=uid;
     DELETE FROM public.promises_entries WHERE owner_id=uid;
     DELETE FROM public.promises_profiles WHERE owner_id=uid;
     DELETE FROM public.promises_partners WHERE uid IN(owner_id,partner_id);
