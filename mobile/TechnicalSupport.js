@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React,{useCallback,useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import Svg,{Circle,Path} from 'react-native-svg';
 import {useDeviceVisible} from './DeviceGate';
 

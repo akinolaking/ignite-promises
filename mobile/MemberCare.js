@@ -5,7 +5,7 @@ import {SvgXml} from 'react-native-svg';
 import {morning, sprig, receipt, shield} from './careArt.mjs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {randomUUID} from 'expo-crypto';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
 import {bookmarkKey,libraryKey,withBookmark} from './bookmark.mjs';

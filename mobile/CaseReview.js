@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 
 const endpoint='/api/reviews';
 const blue='#4148E8',ink='#11162B',soft='#60677D',pale='#F1F3F9',rule='#E2E4EE',amber='#815130',green='#14685F';

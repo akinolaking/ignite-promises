@@ -3,7 +3,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {SvgXml} from 'react-native-svg';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {journalLimit} from '../modules/journey/index.mjs';
 import {receipt, sprig, sunrise, waiting} from './billingArt.mjs';
 

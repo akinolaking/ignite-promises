@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, SvgXml } from 'react-native-svg';
-import Icon from '@expo/vector-icons/MaterialIcons';
+import Icon from './ScreenIcon';
 import { toQR } from '../modules/live/index.mjs';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';

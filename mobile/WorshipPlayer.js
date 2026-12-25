@@ -4,7 +4,7 @@ import {Linking,View,TextInput,Pressable,Text,ScrollView,StyleSheet,Alert,useWin
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
-import Icon from '@expo/vector-icons/MaterialIcons';
+import Icon from './ScreenIcon';
 import {songSuggestions,localMedia,readings} from '../modules/recommendations/index.mjs';
 import {playerArt} from './playerArt.mjs';
 import {movements} from './roomMusic.mjs';

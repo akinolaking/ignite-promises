@@ -5,7 +5,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
 import {playerArt} from './playerArt.mjs';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {readChapter} from './readChapter.mjs';
 import {readings, localMedia} from '../modules/recommendations/index.mjs';
 
@@ -155,7 +155,7 @@ export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottom
   const [large,setLarge]=useState(!!display.large);
   const [praying,setPraying]=useState(initialPrayer);
   const {height,fontScale}=useWindowDimensions();
-  const compact=height<620||height/fontScale<545;
+  const compact=height<620||height/fontScale<545||Boolean(browse&&(height<760||height/fontScale<690));
   const changeSize=()=>setLarge(v=>!v);
   const footer=<View style={s.footer}>
     {miniPlayer||(onListen&&<PlayerLink passage={passage} onListen={onListen}/>)}

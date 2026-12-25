@@ -7,7 +7,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {Glyph} from './Glyph';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {SvgXml} from 'react-native-svg';
 import {authIssue, canAuthenticate, registrationAge, startEntryAuth} from './arrivalRoute.mjs';
 import {googleMark} from './googleMark.mjs';

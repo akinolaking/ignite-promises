@@ -26,6 +26,7 @@ function loadScreen(name, mocks, fetch, config=env) {
   }
   const mod = {};
   compiled.get(name)(id => {
+    if(id==='./ScreenIcon'&&!mocks[id])return 'Icon';
     if(id==='expo-network'&&!mocks[id])return {};
     if(id==='@clerk/expo/google'&&!mocks[id])return {useSignInWithGoogle:()=>({})};
     if(id==='@clerk/expo/resource-cache')return {resourceCache:()=>({})};

@@ -1,7 +1,7 @@
 import {sansFamily} from './typography';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 
 const endpoint = '/api/ministry';
 const iris = '#3445CB';

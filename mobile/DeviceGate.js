@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React,{createContext,useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,BackHandler,Keyboard,Platform,Pressable,ScrollView,StyleSheet,Text,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import * as SecureStore from 'expo-secure-store';
 import {Glyph} from './Glyph';
 import {createProtection,initialGate,lockIntervals} from './deviceGate.mjs';

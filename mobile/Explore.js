@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {SvgXml} from 'react-native-svg';
 import {moods} from '../modules/recommendations/index.mjs';
 import {characterCount} from '../modules/journey/index.mjs';

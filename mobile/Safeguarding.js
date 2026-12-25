@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from './ScreenIcon';
 import {useDeviceVisible} from './DeviceGate';
 
 const blue='#4148E8',ink='#11162B',soft='#60677D',amber='#865031',sea='#186860';

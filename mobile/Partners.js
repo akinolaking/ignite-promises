@@ -2,7 +2,7 @@ import {sansFamily} from './typography';
 import React,{useEffect,useState,useRef} from 'react';
 import {Alert,AppState,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SvgXml} from 'react-native-svg';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {birds,away,feeling,letter} from './careArt.mjs';
 import {publicPage} from './release.mjs';
 

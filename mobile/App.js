@@ -8,7 +8,7 @@ import {useFonts} from 'expo-font';
 import {Inter_400Regular} from '@expo-google-fonts/inter/400Regular';
 
 import {Fraunces_400Regular} from '@expo-google-fonts/fraunces/400Regular';
-import Feather from '@expo/vector-icons/Feather';
+import Feather from './ScreenIcon';
 import {SvgXml} from 'react-native-svg';
 import {morning} from './readingArt.mjs';
 import {dayLabel} from './historyCalendar.mjs';
@@ -1238,7 +1238,7 @@ export default function App(){
   const [attempt,retry]=useState(0);
   const [fonts,error]=useFonts({
     ...(sansFamily==='sans-serif'?{}:{[sansFamily]:Inter_400Regular}),
-    Newsreader:Fraunces_400Regular,...Feather.font,
+    Newsreader:Fraunces_400Regular,
   });
   return <SafeAreaProvider>
     <Accounts key={attempt}>{account=>{
