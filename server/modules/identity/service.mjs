@@ -75,6 +75,23 @@ const fresh = age => Number.isInteger(age) && age >= 0 && age < 5;
 const challengeHash = (user,session,token) => createHash('sha256')
   .update(JSON.stringify(['promises-erasure-v1',user,session,token])).digest('hex');
 
+// The operator explicitly opted into Clerk's existing first-factor verification
+// for a specifically pinned super-admin on the Hobby plan. This is NOT MFA.
+// The signed fva[0] proves freshness, not the authentication strategy. The
+// email-code option is the intended UI; normal Clerk MFA remains supported.
+export async function pinnedStaffVerificationAge(account,env) {
+  if(env.PROMISES_STAFF_EMAIL_STEPUP!=='true' || !account.sessionId ||
+      !/^user_[A-Za-z0-9]+$/.test(account.userId||'') ||
+      !(env.PROMISES_SUPER_ADMINS||'').split(',').map(x=>x.trim()).includes(account.userId))return;
+  let pinned;
+  try { pinned=JSON.parse(env.PROMISES_STAFF_ADMIN_EMAILS||'{}')[account.userId]; } catch { return; }
+  const email=account.user?.emailAddresses?.find(e=>e.id===account.user.primaryEmailAddressId&&e.verification?.status==='verified')?.emailAddress;
+  if(typeof pinned!=='string'||!pinned||typeof email!=='string'||email.toLowerCase()!==pinned.toLowerCase())return;
+  const age=account.firstFactorAge;
+  if(!Number.isInteger(age)||age<0||age>60)return;
+  try { if(await account.sessionActive?.())return age; } catch { /* fail closed */ }
+}
+
 export function identityService({ publicKey, verify, billingEnabled }, {privacy, policy, env={}}={}) {
   return {
     async changeStatus(headers, action) {
@@ -149,7 +166,10 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
     },
     async authenticate(credentials, withBilling = false) {
       const verified = await verify(credentials);
-      return accountAccess(verified, withBilling, billingEnabled());
+      const principal=await accountAccess(verified, withBilling, billingEnabled());
+      if(withBilling)return principal;
+      const age=await pinnedStaffVerificationAge(verified,env);
+      return Number.isInteger(age)?{...principal,staffVerificationAge:age,staffVerificationMethod:'clerk_first_factor'}:principal;
     }
   };
 }

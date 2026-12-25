@@ -1,7 +1,7 @@
 'use client'
 import {useEffect,useState,useMemo,useRef} from 'react'
 import {ShieldCheck,Radio} from 'lucide-react'
-type Session={id:string;getToken:()=>Promise<string|null>}
+type Session={id:string;getToken:(options?:{skipCache?:boolean})=>Promise<string|null>}
 type Identity={session?:Session|null;user?:{id:string;primaryEmailAddress?:{emailAddress:string}|null}|null}
 type Clerk=Identity&{
  load:(options:unknown)=>Promise<void>
@@ -58,7 +58,7 @@ function workspace(client:Clerk,sessionId:string,email:string,userId:string,owne
    async request<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal){
     const url=endpoint(path)
     valid()
-    const token=await client.session?.getToken()
+    const token=await client.session?.getToken({skipCache:true})
     valid()
     if(!token)throw Object.assign(Error('Sign in again.'),{status:401})
     const controller=AbortSignal.any([owner.signal,AbortSignal.timeout(25000),...(signal?[signal]:[])])
@@ -68,7 +68,7 @@ function workspace(client:Clerk,sessionId:string,email:string,userId:string,owne
     valid()
     if(!reply.ok||!data){
       const reason=data?.code||data?.error?.code
-      const message=reason==='mfa_required'?'Sign out and use two-step verification to continue.':reply.status===403?'This account doesn’t have access.':reply.status===401?'Sign in again.':reply.status===429?'Please wait a moment and try again.':'Couldn’t complete the request. Please try again.'
+      const message=reason==='mfa_required'?'Sign out and sign in again with your assigned verification method (email code or two-step verification).':reply.status===403?'This account doesn’t have access.':reply.status===401?'Sign in again.':reply.status===429?'Please wait a moment and try again.':'Couldn’t complete the request. Please try again.'
       throw Object.assign(Error(message),{status:reply.status,code:reason})
     }
     return data as T
@@ -110,7 +110,7 @@ export function StaffAccess({area,children}:{area:'console'|'cockpit';children:(
  return <main className="flex min-h-screen flex-col items-center bg-[#f7f8fd] px-3 py-12 text-center text-[#11162B]">
   <a href="https://mypromises.xyz/" className="inline-flex items-center gap-3 font-serif text-2xl"><img alt="" src="/icon.png" className="size-9 rounded-xl"/>Promises</a>
   <div className="mx-auto mt-12 flex items-center gap-2 text-[#4148E8]"><Icon size={19}/><h1 className="text-xl">{control?'Cockpit':'Live Console'}</h1></div>
-  <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600">{control?'Sign in with your staff account and two-step verification.':'Sign in to host and manage your live gatherings.'}</p>
+  <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600">{control?'Sign in with your assigned staff account. Use the emailed verification code if your account is authorised for email verification; otherwise use two-step verification.':'Sign in to host and manage your live gatherings.'}</p>
   {failure?<div role="alert" className="my-8 text-sm"><p>Sign-in couldn’t load. Check your connection.</p><button onClick={()=>setRetry(x=>x+1)} className="mt-4 rounded-full bg-indigo-600 px-6 py-3 text-white">Try again</button></div>:state?<Login client={state.client}/>:<p className="mt-10 text-sm" role="status">Connecting…</p>}
  </main>
 }
