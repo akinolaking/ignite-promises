@@ -7,14 +7,26 @@ export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/c
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager --install 'platform-tools' 'emulator' "$image" > "$RUNNER_TEMP/android-sdk.log"
 echo no | avdmanager create avd --name promises21 --package "$image" --device pixel_6
-emulator -avd promises21 -port 5554 -no-audio -no-boot-anim -no-window -no-snapshot -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/emulator.log" 2>&1 &
+adb start-server
+"$ANDROID_HOME/emulator/emulator" -accel-check
+"$ANDROID_HOME/emulator/emulator" -avd promises21 -port 5554 -no-audio -no-boot-anim -no-window -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -cores 2 -memory 2048 >"$RUNNER_TEMP/emulator.log" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-adb -s emulator-5554 wait-for-device
+for i in {1..36}; do
+ if ! kill -0 "$emulator_pid" || [[ $i == 36 ]]; then
+   tail -40 "$RUNNER_TEMP/emulator.log"
+   adb devices
+   exit 1
+ fi
+ if timeout 3 adb -s emulator-5554 wait-for-device; then break; fi
+done
+echo "Android emulator connected"
 for i in {1..100}; do
  if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi
  sleep 2
 done
+if [[ $i == 100 ]];then tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+echo "Android booted"
 adb -s emulator-5554 shell input keyevent 82
 adb -s emulator-5554 shell wm size 1080x2400
 adb -s emulator-5554 shell wm density 420
