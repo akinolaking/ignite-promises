@@ -406,11 +406,11 @@ for(const [apiLevel,family] of [[25,'sans-serif'],[27,'sans-serif'],[28,'InterRe
     await app.tap('Skip');
     hasLabel('Create an account');
     await app.changeIdentity('Jordan');
-    hasLabel('Today’s promise');
+    hasLabel('Your personal promise');
     hasLabel('Read & pray');
     await app.tap('Bible');
     hasLabel('Bible');
     await app.back();
-    hasLabel('Today’s promise');
+    hasLabel('Your personal promise');
   });
 }

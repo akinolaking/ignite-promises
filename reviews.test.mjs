@@ -83,7 +83,7 @@ test('assigned care stays scoped across pooled requests, handoff, withdrawal and
   const db=new PGlite(),previous=neonConfig.fetchFunction;
   t.after(async()=>{neonConfig.fetchFunction=previous;await db.close();});
   await db.exec('CREATE ROLE migration_owner CREATEROLE NOLOGIN; ALTER SCHEMA public OWNER TO migration_owner; SET ROLE migration_owner;');
-  for(const name of ['schema','live','production','journal','billing','live-audio','operations','operations','partners','privacy'])
+  for(const name of ['schema','live','production','journal','billing','live-audio','operations','operations','partners','transport','today','staff-mfa','privacy'])
     await db.exec(await readFile(new URL('./db/'+name+'.sql',import.meta.url),'utf8'));
   await db.exec('RESET ROLE');
   const parsers=Object.fromEntries([16,20,23,25,114,1184,3802].map(id=>[id,x=>x]));

@@ -27,5 +27,8 @@ export function chooseDaily(candidates,followed,hash) {
   const preferred=ordered.filter(c=>followed.has(c.contributorId));
   // Prefer followed contributors on 60% of eligible days; always preserve
   // the shared default if there is no eligible alternate.
-  return preferred.length && hash%10<6 ? preferred[Math.floor(hash/10)%preferred.length] : ordered[0];
+  if (!preferred.length) return ordered[0];
+  const discovery=ordered.filter(c=>!followed.has(c.contributorId));
+  if(discovery.length && hash%10>=6)return discovery[0];
+  return preferred[Math.floor(hash/10)%preferred.length];
 }

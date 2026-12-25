@@ -19,6 +19,7 @@ export function createStaffMfa(store,env){
   if(!validId(account.userId)||!email)return false;
   const pinned=pinnedAdmin(env,account.userId,email);
   if(pinned!==null)return pinned;
+  if(env.PROMISES_ASSIGNED_STAFF_EMAIL_SIGNIN!=='true')return false;
   return listed(env,'PROMISES_REVIEWERS',account.userId)||minister(env,account.userId)||await store.eligible(account.userId,email);
  }
  async function factorAge(account){

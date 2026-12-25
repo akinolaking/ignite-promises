@@ -18,6 +18,7 @@ test('follow is a stable weighting rather than an exclusive filter',()=>{
  const items=[{id,contributorId:id,isDefault:true},{id:alt,contributorId:alt,isDefault:false}];
  assert.equal(calendar.chooseDaily(items,new Set(),0).id,id);
  assert.equal(Array.from({length:100},(_,h)=>calendar.chooseDaily(items,new Set([alt]),h)).filter(x=>x.id===alt).length,60);
+ assert.equal(Array.from({length:100},(_,h)=>calendar.chooseDaily(items,new Set([id]),h)).filter(x=>x.id===id).length,60);
  assert.equal(calendar.chooseDaily([],new Set(),0),null);
 });
 test('source validation and 250-character limit, 84 complete distinct editorial cards',()=>{

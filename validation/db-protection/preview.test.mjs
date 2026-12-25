@@ -44,7 +44,11 @@ test('isolated preview migrates twice and uses restricted scoping across context
    assert.ok(version);
    assert.equal((await run(uid,'operations',{action:'consent',version,accepted:true,training:false,privacy:true})).code,200);
  }
- assert.equal((await post(friend,{action:'invite',name:'Test'})).code,403);
+ // Invitations are available to free members. Only Ghost Mode is a paid action.
+ assert.equal((await post(friend,{action:'ghost'})).code,403);
+ const freeInvite=await post(friend,{action:'invite',name:'Test'});
+ assert.equal(freeInvite.code,200);
+ assert.equal((await post(friend,{action:'stop',id:freeInvite.data.linkId})).code,200);
  const {data:{token}}=await post(owner,{action:'invite',name:'Test'});
  assert.equal(token?.length,64);
  assert.equal((await post(friend,{action:'accept',name:'Test',token})).code,200);
