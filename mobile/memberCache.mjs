@@ -29,9 +29,9 @@ export function sessionCache(store,user,session,clock=Date.now) {
       revoked=true;
       return queue(async()=>{const old=await header().catch(()=>null);await remove(prefix);await clear(old);});
     },
-    save({profile,rows,draft,enabled,version,issued,entryRevisions}){
+    save({profile,rows,draft,enabled,version,issued,entryRevisions,included,proEnabled}){
       if(revoked||!version||!profile?.name||!Number.isFinite(issued))return Promise.resolve();
-      const data={profile,version,issued,entryRevisions:!!entryRevisions,enabled,
+      const data={profile,version,issued,included:included===true,proEnabled:proEnabled===true,entryRevisions:!!entryRevisions,enabled,
         history:enabled?rows.slice(0,7):[],draft:enabled?draft:null};
       const parts=JSON.stringify(data).match(/[\s\S]{1,430}/gu);
       if(!bounded(parts?.length))return Promise.reject(Error('Snapshot too large'));

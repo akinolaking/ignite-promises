@@ -178,7 +178,7 @@ test('reaching sign-in completes the intro before Google opens and an incomplete
   assert.deepEqual(events,['intro','google']);
   assert.match(app.screen(),/Google couldn’t finish signing you in/);
   assert.ok(app.button('Continue with email'));
-  assert.doesNotMatch(app.screen(),/Welcome to Promises|browser|Continue secure verification/i);
+  assert.doesNotMatch(app.screen(),/Welcome to Promises|Continue secure verification/i);
   assert.deepEqual(app.links,[]);
   assert.deepEqual(app.launches,[]);
 });
@@ -294,7 +294,7 @@ test('returning member sees the sign-in screen directly, then Google restores th
 
 for(const [name,nativeGoogle,copy] of [
   ['cancellation',async()=>({createdSessionId:null}),'Sign-in wasn’t completed.'],
-  ['provider failure',async()=>{throw Error('Internal failure');},'We couldn’t connect to your account.'],
+  ['provider failure',async()=>{throw Error('Internal failure');},'Google couldn’t finish signing you in.'],
   ['verification',async()=>({signIn:{status:'needs_second_factor'}}),'Google couldn’t finish signing you in.']
 ]){
   test('Android native Google '+name+' stays in the app and keeps email available',async t=>{
@@ -302,7 +302,8 @@ for(const [name,nativeGoogle,copy] of [
     await app.tap('Sign in');
     await app.tap('Continue with Google');
     app.has('Welcome back');app.has(copy);app.has('Continue with email');
-    assert.doesNotMatch(app.screen(),/Welcome to Promises|browser|Continue secure verification|Internal failure/i);
+    assert.equal(app.screen().includes('Continue in browser'),name!=='cancellation');
+    assert.doesNotMatch(app.screen(),/Welcome to Promises|Continue secure verification|Internal failure/i);
     assert.deepEqual(app.authLaunches,[{provider:'google',native:true,args:[]}]);
     assert.deepEqual(app.links,[]);
     assert.equal(app.stored.get('promises.welcome.v1'),'done');

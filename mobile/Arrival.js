@@ -140,7 +140,7 @@ const errors = {
   address:'Check your email address. If you already have an account, sign in.',
   pending:'A sign-in is already in progress.',
   cancelled:'Sign-in wasn’t completed. Try again or use email.',
-  failed:'We couldn’t connect to your account. Check your connection and try again.',
+  failed:'Sign-in didn’t finish. Try again or use another sign-in method.',
   unavailable:'Sign-in isn’t available right now.',
   googleRetry:'Google couldn’t finish signing you in. Try again or use your email address.',
 };
@@ -265,7 +265,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
     try {await work();}
     catch (error) {
       const reason=authIssue(error);
-      if(active.current)setIssue(provider==='google'&&reason==='additional'?'googleRetry':reason);
+      if(active.current)setIssue(provider==='google'&&['additional','failed'].includes(reason)?'googleRetry':reason);
     }
     finally {
       sending.current=false;
@@ -401,6 +401,7 @@ function Access({account, returnPage, mode, destination, back, busy, setBusy}) {
         </View>}
       </>}
     </>}
+    {issue==='googleRetry'&&<Button label="Continue in browser" kind="quiet" press={extraVerification} disabled={busy}/>}
     {issue==='additional'&&<Button label="Continue secure verification" kind="quiet"
       press={extraVerification} disabled={busy}/>}
   </>;

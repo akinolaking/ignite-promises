@@ -223,6 +223,8 @@ test('account settings links to the intended routes, restricts console access an
   for (const label of ['Minister inbox','Mobile Console','Pause my account','Prayer partners','Give my life to Christ']){
     assert.equal(item(label),undefined);
   }
+  assert.equal(item('Plan and billing'),undefined);
+  await act(async()=>tree.update(page({account:{proEnabled:true}})));
   for (const [label,route] of Object.entries({
     'Reading and display':'settings','Activity and notifications':'activity','Manage account':'profileEdit',
     'Plan and billing':'plan','Privacy and AI':'notices','App lock':'protection','Storage and offline use':'storage',

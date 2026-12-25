@@ -28,6 +28,9 @@ const pauseState=error=>({...paused,selfPaused:error?.selfPaused===true});
 const changed = () => new Error('Your account changed. Please try again.');
 
 function plan(result) {
+  return {...subscription(result),proEnabled:result?.proEnabled===true};
+}
+function subscription(result) {
   // An included account and a legacy grant may have no gateway deadline.
   if (result?.adFree===true && result.access!=='unavailable' && result.proUntil!=null) {
     const deadline=Date.parse(result.proUntil);
@@ -182,7 +185,7 @@ function AccountSession({ children, session, user, signOut, setup, callback }) {
           const data=await cache.restore().catch(()=>null);
           if(!mounted)return;
           if(data?.enabled&&cache.allowed(data)){
-            setCloud({...empty,sync:true,operations:true,entryRevisions:data.entryRevisions,
+            setCloud({...empty,sync:true,operations:true,entryRevisions:data.entryRevisions,adFree:data.included===true,proEnabled:data.proEnabled===true,
               profile:data.profile,history:data.history,cacheIssued:data.issued,cacheState:data,fromCache:true});
             return;
           }
@@ -245,7 +248,8 @@ function AccountSession({ children, session, user, signOut, setup, callback }) {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') refreshAccess();
     });
-    return () => subscription.remove();
+    const timer=setInterval(()=>{if(AppState.currentState==='active')void refreshAccess();},60000);
+    return () => {clearInterval(timer);subscription.remove();};
   }, [refreshAccess, session?.id, !!cloud]);
 
   useEffect(()=>{

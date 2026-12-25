@@ -10,7 +10,7 @@ for (const platform of ['android','ios']) {
       assert.equal(headers.authorization,'Bearer test-token');
       assert.equal(method,'GET');
       if (url==='/v1/me' || url==='/v1/me?access=1') {
-        return Response.json({access:'subscription',adFree:true,history:[],profile:{name:'Ella'},sync:true});
+        return Response.json({proEnabled:true,access:'subscription',adFree:true,history:[],profile:{name:'Ella'},sync:true});
       }
       assert.equal(url,'/v1/billing/checkout');
       return Response.json(billing);
@@ -38,7 +38,7 @@ for (const platform of ['android','ios']) {
 }
 
 test('a stale paid response cannot re-open access after the end of the paid period',async t=>{
-  const respond=()=>Response.json({access:'subscription',adFree:true,history:[],profile:{name:'Ella'},
+  const respond=()=>Response.json({proEnabled:true,access:'subscription',adFree:true,history:[],profile:{name:'Ella'},
     sync:true,proUntil:new Date(Date.now()-60000).toISOString()});
   const {tap,has}=await mount(t,{signedIn:true,respond,platform:'android'});
   await tap('you');await tap('Account settings');
@@ -54,17 +54,18 @@ test('Free comparison and Pro feature details never start purchases or claim a r
       if(url==='/v1/billing/checkout')return Response.json({plan:'free',ready:true,providers:['stripe'],
         amount:99999,currency:'USD',url:'https://unrelated.invalid/pay'});
       assert.ok(['/v1/me','/v1/me?access=1'].includes(url));
-      return Response.json({access:'free',adFree:false,history:[],profile:{},sync:true});
+      return Response.json({proEnabled:true,access:'free',adFree:false,history:[],profile:{},sync:true});
     }});
   await tap('you');await tap('Account settings');
   await tap('Plan and billing');
   await tap('Plan details');
   for(const feature of ['Promises Free','30 days','All days','140','2,000','Text or voice','Recaps'])has(feature);
-  assert.match(screen(),/Check-in Text or voice Text or voice/);
+  assert.match(screen(),/Check-in Text Text or voice/);
   await tap('Explore Promises Pro');
   has('Revisit any day');
   has('Write a longer reflection');
-  has('Read the full chapter');
+  has('Speak your check-in');
+  assert.doesNotMatch(screen(),/Read the full chapter/);
   assert.doesNotMatch(screen(),/check in by voice|voice check-in|upgrade for voice/i);
   assert.doesNotMatch(screen(),/checkout|continue to google play|99999|stripe|restor|unrelated/i);
   await tap('Compare with Free');
@@ -84,7 +85,7 @@ test('pending, reversed, mismatched and expired plans never grant access from th
     respond:({url})=>{
       if(url==='/v1/billing/checkout')return Response.json(billing);
       assert.ok(['/v1/me','/v1/me?access=1'].includes(url));
-      return Response.json({access:'free',adFree:false,history:[],profile:{},sync:true});
+      return Response.json({proEnabled:true,access:'free',adFree:false,history:[],profile:{},sync:true});
     }});
   await tap('you');await tap('Account settings');
   await tap('Plan and billing');
@@ -116,7 +117,7 @@ test('active access shows the confirmed end date and never labels a quote as a r
   const {tap,has,screen,links}=await mount(t,{signedIn:true,platform:'android',respond:({url})=>{
     if(url==='/v1/billing/checkout')return Response.json(billing);
     assert.equal(url,'/v1/me');
-    return Response.json({access:'subscription',adFree:true,history:[],profile:{},sync:true,proUntil:until});
+    return Response.json({proEnabled:true,access:'subscription',adFree:true,history:[],profile:{},sync:true,proUntil:until});
   }});
   await tap('you');await tap('Account settings');
   await tap('Plan and billing');
