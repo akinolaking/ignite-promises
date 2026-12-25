@@ -68,7 +68,7 @@ export function Providers({data,ask}:AreaProps) {
   const t=data.trends
   return <>
     <Panel title="Provider access" description="Changes affect new requests across Promises.">
-      {data.controls?.length?data.controls.map(x=>{
+      {data.controls?.length?data.controls.filter(x=>x.provider!=='pro').map(x=>{
         const label=names[x.provider]||x.provider
         const verb=x.enabled?'Pause':'Enable'
         return <Row key={x.provider} title={label} meta={'Last changed '+time(x.changed)} actions={<>

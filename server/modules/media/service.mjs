@@ -17,7 +17,7 @@ async function available(load, required) {
 export function mediaService({ readings, localMedia, providers, report, policy, chapterText }) {
   return {
     chapter(key, principal) {
-      if (principal?.adFree !== true) throw new Problem(403, 'Full chapters require Pro');
+      if (!principal?.userId) throw new Problem(401, 'Sign in to read a chapter');
       const reading = readings.find(row => row.key === key);
       if (!reading) bad('Choose a known theme');
       const chapter = chapterText(reading);

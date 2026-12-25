@@ -32,7 +32,7 @@ function paidDeployment(env) {
     /^pk_live_/.test(env.CLERK_PUBLISHABLE_KEY || '') && /^sk_live_/.test(env.CLERK_SECRET_KEY || '');
 }
 
-export function createBilling({ connect, authenticate, env = process.env, fetcher = globalThis.fetch }) {
+export function createBilling({ connect, authenticate, proEnabled, env = process.env, fetcher = globalThis.fetch }) {
   const live = Boolean(paidDeployment(env));
   const store = billingRepository(connect, live);
   const providers = {}, enabled = [];
@@ -79,7 +79,7 @@ export function createBilling({ connect, authenticate, env = process.env, fetche
   const gateways=['stripe','paystack','googleplay'].map(provider=>({
     provider,configured:live&&!!providers[provider],enabled:live&&enabled.includes(provider)
   }));
-  return { gateways, access:service.access, routes:billingRoutes({service, authenticate, restricted}),
+  return { gateways, access:service.access, routes:billingRoutes({service, authenticate, restricted, proEnabled}),
     ...(scheduled ? { sweep:service.sweep } : {}),
     ...(preview && testing && play?.consume && env.PROMISES_PLAY_TEST_NOTIFICATIONS==='enabled'
       ? { playUpdates:service.playUpdates } : {}) };

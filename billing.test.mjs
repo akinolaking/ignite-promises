@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import me from './api/index.mjs';
+import {createApp} from './server/app.mjs';
+const me=createApp({readProPolicy:async()=>true});
 import { createIdentity } from './server/modules/identity/index.mjs';
 import { api, initAccount, mountPlans, refreshAccess, signOut } from './web/identity/index.mjs';
 
@@ -119,7 +120,7 @@ test('missing plans resolve only by current personal plan IDs across catalog pag
   assert.equal((await read()).access, 'free');
 });
 
-test('signed access refresh uses Clerk only, then rejects the same session on suspension', async t => {
+test('signed access refresh under Pro uses Clerk, then rejects the same session on suspension', async t => {
   billing(t);
   const origin = 'https://mypromises.xyz', domain = 'clerk.mypromises.xyz';
   for (const [key, value] of Object.entries({
@@ -178,13 +179,13 @@ test('signed access refresh uses Clerk only, then rejects the same session on su
       }]
     });
   });
-  assert.deepEqual(await request(), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
+  assert.deepEqual(await request(), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription', proEnabled:true } });
   // Even with no Origin header, the signed party cannot refer to another site.
   const other = bearer('https://other.example');
   assert.equal((await request({ authorization: other })).status, 401);
   assert.equal((await request({ authorization: other, origin })).status, 401);
   embedded = false;
-  assert.deepEqual(await request({ authorization: bearer() }), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription' } });
+  assert.deepEqual(await request({ authorization: bearer() }), { status: 200, body: { adFree: true, billingEnabled: true, access: 'subscription', proEnabled:true } });
   suspended = true;
   assert.deepEqual(await request(), { status: 403, body: { code: 'account_paused', error: 'Account access is paused.' } });
   assert.deepEqual(requests, [

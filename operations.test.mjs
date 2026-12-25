@@ -1,3 +1,4 @@
+import {createApp} from './server/app.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -386,6 +387,40 @@ test('scoped operational data and audit survive pooled requests',{skip:!PGlite&&
  assert.equal((await tech()).incidents[0].mine,true);
  await tech({action:'resolveIncident',id:issue.id,resolution:'recovered'});
  assert.deepEqual((await tech()).incidents,[]);
+ const http=createApp({connect,hasDatabase:()=>true,env,clerk:{
+   verify:async()=>({userId:alice,user:{}}),billingEnabled:()=>false
+ }});
+ const member=async(url,body,expected=200)=>{
+   let status,payload;
+   await http({url,method:body?'POST':'GET',headers:{'content-type':'application/json'},body},{
+     setHeader(){},status(n){status=n;return this},json(value){payload=value}
+   });
+   assert.equal(status,expected,JSON.stringify(payload));return payload;
+ };
+ const checkAccess=async enabled=>{
+   const result=await member('/v1/me?access=1');
+   assert.equal(result.proEnabled,enabled);
+   assert.equal(result.adFree,!enabled);
+   assert.equal(result.access,enabled?'free':'included');
+   assert.equal((await member('/v1/me')).journalLimit,enabled?140:2000);
+   if(!enabled)for(const body of [{provider:'stripe'},{provider:'paystack'},{action:'playIntent'}])
+     assert.equal((await member('/v1/billing/checkout',body,409)).code,'checkout_disabled');
+ };
+ await checkAccess(false);
+ const pro={action:'control',provider:'pro',enabled:true};
+ assert.equal(await ops.proEnabled(),false);
+ await call(technician,'cockpit',pro,403);
+ await call(alice,'cockpit',pro,403);
+ await call(staff,'cockpit',pro,403,6);
+ await call(staff,'cockpit',{...pro,enabled:'true'},400);
+ assert.deepEqual(await admin(pro),{provider:'pro',enabled:true});
+ assert.equal(await ops.proEnabled(),true);
+ await checkAccess(true);
+ await call(staff,'cockpit',pro,409);
+ await admin({...pro,enabled:false});
+ await checkAccess(false);
+ assert.equal(await ops.proEnabled(),false);
+ assert.deepEqual((await admin()).audit.filter(x=>x.subject==='pro').map(x=>x.event).sort(),['provider.enabled','provider.paused']);
  const disable={action:'control',provider:'music',enabled:false};
  await call(technician,'cockpit',disable,403);
  await call(staff,'cockpit',{...disable,provider:'unknown'},400);

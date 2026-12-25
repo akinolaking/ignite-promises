@@ -9,15 +9,18 @@ import { database, configured } from './shared/database.mjs';
 import { router } from './shared/http.mjs';
 
 export function createApp({connect=database, hasDatabase=configured, clerk, providers,
-  env=process.env, fetcher}={}) {
+  env=process.env, readProPolicy, fetcher}={}) {
   const readOnlyTest = isolatedTestProject(env);
   const policy=env.VERCEL==='1'?()=>operations.mediaPolicy():undefined;
   const identity=createIdentity(clerk,{readOnlyTest,connect,env,policy});
-  const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher});
+  const proEnabled=readProPolicy??(()=>operations.proEnabled());
+  const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher,proEnabled});
   const operations=createOperations({connect,authenticate:identity.authenticate,env,gateways:billing.gateways});
   async function authenticate(headers,withBilling=false) {
     const principal=await identity.authenticate(headers,withBilling);
-    return withBilling ? billing.access(principal) : principal;
+    if(!withBilling)return principal;
+    if(!await proEnabled())return {userId:principal.userId,access:'included',adFree:true,billingEnabled:false,proEnabled:false};
+    return {...await billing.access(principal),proEnabled:true};
   }
   const journey=createJourney({connect,hasDatabase,authenticate});
   const live=liveHandler({connect,env,authenticate:async (req,withBilling)=>{

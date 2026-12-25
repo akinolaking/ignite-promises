@@ -1,3 +1,4 @@
+import {Switch} from '@astryxdesign/core/Switch'
 import {useState} from 'react'
 import {Badge,Btn,Choice,Empty,Find,Panel,Row,Table} from './ui'
 import {HealthTable} from './Overview'
@@ -92,11 +93,21 @@ export function Live({data,ask}:AreaProps) {
   </>
 }
 
-export function Finance({data}:AreaProps) {
+export function Finance({data,ask}:AreaProps) {
+  const access=data.controls?.find(c=>c.provider==='pro')
   const f=data.finance
   if(!f)return <Panel title="Payments"><p className="ops-row" role="status">Payment information is unavailable.</p></Panel>
   return <>
-    <Panel title="Payment providers" description="Current gateway settings. Credentials are managed separately.">
+    {data.role==='admin'&&<Panel title="Promises Pro" description="Control which member features require a subscription.">
+      {access?<Row title={access.enabled?'Pro limits on':'Pro limits off'} meta={'Last changed '+time(access.changed)}
+        actions={<Switch label="Require Pro" value={access.enabled} onChange={enabled=>{
+          if(enabled===access.enabled)return
+          ask({title:enabled?'Turn on Pro limits?':'Turn off Pro limits?',
+            message:(enabled?'Voice check-ins, longer journals, advanced Journey tools, Ghost Mode and larger gatherings will require Pro.':'Members can use these features without a subscription.')+' Saved entries remain intact. This does not start or cancel payments.',
+            action:'control',danger:enabled,fields:{provider:'pro',enabled}})
+        }}/>}/>:<Empty>Access settings are unavailable.</Empty>}
+    </Panel>}
+    <Panel title="Payment providers"  description="Current gateway settings. Credentials are managed separately.">
       {f.providers.length?f.providers.map(x=><Row title={title(x.provider)} key={x.provider}
         meta={x.configured?'Configured':'Setup incomplete'} actions={<Badge label={x.enabled?'Enabled':'Disabled'} variant={x.enabled?'success':'neutral'}/>}/>):<Empty>No providers listed.</Empty>}
     </Panel>

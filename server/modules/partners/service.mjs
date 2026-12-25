@@ -65,7 +65,7 @@ export function partnerService(store, moods) {
       if(!await db.command(action,id,{moment,at:at?new Date(at).toISOString():null}))unavailable();
       return {updated:true};
     }
-    if (!adFree && action!=='visible') throw new Problem(403,'This action requires Pro.');
+    if (!adFree && action==='ghost') throw new Problem(403,'This action requires Pro.');
     if (action==='invite') {
       const secret=randomBytes(32).toString('hex');
       const [invite]=await db.invite(validateName(name),digest(secret));

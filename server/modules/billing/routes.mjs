@@ -1,7 +1,7 @@
 import { endpoint, readBody } from '../../shared/http.mjs';
-import { bad } from '../../shared/errors.mjs';
+import { bad, Problem } from '../../shared/errors.mjs';
 
-export function billingRoutes({ service, authenticate, restricted = false }) {
+export function billingRoutes({ service, authenticate, proEnabled, restricted = false }) {
   if (restricted) {
     // No callbacks, purchase initiation, gateway metadata or portal links.
     return { billing: endpoint(['GET'], async req => {
@@ -18,12 +18,17 @@ export function billingRoutes({ service, authenticate, restricted = false }) {
     billing: endpoint(['GET','POST'], async req => {
       if (req.params?.size) bad();
       const principal = await authenticate(req.headers, true);
-      if (req.method === 'GET') return service.summary(principal);
+      const enabled=!proEnabled||await proEnabled();
+      if (req.method === 'GET') {
+        const summary=await service.summary(principal);
+        return enabled?summary:{...summary,ready:false,providers:[],...(summary.mode==='live'?{liveCheckout:false}:{})};
+      }
       const { provider, action, purchaseToken } = readBody(req, ['provider','action','purchaseToken']);
       if (action === 'playVerify' && provider === undefined) return service.playVerify(principal,purchaseToken);
       if (purchaseToken !== undefined) bad();
+      if (action==='manage' && provider===undefined) return service.manage(principal);
+      if (!enabled) throw new Problem(409,'Purchases are unavailable.','checkout_disabled');
       if (action === 'playIntent' && provider === undefined) return service.playIntent(principal);
-      if (action === 'manage' && provider === undefined) return service.manage(principal);
       if (action !== undefined) bad();
       return service.start(principal, provider);
     }),

@@ -27,7 +27,7 @@ test('production role on a reused PostgreSQL connection', async t => {
   const db = new PGlite();
   const originalFetch = neonConfig.fetchFunction;
   t.after(async () => { neonConfig.fetchFunction = originalFetch; await db.close(); });
-  for (const name of ['schema', 'live', 'production', 'production']) await db.exec(await ddl(name));
+  for (const name of ['schema', 'live', 'production', 'production', 'live-audio', 'operations', 'pro-access', 'pro-access']) await db.exec(await ddl(name));
 
   // Keep the actual Neon driver and transaction serialization. Route each HTTP
   // batch to a local PGlite transaction, returning unparsed PostgreSQL fields.

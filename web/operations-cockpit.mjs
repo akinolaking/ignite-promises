@@ -249,7 +249,7 @@ function showAdmin(data){
     .map(([label,count])=>item(label+' · '+count)),key==='drafts'?'No eligible prayer sources.':'No eligible readings.');
   list('models',Object.entries(t?.models||{}).map(([model,count])=>item(model+' · '+count)),'No open reports.');
   const names={generated:'AI prayer drafting',scripture:'Scripture service',music:'Music service'};
-  list('controls',(data.controls||[]).map(x=>item(names[x.provider],(x.enabled?'Enabled':'Paused')+' · '+time(x.changed),
+  list('controls',(data.controls||[]).filter(x=>x.provider!=='pro').map(x=>item(names[x.provider],(x.enabled?'Enabled':'Paused')+' · '+time(x.changed),
     action((x.enabled?'Pause ':'Enable ')+names[x.provider],{action:'control',provider:x.provider,enabled:!x.enabled}))));
   list('applications',(data.applications||[]).map(x=>{
     const li=item(x.name+' · '+x.ministry,x.user+' · '+time(x.submitted)+' · '+(x.proof==='letter'?'Ministry letter':'Church directory'));

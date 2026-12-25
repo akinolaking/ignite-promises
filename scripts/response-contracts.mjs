@@ -22,7 +22,7 @@ const identifier=nonempty('id',uuid);
 const state=record({id:uuid,status:text});
 const choiceWords=choice('KJV','NKJV','AMP','TPT','NIV');
 const scope=choice('minister','technical','safeguarding','reviewer');
-const access={adFree:flag,billingEnabled:flag,access:choice('included','subscription','free','unavailable'),proUntil:timestamp,factorAge:count};
+const access={proEnabled:flag,adFree:flag,billingEnabled:flag,access:choice('included','subscription','free','unavailable'),proUntil:timestamp,factorAge:count};
 export const profile=record({name:{...text,maxLength:80},age:{type:'integer',minimum:1,maximum:120},
   gender:choice('male','female','undisclosed'),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
   goal:{type:'integer',minimum:1,maximum:7},personalise:flag,showScore:flag},
@@ -32,7 +32,7 @@ export const journalContext=record({moodIds:{...list(text),minItems:1,maxItems:4
 export const entry=record({id:uuid,moodId:text,day,ref:text,reflection:text,context:nullable(journalContext),createdAt:timestamp,
   revision:{type:'string',pattern:'^[a-f0-9]{64}$'}},['context','revision']);
 const member=record({...access,sync:flag,journalLimit:count,profile,history:list(entry),nextBefore:nullable(day),
-  lockedCount:count,entryRevisions:flag},['proUntil','factorAge','entryRevisions']);
+  lockedCount:count,entryRevisions:flag},['proEnabled','proUntil','factorAge','entryRevisions']);
 const room=record({code,title:text,moodId:nullable(text),admissionRequired:flag,scheduled:flag,
   restricted:flag,passUntil:timestamp,needsPass:flag,pendingApproval:flag,visitor:uuid,caption:text,hostLabel:text,
   startsAt:nullable(timestamp),expiresAt:timestamp,ended:flag,total:count,counts:{type:'object',additionalProperties:count},
@@ -102,7 +102,7 @@ const reviews=record({role:choice('independent','admin','safeguarding'),reviewer
 const publicResponses={
   reviews:{GET:reviews},
   config:{GET:record({clerkPublishableKey:text,generated:flag},['generated'])},
-  me:{GET:either(record(access,['proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
+  me:{GET:either(record(access,['proEnabled','proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
   entries:{POST:entry,DELETE:nonempty('deleted',{const:true})},
   live:{GET:room},media:{GET:either(media,chapter)},
   billing:{GET:either(billing,record({plan:choice('pro','free'),readOnly:{const:true}}))},

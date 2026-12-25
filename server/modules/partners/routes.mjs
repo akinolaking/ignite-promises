@@ -1,7 +1,7 @@
 import { endpoint,readBody } from '../../shared/http.mjs';
 
 const protective=new Set(['quiet','stop','clear','revoke','block','decline']);
-const paid=new Set(['invite','verify','prepare','share','ghost']);
+const paid=new Set(['ghost']);
 
 export function partnerRoutes({service,authenticate,requireConsent}) {
   return {partners:endpoint(['GET','POST'], async req => {

@@ -225,7 +225,7 @@ export function operationsService(store,env,gateways) {
       }
       if(body.action==='control'){
         allowed(body,['provider','enabled']);
-        if(!['scripture','music','generated'].includes(body.provider)||typeof body.enabled!=='boolean')bad();
+        if(!['scripture','music','generated','pro'].includes(body.provider)||typeof body.enabled!=='boolean')bad();
         return await store.control(ctx,body.provider,body.enabled)??missing();
       }
       if(body.action==='reviewResource'){
