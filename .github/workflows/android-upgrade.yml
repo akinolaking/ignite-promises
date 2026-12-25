@@ -1,0 +1,33 @@
+name: Check a signed Promises APK
+on:
+  pull_request:
+    paths: ['validation/android/candidate.json', '.github/workflows/android-upgrade.yml', 'validation/android/*.sh']
+permissions:
+  contents: read
+jobs:
+  android-upgrade:
+    if: github.head_ref == 'qa/android-signed-upgrade'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify release signature, identity, version and packaged labels
+        id: apk
+        run: bash validation/android/check-distribution.sh
+      - name: Test upgrade on a fresh API 35 emulator
+        if: steps.apk.outputs.website != 'true'
+        run: |
+          if ! test -w /dev/kvm; then
+            sudo setfacl -m u:$(id -un):rw /dev/kvm
+          fi
+          bash validation/android/upgrade-smoke.sh
+      - name: Retain blank screens and public results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: android-upgrade
+          path: artifacts/android-smoke
+          retention-days: 3
+          if-no-files-found: ignore
