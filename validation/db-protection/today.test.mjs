@@ -21,7 +21,7 @@ test('real restricted database: invitation, ownership, disclosure, scheduling, d
    return Response.json(await db.transaction(async tx=>{
     const results=[];
     for(const {query,params} of queries)results.push(await tx.query(query,params,{rowMode:'array',parsers}));
-    return results;
+    return {results};
    }));
  };
  const raw=neon(env.DATABASE_URL),store=todayRepository(ctx=>scopedNeon(raw,ctx,env));
