@@ -41,6 +41,8 @@ export function build23MigrationEligible(env) {
     env.VERCEL_ENV==='production' && env.PROMISES_BUILD23_STAGE==='true';
 }
 export async function migrate(env=process.env) {
+  // Report safe booleans for the acceptance-only branch; never show credentials.
+  console.log('Build24 QA binding diagnostics '+JSON.stringify({branch:env.VERCEL_GIT_COMMIT_REF==='feature/promises-build24-acceptance-20261226',project:env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',host:env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app',target:env.VERCEL_ENV==='production',qa:env.PROMISES_BUILD24_STAGE_QA==='true',staff:env.PROMISES_BUILD23_STAFF_QA==='true',member:env.PROMISES_BUILD23_HOSTED_QA==='true',pin:!!env.PROMISES_BUILD23_QA_EXPECTED_SHA&&env.PROMISES_BUILD23_QA_EXPECTED_SHA===env.VERCEL_GIT_COMMIT_SHA}));
   // Test-only Build24 candidate, existing isolated restricted schema only.
   if(env.VERCEL_GIT_COMMIT_REF==='feature/promises-build24-acceptance-20261226'){
     if(env.PROMISES_BUILD24_STAGE_QA!=='true')return;
