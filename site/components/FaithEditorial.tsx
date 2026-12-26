@@ -1,6 +1,7 @@
 'use client'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import type {StaffContext} from './StaffAccess'
+import {OperationalArtwork,OperationalEmpty} from './OperationalArtwork'
 type Resource={kind:string;title:string;summary:string;body:string;topic:string;references:string[];sourceUrl:string;sourceTitle:string;sourceAuthor:string;cover:string;rightsConfirmed:boolean}
 type Item={id:string;title:string;body:string;metadata:Omit<Resource,'title'|'body'>;status:string;editorial:boolean;mine:boolean;author?:string;featured?:string|null;featureUntil?:string|null}
 type Contributor={id:string;name:string;approved:boolean}
@@ -45,6 +46,7 @@ export function FaithEditorial({request}:{request:StaffContext['request']}){
  return <section aria-label="Explore Faith editorial" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5 text-[#11162B]">
   <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-serif text-2xl">Explore Faith</h2><button className={light} disabled={busy} onClick={()=>void load()}>Refresh</button></div>
   {error&&<p role="alert" className="text-red-700">{error}</p>}
+  {!data&&!error&&<p role="status">Checking resource access…</p>}
   {admin&&<details><summary className="cursor-pointer font-semibold">Resource contributors</summary>
    <div className="divide-y">{data?.contributors.map(c=><div key={c.id} className="flex flex-wrap justify-between gap-3 py-3"><span>{c.name}</span><button className={light} disabled={busy} onClick={()=>{if(confirm((c.approved?'Remove':'Grant')+' Explore Faith authoring access for '+c.name+'?'))void load({action:c.approved?'revoke':'grant',id:c.id})}}>{c.approved?'Remove author access':'Allow authoring'}</button></div>)}</div>
   </details>}
@@ -68,10 +70,10 @@ export function FaithEditorial({request}:{request:StaffContext['request']}){
   </form>}
   {!!data&&<div className="space-y-3"><h3 className="text-lg font-semibold">Resources</h3>
    <div className="grid md:grid-cols-2 gap-3"><input aria-label="Search resources" placeholder="Search resources" className={field} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filter by status" className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All statuses</option>{['draft','pending','published','rejected','retired'].map(x=><option key={x}>{x}</option>)}</select></div>
-   {!items.length&&<p className="text-slate-600">No resources yet.</p>}
+   {!items.length&&!busy&&!error&&<OperationalEmpty id={filter||search.trim()?'ops-search-empty':'ops-editorial'}>{filter||search.trim()?'No matching resources.':'No resources yet.'}</OperationalEmpty>}
    {items.map(item=><article key={item.id} className="border-t border-slate-200 pt-3 space-y-3">
     <div className="flex flex-wrap justify-between gap-2"><div><b>{item.title}</b><p className="text-sm text-slate-600">{item.author||'Promises Editorial'} · {labels[item.metadata.kind]} · {item.metadata.topic}</p></div><span className="text-sm capitalize">{item.status}{item.featured?' · '+features[item.featured]:''}</span></div>
-    <details><summary>Preview resource</summary><div className="space-y-2 py-3"><p>{item.metadata.summary}</p><p className="whitespace-pre-wrap">{item.body}</p><p>{item.metadata.references?.join(' · ')}</p>{item.metadata.sourceUrl&&<a target="_blank" rel="noreferrer" href={item.metadata.sourceUrl} className="underline">{item.metadata.sourceTitle} · {item.metadata.sourceAuthor}</a>}{item.metadata.cover&&<img src={item.metadata.cover} alt="Resource cover" className="w-full max-w-xs rounded-lg"/>}</div></details>
+    <details><summary>Preview resource</summary><div className="space-y-2 py-3"><p>{item.metadata.summary}</p><p className="whitespace-pre-wrap">{item.body}</p><p>{item.metadata.references?.join(' · ')}</p>{item.metadata.sourceUrl&&<a target="_blank" rel="noreferrer" href={item.metadata.sourceUrl} className="underline">{item.metadata.sourceTitle} · {item.metadata.sourceAuthor}</a>}{item.metadata.cover?<img src={item.metadata.cover} alt="Resource cover" className="w-full max-w-xs rounded-lg"/>:<OperationalArtwork id="faith-cover-default" className="size-24 rounded-lg object-cover"/>}</div></details>
     {['draft','rejected'].includes(item.status)&&item.mine&&<button className={light} onClick={()=>edit(item)} disabled={busy}>Edit</button>}
     {admin&&item.status==='pending'&&<div className="space-y-2"><label className="block"><input type="checkbox" checked={!!review[item.id]} onChange={e=>setReview(v=>({...v,[item.id]:e.target.checked}))}/> Reviewed theology, Scripture and accessibility</label><label className="block"><input type="checkbox" checked={!!rights[item.id]} onChange={e=>setRights(v=>({...v,[item.id]:e.target.checked}))}/> Verified author and usage rights</label><div className="flex flex-wrap gap-2"><button className={btn} disabled={busy||!review[item.id]||!rights[item.id]} onClick={()=>void load({action:'publish',id:item.id,reviewed:true,rights:true})}>Publish</button><button className={light} disabled={busy} onClick={()=>void load({action:'reject',id:item.id})}>Return for revision</button></div></div>}
     {admin&&item.status==='published'&&<div className="flex flex-wrap gap-2">

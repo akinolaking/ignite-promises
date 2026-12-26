@@ -12,10 +12,10 @@ export function Overview({data,go}:AreaProps) {
   const days=[...(t?.activity??[])].sort((a,b)=>a.day.localeCompare(b.day)).slice(-period)
   const total=days.reduce((n,d)=>n+Number(d[metric]),0)
   const max=Math.max(1,...days.map(day=>day[metric]))
-  const work:[Section,string,number][]=[
-    ['incidents','Open incidents',data.incidents?.length??0],['alerts','Care follow-ups',data.alerts?.length??0],
-    ['live','Listener reports',data.liveReports?.length??0],['resources','Resources to review',data.resources?.filter(r=>r.status==='pending').length??0],
-    ['applications','Ministry applications',data.applications?.length??0],
+  const work:[Section,string,number|undefined][]=[
+    ['incidents','Open incidents',data.incidents?.length],['alerts','Care follow-ups',data.alerts?.length],
+    ['live','Listener reports',data.liveReports?.length],['resources','Resources to review',data.resources?.filter(r=>r.status==='pending').length],
+    ['applications','Ministry applications',data.applications?.length],
   ]
   return <>
     <section className="ops-figures grid grid-cols-2 xl:grid-cols-4" aria-label="Current activity">
@@ -43,12 +43,13 @@ export function Overview({data,go}:AreaProps) {
             <span>{count(day[metric])}</span><i aria-hidden style={{height:Math.round(day[metric]/max*138)+'px'}}/>
             <time dateTime={day.day}>{new Date(day.day).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short'})}</time>
           </div>)}
-        </div>:<Empty>No activity recorded this week.</Empty>}
+        </div>:<Empty art={Array.isArray(t?.activity)?'ops-calendar':undefined}>{Array.isArray(t?.activity)?'No activity recorded in this period.':'Activity records unavailable.'}</Empty>}
       </Panel>
       <Panel title="Needs attention" description="Open the queue to review each item.">
         {work.map(([key,label,n])=><button key={key} className="ops-queue" onClick={()=>go(key)}>
           <span className="grow text-left">{label}</span><Badge label={count(n)} variant={n?'info':'neutral'}/><ArrowUpRight size={16} aria-hidden/>
         </button>)}
+        {work.every(([, , n])=>n===0)&&<Empty art="ops-quiet-queue">No items in these queues.</Empty>}
       </Panel>
     </div>
     <Panel title="Service health" description="API traffic in the last 15 minutes" action={<Btn onClick={()=>go('health')}>All requests</Btn>}>
@@ -57,8 +58,9 @@ export function Overview({data,go}:AreaProps) {
   </>
 }
 
-export function HealthTable({rows=[]}:{rows?:Dashboard['health']}) {
-  if(!rows.length)return <Empty>No requests in this period.</Empty>
+export function HealthTable({rows}:{rows?:Dashboard['health']}) {
+  if(!Array.isArray(rows))return <Empty>Service health records unavailable.</Empty>
+  if(!rows.length)return <Empty art="ops-tech-status">No requests recorded in this period.</Empty>
   return <Table headers={['Route','Calls','Successful','Denied','Limited','Server errors','P95']}>
     {rows.map(h=><tr key={h.route}><th scope="row">{h.route}</th><td>{count(h.total)}</td><td>{count(h.ok)}</td>
       <td>{count(h.denied)}</td><td>{count(h.throttled)}</td><td className={h.failures?'ops-risk':''}>{count(h.failures)}</td><td>{count(h.p95)} ms</td></tr>)}
@@ -83,7 +85,7 @@ export function Audit({data}:AreaProps) {
     </div>
     {rows.length?<Table key={JSON.stringify([q,role,event,from,to,oldest])} headers={['Time','Actor' ,'Role','Event','Reference']}>
       {rows.map((x,i)=><tr key={i}><td>{time(x.at)}</td><td>{x.actor}</td><td>{title(x.role)}</td><td>{title(x.event)}</td><td>{x.subject||'—'}</td></tr>)}
-    </Table>:<Empty>{log.length?'No matching events.':'No staff actions recorded.'}</Empty>}
+    </Table>:<Empty art={!Array.isArray(data.audit)?undefined:q.trim()||role||event||from||to?'ops-search-empty':'ops-tech-status'}>{!Array.isArray(data.audit)?'Audit log unavailable.':q.trim()||role||event||from||to?'No matching events.':'No staff actions recorded.'}</Empty>}
   </Panel>
 }
 export function Providers({data,ask}:AreaProps) {
@@ -107,7 +109,7 @@ export function Providers({data,ask}:AreaProps) {
       {([['Prayer sources',t?.drafts],['Scripture readings',t?.readings],['Open reports by source',t?.models]] as const).map(([name,values],i)=>
         <Panel key={name} title={name} description={i<2?'Seven days · at least five members per group':undefined}>
           {values&&Object.keys(values).length?Object.entries(values).sort((a,b)=>b[1]-a[1]).map(([key,val])=>
-            <Row key={key} title={key} actions={count(val)}/>):<Empty>No matching activity.</Empty>}
+            <Row key={key} title={key} actions={count(val)}/>):<Empty art={values&&Object.keys(values).length===0?'ops-tech-status':undefined}>{values?'No matching activity.':'Activity data is unavailable.'}</Empty>}
         </Panel>)}
     </div>
   </>

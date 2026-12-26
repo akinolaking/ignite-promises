@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react'
 import type {StaffContext} from '../../components/StaffAccess'
 import {gatheringPassage} from '../../../modules/scripture/gathering.mjs'
+import {OperationalEmpty} from '../../components/OperationalArtwork'
 type Item={id:string;status?:string;intention?:string;category?:string;correction?:string;approvedText?:string;pinned?:boolean;expiresAt?:string;prayer?:string;refs?:string[];report?:string;reportResolved?:boolean;message?:string;window?:string;createdAt?:string}
 type Minister={id:string;name:string;ministry:string}
 type Queue={requests:Item[];replies:Item[];warriors:Item[];followups:Item[];ministers:Minister[]}
@@ -32,10 +33,11 @@ export function PrayerBoardModeration({request}:Pick<StaffContext,'request'>){
  const reason=(id:string)=><label style={{display:'grid',gap:6}}>Correction required (shared privately with author)<textarea value={reasons[id]||''} maxLength={300} onChange={e=>setReasons(old=>({...old,[id]:e.target.value}))}/></label>
  return <section style={{display:'grid',gap:16}}>
   <h2>Prayer ministry moderation</h2><p>Only approved anonymous intentions reach the board. Review privacy, safeguarding, Scripture and conduct before approval. Return any changed wording to the author for consent.</p>
-  <div style={{display:'flex',flexWrap:'wrap',gap:8}}>{(['requests','replies','warriors','followups'] as const).map(x=><button key={x} style={{...button,fontWeight:tab===x?700:400}} aria-pressed={tab===x} onClick={()=>setTab(x)}>{x==='followups'?'Minister follow-ups':x==='warriors'?'Prayer Warriors':x==='replies'?'Prayer replies':'Intentions'} ({data?.[x].length||0})</button>)}
+  <div style={{display:'flex',flexWrap:'wrap',gap:8}}>{(['requests','replies','warriors','followups'] as const).map(x=><button key={x} style={{...button,fontWeight:tab===x?700:400}} aria-pressed={tab===x} onClick={()=>setTab(x)}>{x==='followups'?'Minister follow-ups':x==='warriors'?'Prayer Warriors':x==='replies'?'Prayer replies':'Intentions'} ({data?.[x].length??'—'})</button>)}
    <button style={button} onClick={()=>load()} disabled={busy}>Refresh</button></div>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {data?.[tab].length===0&&<p>No items in this queue.</p>}
+  {!data&&!error&&<p role="status">Checking the moderation queue…</p>}
+  {data&&!busy&&!error&&data[tab].length===0&&<OperationalEmpty id={tab==='followups'?'ops-care-inbox':tab==='warriors'?'ops-members':'ops-prayer-board'}>No items in this queue.</OperationalEmpty>}
   {data?.[tab].map(item=><article key={item.id} style={{background:'#f5f6fc',borderRadius:12,padding:16,display:'grid',gap:10}}>
    <strong>{item.category||item.status||'Pending assignment'} {item.expiresAt&&' · '+new Date(item.expiresAt).toLocaleDateString()}</strong>
    {item.intention&&<p style={{whiteSpace:'pre-wrap'}}>{item.intention}</p>}{item.prayer&&<p style={{whiteSpace:'pre-wrap'}}>{item.prayer}</p>}

@@ -46,7 +46,7 @@ const server=createServer(async(req,res)=>{
     }
     const path=req.url.split('?')[0];
     if(!path.startsWith('/')||path.includes('..'))throw Error();
-    const mime={js:'text/javascript',css:'text/css',html:'text/html',svg:'image/svg+xml',png:'image/png',woff2:'font/woff2'}[path.split('.').at(-1)]||'text/plain';
+    const mime={js:'text/javascript',css:'text/css',html:'text/html',svg:'image/svg+xml',png:'image/png',webp:'image/webp',woff2:'font/woff2'}[path.split('.').at(-1)]||'text/plain';
     const data=await readFile(out+path);
     res.writeHead(200,{'Content-Type':mime}).end(data);
   }catch(e){res.writeHead(404).end()}
@@ -67,9 +67,13 @@ const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const click=(p,name)=>button(p,name).click();
 const text=(p,value)=>p.getByText(value,{exact:true});
 const noOverflow=async p=>assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+const artworkExpected=process.env.CONSOLE_ARTWORK_EXPECTED==='1';
+async function art(p,id){const selector='img[data-artwork="'+id+'"]';await p.waitForFunction(selector=>[...document.querySelectorAll(selector)].some(el=>el.complete&&el.naturalWidth>0&&el.alt===''&&el.getAttribute('aria-hidden')==='true'),selector);}
+
 try{
   await host.goto(local+'/console.html');
   await button(host,'Create gathering').waitFor();
+  if(artworkExpected){await art(host,'gathering-sunset');await art(host,'room-lobby');await noOverflow(host);}
   assert.equal(await host.getByText('Bring everyone together').evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
   await host.getByPlaceholder('Name your gathering').fill('Evening worship');
   await host.getByLabel('Scripture').selectOption('worried');
@@ -79,7 +83,16 @@ try{
   await host.getByRole('dialog').getByText('Evening worship').waitFor();
   await click(host,'Close presentation');
   const code=await host.locator('p').filter({hasText:/^[A-Z0-9]{6}$/}).first().innerText();
+  await click(host,'Copy link');assert.equal(await host.evaluate(()=>window.copied),local+'/j/'+code);
+  if(artworkExpected)await art(host,'gathering-sunset');
   await noOverflow(host);
+  const invitedPage=await browser.newPage({viewport:{width:390,height:844}});
+  await invitedPage.route('**/*',r=>r.request().url().startsWith(local)?r.continue():r.abort());
+  await invitedPage.goto(local+'/join.html#live='+code);
+  const openApp=invitedPage.getByRole('link',{name:'Open Promises'});
+  await openApp.waitFor();assert.equal(await openApp.getAttribute('href'),'ignitepromises://live/'+code);
+  if(artworkExpected)await art(invitedPage,'gathering-sunset');
+  await noOverflow(invitedPage);await invitedPage.close();
   await click(host,'Start muted');await button(host,'Unmute').waitFor();await click(host,'Stop');
   await text(host,'Private access pass').click();
   const pass=await host.locator('input[readonly]').first().inputValue();
@@ -87,7 +100,7 @@ try{
   await click(guest,'Co-host');
   await guest.getByLabel('Gathering code').fill(code);
   await guest.getByLabel('Private access pass').fill(pass);
-  await click(guest,'Join gathering');await guest.getByText(/Waiting for the host/).waitFor();
+  await click(guest,'Join gathering');await guest.getByText(/Waiting for the host/).waitFor();if(artworkExpected)await art(guest,'room-lobby');
   await click(host,'Refresh');await click(host,'Admit');
   await guest.getByLabel('Single-use invitation code').waitFor({timeout:15000});
   await click(host,'Refresh');
@@ -141,6 +154,7 @@ try{
   await click(host,'Invite co-host');await click(host,'Copy single-use code');
   await guest.getByLabel('Single-use invitation code').fill(await host.evaluate(()=>window.copied));
   await click(guest,'Accept invitation');
+  if(artworkExpected)await art(guest,'gathering-sunset');
   await click(guest,'Refresh');
   await guest.getByText('Change what guests see').click();
   await guest.getByLabel('Message').fill('Welcome');
@@ -154,7 +168,7 @@ try{
   await click(host,'Resume admissions');await button(host,'Pause admissions').waitFor();
   await click(host,'Revoke access');await host.getByText('Co-host access').getByText('Off').waitFor();
   await click(guest,'Refresh');await button(guest,'Create gathering').waitFor();
-  await click(host,'End gathering');await button(host,'Create gathering').waitFor();
+  await click(host,'End gathering');await button(host,'Create gathering').waitFor();if(artworkExpected)await art(host,'room-ended');
   assert.deepEqual(errors,[]);
   for(const action of ['create','broadcast',...(canGather?['offer','answer','connected']:[]),'stopAudio','approveGuest','acceptRole','cue','end']) {
     assert.ok(actions.some(([name,status])=>name===action&&status===200),'Missing '+action);

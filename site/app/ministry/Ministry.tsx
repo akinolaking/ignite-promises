@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useRef,useState,type MouseEvent} from 'react'
 import {StaffAccess,type StaffContext} from '../../components/StaffAccess'
+import {webArtworkEnabled} from '../../components/OperationalArtwork'
 import {mountMinistry} from '../../../web/operations-ministry.mjs'
 
 function Workspace({request,userId,email,signOut}:StaffContext){
@@ -11,7 +12,7 @@ function Workspace({request,userId,email,signOut}:StaffContext){
   if(!target.current||leaving)return
   const owner=new AbortController()
   // The session was verified by StaffAccess; the API checks each role-scoped request.
-  const inbox=mountMinistry({root:target.current,account:{userId},autoLoad:true,assignedOnly:true,
+  const inbox=mountMinistry({root:target.current,account:{userId},autoLoad:true,assignedOnly:true,artwork:webArtworkEnabled,
     api:(path,method,body)=>request(path,method,body,owner.signal)})
   mounted.current=inbox
   return()=>{owner.abort();inbox?.dispose();if(mounted.current===inbox)mounted.current=null}

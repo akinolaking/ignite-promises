@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {Badge,Btn,Choice,Empty,Find,Filter,Pages,Panel,Row} from './ui'
 import {matches,roles,time,type AreaProps,type Scope} from './model'
+import {OperationalArtwork} from '../../components/OperationalArtwork'
 
 const corrections={affiliation:'Affiliation',reference:'Reference',training:'Training'}
 export function Applications({data,ask}:AreaProps) {
@@ -16,7 +17,7 @@ export function Applications({data,ask}:AreaProps) {
         <Choice label="Return application" options={corrections} run={reason=>ask({title:'Return application',
           message:'Ask '+x.name+' to correct their '+reason+'.',action:'returnApplication',fields:{id:x.id,reason}})}/>
       </div>
-    </Row>):<Empty>No applications awaiting review.</Empty>}
+    </Row>):<Empty art={Array.isArray(data.applications)?'ministry-application':undefined}>{Array.isArray(data.applications)?'No applications awaiting review.':'Application queue unavailable.'}</Empty>}
   </Panel>
 }
 
@@ -63,7 +64,7 @@ export function Access({data,ask}:AreaProps) {
         <Filter name="All roles" value={role} change={setRole} choices={{minister:roles.minister,reviewer:roles.reviewer,safeguarding:roles.safeguarding,technical:roles.technical}}/>
         <Filter name="All states" value={state} change={setState} choices={{active:'Active',pending:'Pending'}}/>
         <Btn onClick={()=>{setQ('');setRole('');setState('')}}>Reset</Btn>
-        <span role="status">{rows.length} of {data.assignments?.length||0} assignments</span>
+        <span role="status">{Array.isArray(data.assignments)?rows.length+' of '+data.assignments.length+' assignments':'Assignment list unavailable'}</span>
       </div>
       {rows.length?<Pages key={JSON.stringify([q,role,state])}>{rows.map(x=>{
         const verb=x.accepted?'Revoke access':'Cancel invitation'
@@ -71,7 +72,7 @@ export function Access({data,ask}:AreaProps) {
           meta={<>{roles[x.scope]} · {x.user}{x.ministry&&' · '+x.ministry}<br/>Approved by {x.approver} · Expires {time(x.expires)}</>}
           actions={<Btn onClick={()=>ask({title:verb,message:x.name+' · '+roles[x.scope]+' · '+x.user,
             danger:true,action:'offboard',fields:{id:x.id}})}>{verb}</Btn>}/>
-      })}</Pages>:<Empty>{q||role||state?'No matching assignments.':'No assignments or pending invitations.'}</Empty>}
+      })}</Pages>:<Empty art={!Array.isArray(data.assignments)?undefined:q.trim()||role||state?'ops-search-empty':'ops-members'}>{!Array.isArray(data.assignments)?'Assignment list unavailable.':q.trim()||role||state?'No matching assignments.':'No assignments or pending invitations.'}</Empty>}
     </Panel>
     {!!data.staff?.length&&<Panel title="Temporary reviewer grants">
       {data.staff.map(x=><Row key={x.reviewer} title={x.reviewer} meta={'Expires '+time(x.expiresAt)}
@@ -87,6 +88,7 @@ export function Invitation({data,ask}:AreaProps) {
   if(!x)return <Empty>Invitation unavailable.</Empty>
   return <Panel title={x.name+' · '+roles[x.scope]} description={x.ministry}>
     <div className="ops-row">
+      <OperationalArtwork id="ops-members" className="mb-4 size-20 rounded-xl object-cover"/>
       <p>Accept by {time(x.expires)}. Your access lasts {x.days||30} {(x.days===1?'day':'days')} after acceptance. Use only your assigned queue and report conflicts to your duty lead.</p>
       <label className="ops-check"><input type="checkbox" checked={ready} onChange={e=>setReady(e.target.checked)}/>I completed induction and agree to protect member confidentiality.</label>
       <div className="ops-actions">
@@ -118,6 +120,6 @@ export function Resources({data,ask}:AreaProps) {
             fields:{id:x.id,status:publish?'rejected':'retired'}})}>{verb}</Btn>
         </div>
       </Row>
-    }):<Empty>No resources to review.</Empty>}
+    }):<Empty art={Array.isArray(data.resources)?'ops-editorial':undefined}>{Array.isArray(data.resources)?'No resources to review.':'Resource queue unavailable.'}</Empty>}
   </Panel>
 }

@@ -36,12 +36,12 @@ export function Health({data,trips,link}:AreaProps&{trips:Trip[];link:(row:Servi
         {rows.map(x=><tr key={x.id}><td>{time(x.at)}</td><td>{x.method} {x.route}</td>
           <td><Badge label={x.status} variant={x.status>=400?'warning':'success'}/></td><td>{count(x.ms)} ms</td><td><code>{x.id}</code></td>
           <td>{x.status>=400?<Btn onClick={()=>link(x)}>Link to incident</Btn>:'—'}</td></tr>)}
-      </Table>:<Empty>No matching requests.</Empty>}
+      </Table>:<Empty art={!Array.isArray(data.events)?undefined:q.trim()||status||method?'ops-search-empty':'ops-tech-status'}>{!Array.isArray(data.events)?'System log unavailable.':q.trim()||status||method?'No matching requests.':'No recent requests recorded.'}</Empty>}
     </Panel>
     <Panel title="Network log" description="Last 20 completed requests from this browser">
       {trips.length?<Table headers={['Time','Request','Round trip']}>{trips.map((x,i)=><tr key={i}>
         <td>{time(x.at)}</td><td>{x.method} {x.path}</td><td>{count(x.ms)} ms</td>
-      </tr>)}</Table>:<Empty>No completed requests.</Empty>}
+      </tr>)}</Table>:<Empty art="ops-tech-status">No completed requests from this browser.</Empty>}
     </Panel>
     <Capacity/>
   </>
@@ -94,7 +94,7 @@ export function Incidents({data,ask,trace,clear}:AreaProps&{trace?:ServiceCall;c
         title={<>{services[x.category]||x.category}<Badge label={title(x.priority)} variant={x.priority==='urgent'?'error':'neutral'}/></>}
         meta={<>{time(x.opened)} · {x.id}{x.trace&&<><br/>Request {x.trace}</>}</>}
         actions={!x.claimed?<Btn onClick={()=>ask({title:'Take incident',message:'You will be responsible for '+x.id+'.',action:'claimIncident',fields:{id:x.id}})}>Take incident</Btn>:
-          x.mine||data.role==='admin'?<Choice label="Resolve incident" options={outcomes} run={resolution=>ask({title:'Resolve incident',message:x.id+' · '+outcomes[resolution as keyof typeof outcomes],action:'resolveIncident',fields:{id:x.id,resolution}})}/>:<Badge label="Assigned"/>}/>)}</Pages>:<Empty>No matching open incidents.</Empty>}
+          x.mine||data.role==='admin'?<Choice label="Resolve incident" options={outcomes} run={resolution=>ask({title:'Resolve incident',message:x.id+' · '+outcomes[resolution as keyof typeof outcomes],action:'resolveIncident',fields:{id:x.id,resolution}})}/>:<Badge label="Assigned"/>}/>)}</Pages>:<Empty art={!Array.isArray(data.incidents)?undefined:q.trim()||priority||owner?'ops-search-empty':'ops-quiet-queue'}>{!Array.isArray(data.incidents)?'Incident list unavailable.':q.trim()||priority||owner?'No matching open incidents.':'No open incidents in this queue.'}</Empty>}
     </Panel>
   </>
 }
@@ -113,12 +113,12 @@ export function Live({data,ask}:AreaProps) {
         <p>{x.audio?x.audio.connected+' of '+x.audio.limit+' audio seats connected':x.relay?'External broadcast configured':'No active feed'}
           {x.audience&&' · '+x.audience.admitted+' admitted · '+x.audience.waiting+' waiting'}</p>
         {x.quality&&<p>{x.quality.seatLeases} seat leases · {x.quality.plays} playback starts · {x.quality.current} recent checks · {x.quality.stalls} stalls · {x.quality.reconnects} reconnects · {x.quality.lost} lost packets · {x.quality.samples?'P95 '+x.quality.p95+' ms across '+x.quality.samples+' starts':'No start samples'}</p>}
-      </Row>)}</Pages>:<Empty>{q?"No matching broadcasts.":"No active broadcasts."}</Empty>}
+      </Row>)}</Pages>:<Empty art={!Array.isArray(data.rooms)?undefined:q.trim()?'ops-search-empty':'room-lobby'}>{!Array.isArray(data.rooms)?'Broadcast list unavailable.':q.trim()?'No matching broadcasts.':'No active broadcasts.'}</Empty>}
     </Panel>
     <Panel title="Listener reports">
       {data.liveReports?.length?data.liveReports.map(x=><Row key={x.id} title={x.title||'Ended session'}
         meta={title(x.reason)+' · '+time(x.at)+(x.handle?' · '+x.handle.slice(0,12):'')}
-        actions={<Btn onClick={()=>ask({title:'Mark reviewed',message:'Complete review of '+x.id+'.',action:'reviewLive',fields:{id:x.id}})}>Mark reviewed</Btn>}/>):<Empty>No reports waiting.</Empty>}
+        actions={<Btn onClick={()=>ask({title:'Mark reviewed',message:'Complete review of '+x.id+'.',action:'reviewLive',fields:{id:x.id}})}>Mark reviewed</Btn>}/>):<Empty art={Array.isArray(data.liveReports)?'ops-quiet-queue':undefined}>{Array.isArray(data.liveReports)?'No reports waiting.':'Listener report queue unavailable.'}</Empty>}
     </Panel>
   </>
 }

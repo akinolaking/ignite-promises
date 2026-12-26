@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type ReactNode,type ComponentProps} from 'reac
 import {browserRelayTarget,relayMount} from '../../../modules/live/index.mjs';
 import {Mic,MicOff,Play,Pause,SkipBack,SkipForward,Square,Copy as CopyIcon,Check,ArrowDown,ArrowUp,X,Upload,Radio,AudioLines} from 'lucide-react';
 import {Broadcaster,type Selection,type Source,type State} from './broadcast';
+import {OperationalArtwork,webArtworkEnabled} from '../../components/OperationalArtwork';
 import {message,type Command,type Room,type Role} from './session';
 import s from './console.module.css';
 
@@ -45,6 +46,7 @@ function FileSet({set,change,preview,stopPreview,warn}:{set:Selection[];change:(
     }catch{warn('Add all the original recordings before opening their saved list.')}
   }
   return <div className="space-y-3">
+    {webArtworkEnabled&&!set.length&&<div className={s.emptyArt}><OperationalArtwork id="room-worship" className="size-16 rounded-xl shrink-0 object-cover"/><p className={s.caption}>Add your own permitted recordings to prepare a worship set.</p></div>}
     <label className={s.drop}><Upload size={19}/> Add audio files
       <input className="sr-only" type="file" accept="audio/*" multiple onChange={e=>{
         const files=Array.from(e.target.files||[]);e.target.value='';
