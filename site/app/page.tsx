@@ -88,7 +88,7 @@ export default function Home() {
         <section id="app" className={s.download}>
           <img src="/icon.png" width="76" height="76" alt="" />
           <h2>{available ? 'Get Promises' : 'Promises for your phone'}</h2>
-          <p>Build {androidBuild} includes Today, with a daily reading, reflection and prayer. You must be 16 or older to join.</p>
+          <p>Build {androidBuild} includes {androidBuild>=23?"renewed daily readings, Bible preferences and prayer support.":"Today, with a daily reading, reflection and prayer."} You must be 16 or older to join.</p>
           <div className="flex flex-wrap justify-center gap-3">
             {stores.map(({ name, url }) => url ?
               <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK · "+androidBuild : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
@@ -96,10 +96,11 @@ export default function Home() {
             )}
           </div>
           <div className={s.releaseNotes}>
-            <p>{androidBuild===22?"For new installations and updates from Build 21. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data.":"For new installations and Build 19 with Explore faith on the dashboard. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data."}</p>
+            <p>{androidBuild===23?"For new installations and updates from Build 22. Keep your app installed to retain local data.":androidBuild===22?"For new installations and updates from Build 21. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data.":"For new installations and Build 19 with Explore faith on the dashboard. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data."}</p>
             <div>
               <a href={androidDownload+".sha256"}>Verify Build {androidBuild} (SHA-256)</a>
-              {androidBuild===22&&<a href="/downloads/Promises-1.0.0-21.apk">Previous release · Build 21</a>}
+              {androidBuild>=23&&<a href="/downloads/Promises-1.0.0-22.apk">Previous release · Build 22</a>}
+              {androidBuild>=22&&<a href="/downloads/Promises-1.0.0-21.apk">Previous release · Build 21</a>}
               <a href="/downloads/Promises-1.0.0-18.apk">Previous release · Build 18</a>
             </div>
           </div>
