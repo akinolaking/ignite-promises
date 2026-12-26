@@ -74,3 +74,11 @@
 5. Integration and release: extend 751 passing non-AI baseline with all targeted tests, native UI at narrow/large type, real hosted authorized test flows for new decision/ministry/curricular/editorial/content features, safe scheduling migration and account/consent/permission regression. Physical-device acceptance stays with user. Signed Build23 only after regression and actual hosted verification, keep Build22 and older APKs and live services. No AI expansion, paid resources, music hosting/relay changes or NKJV entitlement claim.
 
 Implementation proposal only; wait for user's go-ahead. No production code or data modifications made.
+
+## Additional physical-device feedback — check-in review copy
+
+The Build 22 review screen in mobile/Feelings.js interpolates the selected mood into the literal sentence “{moodName(choices[0])} will guide your reading.” For Hopeful this renders as “Hopeful will guide your reading.” It is static UI copy, not AI. The first/primary selected feeling is passed to the existing recommendation flow on Open my Promise; preserve that behavior without telling users that their emotions dictate their spiritual experience.
+
+- Remove the formulaic sentence. Keep the user’s selected feeling(s), date/time, Change feelings, and Open my Promise. If a supporting line is necessary, use “A Scripture and prayer for this moment.” Avoid a mandatory secondary statement, promised outcomes or personalized claims. Example: “I feel hopeful” → Open my Promise. Prefer a brief, respectful acknowledgment over template-generated advice.
+- Audit the whole check-in journey (pick, review, reading, prayer, reflection, completion and empty/error states) for similarly robotic copy or over-explanation. Preserve up-to-four moods, explicit primary ordering, emotion safety safeguards, existing recommendations, entry/Journey save and all accessibility behaviors. For multiple feelings, show the selected labels plainly and only explain how to change selection when needed; do not force any feeling into unnatural grammar.
+- Add tests for all existing emotions, custom emotion and multi-selection, confirmation routes, and check-in recommendations/previous history; review visually at narrow/large text sizes. Include in Phase 1.
