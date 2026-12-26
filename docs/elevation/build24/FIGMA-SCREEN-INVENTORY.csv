@@ -1,0 +1,252 @@
+﻿Export number,Screen family,Phase / priority,Frame/export path,PDF dimensions (pt),Review evidence,Acceptance status
+1,"Profile, account and reading settings",P1/P7,Jordan.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+2,Gatherings and role-specific audio,P1/P6,Listening live.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+3,Gatherings and role-specific audio,P1/P6,iP26 · LIVE/Ignite Live · Find a gathering.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+4,Gatherings and role-specific audio,P1/P6,iP26 · L_SOURCE/Go Live · Choose the room audio.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+5,Gatherings and role-specific audio,P1/P6,iP26 · L_TRACK/Music for the room · Listen first.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+6,Gatherings and role-specific audio,P1/P6,iP26 · L_SETUP/Go Live · Room details.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+7,Gatherings and role-specific audio,P1/P6,iP26 · L_PRIVATE/Guest list · Separate room pass.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+8,"Profile, account and reading settings",P1/P7,iP26 · PROFILE/Jordan · profile and weekly rhythm.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+9,"Profile, account and reading settings",P1/P7,iP26 · M_EDIT/Edit personal details.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+10,"Profile, account and reading settings",P1/P7,iP26 · M_SAVED/Saved profile · verified values.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+11,"Profile, account and reading settings",P1/P7,iP26 · M_PREF/Reading and display · regular.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+12,"Profile, account and reading settings",P1/P7,iP26 · M_LARGE/Reading and display · accessible preview.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+13,"Profile, account and reading settings",P1/P7,iP26 · SETTINGS/Account settings · actions sheet.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+14,Legacy subscriptions,Excluded,iP26 · PLAN/Free plan · compare your access.pdf,402×874,Indexed from exported filename and PDF dimensions,Excluded from current product scope (free app)
+15,Legacy subscriptions,Excluded,iP26 · M_PLUS/Promises Pro · full history offer.pdf,402×874,Indexed from exported filename and PDF dimensions,Excluded from current product scope (free app)
+16,Legacy subscriptions,Excluded,iP26 · M_CHECKOUT/Checkout · Google Play handoff.pdf,402×874,Indexed from exported filename and PDF dimensions,Excluded from current product scope (free app)
+17,Legacy subscriptions,Excluded,iP26 · M_CHECKING/Store return · payment pending.pdf,402×874,Indexed from exported filename and PDF dimensions,Excluded from current product scope (free app)
+18,Legacy subscriptions,Excluded,iP26 · M_ACTIVE/Pro confirmed · continue to Journey.pdf,402×874,Indexed from exported filename and PDF dimensions,Excluded from current product scope (free app)
+19,Legacy subscriptions,Excluded,iP26 · M_RESTORE/Restore · no matching purchase.pdf,402×874,Indexed from exported filename and PDF dimensions,Excluded from current product scope (free app)
+20,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · PRIVACY/Your data choices.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+21,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · M_AI/AI choices · initial state.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+22,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · M_PERSONAL/Check-in personalisation · enabled.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+23,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · M_TRAIN/Optional training permission.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+24,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · M_EXPORT/Export all saved days.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+25,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · M_CLEAR/Clear saved history · confirmation.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+26,"Profile, account and reading settings",P1/P7,iP26 · M_ACCOUNT/Manage account · access and ownership.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+27,"Profile, account and reading settings",P1/P7,iP26 · M_EXIT/Sign out on this phone.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+28,"Profile, account and reading settings",P1/P7,iP26 · M_PAUSE/Pause account · effect on sharing.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+29,"Profile, account and reading settings",P1/P7,iP26 · M_DELETE/Delete account · check before removing.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+30,"Profile, account and reading settings",P1/P7,iP26 · M_VERIFY/Deletion · typed confirmation.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+31,"Profile, account and reading settings",P1/P7,iP26 · M_GONE/Account removal complete.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+32,"Notices, notifications and reminders",P1/P7,iP26 · INBOX/Activity · first visit.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+33,"Notices, notifications and reminders",P1/P7,iP26 · D_ARCHIVE/Earlier activity · closed invitations.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+34,"Notices, notifications and reminders",P1/P7,iP26 · D_REMIND/Reminders · days and quiet hours.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+35,"Notices, notifications and reminders",P1/P7,iP26 · D_PERMISSION/Phone alerts · system permission.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+36,"Notices, notifications and reminders",P1/P7,iP26 · D_QUIET/Activity · phone alerts off.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+37,Card and wallpaper studio,P1/P6,iP26 · D_WALL/Wallpaper · after a prayer or song.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+38,Card and wallpaper studio,P1/P6,iP26 · D_EXPORT/Wallpaper · save an image only.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+39,Private playback and device output,P1/P6,iP26 · D_NIGHT/Music · private playback.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+40,Private playback and device output,P1/P6,iP26 · D_PAUSED/Music · output disconnected.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+41,Gatherings and role-specific audio,P1/P6,iP26 · D_DAWN/Ignite Live · private activity.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+42,"App lock, session and security",P0/P7,iP26 · D_PROTECT/App lock · idle time.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+43,"App lock, session and security",P0/P7,iP26 · LOCK/Protected return · no preview.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+44,"App lock, session and security",P0/P7,iP26 · D_RETRY/Unlock · recognition failed.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+45,"App lock, session and security",P0/P7,iP26 · D_EXPIRED/Session ended · identity required.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+46,"Offline storage, voice packs and drafts",P0/P7,iP26 · STORAGE/Device storage · preview cache removal.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+47,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_PURGED/Storage · cache recalculated.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+48,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_PACK/Voice · remove a download.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+49,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_FREE/Voice · download removed.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+50,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_DRAFT/Offline · this session only.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+51,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_READY/Reconnected · review before sync.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+52,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_CONFLICT/Journey changed · compare drafts.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+53,"Offline storage, voice packs and drafts",P0/P7,iP26 · D_DISCARD/Draft · confirm local discard.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+54,Personal check-in and prayer,P0/P2,iP26 · CHECK/Check in · this week.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+55,Personal check-in and prayer,P0/P2,iP26 · J_ALL/Check in · choose up to four.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+56,Personal check-in and prayer,P0/P2,iP26 · J_TYPE/Check in · review your words.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+57,Personal check-in and prayer,P0/P2,iP26 · J_VOICE/Voice check-in · prepare.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+58,Personal check-in and prayer,P0/P2,iP26 · J_RECORD/Voice check-in · recording.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+59,Personal check-in and prayer,P0/P2,iP26 · J_MIX/Check in · confirm the leading feeling.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+60,Personal check-in and prayer,P0/P2,iP26 · J_READ/Your Promise · a verse for worry.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+61,Personal check-in and prayer,P0/P2,iP26 · J_PRAY/Pray · a moment with Psalm 46.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+62,Personal check-in and prayer,P0/P2,iP26 · J_EDIT/Prayer · your own words.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+63,Personal check-in and prayer,P0/P2,iP26 · J_PERSONAL/Prayer · saved changes.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+64,Personal check-in and prayer,P0/P2,iP26 · JOURNAL/Reflection · focused writing.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+65,Personal check-in and prayer,P0/P2,iP26 · J_NOTES/Reflection · read before saving.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+66,"Journal, recap and history",P0/P4,iP26 · JOURNEY/Journey · week and selected day.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+67,"Journal, recap and history",P0/P4,iP26 · J_MONTH/Journey · December.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+68,"Journal, recap and history",P0/P4,iP26 · J_YEAR/Journey · year in colour.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+69,"Journal, recap and history",P0/P4,iP26 · J_PAST/Journey · Sunday reflection.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+70,"Journal, recap and history",P0/P4,iP26 · J_READING/History · Scripture.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+71,"Journal, recap and history",P0/P4,iP26 · J_MUSIC/History · listening.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+72,"Journal, recap and history",P0/P4,iP26 · RECAP/Recap · the last seven days.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+73,"Journal, recap and history",P0/P4,iP26 · J_PATTERN/Recap · contributing days.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+74,"Journal, recap and history",P0/P4,iP26 · J_SEARCH/Journey · find a reflection.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+75,"Journal, recap and history",P0/P4,iP26 · J_SAVED/Journey · saved reflection.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+76,"Journal, recap and history",P0/P4,iP26 · J_EMPTY/Journey · keep a guest copy.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+77,"Explore faith, care and partners",P0/P3,iP26 · EXPLORE/Explore faith · a moment with Jesus.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+78,"Explore faith, care and partners",P0/P3,iP26 · CARE/Prayer and support · care.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+79,"Explore faith, care and partners",P0/P3,iP26 · C_WRITE/Write to a minister · care.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+80,"Explore faith, care and partners",P0/P3,iP26 · C_PREVIEW/Review and consent · care.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+81,"Explore faith, care and partners",P0/P3,iP26 · C_REQUESTS/Request tracking · requests.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+82,"Explore faith, care and partners",P0/P3,iP26 · C_CONCERN/Raise a concern · requests.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+83,"Explore faith, care and partners",P0/P3,iP26 · C_STOPPED/Stopped contact · requests.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+84,"Explore faith, care and partners",P0/P3,iP26 · C_REPORT/Report a prayer · report.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+85,"Explore faith, care and partners",P0/P3,iP26 · C_REPORTED/Prayer report receipt · requests.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+86,"Explore faith, care and partners",P0/P3,iP26 · C_PARTNER/Private invitation · partners.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+87,"Explore faith, care and partners",P0/P3,iP26 · C_VERIFY/Confirm your friend · partners.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+88,"Explore faith, care and partners",P0/P3,iP26 · C_SHARE/Share just one feeling · partners.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+89,"Explore faith, care and partners",P0/P3,iP26 · C_SHARED/A partner’s reply · partners.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+90,"Staff console, safeguarding and incident review",P0/P8,iP26 · OPS/Console · sample workspaces.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+91,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_MIN/Assigned ministry inbox · ministry.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+92,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_REPLY/Review minister reply · ministry.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+93,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_SAFE/Safeguarding · triage and assign.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+94,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_TECH/Technical support · incident detail.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+95,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_FIN/Finance · provider settlement summary.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+96,"Staff console, safeguarding and incident review",P0/P8,iP26 · STAFF/Assigned reviews · independent reviewer.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+97,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_CASE/Case details and authorised liaison · review.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+98,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_WORK/In review · permitted next actions.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+99,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_INTERVENE/Further intervention · level 3.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+100,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_RESOLVED/Resolution recorded · closure pending.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+101,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_UNRESOLVED/Unresolved review · next steps.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+102,"Explore faith, care and partners",P0/P3,iP26 · C_CHOICES/Permission and quiet exit · partners.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+103,"Explore faith, care and partners",P0/P3,iP26 · C_GHOST/Time away · partners.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+104,"Explore faith, care and partners",P0/P3,iP26 · C_EXIT/Quiet exit confirmed · partners.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+105,"Explore faith, care and partners",P0/P3,iP26 · C_OUTCOME/Prayer report outcome · requests.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+106,"Explore faith, care and partners",P0/P3,iP26 · C_SECOND/Independent review pending · requests.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+107,"Staff console, safeguarding and incident review",P0/P8,iP26 · C_FIXED/Resolved incident · technical support.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+108,First-use and check-in routing,P0/P2,iP26 · WELCOME/Splash.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+109,First-use and check-in routing,P0/P2,01 · Welcome to Promises.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+110,First-use and check-in routing,P0/P2,02 · First check-in.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+111,First-use and check-in routing,P0/P2,03 · Tired → Pray.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+112,First-use and check-in routing,P0/P2,03 · Worried → Read Scripture.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+113,First-use and check-in routing,P0/P2,03 · Restless → Listen.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+114,First-use and check-in routing,P0/P2,03 · Grateful → Reflect.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+115,Today and dashboard,P1/P5,06 · Today/Guest.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+116,Today and dashboard,P1/P5,iP26 · A_SAVED/Today • profile saved.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+117,"Authentication, consent and recovery",P0/P7,iP26 · SIGNUP/Create an account • hosted sign-up.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+118,"Authentication, consent and recovery",P0/P7,iP26 · A_NEWCODE/Sign-up • verify your email.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+119,"Authentication, consent and recovery",P0/P7,iP26 · A_NEWEXPIRED/Sign-up • renew expired code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+120,"Profile, account and reading settings",P1/P7,iP26 · A_NAME/First profile • optional details.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+121,"Authentication, consent and recovery",P0/P7,iP26 · A_GUEST/Guest • protect a draft before sign-in.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+122,"Authentication, consent and recovery",P0/P7,iP26 · A_GOOGLE/Google • cancelled sign-in.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+123,"Authentication, consent and recovery",P0/P7,Sign in · Return to Promises.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+124,"Authentication, consent and recovery",P0/P7,iP26 · A_CODE/Sign in • email code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+125,"Authentication, consent and recovery",P0/P7,iP26 · A_WRONG/Sign in • incorrect code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+126,"Authentication, consent and recovery",P0/P7,iP26 · A_EXPIRED/Sign in • expired code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+127,"Authentication, consent and recovery",P0/P7,iP26 · A_LIMIT/Sign in • request limit.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+128,"Authentication, consent and recovery",P0/P7,iP26 · A_RECOVER/Sign in • missing email.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+129,"Authentication, consent and recovery",P0/P7,iP26 · A_CONSENT/First save • review documents.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+130,"Authentication, consent and recovery",P0/P7,iP26 · A_TERMSONLY/First save • Terms agreed.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+131,"Authentication, consent and recovery",P0/P7,iP26 · A_PRIVACYONLY/First save • notice read.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+132,"Authentication, consent and recovery",P0/P7,iP26 · A_BOTH/First save • ready to save.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+133,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · A_TERMS/Read • Terms and Conditions.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+134,"Privacy, data, and AI choices",P1/P7 or deferred,iP26 · A_PRIVACY/Read • privacy notice summary.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+135,"Authentication, consent and recovery",P0/P7,iP26 · A_COPY/Guest • choose a private destination.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+136,Gatherings and role-specific audio,P1/P6,iP26 · L_PLAY/Still waters · Go live during playback.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+137,Gatherings and role-specific audio,P1/P6,iP26 · ROOM/Host console · Music on air.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+138,Gatherings and role-specific audio,P1/P6,iP26 · L_SHARE/Invite · QR and room code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+139,Gatherings and role-specific audio,P1/P6,iP26 · L_AUDIO/Host audio · Current source and output.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+140,Gatherings and role-specific audio,P1/P6,iP26 · L_PEOPLE/Host · Admitted people and co-host rights.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+141,Gatherings and role-specific audio,P1/P6,iP26 · L_CUE/Host · Share a passage.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+142,Gatherings and role-specific audio,P1/P6,iP26 · L_END/Host · End for everyone.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+143,Gatherings and role-specific audio,P1/P6,iP26 · SEEK/Join · Enter a room code or link.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+144,Gatherings and role-specific audio,P1/P6,iP26 · PREVIEW/Invite · See the room before joining.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+145,Gatherings and role-specific audio,P1/P6,iP26 · LISTENING/Listener · In the gathering.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+146,Gatherings and role-specific audio,P1/P6,iP26 · L_VERSE/Read together · Collapsed room.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+147,Gatherings and role-specific audio,P1/P6,iP26 · L_OUTPUT/Listening · Headphones and Bluetooth.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+148,Gatherings and role-specific audio,P1/P6,iP26 · L_LEFT/Quiet exit · Return to private listening.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+149,Gatherings and role-specific audio,P1/P6,iP26 · L_SCAN/Room entry · Camera or code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+150,Gatherings and role-specific audio,P1/P6,iP26 · L_HOST/My gatherings · Host console.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+151,Gatherings and role-specific audio,P1/P6,iP26 · L_MIC/Host · Microphone and consent.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+152,Gatherings and role-specific audio,P1/P6,iP26 · L_MIX/External encoder · Connect audio.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+153,Gatherings and role-specific audio,P1/P6,iP26 · L_ADMIT/Admission · Review pending request.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+154,Gatherings and role-specific audio,P1/P6,iP26 · L_PASSHELP/Private access · Two separate messages.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+155,Gatherings and role-specific audio,P1/P6,iP26 · L_GATE/Listener · Private room pass.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+156,Gatherings and role-specific audio,P1/P6,iP26 · L_WAIT/Listener · Waiting for admission.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+157,Gatherings and role-specific audio,P1/P6,iP26 · L_ALLOWED/Listener · Admission approved.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+158,Gatherings and role-specific audio,P1/P6,iP26 · L_DROP/Listening paused · Output interrupted.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+159,Gatherings and role-specific audio,P1/P6,iP26 · L_REPORT/Report audio or a room.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+160,Gatherings and role-specific audio,P1/P6,iP26 · L_REVIEW/Report · What the team receives.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+161,Gatherings and role-specific audio,P1/P6,iP26 · L_COPIED/Room link copied · Nobody joined automatically.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+162,Gatherings and role-specific audio,P1/P6,iP26 · L_SEND/Share an invitation · Preview.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+163,Gatherings and role-specific audio,P1/P6,iP26 · L_SILENT/Room open · No audio on air.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+164,Gatherings and role-specific audio,P1/P6,iP26 · L_ROLES/Co-host · Scoped permissions.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+165,Gatherings and role-specific audio,P1/P6,iP26 · L_ENDED/Session ended · Return to the host library.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+166,Gatherings and role-specific audio,P1/P6,iP26 · L_SCHEDULE/Schedule · Time and access.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+167,Gatherings and role-specific audio,P1/P6,iP26 · L_SPEAK/Host microphone · Speaking live.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+168,Gatherings and role-specific audio,P1/P6,iP26 · L_SCHEDULED/Scheduled · Send a reminder.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+169,Card and wallpaper studio,P1/P6,iP26 · CARD/Verse card · Choose the format.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+170,Card and wallpaper studio,P1/P6,iP26 · L_STORY/Verse card · Story format.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+171,Card and wallpaper studio,P1/P6,iP26 · L_CARDVIEW/Square · Export preview.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+172,Card and wallpaper studio,P1/P6,iP26 · L_STORYVIEW/Story · Export preview.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+173,Card and wallpaper studio,P1/P6,iP26 · L_EXPORT/Verse image · Share options.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+174,"Profile, account and reading settings",P1/P7,iP26 · A_MALE/First profile • Male.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+175,"Profile, account and reading settings",P1/P7,iP26 · A_FEMALE/First profile • Female.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+176,Today and dashboard,P1/P5,iP26 · A_FIND/Today • verse or song.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+177,"Notices, notifications and reminders",P1/P7,iP26 · D_READ_OFF/Notifications · no reading alerts.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+178,"Notices, notifications and reminders",P1/P7,iP26 · D_TIME/Reading reminder · local time.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+179,"Notices, notifications and reminders",P1/P7,iP26 · D_REPEAT/Reading reminder · repeat days.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+180,"Notices, notifications and reminders",P1/P7,iP26 · D_INVITE_OFF/Notifications · invitations in Activity only.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+181,"Notices, notifications and reminders",P1/P7,iP26 · D_RECAP_ON/Notifications · weekly recap selected.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+182,"Notices, notifications and reminders",P1/P7,iP26 · D_WINDOW/Quiet hours · adjust the evening break.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+183,Private playback and device output,P1/P6,iP26 · D_HOLD/Music · paused by you.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+184,Private playback and device output,P1/P6,iP26 · D_ROUTE/Output · headphones in use.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+185,Private playback and device output,P1/P6,iP26 · D_OUTPUT_AUTH/Private playback · verify before changing output.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+186,Private playback and device output,P1/P6,iP26 · D_MUSIC_AUTH/Private playback · unlock to return.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+187,Gatherings and role-specific audio,P1/P6,iP26 · D_LIVE_AUTH/Private activity · verify before resuming.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+188,Gatherings and role-specific audio,P1/P6,iP26 · D_RECHECK/Live · membership reconfirmed.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+189,"App lock, session and security",P0/P7,iP26 · D_AT_ONCE/App lock · immediately.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+190,"App lock, session and security",P0/P7,iP26 · D_FIVE/App lock · after five minutes.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+191,"App lock, session and security",P0/P7,iP26 · D_FIFTEEN/App lock · after fifteen minutes.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+192,"App lock, session and security",P0/P7,iP26 · D_TURN_OFF/App lock · verify before disabling.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+193,"App lock, session and security",P0/P7,iP26 · D_UNLOCKED/App lock · off on this phone.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+194,"App lock, session and security",P0/P7,iP26 · D_AUTH_OK/Protected return · member verified.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+195,"Notices, notifications and reminders",P1/P7,iP26 · D_ENABLED/Alerts · check permission and test.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+196,"Notices, notifications and reminders",P1/P7,iP26 · D_TEST/Alerts · private test delivery.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+197,"Notices, notifications and reminders",P1/P7,iP26 · D_WEEKEND/Reading reminder · weekend mornings.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+198,Private playback and device output,P1/P6,iP26 · D_DEVICES/Audio · confirm output before resuming.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+199,Private playback and device output,P1/P6,iP26 · D_PAIRED/Headphones · reconnect before resuming.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+200,Private playback and device output,P1/P6,iP26 · D_SPEAKER/Phone speaker · explicit resumption.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+201,Gatherings and role-specific audio,P1/P6,iP26 · L_WAY/Go Live · Way Maker.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+202,Gatherings and role-specific audio,P1/P6,iP26 · L_GOOD/Go Live · Goodness of God.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+203,Gatherings and role-specific audio,P1/P6,iP26 · L_PROM/Go Live · Promises.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+204,Gatherings and role-specific audio,P1/P6,iP26 · L_MONITOR/Host · Monitor the room.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+205,Personal check-in and prayer,P0/P2,iP26 · J_WORD1/Worried · Psalm 46_1.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+206,Personal check-in and prayer,P0/P2,iP26 · J_WORD2/Grateful · Psalm 107_1.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+207,Personal check-in and prayer,P0/P2,iP26 · J_WORD3/Peaceful · Isaiah 26_3.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+208,Personal check-in and prayer,P0/P2,iP26 · J_WORD4/Lost · Psalm 119_105.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+209,Personal check-in and prayer,P0/P2,iP26 · J_WORD5/Tired · Matthew 11_28.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+210,Personal check-in and prayer,P0/P2,iP26 · J_WORD6/Sad · Psalm 147_3.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+211,Personal check-in and prayer,P0/P2,iP26 · J_WORD7/Overwhelmed · 1 Peter 5_7.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+212,Personal check-in and prayer,P0/P2,iP26 · J_WORD8/Uncertain · Psalm 56_3.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+213,Personal check-in and prayer,P0/P2,iP26 · J_WORD9/Under financial pressure · Psalm 23_1.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+214,Personal check-in and prayer,P0/P2,iP26 · J_WORD10/Lonely · Psalm 34_18.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+215,Personal check-in and prayer,P0/P2,iP26 · J_WORD11/Hopeful · Romans 15_13.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+216,Personal check-in and prayer,P0/P2,iP26 · J_WORD12/Angry · James 1_19.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+217,First-use and check-in routing,P0/P2,Promises · Check-in journey and routing.pdf,2774×822,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+218,First-use and check-in routing,P0/P2,05 · First moment complete.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+219,First-use and check-in routing,P0/P2,04 · First Scripture session.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+220,First-use and check-in routing,P0/P2,04 · First prayer session.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+221,First-use and check-in routing,P0/P2,04 · First worship session.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+222,First-use and check-in routing,P0/P2,04 · First reflection session.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+223,First-use and check-in routing,P0/P2,01 · Welcome.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+224,First-use and check-in routing,P0/P2,02 · How you feel.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+225,First-use and check-in routing,P0/P2,03 · God’s promises.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+226,"Authentication, consent and recovery",P0/P7,04 · Sign in.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+227,"Authentication, consent and recovery",P0/P7,05 · Email sign-in.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+228,Today and dashboard,P1/P5,06 · Today · 7 days.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+229,Today and dashboard,P1/P5,07 · Today · 30 days.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+230,Today and dashboard,P1/P5,12 · Today · First visit.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+231,Today and dashboard,P1/P5,19 · Today · First check-in.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+232,"Authentication, consent and recovery",P0/P7,08 · Create an account.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+233,"Authentication, consent and recovery",P0/P7,09 · Verify email.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+234,"Profile, account and reading settings",P1/P7,10 · Your profile.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+235,"Privacy, data, and AI choices",P1/P7 or deferred,11 · Device privacy.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+236,"Profile, account and reading settings",P1/P7,13 · Profile.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+237,"Profile, account and reading settings",P1/P7,14 · Edit profile.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+238,"Authentication, consent and recovery",P0/P7,15 · Minimum age.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+239,"Authentication, consent and recovery",P0/P7,16 · Expired code.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+240,"App lock, session and security",P0/P7,17 · Returning · Unlock.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+241,"Authentication, consent and recovery",P0/P7,18 · New Google member.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+242,"Authentication, consent and recovery",P0/P7,20 · Choose a Google account.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+243,"Authentication, consent and recovery",P0/P7,21 · Enter age.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+244,"Authentication, consent and recovery",P0/P7,22 · Confirm your age.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+245,"Authentication, consent and recovery",P0/P7,23 · Profile ready.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+246,"Authentication, consent and recovery",P0/P7,24 · Email code complete.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+247,"Authentication, consent and recovery",P0/P7,25 · Registration code complete.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+248,"Authentication, consent and recovery",P0/P7,26 · Registration code expired.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+249,"App lock, session and security",P0/P7,27 · Screen lock on.pdf,402×874,Indexed from exported filename and PDF dimensions,Not physically or visually accepted against Build 23
+250,"Journal, recap and history",P0/P4,28 · Journey · Before check-in.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
+251,"Journal, recap and history",P0/P4,29 · Journey · First day.pdf,402×874,Visually inspected export and indexed,Not physically or visually accepted against Build 23
