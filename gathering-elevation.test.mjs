@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {setTimeout as wait} from 'node:timers/promises';
+import {WebSocket} from 'ws';
+import {createRelayServer} from './services/live-relay/server.mjs';
+import {grant,verify} from './server/modules/live/relay.mjs';
+import {phoneGrant,phonePublisher} from './mobile/phonePcm.mjs';
 import {gatheringEditions,gatheringPassage,gatheringPassageId,gatheringPassageSearch} from './modules/scripture/gathering.mjs';
 import {liveHandler} from './server/modules/live/index.mjs';
 import {createPcmReader,createVoiceQueue,level,mixStudioFrame,moveRecording,reopenSet,rightsExpiry,rightsValid,saveSet,studioFrameBytes,validateRecording} from './mobile/studioAudio.mjs';
@@ -100,4 +106,48 @@ test('user-selected file set ordering, save/reopen and permission expiration',()
   assert.equal(rightsValid({...a,allowed:true,until:'2025-01-01 12:00'}),false);
   assert.ok(Number.isNaN(rightsExpiry('2026-02-31 12:00')));
   assert.equal(rightsValid({...a,allowed:true,until:'2099-01-01 12:00'}),true);
+});
+
+test('new native mixer sends PCM through the real publisher, signed local relay and FFmpeg to an admitted MP3 listener',{timeout:15000},async t=>{
+  const key=randomBytes(32).toString('hex'),code='MIX123',stream=randomUUID(),visitor=randomUUID();
+  let active=true,probeCount=0;
+  const relay=createRelayServer({key,environment:'test',phoneEnabled:true,phoneCapacity:1,fetcher:async(url,options)=>{
+    const body=JSON.parse(options.body);
+    assert.equal(body.action,'relayProbe');
+    assert.equal(verify(key,'probe',code,stream,body.token),'-');
+    assert.equal(url,'https://ignite-promises-testing.vercel.app/v1/live');
+    probeCount++;
+    return Response.json({active,revoked:[]});
+  }});
+  relay.listen(0,'127.0.0.1');await once(relay,'listening');
+  t.after(()=>{relay.shutdown();relay.close();relay.closeAllConnections();});
+  const origin='127.0.0.1:'+relay.address().port+'/v1/'+code+'/'+stream;
+  const access=phoneGrant({code,url:'wss://media.mypromises.xyz/v1/'+code+'/'+stream+'.pcm',password:grant(key,'phone',code,stream)},code);
+  // Route the client's normal WSS constructor to the test-only loopback
+  // listener. The actual frame window, signed credentials and MP3 path run.
+  let ready=false,heard=false,closed=false,announcements=0;
+  class LoopSocket extends WebSocket{constructor(_url,protocols,options){super('ws://'+origin+'.pcm',protocols,options);}}
+  const publisher=phonePublisher(access,{Socket:LoopSocket,onReady:()=>{ready=true},onAudio:()=>{heard=true;announcements++},onClose:()=>{closed=true}});
+  t.after(()=>publisher.close());
+  for(let attempt=0;attempt<50&&!ready;attempt++)await wait(50);
+  assert.equal(ready,true);
+  const tone=(frequency)=>{const buffer=new ArrayBuffer(studioFrameBytes),v=new DataView(buffer);for(let i=0;i<studioFrameBytes/2;i++)v.setInt16(i*2,Math.round(Math.sin(i*frequency*2*Math.PI/48000)*4000),true);return buffer};
+  const voice=tone(440),music=tone(230);
+  const sendFrame=()=>publisher.send(mixStudioFrame({voice,music,muted:false,duck:true,musicGain:.6}).data);
+  for(let n=0;n<20&&!heard;n++){sendFrame();await wait(100);}
+  assert.equal(heard,true);assert.equal(announcements,1);
+  // Listener tickets and host keys are temporary fixtures used only locally.
+  assert.equal((await fetch('http://'+origin+'.mp3?ticket=bad')).status,403);
+  const playback=await fetch('http://'+origin+'.mp3?ticket='+grant(key,'listen',code,stream,visitor));
+  assert.equal(playback.status,200);assert.equal(playback.headers.get('content-type'),'audio/mpeg');
+  const reader=playback.body.getReader();
+  for(let n=0;n<4;n++){sendFrame();await wait(100);}
+  const frame=Buffer.from((await reader.read()).value);
+  assert.ok(frame.length>=24&&frame[0]===255&&(frame[1]&224)===224,'actual encoded MPEG bytes arrived');
+  active=false;
+  // Revocation is observed by the unchanged relay lease probe.
+  for(let n=0;n<65&&!closed;n++){sendFrame();await wait(100);}
+  assert.equal(closed,true);assert.ok(probeCount>=2);
+  assert.equal((await fetch('http://'+origin+'.mp3?ticket='+grant(key,'listen',code,stream,randomUUID()))).status,404);
+  await reader.cancel().catch(()=>{});
 });
