@@ -13,6 +13,7 @@ export function preferences(profile,validCountry=value=>value===null) {
     country:validCountry,
     scene: v => ['blue', 'night', 'green', 'purple'].includes(v),
     tradition: shortText,
+    scriptureEdition: v => ['BSB','WEB','LSV','FBV'].includes(v),
     translation: v => ['KJV', 'NKJV', 'AMP', 'TPT', 'NIV'].includes(v),
     goal: v => Number.isInteger(v) && v >= 1 && v <= 7,
     personalise: v => typeof v === 'boolean',
@@ -47,8 +48,8 @@ export function historyWindow(timeZone = 'UTC', now = new Date()) {
 // Save the confirmed snapshot only. No transcript, raw check-in or prompts.
 function confirmedContext(value, moodId, moods) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).some(k => !['moodIds','ownFeeling','translation','prayer','source'].includes(k))) bad('Invalid reading details');
-  const { moodIds, ownFeeling = '', translation, prayer, source } = value;
+      Object.keys(value).some(k => !['moodIds','ownFeeling','translation','prayer','source','scriptureEdition','scriptureRevision'].includes(k))) bad('Invalid reading details');
+  const { moodIds, ownFeeling = '', translation, prayer, source, scriptureEdition, scriptureRevision } = value;
   if (!Array.isArray(moodIds) || moodIds.length < 1 || moodIds.length > 4 ||
       moodIds[0] !== moodId || new Set(moodIds).size !== moodIds.length ||
       moodIds.some(id => !moods.some(m => m.id === id))) bad('Choose up to four feelings');
@@ -58,7 +59,9 @@ function confirmedContext(value, moodId, moods) {
       !['Guided prayer','On-device AI draft','Your own words'].includes(source) ||
       typeof prayer !== 'string' || !prayer.trim() || prayer.length > 700 ||
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(prayer)) bad('Invalid reading details');
-  return { moodIds, ownFeeling: ownFeeling.trim(), translation, prayer: prayer.trim(), source };
+  if((scriptureEdition!==undefined||scriptureRevision!==undefined)&&(!['BSB','WEB','LSV','FBV'].includes(scriptureEdition)||scriptureRevision!==(scriptureEdition==='WEB'?'Original Promises WEB Updated bundle':'eBible source dated 2026-12-25')))bad('Invalid Scripture edition revision');
+  return { moodIds, ownFeeling: ownFeeling.trim(), translation, prayer: prayer.trim(), source,
+    ...(scriptureEdition?{scriptureEdition,scriptureRevision}:{}) };
 }
 
 export function confirmedEntry(body, moods, limit = 2000, count = text => text.length) {

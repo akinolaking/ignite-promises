@@ -45,3 +45,30 @@ test('Bible tab browses by book and chapter even with Pro limits enabled',async 
   app.has('In the beginning, God created');await app.tap('Next chapter');app.has('Genesis 2');
   await app.tap('Previous chapter');app.has('Genesis 1');assert.equal(app.calls.length,1);
 });
+
+test('gated offline BSB reader selects an actual edition, saves and marks verses, shares attributed text and reopens privately',async t=>{
+  const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+  const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
+  await app.tap('Saved verses');app.has('Berean Standard Bible');app.has('Select a verse');
+  await app.tap('Search');await app.input('John 3:16');await app.tap('Find verses');await app.tap('John 3:16 · BSB');
+  app.has('For God so loved the world');await app.tap('John 3:16');await app.tap('Save');await app.tap('Highlight');await app.tap('Warm amber');
+  await app.tap('Emoji');await app.tap('🙏 Prayer');await app.tap('Note');await app.input('Private test reflection');await app.tap('Save note');
+  await app.tap('Share');app.has('Public domain');await app.tap('Copy passage');assert.match(app.clipboard[0],/Public domain/);assert.doesNotMatch(app.clipboard[0],/Private test reflection/);await app.tap('Share');await app.tap('Share passage');assert.equal(app.shares.length,1);assert.doesNotMatch(app.shares[0].message,/Private test reflection/);
+  await app.tap('Clear');await app.tap('Library');await app.tap('Notes');app.has('Private test reflection');app.has('Warm amber');
+  await app.tap('BSB · Offline');await app.tap('Literal Standard Version');await app.tap('Back');app.has('Literal Standard Version');
+  await app.tap('Search');await app.input('John 3:16');await app.tap('Find verses');await app.tap('John 3:16 · LSV');app.has('Literal Standard Version');
+  await app.tap('Library');app.has('Private test reflection');await app.back();
+  await app.tap('Saved verses');app.has('Literal Standard Version');await app.tap('Notes');app.has('Private test reflection');
+  await app.back();await app.changeIdentity('different');await app.tap('Saved verses');assert.doesNotMatch(app.screen(),/Private test reflection/);
+});
+
+test('gated default edition settings apply to new recommendation and full chapter without relabelling the authored devotional',async t=>{
+  const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+  const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
+  app.has('Psalm 56:3 · BSB');
+  await app.tap('Saved verses');await app.tap('BSB · Offline');await app.tap('Free Bible Version');await app.back();await app.back();
+  app.has('Psalm 56:3 · FBV');await app.tap('Read & pray');app.has('Free Bible Version   ·   FBV');
+  await app.tap('Read chapter · FBV');app.has('© 2018 Dr. Jonathan Gallagher');await app.back();
+  await app.tap('Check in');await app.tap('Type it out');await app.input('I am very worried');await app.tap('Find my feeling');await app.tap('Worried');await app.tap('See my Promise');
+  app.has('Psalm 46:1 · FBV');await app.tap('Read chapter · FBV');app.has('CC BY-SA 4.0');
+});

@@ -58,7 +58,8 @@ export function filterJourney(entries, search, year, label) {
 export function snapshot(media, translation) {
   return {
     moodIds: media.moodIds || [media.id], ownFeeling: media.ownFeeling || '',
-    translation, prayer: media.prayer.trim(), source: media.prayerSource
+    translation, prayer: media.prayer.trim(), source: media.prayerSource,
+    ...(media.scriptureEdition&&media.scriptureRevision?{scriptureEdition:media.scriptureEdition,scriptureRevision:media.scriptureRevision}:media.reopened&&media.savedScriptureEdition&&media.savedScriptureRevision?{scriptureEdition:media.savedScriptureEdition,scriptureRevision:media.savedScriptureRevision}:{})
   };
 }
 
@@ -70,8 +71,9 @@ export async function saveEntry(entries, { moodId, day, ref, reflection, context
     data.expectedRevision=old?.revision || 'new';
   }
   if (context) {
-    const {moodIds, ownFeeling = '', translation, prayer, source} = context;
-    data.context = {moodIds, ownFeeling:ownFeeling.trim(), translation, prayer:prayer.trim(), source};
+    const {moodIds, ownFeeling = '', translation, prayer, source, scriptureEdition, scriptureRevision} = context;
+    data.context = {moodIds, ownFeeling:ownFeeling.trim(), translation, prayer:prayer.trim(), source,
+      ...(scriptureEdition&&scriptureRevision?{scriptureEdition,scriptureRevision}:{})};
   }
   if (reflection?.trim()) {
     data.reflection = reflection.trim();
@@ -92,7 +94,7 @@ export async function saveEntry(entries, { moodId, day, ref, reflection, context
 
 export async function savePreferences(data, api) {
   const profile = {};
-  for (const key of ['name', 'age', 'gender', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'personalise', 'country']) {
+  for (const key of ['name', 'age', 'gender', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'scriptureEdition', 'personalise', 'country']) {
     if (Object.hasOwn(data, key)) profile[key] = data[key];
   }
   if (api) {

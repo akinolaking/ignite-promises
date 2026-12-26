@@ -13,6 +13,7 @@ import { playerArt } from './playerArt.mjs';
 import { Landscape } from './Art';
 import { sessionCode, sessionInvite, webRoom } from './release.mjs';
 import { Action, blue, grey, ink, mist, styles } from './LiveControls';
+import {GatheringPassagePicker,gatheringsV2} from './GatheringPassagePicker';
 import { ConsoleDesk, Gatherings, newPass, scheduledStart } from './LiveConsole';
 
 const themes = { peace:'Peace', hope:'Hope', comfort:'Comfort', strength:'Strength', gratitude:'Gratitude', guidance:'Guidance' };
@@ -89,7 +90,7 @@ function DeviceAudio({playback,report}) {
     <AudioLine label="Listen to worship audio" detail="Starts on this phone" icon="play-arrow" press={()=>setSource(playback)}/>;
 }
 
-function RoomQR({invite}){
+function RoomQR({invite,size=188}){
   const code=React.useMemo(()=>{
     const cells=toQR(invite,0),size=Math.sqrt(cells.length);
     let d='';
@@ -97,11 +98,31 @@ function RoomQR({invite}){
     return {d,n:size+8};
   },[invite]);
   return <View accessible accessibilityLabel="Scan this code to join" style={{alignItems:'center'}}>
-    <Svg width={188} height={188} viewBox={'0 0 '+code.n+' '+code.n}>
+    <Svg width={size} height={size} viewBox={'0 0 '+code.n+' '+code.n}>
       <Rect x="0" y="0" width={code.n} height={code.n} fill="#fff"/>
       <Path d={code.d} fill="#101D40"/>
     </Svg>
   </View>;
+}
+
+function Presentation({room,invite}){
+  const [shown,setShown]=useState(false);
+  const verse=room.passage??moods.find(m=>m.id===room.moodId);
+  return <>
+    <Action subtle label="Present Scripture and QR code" onPress={()=>setShown(true)}/>
+    {shown&&<Modal visible onRequestClose={()=>setShown(false)} animationType="fade" presentationStyle="fullScreen">
+      <SafeAreaView style={{flex:1,backgroundColor:'#0C1433'}}>
+        <ScrollView contentContainerStyle={{flexGrow:1,padding:24,gap:18,justifyContent:'center'}}>
+          <Text accessibilityRole="header" style={[styles.title,styles.white]}>{room.title}</Text>
+          {verse&&<><Text selectable style={styles.quote}>{verse.verse}</Text><Text style={[styles.bold,styles.white]}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={[styles.note,styles.white]}>{verse.attribution}</Text>}</>}
+          {!!room.caption&&<Text style={[styles.bold,styles.white]}>{room.caption}</Text>}
+          <RoomQR invite={invite} size={260}/>
+          <Text style={[styles.code,{textAlign:'center'}]}>{room.code}</Text>
+          <Action subtle label="Close presentation" onPress={()=>setShown(false)}/>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>}
+  </>;
 }
 
 function Responses({room}){
@@ -117,7 +138,7 @@ function Responses({room}){
 }
 
 function Display({ room }) {
-  const verse = moods.find(m => m.id === room.moodId);
+  const verse = room.passage??moods.find(m => m.id === room.moodId);
   return <>
     <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
     <Text style={styles.note}>{room.hostLabel?'Hosted by '+room.hostLabel+' · ':''}{room.restricted?'Host approval required':'Open by code'}</Text>
@@ -129,7 +150,7 @@ function Display({ room }) {
       <Text selectable accessibilityLabel={room.code.split('').join(' ')} style={styles.code} adjustsFontSizeToFit numberOfLines={1}>{room.code}</Text>
       {verse && <>
         <Text style={styles.quote}>{verse.verse}</Text>
-        <Text style={[styles.bold,styles.white]}>{verse.ref} · WEB</Text>
+        <Text style={[styles.bold,styles.white]}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={[styles.note,styles.white]}>{verse.attribution}</Text>}
       </>}
     </View>
     <Responses room={room}/>
@@ -168,15 +189,16 @@ function SharedVerse({room,verse,close}){
       </View>
       <ScrollView contentContainerStyle={s.passage}>
         <Text accessibilityRole="header" style={s.heading}>{book}</Text>
-        <Text style={s.link}>World English Bible   ·   WEB</Text>
+        <Text style={s.link}>{verse.version||'World English Bible   ·   WEB'}</Text>
+        {!!verse.attribution&&<Text style={styles.note}>{verse.attribution}</Text>}
         <View style={s.highlight}>
           <Text style={s.link}>{number}</Text>
           <Text selectable style={[s.quote,s.fill]}>{verse.verse}</Text>
         </View>
         {praying&&<Text selectable style={s.quote}>{verse.prayer}</Text>}
-        <Pressable accessibilityRole="button" style={s.touch} onPress={()=>setPraying(value=>!value)}>
+        {!!verse.prayer&&<Pressable accessibilityRole="button" style={s.touch} onPress={()=>setPraying(value=>!value)}>
           <Text style={s.link}>{praying?'Finish prayer':'Pray with this verse'}</Text>
-        </Pressable>
+        </Pressable>}
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel="Return to the room" style={s.returnBar} onPress={close}>
         <Sunset small/>
@@ -193,7 +215,7 @@ function SharedVerse({room,verse,close}){
 function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onCheck,onReport}){
   const [reading,setReading]=useState(false);
   const [output,setOutput]=useState(false);
-  const verse=moods.find(m=>m.id===room.moodId);
+  const verse=room.passage??moods.find(m=>m.id===room.moodId);
   const playback=room.admitted&&room.playback?.startsWith('https://media.mypromises.xyz/v1/')?room.playback:null;
   const publicInvite=room.admitted&&!room.restricted&&sessionInvite(base,room.code);
   const host=room.hostLabel?.trim();
@@ -218,7 +240,7 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
     </View>
     {verse&&<Pressable accessibilityRole="button" accessibilityLabel={'Open '+verse.ref} onPress={read} style={s.verse}>
       <Text style={s.quote}>{verse.verse}</Text>
-      <Text style={styles.note}>{verse.ref} · WEB</Text>
+      <Text style={styles.note}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={styles.note}>{verse.attribution}</Text>}
     </Pressable>}
     {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
     {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality}/>:
@@ -521,6 +543,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       {studio==='room'?<ConsoleDesk key={room.code} host account={account} room={room} keys={identifiers} setSession={setSession} onBusy={deskBusy} onOwnerAccess={allowed=>denyOwner(allowed?null:room.code)} close={closeStudio}/>:<Action label="Manage gathering" subtle disabled={busy} onPress={()=>{studioBack.current=null;setStudio('room');}}/>}
       {invite&&<Action label={qr?'Hide QR code':'Show QR code'} subtle onPress={()=>showQR(!qr)}/>}
       {invite&&qr&&<RoomQR invite={invite}/>}
+      {gatheringsV2&&invite&&<Presentation room={room} invite={invite}/>}
       {invite && <Action label="Share invite"  disabled={busy} onPress={async ()=>{
         try { await Share.share({message:invite}); }
         catch { Alert.alert('Couldn’t share the link.', 'Share the session code instead.'); }
@@ -532,7 +555,8 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     </> : <>
       {room.admitted&&!account.userId&&account.configured&&<Action label="Sign in as a co-host" subtle disabled={busy} onPress={()=>account.signIn(room.code)}/>}
       {room.admitted&&account.userId&&(cohost?<ConsoleDesk key={room.code} account={account} room={room}
-        seat={visitor(room.code).token} keys={identifiers} setSession={setSession} onBusy={deskBusy} close={()=>setCohost(false)}/>:<Action label="Co-host access" subtle disabled={busy} onPress={()=>setCohost(true)}/>)}
+        seat={visitor(room.code).token} keys={identifiers} setSession={setSession} onBusy={deskBusy} close={()=>setCohost(false)}
+        presentation={gatheringsV2&&sessionInvite(account.base,room.code)?<Presentation room={room} invite={sessionInvite(account.base,room.code)}/>:null}/>:<Action label="Co-host access" subtle disabled={busy} onPress={()=>setCohost(true)}/>)}
       <Text style={styles.bold}>Choose a theme to share</Text>
       <View style={styles.grid}>{Object.entries(themes).map(([key,label])=>
         <Pressable accessibilityRole="radio" accessibilityState={{checked:selection===key}}
@@ -577,6 +601,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
           <Text style={styles.bold}>{m.ref}</Text><Text style={styles.note}>{m.verse}</Text>
         </Pressable>)}
       </ScrollView>
+      <GatheringPassagePicker selected={moodId} onSelect={setMoodId} disabled={busy} userId={account.userId} preferred={account.profile?.translation}/>
       {error}
       <Action label={scheduled?'Schedule session':'Start session'} disabled={busy || !title.trim()} onPress={()=>send('create')}/>
       <Action label={studio==='gatherings'?'Back to gatherings':'Join instead'} subtle disabled={busy} onPress={minimiseCreate}/>

@@ -114,7 +114,7 @@ function Chapter({media,api,offline}){
     const job=active.current=new AbortController();
     setBusy(true);
     try{
-      const chapter=await readChapter(media,'WEB',offline?null:path=>api(path,'GET',undefined,job.signal));
+      const chapter=media.scriptureEdition&&process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true'?require('./scriptureMoment.mjs').localEditionChapter(media):await readChapter(media,'WEB',offline?null:path=>api(path,'GET',undefined,job.signal));
       if(job.signal.aborted)return;
       if(!chapter)throw Error('Unavailable');
       setResult(chapter);
@@ -123,7 +123,7 @@ function Chapter({media,api,offline}){
     }finally{if(!job.signal.aborted)setBusy(false);}
   }
   return <>
-    <Btn text={busy?'Opening…':result?'Close chapter':'Read chapter · WEB'} light icon="book" press={read} disabled={busy}/>
+    <Btn text={busy?'Opening…':result?'Close chapter':'Read chapter · '+(media.scriptureEdition||'WEB')} light icon="book" press={read} disabled={busy}/>
     {result&&<View style={{gap:12}}>
       <Text accessibilityRole="header" style={s.bold}>{result.title}</Text>
       <Text selectable style={s.text}>{result.text}</Text>
@@ -220,6 +220,27 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const ministryBack=useRef(null),staffBack=useRef(null),ministryOrigin=useRef('you');
   const checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
   const [page,setPage]=useState(initialRoute.page==='firstProfile'?'today':initialRoute.page), [profile,setProfile]=useState({name:a.name,scene:'blue',showScore:true,goal:5,...a.profile});
+  // Elevated Scripture is independently opt-in. Keep large source packs out
+  // of the legacy route's initial execution and preserve the external Bible.com
+  // preference separately from the actual in-app reading edition.
+  const elevatedScripture=process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true';
+  const scripture=elevatedScripture?require('./scriptureMoment.mjs'):null;
+  const privateScripture=elevatedScripture?require('./scriptureState.mjs'):null;
+  const [scriptureLocal,setScriptureLocal]=useState(null);
+  const scriptureStore=useRef(null);
+  const localStorage={get:k=>SecureStore.getItemAsync(k),set:(k,v)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:k=>SecureStore.deleteItemAsync(k)};
+  if(privateScripture&&a.userId&&!scriptureStore.current)scriptureStore.current=privateScripture.makeScriptureStore(a.userId,localStorage);
+  function refreshScripture(){
+    if(!scriptureStore.current)return Promise.resolve();
+    return scriptureStore.current.load().then(value=>setScriptureLocal(value)).catch(()=>{});
+  }
+  useEffect(()=>{let active=true;if(scriptureStore.current)scriptureStore.current.load().then(value=>{if(active)setScriptureLocal(value);}).catch(()=>{});return()=>{active=false;};},[a.userId]);
+  const scriptureEdition=scripture?(scriptureLocal?.editionChosen?scriptureLocal.edition:scripture.validEdition(profile.scriptureEdition)?profile.scriptureEdition:scriptureLocal?.edition||scripture.defaultEdition):null;
+  const resolveNewScripture=media=>scripture?scripture.resolveScripture(media,scriptureEdition):media;
+  const restoreScripture=entry=>{
+    const original=savedMoment(entry);
+    return scripture&&original&&entry?.context?.scriptureEdition?{...scripture.resolveScripture(original,entry.context.scriptureEdition,entry.context.scriptureRevision),savedScriptureEdition:entry.context.scriptureEdition,savedScriptureRevision:entry.context.scriptureRevision}:original;
+  };
   const [rows,setEntries]=useState(a.history), [draft,setDraft]=useState(''), [voice,setVoice]=useState(false);
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
   const [inputCode,setInputCode]=useState(initialRoute.code||'');
@@ -303,18 +324,20 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     Object.keys(defaultDisplay).some(k=>display[k]!==accessDraft[k]);
   const [reading,setReading]=useState(null);
   const todayEntry=entries.find(row=>row.day===today);
-  const todayMoment=React.useMemo(()=>savedMoment(todayEntry),[todayEntry]);
+  const todayMoment=React.useMemo(()=>restoreScripture(todayEntry),[todayEntry,elevatedScripture]);
   // Standalone readings and notes stay private to their own passage. A
   // saved day or an open check-in always wins over an earlier invitation.
   const inScripture=page==='psalm'||(['listen','player','songCard'].includes(page)&&playerFrom.current==='psalm')||
     (page==='prayer'&&prayerFrom.current==='player'&&playerFrom.current==='psalm');
   const explicit=inScripture&&reading?.invitation;
-  const pendingMoment=React.useMemo(()=>offlineDraft?.data.day===today?savedMoment(offlineDraft.data):null,[offlineDraft,today]);
+  const pendingMoment=React.useMemo(()=>offlineDraft?.data.day===today?restoreScripture(offlineDraft.data):null,[offlineDraft,today,elevatedScripture]);
   const currentPromise=explicit||media||pendingMoment||todayMoment||(reading?.day===today?reading.invitation:null);
-  const passage=currentPromise||defaultVerse;
-  const editingMoment=page==='prayer'&&passage!==dailyVerse&&passage!==defaultVerse;
-  const passageDraft=passage===dailyVerse?dailyDraftRef:draftRef;
-  const privatePrayer=passage===dailyVerse||passage===defaultVerse?passageDraft.current?.editedPrayer:null;
+  const rawPassage=currentPromise||defaultVerse;
+  const passage=(rawPassage===dailyVerse||rawPassage===defaultVerse)?resolveNewScripture(rawPassage):rawPassage;
+  const dailyPassage=resolveNewScripture(dailyVerse);
+  const editingMoment=page==='prayer'&&rawPassage!==dailyVerse&&rawPassage!==defaultVerse;
+  const passageDraft=rawPassage===dailyVerse?dailyDraftRef:draftRef;
+  const privatePrayer=rawPassage===dailyVerse||rawPassage===defaultVerse?passageDraft.current?.editedPrayer:null;
   const [library,setLibrary]=useState(null);
   const [bookmarked,setBookmarked]=useState(false);
   const verseKey=bookmarkKey(a.userId);
@@ -333,6 +356,27 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(!verseKey)return;
     withBookmark(verseKey,k=>SecureStore.setItemAsync(k,next?'saved':'',{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY})).catch(()=>{
       if(version===verseRevision.current)Alert.alert('We couldn’t save this bookmark. It will reset when you close Promises.');
+    });
+  }
+  // The legacy daily WEB star remains backed by its original preference.
+  // Other editions have their own immutable verse reference in the private library.
+  const dailyRef=scripture&&dailyPassage.scriptureEdition!=='WEB'?scripture.mediaReference(dailyPassage,dailyPassage.scriptureEdition):null;
+  const dailyBookmarked=dailyRef?!!privateScripture.marksFor(scriptureLocal,dailyRef).saved:bookmarked;
+  async function bookmarkDaily(){
+    if(!dailyRef||!scriptureStore.current)return bookmark();
+    try{
+      const current=await scriptureStore.current.load();
+      const next=privateScripture.updateMarks(current,[dailyRef],{saved:!privateScripture.marksFor(current,dailyRef).saved});
+      if(next.error)throw Error(next.error);
+      await scriptureStore.current.save(next.state);setScriptureLocal(next.state);
+    }catch{Alert.alert('Could not update your saved Scripture.');}
+  }
+  function selectScriptureEdition(edition){
+    if(!scripture?.validEdition(edition))return;
+    setScriptureLocal(old=>({...old,edition,editionChosen:true}));
+    setProfile(old=>({...old,scriptureEdition:edition}));
+    if(journeyApi&&!disconnected&&hasNewAPI)savePreferences({scriptureEdition:edition},journeyApi).catch(()=>{
+      Alert.alert('Default saved on this phone','Could not sync this edition to your account.');
     });
   }
   function changeOfflineDrafts(value){
@@ -473,7 +517,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       else{
         if(fromPlayer&&playerFrom.current==='psalm')playerFrom.current=playerBibleOrigin.current;
         psalmFrom.current=fromPlayer?'player':page;
-        const item=verse||passage;
+        const item=verse||rawPassage;
         setReading({title:item.ref.split(':')[0],day:iso(),createdAt:new Date().toISOString(),
           invitation:item===dailyVerse||item===defaultVerse?item:null});
       }
@@ -638,11 +682,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
        ownFeeling.trim()===todayMoment.ownFeeling&&choices.join()===todayMoment.moodIds.join())entry=todayEntry;
     const context=entry?.context, moodIds=choices.length?choices:[id];
     const words=entry||!matchedWords.current?'':draft;
-    const restored=savedMoment(entry);
+    const restored=restoreScripture(entry);
     const selected=entry?restored:chooseReading(id,entries,preferences.current[id],undefined,{draft:words,moodIds});
     if(!selected)return Alert.alert('This passage is unavailable.', 'Your saved entry is unchanged.');
     go('loading');const version=generation.current;
-    const item=localMedia(selected);
+    const item=entry?restored:resolveNewScripture(localMedia(selected));
     if(generation.current!==version)return;
     const date=entry?.day||iso();
     setEditionEdited(false);setReader(context?.translation||profile.translation||'KJV');
@@ -789,7 +833,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     const selected=chooseReading(id,entries);
     if(!selected||busy)return;
     const moodIds=[id];
-    const item={...selected,...preparePrayer(selected,'',{moodIds}),moodIds};
+    const item={...(scripture?resolveNewScripture(localMedia(selected)):selected),...preparePrayer(selected,'',{moodIds}),moodIds};
     const data={moodId:id,day:date,ref:item.ref};
     if(!journeyApi||hasNewAPI)data.context=snapshot(item,profile.translation||'KJV');
     if(offlineEnabled&&disconnected){
@@ -809,7 +853,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     else go(route);
   }
   const sharedToday={entries,today,busy,go,onQuickCheck:quickCheck,openEntry:entry=>show(entry.moodId,entry),
-    bookmarked,onReadPromise:()=>go('psalm',dailyVerse)};
+    bookmarked:dailyBookmarked,dailyPassage:elevatedScripture?dailyPassage:undefined,onReadPromise:()=>go('psalm',dailyVerse)};
   function content(){
     switch(page){
       case 'today':return <Today {...profile} {...sharedToday} partner={canCare} staff={hasStaff&&!disconnected}
@@ -817,7 +861,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         devotional={<TodayCard feed={todayFeed} error={todayError} open={()=>openDevotional()}/>} synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
         promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
           {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
-        onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
+        onBookmark={bookmarkDaily} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
       case 'live':case 'host':return <>
         {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
         <Live backRef={liveBack} account={a} session={live} setSession={setLive} identifiers={identifiers}
@@ -949,7 +993,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         }} disabled={busy}/>
         {disconnected?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
-        <Text style={s.note}>{media.attribution}</Text>
+        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}<Text style={s.note}>{media.attribution}</Text>
         <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>{day===today?'A prayer for today':'A prayer for this moment'}</Text>
         <Text style={s.note}>{media.prayerSource}</Text>
         <Text accessibilityLiveRegion="polite" style={[s.text,display.large&&s.largeText,display.contrast&&s.black]} selectable>{media.prayer}</Text>
@@ -1066,6 +1110,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} editable={!busy} accessibilityLabel="First name" maxLength={80} value={prefs.name}
           onChangeText={name=>setPrefs({...prefs,name})}/>
+        {elevatedScripture&&<><Text style={s.bold}>Default Bible edition</Text><Btn text={(scripture.offlineLabels[scriptureEdition]||scriptureEdition)+' · Offline'} light icon="book" press={()=>setLibrary('editions')}/></>}
         {(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
           <Versions value={prefs.translation||'KJV'} disabled={busy} onSelect={translation=>setPrefs({...prefs,translation})}/></>}
         <Text style={s.bold}>Weekly goal</Text>
@@ -1128,7 +1173,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     </ScrollView></KeyboardAvoidingView>
   </SafeAreaView>;
   if(library&&deviceVisible)return <BibleReader key={a.userId} userId={a.userId} initial={library} display={display}
-    bookmarked={bookmarked} bookmark={bookmark} close={()=>setLibrary(null)}/>;
+    bookmarked={bookmarked} bookmark={bookmark} preferredEdition={scriptureEdition} onPreferredEditionChange={elevatedScripture?selectScriptureEdition:undefined} close={()=>{setLibrary(null);if(elevatedScripture)refreshScripture();}}/>;
   if(['reviewer','safeguarding','technical'].includes(page)){
     if(!deviceVisible)return <View style={{flex:1,backgroundColor:surface}}/>;
     if(!a.userId||!a.operations||!granted(page)||disconnected)return <SafeAreaView style={[s.grow,{backgroundColor:surface}]}>
@@ -1169,14 +1214,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     api={a.api} queueRef={playerQueue} moment={currentPromise?.moodIds?currentPromise:playerFrom.current==='psalm'?passage:null} readingLabel={'Read '+passage.ref.split(':')[0]}
     initialQueue={page==='listen'} exit={()=>go(playerFrom.current,null,true)} onHost={fromSong} offline={disconnected}
     onPray={()=>go('prayer')} onCard={()=>go('songCard')} onRead={()=>go('psalm')}/>;
-  if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:passage.verse,ref:passage.ref,version:passage.version}}
+  if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:passage.verse,ref:passage.ref,version:passage.version,scriptureEdition:passage.scriptureEdition}}
     scene={profile.scene} name={profile.name} backRef={studioBack} onBack={()=>go('player')}/></SafeAreaView>;
   if(page==='psalm')return <ScriptureInvitation browse={()=>go('browseBible')} bottomNav={bottomNav} api={a.api} offline={disconnected}
     moment={{...passage,prayer:privatePrayer||passage.prayer,song:forMoment(passage)[0].title,artist:'Promises'}} display={display} onBack={back} onListen={()=>openMusic(forMoment(passage)[0].key)}
     miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
   if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null}
     initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={page==='explore'?draftRef:passageDraft}
-    moment={page==='prayer'?currentPromise:null}
+    moment={elevatedScripture?(page==='prayer'?passage:resolveNewScripture(defaultVerse)):page==='prayer'?currentPromise:null}
     onEdit={editingMoment?()=>continuePromise('editPrayer'):null}
     onReflect={editingMoment?()=>continuePromise('reflection'):null}
     hasReflection={!!(media?saved:todayEntry)?.reflection}
@@ -1273,7 +1318,7 @@ function Start({account,returnPage,initialLinkRead}) {
   if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
   if(!account.userId)return <Arrival onSignInShown={()=>SecureStore.setItemAsync(firstOpen,'done').catch(()=>{})} initialPage={welcome?undefined:'login'} account={account}
     destination={invite?{page:'live',code:invite,from:'today'}:undefined} returnPage={returnPage}/>;
-  return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account}>{(home,setHome,profile)=><Screen account={profile?{...account,profile}:account} home={home} setHome={setHome}
+  return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account}>{(home,setHome,profile)=><Screen key={account.userId} account={profile?{...account,profile}:account} home={home} setHome={setHome}
     initialRoute={initialRoute} display={display} changeDisplay={changeDisplay} invite={invite}
     clearInvite={()=>setInvite('')}/>}</MemberGate></DeviceGate>;
 }

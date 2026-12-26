@@ -38,7 +38,7 @@ function Icon({share=false}) {
 
 // The captured view contains exactly the visible card. No other profile fields,
 // journalling, prompts, controls or audio transcripts are part of this hierarchy.
-function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
+function VerseCard({cardRef, width, story, scene, verse, source, byline, rights}) {
   const height = width*(story ? 16/9 : 1);
   const palette = scenes[scene];
   // Reserve a fixed space for attribution, then bound the initial size by
@@ -47,13 +47,13 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
   const type=width*Math.min(story ? .092 : .067, Math.sqrt((story ? .81 : .28)/count));
   return <View style={s.preview}>
     <View ref={cardRef} collapsable={false} accessible
-      accessibilityLabel={[verse,source,byline].filter(Boolean).join('. ')}
+      accessibilityLabel={[verse,source,rights,byline].filter(Boolean).join('. ')}
       style={{width,height,backgroundColor:palette.base,overflow:'hidden'}}>
       <View style={{height:width*300/362}}>
         <Landscape scene={scene}/>
         <View pointerEvents="none" style={[s.cardShade,{top:story?'61%':'48%'}]}/>
       </View>
-      <View style={[s.copy,{top:story ? '32%' : '46%',bottom:story?'17%':'13%'}]}>
+      <View style={[s.copy,{top:rights?(story?'30%':'40%'):(story?'32%':'46%'),bottom:story?'17%':'13%'}]}>
         <Text allowFontScaling={false} adjustsFontSizeToFit minimumFontScale={.48}
           style={[s.passage,{fontSize:type,lineHeight:type*1.16}]}>
           {verse}
@@ -62,6 +62,7 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline}) {
           style={[s.source,{marginTop:width*.04,fontSize:width*(story ? .052 : .037),color:palette.accent}]}>
           {source}
         </Text>
+        {!!rights&&<Text allowFontScaling={false} style={[s.source,{fontSize:width*.025,lineHeight:width*.033,color:palette.accent,marginTop:width*.01}]}>{rights}</Text>}
       </View>
       <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit
         style={[s.signature,{fontSize:width*Math.min(story ? .046 : .034,1.35/(12+Array.from(byline).length)),bottom:story?'9%':'5%'}]}>
@@ -83,6 +84,7 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
   const byline = String(name || '').trim().replace(/\s+/g,' ');
   const verse = media?.verse?.trim().replace(/\s+/g,' ') || '';
   const source = [media?.ref,media?.version].filter(Boolean).join('  ·  ');
+  const rights=media?.scriptureEdition==='LSV'?'© 2020 Covenant Press · lsvbible.com\nCC BY-SA 4.0 · creativecommons.org/licenses/by-sa/4.0/':media?.scriptureEdition==='FBV'?'© 2018 Dr. Jonathan Gallagher · freebibleversion.org\nCC BY-SA 4.0 · creativecommons.org/licenses/by-sa/4.0/':'';
   const size = Math.floor(Math.min(width-56, story ? Math.min(264,Math.max(188,height*.25)) : 332));
   const dismiss = useCallback(() => {
     if (!sharing.current) onBack?.();
@@ -133,7 +135,7 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
     </View>
     <ScrollView removeClippedSubviews={false} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
       <VerseCard cardRef={card} width={size} story={story} scene={art} verse={verse}
-        source={source} byline={signed ? byline : ''}/>
+        source={source} rights={rights} byline={signed ? byline : ''}/>
       <View style={s.options}>
         <Text accessibilityRole="header" style={s.heading}>Make it yours.</Text>
         <View style={[s.seg,narrow&&{flexDirection:'column'}]} accessibilityRole="radiogroup" accessibilityLabel="Card format">

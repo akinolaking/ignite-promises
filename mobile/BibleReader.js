@@ -9,7 +9,16 @@ import {bible,books,valid,step,search,label} from './webu/index.mjs';
 
 const daily=[books.indexOf('Psalms'),55,3];
 const match=(a,b)=>a.every((v,i)=>v===b[i]);
-export function BibleReader({initial,close,userId,display,bookmark,bookmarked}){
+export function BibleReader(props){
+  // Keep the original reader and its existing storage/API behavior when disabled.
+  // Literal require is lazy so the new offline packs do not affect startup.
+  if(process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true'){
+    const {BibleReaderV2}=require('./BibleReaderV2');
+    return <BibleReaderV2 {...props}/>;
+  }
+  return <LegacyBibleReader {...props}/>;
+}
+function LegacyBibleReader({initial,close,userId,display,bookmark,bookmarked}){
   const key=libraryKey(userId),scroll=useRef(null);
   const [large,size]=useState(!!display?.large),[page,set]=useState(initial);
   const [pos,move]=useState([0,0,1]),[query,input]=useState(''),[hits,results]=useState(null);

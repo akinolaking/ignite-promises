@@ -122,8 +122,8 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }catch{box.textContent='Couldn’t load gatherings. Please try again.';}
   }
   function passageMarkup(){
-    const reading=moods.find(m=>m.id===room.moodId);
-    return (reading?`<blockquote class="live-verse">${esc(reading.verse)}<cite>${esc(reading.ref)} · WEB</cite></blockquote>`:'')+
+    const reading=room.passage??moods.find(m=>m.id===room.moodId);
+    return (reading?`<blockquote class="live-verse">${esc(reading.verse)}<cite>${esc(reading.ref)} · ${esc(room.passage?.version||'WEB')}${room.passage?.attribution?' · '+esc(room.passage.attribution):''}</cite></blockquote>`:'')+
       (room.caption?`<p style="overflow-wrap:anywhere;margin:12px 0;font-size:1.12em">${esc(room.caption)}</p>`:'');
   }
   function updateCues(){
@@ -136,6 +136,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       <summary style="min-height:44px;cursor:pointer">Lead a reading or prayer</summary>
       <div data-live-suggestion>${groupSuggestion()}</div>
       <label>Shared Scripture<select data-live-reading><option value="">No shared verse</option>
+        ${room.passage?`<option value="${esc(room.passage.id)}" selected>${esc(room.passage.ref)} · ${esc(room.passage.version)}</option>`:''}
         ${moods.map(m=>`<option value="${m.id}" ${m.id===room.moodId?'selected':''}>${esc(m.ref)}</option>`).join('')}</select></label>
       <label>Live caption or prayer<input data-live-caption maxlength="240" autocomplete="off" value="${esc(room.caption||'')}"></label>
       <p>Everyone in the room can read this. Leave out personal details.</p>
@@ -183,9 +184,9 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     if(caption&&/[\p{Cc}\p{Cf}<>]/u.test(caption)){result.textContent='Use plain text only.';return;}
     box.dataset.pending='true';result.textContent='Sending…';
     try{
-      await api('/api/live','POST',{action:'cue',code:room.code,moodId,caption,...(host()?{}:{seat:visitor(room.code).token})});
+      const response=await api('/api/live','POST',{action:'cue',code:room.code,moodId,caption,...(host()?{}:{seat:visitor(room.code).token})});
       if(!box.isConnected||!room)return;
-      room.moodId=moodId;room.caption=caption;
+      room.moodId=moodId;room.caption=caption;room.passage=response.passage??null;
       updateCues();
       if(clear){box.querySelector('select').value='';box.querySelector('[data-live-caption]').value='';}
       result.textContent=clear?'Cleared.':'Shared with the room.';

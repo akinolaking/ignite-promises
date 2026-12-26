@@ -19,7 +19,7 @@ if (['device','elevation-device'].includes(profile) && (channel !== 'testing' ||
 // before a production build can opt into any elevation flag.
 const elevationFlags = [
   'DASHBOARD_V2','PROFILE_SYNC_V2','PROFILE_COUNTRY_V2','NOTIFICATIONS_V2',
-  'SCRIPTURE_V2','GATHERINGS_V2','QUIET_TIME_V2','PRAYER_JOURNEY_V2','RHYTHMS_V2','JOURNEY_INSIGHTS_V2'
+  'SCRIPTURE_V2','GATHERINGS_V2','QUIET_TIME_V2','PRAYER_JOURNEY_V2','RHYTHMS_V2','JOURNEY_INSIGHTS_V2','SPIRITUAL_SYNC_V2'
 ];
 if (['production','release-apk'].includes(profile) &&
     elevationFlags.some(name => process.env['EXPO_PUBLIC_PROMISES_'+name] === 'true') &&

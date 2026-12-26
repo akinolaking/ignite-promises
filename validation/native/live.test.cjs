@@ -470,3 +470,73 @@ test('a newer valid invitation replaces the startup code without reopening the o
   assert.equal(app.field(),'EF9012');
   assert.deepEqual(app.alerts,[]);
 });
+
+test('gated native gathering shares an arbitrary licensed edition only after private admission; host and co-host roles remain enforced',{timeout:45000},async t=>{
+  const db=new PGlite();t.after(()=>db.close());
+  for(const name of ['schema','live','production','live-audio'])await db.exec(readFileSync(path.resolve(__dirname,'../../db',name+'.sql'),'utf8'));
+  const env={PROMISES_GATHERINGS_V2:'true'};
+  const config={EXPO_PUBLIC_BUILD_CHANNEL:'testing',EXPO_PUBLIC_API_URL:'https://ignite-promises-testing.vercel.app',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_GATHERINGS_V2:'true'};
+  const hostAPI=backend(db,{adFree:true,env,allowErrors:true});
+  const helperAPI=backend(db,{userId:'helper',env,allowErrors:true});
+  const capture={permission:async()=>({granted:true}),started:0,stopped:0};
+  const host=await mount(t,{signedIn:true,respond:hostAPI.respond,environment:config,audioCapture:capture});
+  await host.tap('Go live');await host.tap('Host a session');
+  const fill=(app,label,value)=>act(async()=>app.root.findAllByType('TextInput').find(node=>node.props.accessibilityLabel===label).props.onChangeText(value));
+  await fill(host,'Session name','Private Scripture gathering');
+  await host.tap('Require pass and approval');
+  await fill(host,'Search Bible passage or reference','John 3:16-18');
+  await host.tap('Search Scripture');
+  await host.tap('Choose John 3:16–18');
+  host.has('Berean Standard Bible');
+  await host.tap('Start session');
+  const room=hostAPI.room();
+  assert.equal(room.moodId,'scripture:BSB:JHN:3:16:18');
+  assert.equal(room.passage.edition,'BSB');
+  host.has('John 3:16–18');
+  await host.tap('Present Scripture and QR code');
+  assert.ok(host.root.findAllByProps({accessibilityLabel:'Scan this code to join'}).length>0);
+  assert.ok(host.root.findAllByProps({presentationStyle:'fullScreen'}).length>0);
+  await host.tap('Close presentation');
+  const pass=host.calls.find(call=>call.body?.action==='create').body.pass;
+  await host.tap('Manage gathering');
+  host.has('Audio studio');
+  await host.tap('Check microphone privately');
+  assert.equal(capture.started,1);
+  assert.ok(!host.calls.some(call=>call.body?.action==='openRelay'));
+  await act(async()=>capture.onBuffer({data:new Int16Array(4800).fill(1000).buffer,sampleRate:48000,channels:1}));
+  const voice=host.root.findAllByProps({accessibilityRole:'progressbar'}).find(node=>node.props.accessibilityLabel==='Voice audio level');
+  assert.ok(voice.props.accessibilityValue.now>0);
+  await host.tap('Stop private check');
+  assert.ok(capture.stopped>=1);
+
+  const guest=await mount(t,{signedIn:true,respond:helperAPI.respond,environment:config,platform:'android'});
+  await guest.tap('Go live');await guest.input(room.code);await guest.tap('Join session');
+  assert.ok(!guest.screen().includes('John 3:16–18'),'unadmitted guest cannot see passage');
+  await guest.input(pass);await guest.tap('Request entry');
+  await host.tap('Refresh guest list');
+  const admit=host.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(label=>label.children.join('').startsWith('Admit guest')));
+  assert.ok(admit);await act(async()=>admit.props.onPress());
+  await guest.setAppState('background');await guest.setAppState('active');
+  guest.has('John 3:16–18');guest.has('Berean Standard Bible');
+
+  // Authorize this guest as co-host. A different edition is retrieved on the
+  // server and then broadcast to guests, not supplied as untrusted text.
+  await host.tap('Refresh guest list');
+  const attendee=host.root.findAllByType('Pressable').find(node=>node.props.accessibilityRole==='checkbox'&&node.findAllByType('Text').some(label=>label.children.join('').startsWith('Guest ')));
+  assert.ok(attendee);await act(async()=>attendee.props.onPress());
+  await host.tap('Allow updates to the reading and caption');await host.tap('Create co-host code');
+  const invitation=host.calls.find(call=>call.body?.action==='delegate').body.token;
+  await guest.tap('Co-host access');await fill(guest,'Co-host invitation code',invitation);await guest.tap('Accept and enter');
+  await guest.tap('Present Scripture and QR code');
+  assert.ok(guest.root.findAllByProps({accessibilityLabel:'Scan this code to join'}).length>0);
+  await guest.tap('Close presentation');
+  await guest.tap('LSV · Literal');
+  await fill(guest,'Search Bible passage or reference','Genesis 1:1');await guest.tap('Search Scripture');await guest.tap('Choose Genesis 1:1');
+  await guest.tap('Share with everyone');
+  guest.has('Genesis 1:1');guest.has('Literal Standard Version');
+  const cue=guest.calls.filter(call=>call.body?.action==='cue').at(-1);
+  assert.equal(cue.body.moodId,'scripture:LSV:GEN:1:1:1');assert.ok(!('verse'in cue.body));
+  await host.tap('Refresh guest list');await host.tap('Revoke co-host access');
+  await guest.tap('Refresh co-host controls');assert.ok(!guest.screen().includes('Guide the room'));
+  await host.tap('End session');host.has('This session has ended');
+});

@@ -6,16 +6,48 @@ import {Button,Copy,Studio} from './Controls';
 import {formatTime,message,newKey,newPass,type Command,type Room,type Role,type RequestLive} from './session';
 import s from './console.module.css';
 
-export function Passage({value,choose}:{value:string;choose:(id:string)=>void}){
-  const reading=moods.find(r=>r.id===value);
+export function Passage({value,choose,shared}:{value:string;choose:(id:string)=>void;shared?:Room['passage']}){
+  const [draft,setDraft]=useState<Room['passage']>();
+  const [edition,setEdition]=useState('BSB'),[query,setQuery]=useState('');
+  const [results,setResults]=useState<NonNullable<Room['passage']>[]>([]),[searching,setSearching]=useState(false),[searchNotice,setSearchNotice]=useState('');
+  const custom=shared?.id===value?shared:draft?.id===value?draft:undefined;
+  const reading=custom??moods.find(r=>r.id===value);
+  const customOptions=[shared,draft].filter((row,index,arr)=>row&&arr.findIndex(x=>x?.id===row.id)===index) as NonNullable<Room['passage']>[];
+  const enabled=process.env.NEXT_PUBLIC_PROMISES_GATHERINGS_V2==='true';
+  async function searchPassages(){
+    if(searching||query.trim().length<2)return;
+    setSearching(true);setSearchNotice('');
+    try{
+      const {gatheringPassageSearch}=await import('../../../modules/scripture/gathering.mjs');
+      const rows=gatheringPassageSearch(query,edition);
+      setResults(rows as NonNullable<Room['passage']>[]);if(!rows.length)setSearchNotice('No passages found.');
+    }catch{setSearchNotice('Scripture search unavailable. Try again.');}
+    finally{setSearching(false);}
+  }
   return <>
     <label>Scripture
       <select className={s.field} value={value} onChange={e=>choose(e.target.value)}>
         <option value="">No passage</option>
+        {customOptions.map(row=><option key={row.id} value={row.id}>{row.ref} · {row.version}</option>)}
         {moods.map(row=><option key={row.id} value={row.id}>{row.ref}</option>)}
       </select>
     </label>
-    {reading&&<blockquote className={s.verse}>{reading.verse}<footer>{reading.ref} · WEB</footer></blockquote>}
+    {enabled&&<details className={s.detail}>
+      <summary>Find any passage</summary>
+      <div className="space-y-3">
+        <label>Shareable translation<select className={s.field} value={edition} onChange={e=>{setEdition(e.target.value);setResults([]);}}>
+          <option value="BSB">BSB · Balanced</option><option value="WEB">WEB · Formal</option>
+          <option value="LSV">LSV · Literal</option><option value="FBV">FBV · Meaning-focused</option>
+        </select></label>
+        <label>Verse reference or word<input className={s.field} value={query} maxLength={120} placeholder="John 3:16–18" onChange={e=>setQuery(e.target.value)}/></label>
+        <Button disabled={searching||query.trim().length<2} onClick={()=>void searchPassages()}>{searching?'Searching…':'Search Scripture'}</Button>
+        <p role="status" className={s.caption}>{searchNotice}</p>
+        {results.map(row=><Button key={row.id} onClick={()=>{setDraft(row);choose(row.id);}}>{row.ref}</Button>)}
+        <p className={s.caption}>Only independently redistributable Scripture editions are listed for gathering presentation.</p>
+      </div>
+    </details>}
+    {reading&&<blockquote className={s.verse}>{reading.verse}<footer>{reading.ref} · {custom?.version||'WEB'}
+      {custom&&<small className="block">{custom.attribution}</small>}</footer></blockquote>}
   </>;
 }
 
@@ -176,7 +208,7 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
     setMood(room.moodId||'');
     setCaption(room.caption||'');
   },[room.moodId,room.caption]);
-  const verse=moods.find(r=>r.id===room.moodId);
+  const verse=room.passage??moods.find(r=>r.id===room.moodId);
   const exit=()=>{if(!host||window.confirm('Leave the Console? Audio from this browser will stop. The gathering stays open.'))leave()};
   return <>
     <div className={s.between}>
@@ -204,13 +236,13 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
             <h2><BookOpen/>Shared with guests</h2>
             <Button onClick={()=>dialog.current?.showModal()} aria-label="Show presentation" tone="ghost"><Maximize2/></Button>
           </div>
-          {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · WEB</footer></blockquote>}
+          {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · {room.passage?.version||'WEB'}{room.passage?.attribution&&<small className="block">{room.passage.attribution}</small>}</footer></blockquote>}
           {room.caption&&<p className="mt-3 break-words">{room.caption}</p>}
           {!verse&&!room.caption&&<p className={s.caption}>No passage or message is showing.</p>}
           {(host||role.mayCue)&&<details className={s.detail}>
             <summary>Change what guests see</summary>
             <fieldset className="space-y-3" disabled={busy}>
-              <Passage value={moodId} choose={setMood}/>
+              <Passage value={moodId} choose={setMood} shared={room.passage}/>
               <label>Message<input className={s.field} value={caption} maxLength={240} onChange={e=>setCaption(e.target.value)}/></label>
               <div className="flex gap-2">
                 <Button tone="primary" disabled={!moodId&&!caption.trim()} onClick={()=>void act('cue',{moodId:moodId||null,caption:caption.trim()||null})}>Share now</Button>
@@ -246,7 +278,7 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
       <div className="grid items-center gap-8 md:grid-cols-[1fr_38%] p-5">
         <div className="space-y-5">
           <h1>{room.title}</h1>
-          {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · WEB</footer></blockquote>}
+          {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · {room.passage?.version||'WEB'}{room.passage?.attribution&&<small className="block">{room.passage.attribution}</small>}</footer></blockquote>}
           {room.caption&&<p className="break-words">{room.caption}</p>}
           <p>Join in Promises</p>
           <div className={s.code}>{code}</div>

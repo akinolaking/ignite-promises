@@ -24,6 +24,27 @@ export function mediaService({ readings, localMedia, providers, report, policy, 
       if (!chapter) throw new Problem(404, 'Chapter unavailable');
       return chapter;
     },
+    async entitlement(edition,principal){
+      if(!principal?.userId)throw new Problem(401,'Sign in to check Scripture availability');
+      if(edition!=='NKJV')bad('Choose an edition');
+      if(principal.proEnabled!==false||typeof providers.entitlementStatus!=='function')throw new Problem(404,'Edition check unavailable');
+      const result=await providers.entitlementStatus(edition);
+      if(result?.edition!=='NKJV'||typeof result.available!=='boolean')throw new Problem(404,'Edition check unavailable');
+      return {edition:'NKJV',available:result.available};
+    },
+    async online(edition,reference,principal){
+      if(!principal?.userId)throw new Problem(401,'Sign in to read Scripture');
+      if(edition!=='NKJV'||typeof reference!=='string'||reference.length>12||!(/^[A-Z0-9]{3}\.[1-9]\d{0,2}\.[1-9]\d{0,2}$/).test(reference))bad('Choose an edition and verse reference');
+      // This endpoint is intended exclusively for the approved free app.
+      if(principal.proEnabled!==false||typeof providers.licensedPassage!=='function')throw new Problem(404,'Edition unavailable');
+      if(policy){let allowed;try{allowed=await policy();}catch{}if(allowed?.scripture!==true)throw new Problem(404,'Edition unavailable');}
+      const result=await available(()=>providers.licensedPassage(edition,reference),['version','reference','id','verse','attribution']);
+      if(result.outcome!=='ok')throw new Problem(404,'Edition unavailable');
+      // Never relay an unexpected edition or provider-injected permissions.
+      const {version,id,reference:ref,verse,attribution}=result.data;
+      if(version!==edition||id!==reference)throw new Problem(404,'Edition unavailable');
+      return {version,id,reference:ref,verse,attribution,offline:false,shareAllowed:false,presentationAllowed:false};
+    },
     async resolve(key) {
       const reading = readings.find(row => row.key === key);
       if (!reading) bad('Choose a known theme');

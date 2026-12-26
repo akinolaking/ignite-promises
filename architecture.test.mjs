@@ -12,7 +12,7 @@ const files = (dir, recursive = true) => readdirSync(new URL(dir + '/', root), {
 const code = file => /\.[cm]?[jt]sx?$/.test(file) && !file.includes('.test.');
 const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations', 'today','notifications'];
 const shared = ['recommendations', 'checkin', 'cards', 'journey', 'live'].map(name => `modules/${name}/index.mjs`);
-const serverShared=['modules/today/index.mjs'];
+const serverShared=['modules/today/index.mjs','modules/scripture/index.mjs','modules/scripture/gathering.mjs'];
 const server = domains.map(name => `server/modules/${name}/index.mjs`);
 const browser = ['identity', 'live', 'voice', 'billing', 'journal', 'listen', 'welcome', 'partners'].map(name => `web/${name}/index.mjs`);
 browser.push('web/prayer.mjs','web/operations.mjs','web/operations-ministry.mjs','web/operations-cockpit.mjs');
@@ -66,6 +66,7 @@ function allowed(file, target) {
     return target === errors || (file === dir + 'index.mjs' && ([...shared,...serverShared].includes(target) || target.startsWith(dir)));
   }
   if (shared.includes(target)) return true;
+  if (file.startsWith('mobile/') && ['modules/scripture/index.mjs','modules/scripture/webu/index.mjs','modules/scripture/gathering.mjs'].includes(target)) return true;
   if (file.startsWith('modules/')) return target.startsWith(file.split('/').slice(0, 2).join('/') + '/');
   if (file.startsWith('mobile/')) return target.startsWith('mobile/');
   if (file === 'sw.js') return target === 'web/assets.mjs';

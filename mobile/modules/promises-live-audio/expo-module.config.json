@@ -1,0 +1,1 @@
+{"platforms":["apple","android"],"apple":{"modules":["PromisesLiveAudioModule"]},"android":{"modules":["expo.modules.promisesliveaudio.PromisesLiveAudioModule"]}}
