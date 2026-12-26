@@ -88,6 +88,7 @@ test('Check-in licensed online display does not persist protected text; explicit
  await app.tap('Back');
  await app.tap('Change translation');await app.tap('LSV');
  assert.doesNotMatch(app.screen(),new RegExp(sample));
+ assert.doesNotMatch(app.screen(),/Covenant Press|CC BY-SA|creativecommons.org/i);
  await app.tap('Read full chapter');
  app.has('LSV');
  await app.tap('Back');
@@ -102,6 +103,7 @@ test('Unlicensed online Scripture response is not fetched or activated; decision
  });
  const app=await mount(t,{signedIn:true,environment:{...environment,EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true',EXPO_PUBLIC_PROMISES_DECISION_V3:'true',EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3:'true',EXPO_PUBLIC_PROMISES_PRAYER_JOURNEY_V2:'true'},respond:base});
  await app.tap('Worried');await app.tap('Open my Promise');app.has('BSB');
+ assert.doesNotMatch(app.screen(),/Public domain|berean.bible/i);
  assert.ok(app.calls.some(c=>c.url.includes('edition=NKJV&access=1')));
  assert.ok(!app.calls.some(c=>c.url.includes('edition=NKJV&passage=')));
  await app.tap('Continue to prayer');await app.tap('Give my life to Christ');

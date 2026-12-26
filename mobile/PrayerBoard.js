@@ -18,7 +18,7 @@ function Field({label,value,onChangeText,maxLength=800,multiline=true}){return <
 function Toggle({label,value,onChange}){return <View style={s.row}><Text style={[s.label,{flex:1}]}>{label}</Text><Switch accessibilityLabel={label} value={value} onValueChange={onChange}/></View>;}
 function Scripture({id,open}){const verse=gatheringPassage(id);const [expanded,setExpanded]=useState(false);
  return <View style={s.panel}><Pressable accessibilityRole="button" accessibilityLabel={'Read '+(verse?.ref||id)} onPress={()=>setExpanded(!expanded)}><Text style={s.link}>{verse?.ref||id} · {verse?.edition||'Edition unavailable'}</Text></Pressable>
- {expanded&&<>{verse?<><Text selectable style={s.body}>{verse.verse}</Text><Note>{verse.attribution}</Note>{open&&<Button label="Open Bible reader" quiet onPress={()=>open(id)}/>}</>:<Note>Reference saved; this edition is not available on this device.</Note>}</>}</View>;
+ {expanded&&<>{verse?<><Text selectable style={s.body}>{verse.verse}</Text>{open&&<Button label="Open Bible reader" quiet onPress={()=>open(id)}/>}</>:<Note>Reference saved; this edition is not available on this device.</Note>}</>}</View>;
 }
 const validBoard=x=>x&&Array.isArray(x.requests)&&typeof x.canRespond==='boolean';
 const validList=x=>x&&Array.isArray(x.board)&&Array.isArray(x.replies);

@@ -14,10 +14,10 @@ const field=async(app,label,value)=>act(async()=>{
 const toggle=async(app,label)=>act(async()=>{
  const n=app.root.findAllByType('Switch').find(n=>n.props.accessibilityLabel===label);assert.ok(n,label);n.props.onValueChange(true);
 });
-function backend(){
+function backend(edition){
  let requests=[],backup=null;
  function respond({url,method,body,headers}){
-  if(url.startsWith('/v1/me'))return Response.json({adFree:true,access:'included',proEnabled:false,sync:true,history:[],profile:{name:'Ada',age:35,gender:'undisclosed'},journalLimit:2000});
+  if(url.startsWith('/v1/me'))return Response.json({adFree:true,access:'included',proEnabled:false,sync:true,history:[],profile:{name:'Ada',age:35,gender:'undisclosed',...(edition?{scriptureEdition:edition}:{})},journalLimit:2000});
   if(url==='/v1/operations')return Response.json({version,consent:{version,training:false},requests:[],ministers:[]});
   if(url.startsWith('/v1/today')||url.startsWith('/v1/media'))return Response.json({}, {status:503});
   if(url==='/v1/partners')return Response.json({links:[]});
@@ -37,7 +37,7 @@ function backend(){
   if(body.action==='decisionDelete'){backup=null;return Response.json({saved:true});}
   throw Error('unexpected action '+body.action);
  }
- return {respond,deliver(){requests[0].status='approved';requests[0].replies=[{id:randomUUID(),prayer:'May you know peace.',refs:[ref],finishedAt:null,linkedId:null}];},requests:()=>requests};
+ return {respond,deliver(){requests[0].status='approved';requests[0].replies=[{id:randomUUID(),prayer:'May you know peace.',refs:[ref,'scripture:LSV:ROM:15:13:13'],finishedAt:null,linkedId:null}];},requests:()=>requests};
 }
 test('actual mobile Prayer journey routes to anonymous composer, explicit consent, receipt, received Scripture, finish/link and private answered undo',async t=>{
  const data=backend(),app=await mount(t,{signedIn:true,environment:flags,respond:data.respond,confirm:false});
@@ -50,7 +50,9 @@ test('actual mobile Prayer journey routes to anonymous composer, explicit consen
  await app.chooseAlert('Send');app.has('Pending review');assert.equal(app.calls.filter(c=>c.body?.action==='submit').length,1);
  data.deliver();await app.setAppState('background');await app.setAppState('active');
  app.has('May you know peace.');
- await app.tap('Read John 3:16–17');app.has('For God so loved the world');
+ await app.tap('Read John 3:16–17');app.has('For God so loved the world');app.has('John 3:16–17 · BSB');
+ await app.tap('Read Romans 15:13');app.has('Romans 15:13 · LSV');
+ assert.doesNotMatch(app.screen(),/Public domain|Covenant Press|CC BY-SA|creativecommons.org/i);
  await app.tap('Finish prayer');app.has('Save your prayer');
  await field(app,'Your private note (optional)','Private reflection');
  await app.tap('Save to Prayer journey');app.has('Saved to Prayer journey');
@@ -62,16 +64,18 @@ test('actual mobile Prayer journey routes to anonymous composer, explicit consen
  await app.changeIdentity('another');assert.doesNotMatch(app.screen(),/Private reflection/);
 });
 test('first decision persists locally without automatic backup; established believer path never rewrites date',async t=>{
- const data=backend(),app=await mount(t,{signedIn:true,environment:flags,respond:data.respond,confirm:false});
+ const data=backend('LSV'),app=await mount(t,{signedIn:true,environment:flags,respond:data.respond,confirm:false});
  await app.tap('you');await app.tap('Account settings');await app.tap('Give my life to Christ');
- await app.tap('I want to give my life to Christ');app.has('John 1:35–42');
+ await app.tap('I want to give my life to Christ');app.has('John 1:35–42 · LSV');
+ assert.doesNotMatch(app.screen(),/Covenant Press|CC BY-SA|creativecommons.org/i);
  await app.tap('I’ve decided to follow Jesus');
  await field(app,'Decision date YYYY-MM-DD','2020-06-01');
  await app.tap('Save my private milestone');app.has('2020-06-01');
  assert.ok([...app.stored.values()].some(x=>x?.includes?.('2020-06-01')));
  assert.equal(app.calls.filter(c=>c.body?.action==='decisionSave').length,0);
  await app.tap('Close');await app.tap('Give my life to Christ');app.has('2020-06-01');
- await app.tap('I’ve already given my life to Christ');app.has('Your private decision date has not changed.');
+ await app.tap('I’ve already given my life to Christ');app.has('Your private decision date has not changed.');app.has('John 10:27–29 · LSV');
+ assert.doesNotMatch(app.screen(),/Covenant Press|CC BY-SA|creativecommons.org/i);
  assert.equal(app.calls.filter(c=>c.body?.action==='decisionSave').length,0);
 });
 

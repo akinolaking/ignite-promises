@@ -1015,7 +1015,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         </View>}</>}
         <Btn text={why?'Hide explanation':'Why this passage?'} flat press={()=>setWhy(!why)}/>
         {why&&<Text style={s.note}>{readingReason(media)}</Text>}
-        <Text style={s.note}>{onlineReading?.attribution||media.attribution}</Text>
+        {!!onlineReading&&<Text style={s.note}>{onlineReading.attribution}</Text>}
         {!!onlineReading&&<Text style={s.note}>Your Journey will save the {media.version} offline edition.</Text>}
         <Btn text="Continue to prayer" press={()=>{setReadingStep('prayer');scroll.current?.scrollTo({y:0,animated:!display.still});}}/>
       </>:<>
@@ -1058,7 +1058,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         }} disabled={busy}/>
         {disconnected?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
-        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}<Text style={s.note}>{media.attribution}</Text></>}
+        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}{['NKJV','WEBUS'].includes(media.version)&&<Text style={s.note}>{media.attribution}</Text>}</>}
         {experienceV3&&<><Text style={s.note}>Prayer · 2 of 3</Text><Btn text="Back to Scripture" flat press={()=>setReadingStep('scripture')}/></>}
         <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>{day===today?'A prayer for today':'A prayer for this moment'}</Text>
         {!experienceV3&&<Text style={s.note}>{media.prayerSource}</Text>}

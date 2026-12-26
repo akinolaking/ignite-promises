@@ -13,7 +13,7 @@ export async function eraseDecision(store,user){await store.deleteItemAsync(keyF
 const Note=({children})=><Text style={s.note}>{children}</Text>;
 const Title=({children})=><Text accessibilityRole="header" style={s.title}>{children}</Text>;
 function Button({label,onPress,quiet=false,disabled=false}){return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,quiet&&s.secondary,disabled&&{opacity:.5}]}><Text style={[s.buttonText,quiet&&{color:blue}]}>{label}</Text></Pressable>;}
-function Reading({edition,book,chapter,start,end}){const selected=passage(edition,{book,chapter,start,end});const ref=selected||passage('WEB',{book,chapter,start,end});return ref?<View style={s.panel}><Text style={s.label}>{ref.reference} · {ref.edition}</Text><Text selectable style={s.body}>{ref.text}</Text><Note>{ref.attribution}</Note></View>:<Note>This passage is unavailable in the installed edition.</Note>;}
+function Reading({edition,book,chapter,start,end}){const selected=passage(edition,{book,chapter,start,end});const ref=selected||passage('WEB',{book,chapter,start,end});return ref?<View style={s.panel}><Text style={s.label}>{ref.reference} · {ref.edition}</Text><Text selectable style={s.body}>{ref.text}</Text></View>:<Note>This passage is unavailable in the installed edition.</Note>;}
 const encouragement=[['JHN',10,27,29],['ROM',8,38,39],['1JN',5,11,13],['JHN',13,34,35],['MAT',28,19,20]];
 export function FaithDecision({account,offline,go,edition=defaultEdition,model,age,onClose}){
  const uid=account.userId,credential=!!uid&&!account.paused&&!account.expired;
