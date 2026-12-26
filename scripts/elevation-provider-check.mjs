@@ -40,18 +40,21 @@ export async function checkProviders(env=process.env){
   const {jwt}=await clerk.sessions.getToken(session.id,undefined,300);
   requireCheck(typeof jwt==='string'&&jwt.length>30,'development session token');
   const call=async(path,method='GET',body)=>{
-   const response=await fetch(host+path,{method,headers:{authorization:'Bearer '+jwt,origin:host,'x-time-zone':'UTC','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000),redirect:'error'});
+   const response=await fetch(host+path,{method,headers:{authorization:'Bearer '+jwt,'x-time-zone':'UTC','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000),redirect:'error'});
    let data;try{data=await response.json();}catch{}
    return {status:response.status,data};
   };
   stage='staged terms and profile';
   const terms=await call('/v1/operations');
-  requireCheck(terms.status===200&&terms.data?.version,stage);
+  console.log('Elevation QA: native-style authenticated terms HTTP '+terms.status);
+  requireCheck(terms.status===200&&terms.data?.version,'authenticated terms read');
   attemptedApp=true;
   const consent=await call('/v1/operations','POST',{action:'consent',version:terms.data.version,accepted:true,privacy:true,training:false});
-  requireCheck(consent.status===200,stage);
+  console.log('Elevation QA: synthetic consent HTTP '+consent.status);
+  requireCheck(consent.status===200,'synthetic consent write');
   const saved=await call('/v1/me','PUT',{profile:{name:'QA Revised',country:'GB',age:30,gender:'undisclosed'}});
-  requireCheck(saved.status===200&&saved.data?.profile?.name==='QA Revised'&&saved.data?.profile?.country==='GB',stage);
+  console.log('Elevation QA: authenticated profile PUT HTTP '+saved.status);
+  requireCheck(saved.status===200&&saved.data?.profile?.name==='QA Revised'&&saved.data?.profile?.country==='GB','authenticated profile PUT');
   const stored=await clerk.users.getUser(user.id),directory=directoryMember(stored,true);
   requireCheck(stored.firstName==='QA Revised'&&stored.lastName==='Fixture'&&stored.privateMetadata?.promisesCountry==='GB'&&directory.country==='GB'&&directory.name==='QA Revised Fixture','Clerk and Cockpit directory mapping');
   const read=await call('/v1/me');
