@@ -57,6 +57,8 @@ function allowed(file, target) {
   if (file === 'server/app.mjs') return [...server, http, database].includes(target);
   if (file === database) return [driver, errors].includes(target);
   if (file === 'server/modules/identity/providers/clerk.mjs' && target === 'server/shared/transport.mjs') return true;
+  // Exact production identity policy is shared only with the live relay signing adapter and deployment probes.
+  if (file === 'server/modules/live/relay.mjs' && target === 'server/shared/production-binding.mjs') return true;
   if (file === http) return target === errors || target === 'server/shared/transport.mjs';
   if (file === errors || file === driver) return false;
   if (file.startsWith('server/modules/')) {

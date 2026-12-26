@@ -227,17 +227,17 @@ test('phone renewal signal invokes gated handler without treating rotation as co
 
 test('production distributed renewal requires exact production API, production DB/runtime role, live Clerk and deliberate flags',()=>{
   const env={LIVE_RELAY_KEY:'a'.repeat(64),LIVE_PHONE_RELAY_ENABLED:'true',LIVE_RELAY_ENV:'production',
-    VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qFQudtTk',APP_ORIGIN:'https://app.mypromises.xyz',
+    VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qfQudtTk',APP_ORIGIN:'https://app.mypromises.xyz',
     NEON_PROJECT_ID:'wild-poetry-04002777',DATABASE_URL:'postgresql://promises_runtime:fixture@ep-green-recipe-bj64oxqj-pooler.c-2.eu-west-2.aws.neon.tech/neondb',
     CLERK_PUBLISHABLE_KEY:'pk_live_fixture',CLERK_SECRET_KEY:'sk_live_fixture',PROMISES_VERCEL_RELAY_RESUME:'true'};
   assert.equal(createRelay(env).renewPhone,false);
   const enabled={...env,PROMISES_VERCEL_RELAY_PRODUCTION:'true'};
   assert.equal(createRelay(enabled).renewPhone,true);
   const marker={...enabled,VERCEL_PROJECT_ID:undefined,PROMISES_PRODUCTION_PROJECT_BINDING:enabled.VERCEL_PROJECT_ID};
-  assert.equal(createRelay(marker).renewPhone,true);
+  assert.equal(createRelay(marker),null);
   assert.equal(createRelay({...marker,VERCEL_PROJECT_ID:'other'}),null);
   assert.equal(createRelay({...marker,PROMISES_PRODUCTION_PROJECT_BINDING:undefined}),null);
-  assert.equal(createRelay({...marker,DATABASE_URL:'postgresql://promises_runtime:fixture@ep-wrong.neon.tech/neondb'}),null);
+  assert.equal(createRelay({...enabled,DATABASE_URL:'postgresql://promises_runtime:fixture@ep-wrong.neon.tech/neondb'}),null);
   for(const changes of [{VERCEL_PROJECT_ID:'other'},{VERCEL_ENV:'preview'},{NEON_PROJECT_ID:'rough-queen-87958143'},
     {NEON_PROJECT_ID:''},{DATABASE_URL:'postgresql://admin:fixture@fixture.neon.tech/app'},
     {APP_ORIGIN:'https://ignite-promises-testing.vercel.app'},{CLERK_SECRET_KEY:'sk_test_fixture'},
