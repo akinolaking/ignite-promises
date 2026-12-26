@@ -1095,7 +1095,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           <Pressable accessibilityRole="button" style={s.prayerSmall} onPress={()=>go('prayerWallpaper')}><Feather name="image" size={17} color={blue}/><Text style={s.smallBlue}>Wallpaper</Text></Pressable>
         </View>
         {hearing&&miniPlayer}
-        <Pressable accessibilityRole="button" style={s.finishPrayer} onPress={()=>go('reflection')} disabled={busy}><Text style={[s.bold,{color:'white',textAlign:'center'}]}>Finish prayer</Text></Pressable>
+
         {prayerEditor()}{prayerMenu()}
       </>:experienceV3&&readingStep==='scripture'?<>
          {refinementV4?<View style={s.promiseFeeling}><Feather name="heart" size={32} color={blue}/><Text style={[s.bold,{textAlign:'center',color:blue}]}>{feelingNames({context:media},moodName)}</Text></View>:<View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>}
@@ -1448,6 +1448,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           {!!saveError&&<><Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>
             <Btn text="Refresh saved Journey" light press={reloadJourney} disabled={busy}/></>}
         </ScrollView>
+        {refinementV4&&page==='reading'&&readingStep==='prayer'&&<View style={s.prayerFooter}><Pressable accessibilityRole="button" style={s.finishPrayer} onPress={()=>go('reflection')} disabled={busy}><Text style={[s.bold,{color:'white',textAlign:'center'}]}>Finish prayer</Text></Pressable></View>}
         {choosing&&<View style={s.bottomAction}>
           <Btn text={experienceV3?'Review my feelings':page==='check'?'Continue':'See my Promise'} disabled={!choices.length||busy}
             press={()=>experienceV3?go('check'):show(choices[0])}/>
@@ -1557,16 +1558,17 @@ function Connecting({retry}){
   </View>;
 }
 const s=StyleSheet.create({
-  promiseCard:{backgroundColor:'#4141DA',borderRadius:24,padding:22,gap:20},
+  promiseCard:{backgroundColor:'#4141DA',borderRadius:24,padding:18,gap:14},
   promiseMeta:{color:'#F1F1FF',fontFamily:sansFamily,fontSize:13,lineHeight:19},
-  promiseQuote:{color:'white',fontFamily:'Newsreader',fontSize:23,lineHeight:33},
+  promiseQuote:{color:'white',fontFamily:'Newsreader',fontSize:21,lineHeight:30},
   promiseFeeling:{backgroundColor:'#EEF0FF',borderRadius:22,padding:20,minHeight:112,alignItems:'center',justifyContent:'center',gap:10},
-  prayerBody:{flexGrow:1,justifyContent:'center',paddingVertical:18,gap:22},
-  prayerText:{fontFamily:'Newsreader',fontSize:26,lineHeight:38,color:ink,textAlign:'center'},
+  prayerBody:{flexGrow:1,justifyContent:'center',paddingVertical:12,gap:16},
+  prayerText:{fontFamily:'Newsreader',fontSize:23,lineHeight:33,color:ink,textAlign:'center'},
   amen:{fontFamily:'Newsreader',fontSize:23,lineHeight:32,color:'#386A5D',textAlign:'center'},
   prayerSecondary:{flexDirection:'row',flexWrap:'wrap',gap:10},
   prayerSmall:{flexGrow:1,flexBasis:110,minHeight:48,borderWidth:1,borderColor:'#E2E4EE',borderRadius:13,flexDirection:'row',alignItems:'center',justifyContent:'center',padding:10,gap:8},
   smallBlue:{color:blue,fontFamily:sansFamily,fontSize:14,flexShrink:1},
+  prayerFooter:{backgroundColor:surface,paddingHorizontal:20,paddingBottom:10,maxWidth:600,width:'100%',alignSelf:'center'},
   finishPrayer:{backgroundColor:ink,padding:15,borderRadius:16,minHeight:53,justifyContent:'center',alignItems:'center',marginTop:6},
   prayerInput:{minHeight:180,fontSize:18,lineHeight:28,backgroundColor:'white',borderColor:'#E2E4EE'},
   optionRow:{minHeight:48,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:12,borderBottomColor:'#E2E4EE',borderBottomWidth:1},
