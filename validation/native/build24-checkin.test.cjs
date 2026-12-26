@@ -57,3 +57,16 @@ test('Build24 report path retains originating reading and never writes when the 
  await app.tap('Back');app.has('Finish prayer');assert.equal(writes.length,0);
  assert.equal(app.calls.filter(x=>x.body?.action==='report').length,0);
 });
+test('all twelve original Figma feeling paths retain their exact selected feeling and save only on request',async t=>{
+ const {moods}=require('../../modules/recommendations/index.mjs');
+ assert.equal(moods.length,12);
+ for (const mood of moods) await t.test(mood.label,async tt=>{
+  const {writes,respond}=fixture(),app=await mount(tt,{signedIn:true,environment:env,respond,confirm:false,width:320,fontScale:1.5});
+  await app.tap('Check in');await app.tap('Choose feelings');await app.tap(mood.label);
+  await app.tap('Review my feelings');app.has(mood.label);assert.doesNotMatch(app.screen(),/will guide your reading/);
+  await app.tap('Open my Promise');await app.tap('Pray');app.has('Today’s promise');app.has('Finish prayer');
+  assert.equal(writes.length,0);await app.tap('Finish prayer');assert.equal(writes.length,0);
+  await app.tap('Skip reflection and save');assert.equal(writes.length,1);
+  assert.equal(writes[0].moodId,mood.id);assert.ok(writes[0].ref);assert.ok(writes[0].context.prayer);
+ });
+});
