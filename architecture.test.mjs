@@ -46,6 +46,11 @@ function dependencies(file) {
       assert.ok(existsSync(new URL(target,root)), `Missing bundled track: ${target}`);
       continue;
     }
+    if (file === 'mobile/artworkAssets.js' && /^mobile\/assets\/promises-artwork\/[a-z0-9-]+\.png$/.test(target)) {
+      assert.ok(existsSync(new URL(target,root)), `Missing bundled artwork: ${target}`);
+      assert.equal(readFileSync(new URL(target,root)).subarray(0,8).toString('hex'),'89504e470d0a1a0a',target);
+      continue;
+    }
     assert.ok(sources.has(target), `Unresolved or untracked dependency: ${file} → ${target}`);
     result.push(target);
   }

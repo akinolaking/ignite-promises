@@ -240,7 +240,7 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
           </div>
           {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · {room.passage?.version||'WEB'}{room.passage?.attribution&&<small className="block">{room.passage.attribution}</small>}</footer></blockquote>}
           {room.caption&&<p className="mt-3 break-words">{room.caption}</p>}
-          {!verse&&!room.caption&&<p className={s.caption}>No passage or message is showing.</p>
+          {!verse&&!room.caption&&<p className={s.caption}>No passage or message is showing.</p>}
           {(host||role.mayCue)&&<details className={s.detail}>
             <summary>Change what guests see</summary>
             <fieldset className="space-y-3" disabled={busy}>
