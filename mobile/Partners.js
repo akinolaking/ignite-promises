@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React,{useEffect,useState,useRef} from 'react';
 import {Alert,AppState,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -5,6 +6,7 @@ import {SvgXml} from 'react-native-svg';
 import Feather from './ScreenIcon';
 import {birds,away,feeling,letter} from './careArt.mjs';
 import {publicPage} from './release.mjs';
+import {MoodFace} from './Feelings';
 
 const path='/api/partners';
 const when=value=>new Date(value).toLocaleString();
@@ -23,7 +25,7 @@ function Initial({name}) {
 function SharePreview({media,partner}) {
   return <>
     <View style={s.preview}>
-      <SvgXml xml={feeling} width={112} height={113}/>
+      {artworkEnabled&&media.id?<MoodFace id={media.id} size={112}/>:<SvgXml xml={feeling} width={112} height={113}/>}
       <Text style={s.title}>{media.label}</Text>
       <Text style={s.note}>Your latest check-in</Text>
     </View>
@@ -238,7 +240,7 @@ export function Partners({account,media,onSkip}) {
         {!owner.pending&&<Action label="Block partner" soft onPress={()=>block(owner)}/>}
         <Action label={owner.pending?'Cancel invitation':owner.unverified?'Revoke invitation':'End partnership'} soft onPress={()=>end(owner)}/>
       </View>:prefix?<><View style={s.horizon} accessible={false}>
-          <SvgXml xml={birds} width="100%" height="100%"/>
+          <Artwork id="prayer-care" style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<SvgXml xml={birds} width="100%" height="100%"/>}/>
         </View>
         <Text accessibilityRole="header" style={s.title}>Invite someone you trust</Text>
         <Text style={s.body}>They’ll receive a private link that works once and expires after 24 hours.</Text>

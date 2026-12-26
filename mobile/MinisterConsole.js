@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -255,6 +256,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
   return <View style={s.content} accessibilityState={{busy}}>
     {busy&&<ActivityIndicator color={iris} accessibilityLabel="Checking ministry access"/>}
     {!!receipt&&<>
+      {artworkEnabled&&receipt===receipts.apply&&<Artwork id="ministry-application" style={{width:94,height:94,alignSelf:"center",borderRadius:18}}/>}
       <Text style={s.body} accessibilityLiveRegion="polite">{receipt}</Text>
       <Button label="Back to account settings" quiet disabled={busy} onPress={back}/>
     </>}
@@ -280,7 +282,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
     </>}
     {view==='inbox'&&!invitation&&!applicationOnly&&<>
       <Text accessibilityRole="header" style={s.title}>Your assignments</Text>
-      {data?.cases?.length===0&&<Text style={s.body}>No requests need a reply.</Text>}
+      {data?.cases?.length===0&&<>{artworkEnabled&&!busy&&!status&&<Artwork id="ops-care-inbox" style={{width:92,height:92,borderRadius:18,alignSelf:"center"}}/>}<Text style={s.body}>No requests need a reply.</Text></>}
       {data?.cases?.map(row=><Pressable key={row.id} accessibilityRole="button" disabled={busy} style={s.panel}
         onPress={()=>{setCaseId(row.id);setReply('');setStatus('');setView('case');}}>
         <Text style={s.label}>{'Request '+row.id.slice(0,8).toUpperCase()}</Text>

@@ -401,3 +401,18 @@ test('each saved passage reopens a stable queue within 15 minutes and the full c
   }
   assert.deepEqual(found,new Set(originals.map(t=>t.key)));
 });
+
+test('artwork-enabled private worship player keeps explicit playback, matching bundled cover and Scripture entry',async t=>{
+  const app=await mountMember(t,{environment:{...release,EXPO_PUBLIC_PROMISES_ARTWORK_V5:'true'},platform:'android',width:320,height:540,fontScale:1.6});
+  const cover=(id)=>app.root.findAllByType('Image').find(node=>node.props.testID===id)?.props.source?.uri;
+  await app.tap('Music');
+  assert.ok(app.root.findAllByType('Image').some(node=>node.props.testID==='music-track-cover'));
+  await app.tap('Select queued song In the quiet');app.has('In the quiet');
+  assert.equal(cover('music-playing-cover'),'asset://cover-reflection.png');
+  assert.deepEqual(app.deckEvents,[]);
+  await app.tap('Read Psalm 46');app.has('God is our refuge');
+  await app.tap('Pray with this verse');
+  assert.equal(cover('scripture-prayer-art'),'asset://bible-open-book.png');
+  await app.tap('Finish prayer');app.has('God is our refuge');
+  assert.deepEqual(app.deckEvents,[]);assert.deepEqual(app.shares,[]);assert.deepEqual(app.links,[]);
+});

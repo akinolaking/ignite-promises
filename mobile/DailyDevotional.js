@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useEffect,useRef,useState} from 'react';
 import {View,Text,Pressable,ScrollView,StyleSheet,useWindowDimensions,Image,Modal} from 'react-native';
 import {SvgXml} from 'react-native-svg';
@@ -17,7 +18,7 @@ export function TodayCard({feed,open,error}){
   if(refined)return <View style={s.homeRefined}>
     <View style={[s.row,s.wrap]}><Text style={s.heading}>Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={card?'Read Today, '+card.title:'Open Today'} onPress={open} style={[s.hero,s.heroCompact,narrow&&s.heroCompactNarrow]}>
-      <View style={[s.smallArt,narrow&&s.smallArtNarrow]}><SvgXml xml={morning} width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/></View>
+      <View style={[s.smallArt,narrow&&s.smallArtNarrow]}><Artwork id="today-dawn" style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<SvgXml xml={morning} width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/>}/></View>
       <View style={[s.flex,s.heroCompactCopy]}><Text style={s.eyebrow}>{card?.topic||'TODAY'}</Text><Text style={s.title}>{card?.title||(error?'Couldn’t load Today':'A new word each day')}</Text>
         <Text style={s.small}>{card?.reference||(error?'Tap to retry.':'Open today’s reading.')}</Text>
         {!!card&&<Author card={card}/>}<View style={s.row}><Text style={[s.eyebrow,s.flex]}>{error?'TRY AGAIN':'READ TODAY'}</Text><Glyph name="ArrowRight" size={18}/></View>
@@ -28,7 +29,7 @@ export function TodayCard({feed,open,error}){
   return <View style={[s.home,process.env.EXPO_PUBLIC_PROMISES_DASHBOARD_V2==='true'&&{marginBottom:0}]}>
     <View style={s.row}><Text style={s.heading}>Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={card?'Read Today, '+card.title:'Open Today'} onPress={open} style={s.hero}>
-      <View style={s.art}><SvgXml xml={morning} width="100%" height="100%"/></View>
+      <View style={s.art}><Artwork id="today-dawn" style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<SvgXml xml={morning} width="100%" height="100%"/>}/></View>
       <View style={s.heroCopy}><Text style={s.eyebrow}>{card?.topic||'TODAY'}</Text><Text style={s.title}>{card?.title||(error?'Couldn’t load today':'A new word each day')}</Text>
         <Text style={s.small}>{card?.reference||(error?'Tap to try again.':'Tap to check for today’s reading.')}</Text>
         {!!card&&<><Author card={card}/><View style={s.row}><Text style={[s.eyebrow,s.flex]}>READ TODAY</Text><Glyph name="ArrowRight" size={20}/></View></>}
@@ -47,7 +48,7 @@ export function SavedToday({feed,open,filter,setFilter,refined=false}){
     {feed&&<View accessibilityRole="tablist" style={[s.journalSegments,compact&&{flexDirection:'column'}]}>{[['personal','Personal'],['today','From Today']].map(([k,label])=>
       <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected:k===filter}} onPress={()=>setFilter(k)} style={[s.journalTab,k===filter&&s.journalTabSelected]}><Text style={[s.bold,k===filter&&{color:link}]}>{label}</Text></Pressable>)}</View>}
     {filter==='today'&&feed&&(feed.saved?.length?feed.saved.map(card=><Pressable key={card.id} accessibilityRole="button" onPress={()=>open(card)} style={s.savedCard}>
-      <Text style={s.eyebrow}>FROM TODAY · {dateLabel(card.day)}</Text><Text style={s.title}>{card.title}</Text><Text style={s.small}>{card.reference} · {card.contributor}</Text></Pressable>):<View style={s.savedCard}><Text style={s.bold}>No devotionals saved yet</Text><Text style={s.small}>Save a devotional from Today to revisit it here.</Text></View>)}
+      <Text style={s.eyebrow}>FROM TODAY · {dateLabel(card.day)}</Text><Text style={s.title}>{card.title}</Text><Text style={s.small}>{card.reference} · {card.contributor}</Text></Pressable>):<View style={s.savedCard}>{artworkEnabled&&<Artwork id="journey-notebook" style={{width:80,height:80,borderRadius:16,alignSelf:"flex-start"}}/>}<Text style={s.bold}>No devotionals saved yet</Text><Text style={s.small}>Save a devotional from Today to revisit it here.</Text></View>)}
   </View>;
   return <View style={s.saved}>
     <View style={s.row}><Text style={s.heading}>Journal</Text><Text style={s.small}>{feed?.saved?.length||0} from Today</Text></View>
@@ -98,7 +99,7 @@ export function DevotionalReader({feed,snapshot,onClose,onAction,signedIn,onSign
     {card?<><View accessibilityRole="tablist" style={s.tabs}>{['Reflection','Scripture','Prayer'].map((label,i)=><Pressable accessibilityRole="tab" accessibilityState={{selected:i===step}} key={label} onPress={()=>panel(i)} style={[s.tab,i===step&&s.activeTab]}><Text style={[s.bold,i===step&&{color:blue}]}>{label}</Text></Pressable>)}</View>
       <ScrollView ref={scroll} key={day} style={s.flex} contentContainerStyle={s.slide}>
         {step===0&&<>
-          <View style={[s.storyArt,refined&&width/fontScale<285&&s.narrowStoryArt]}><SvgXml xml={morning} width="100%" height="100%"/></View>
+          <View style={[s.storyArt,refined&&width/fontScale<285&&s.narrowStoryArt]}><Artwork id="today-dawn" style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<SvgXml xml={morning} width="100%" height="100%"/>}/></View>
           <Text style={s.eyebrow}>{card.topic} · {card.series}</Text><Text accessibilityRole="header" style={[s.storyTitle,refined&&width/fontScale<285&&s.narrowStoryTitle]}>{card.title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={'Read full Scripture, '+card.reference} onPress={()=>panel(1)} style={s.scriptureLink}>
             <View style={s.flex}><Text style={s.reference}>{card.reference}</Text><Text style={s.small}>Read full Scripture</Text></View><Glyph name="ArrowRight" size={20} color={link}/>

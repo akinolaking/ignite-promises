@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useEffect,useRef,useState,useCallback} from 'react';
 import {Alert,AppState,Platform,Pressable,StyleSheet,Switch,Text,TextInput,View,Share,useWindowDimensions} from 'react-native';
 import {requireOptionalNativeModule} from 'expo';
@@ -196,12 +197,12 @@ export function SpiritualLinks({go,where='today',busy=false,model,cohesive=false
  if(refined&&where==='today'&&(rhythmFlags.quiet||rhythmFlags.rhythms))return <View style={s.stack}>
   <Heading>{revised?'Make space for God':'Make room for God'}</Heading>
   {rhythmFlags.quiet&&<Pressable accessibilityRole="button" accessibilityLabel="Start Quiet Time" disabled={busy} onPress={()=>go('quietTime')} style={[s.elevationCard,revised&&s.elevationCompact,{backgroundColor:'#E8EBFF'}]}>
-   <View style={[s.elevationIcon,{backgroundColor:'#D6DBFF'}]}><Glyph name="Moon" size={28} color={blue}/></View>
+   <View style={[s.elevationIcon,{backgroundColor:'#D6DBFF'}]}><Artwork id="quiet-window" style={{width:"100%",height:"100%",borderRadius:14}} fallback={<Glyph name="Moon" size={28} color={blue}/>}/></View>
    <View style={s.grow}><Text style={revised?s.elevationTitle:s.heading}>Quiet Time</Text><Note>5–15 min · Scripture and prayer</Note>{!revised&&<View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>Start</Text><Glyph name="ArrowRight" size={15}/></View>}</View>
    {revised&&<Glyph name="ArrowRight" size={18}/>}
   </Pressable>}
   {rhythmFlags.rhythms&&<Pressable accessibilityRole="button" accessibilityLabel="Manage your spiritual rhythm" disabled={busy} onPress={()=>go('rhythms')} style={[s.elevationCard,revised&&s.elevationCompact,{backgroundColor:'#F4F6FA'}]}>
-   <View style={s.elevationIcon}><Glyph name="CalendarDays" size={26} color={blue}/></View>
+   <View style={s.elevationIcon}><Artwork id="spiritual-rhythm" style={{width:"100%",height:"100%",borderRadius:14}} fallback={<Glyph name="CalendarDays" size={26} color={blue}/>}/></View>
    <View style={s.grow}><Text style={revised?s.elevationTitle:s.heading}>Your spiritual rhythm</Text><Note>{upcoming?upcoming.kind+' · '+(revised?new Date(upcoming.at).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):new Date(upcoming.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})):'Set your rhythm'}</Note>{['partial','denied','error'].includes(model?.reminderSnapshot?.status)&&(revised||upcoming)&&<Note>Reminder needs attention</Note>}{!revised&&<View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>{upcoming?'Manage':'Set your rhythm'}</Text><Glyph name="ArrowRight" size={15}/></View>}</View>
    {revised&&<Glyph name="ChevronRight" size={18}/>}
   </Pressable>}
@@ -300,13 +301,13 @@ export function QuietTime({model,passage,onSettings,onDone}){
   const time=progress&&!progress.done?Math.floor(progress.sessionRemaining/60)+':'+String(progress.sessionRemaining%60).padStart(2,'0'):'';
   return <View style={s.stack}>
     {(!revised||!progress)&&<Heading>{revised?'A moment with God':'Make room for God'}</Heading>}
-    {!progress?<>{revised&&<View style={s.quietIntro}><View style={s.quietIcon}><Glyph name="Moon" size={38} color={blue}/></View><Text style={s.quietPrompt}>Slow down and be present.</Text></View>}<Note>{unifiedFlag?'Scripture · Silence · Reflection · Prayer':'Scripture, silence, reflection and prayer at your own pace. There is no score or streak.'}</Note>
+    {!progress?<>{revised&&<View style={s.quietIntro}><View style={s.quietIcon}><Artwork id="quiet-window" style={{width:"100%",height:"100%",borderRadius:20}} fallback={<Glyph name="Moon" size={38} color={blue}/>}/></View><Text style={s.quietPrompt}>Slow down and be present.</Text></View>}<Note>{unifiedFlag?'Scripture · Silence · Reflection · Prayer':'Scripture, silence, reflection and prayer at your own pace. There is no score or streak.'}</Note>
       <View accessibilityLabel="Quiet Time duration" style={[s.wrap,revised&&s.durationChoices]}>{quietMinutes.map(min=><Pressable key={min} accessibilityRole="radio" accessibilityLabel={min+' minutes'} accessibilityState={{checked:min===duration}} onPress={()=>setDuration(min)} style={[s.chip,revised&&s.durationChip,min===duration&&s.selected]}><Text style={s.body}>{min} min</Text></Pressable>)}</View>
       <Action label={unifiedFlag?"Start":"Begin Quiet Time"} onPress={begin}/>{unifiedFlag?<Pressable accessibilityRole="button" accessibilityLabel="Focus settings" onPress={onSettings}><Text style={s.link}>Focus settings</Text></Pressable>:<Action light label="Focus settings" onPress={onSettings}/>}
     </>:<>
       <View style={[s.panel,revised&&s.quietSession]}>
         {revised&&<View style={s.quietSteps} accessibilityLabel={progress.done?'Session completed':'Step '+(progress.step+1)+' of 4'}>{prompts.map(([label],i)=><View key={label} style={[s.quietStep,(progress.done||i<=progress.step)&&s.quietStepActive]}/>)}</View>}
-        <Text style={s.timer} accessibilityLabel={progress.done?'Finished':time+' remaining'}>{progress.done?'Completed':time}</Text>
+        {artworkEnabled&&progress.done&&<Artwork id="quiet-candle" style={{width:84,height:84,borderRadius:18,alignSelf:"center"}}/>}<Text style={s.timer} accessibilityLabel={progress.done?'Finished':time+' remaining'}>{progress.done?'Completed':time}</Text>
         <Heading>{progress.done?'Take this peace with you':prompts[progress.step][0]}</Heading>
         {!progress.done&&<Note>{prompts[progress.step][1]}</Note>}
         {!progress.done&&progress.step===0&&<><Text selectable style={s.verse}>{passage?.verse}</Text><Note>{passage?.ref} · {passage?.version}</Note></>}
@@ -632,7 +633,7 @@ export function PrayerJourney({model,account,offline,onPartners,onPrayerSupport,
             <Text style={s.link}>Search prayers</Text><Glyph name="ChevronRight" size={16}/></Pressable>)}
       </>}
       {tab!=='mine'&&!sharedVisible&&<Note>{offline?'Reconnect to view shared prayers.':'Shared prayers are not yet available.'}</Note>}
-      {tab==='mine'&&!items.length&&<View style={s.emptyPrayer}><Glyph name="BookHeart" color={blue} size={34}/><Text style={s.subheading}>{query.trim()?'No matching prayers':filter==='answered'?'No answered prayers yet':filter==='open'?'No open prayers yet':'No private prayers yet'}</Text>
+      {tab==='mine'&&!items.length&&<View style={s.emptyPrayer}>{artworkEnabled&&!query.trim()&&!model.data.prayers.length?<Artwork id="empty-private-requests" style={{width:80,height:80,borderRadius:18}}/>:<Glyph name="BookHeart" color={blue} size={34}/> }<Text style={s.subheading}>{query.trim()?'No matching prayers':filter==='answered'?'No answered prayers yet':filter==='open'?'No open prayers yet':'No private prayers yet'}</Text>
         <Note>{query.trim()?'Try a different search.':filter==='answered'?'Answered prayers appear here.':'You can write a prayer or request support.'}</Note></View>}
       {tab!=='mine'&&sharedVisible&&!items.length&&<Note>{tab==='outgoing'?'No active shared requests.':'No shared requests right now.'}</Note>}
       {!!visibleItems.length&&<View style={s.groupedRows}>{visibleItems.map((p,i)=>tab==='mine'?<Pressable key={p.id}
@@ -843,7 +844,7 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
           catch{if(viewing.current)setHistoryFailure(true);}finally{if(viewing.current)setLoadingHistory(false);}}}/>}
       {historyFailure&&<Text accessibilityRole="alert" style={s.problem}>Couldn’t load earlier days. Try again when connected.</Text>}</>;
     if(view==='settings')return <JourneyPrivacySettings model={model}/>;
-    if(!summary)return <View style={s.stack}><View style={s.emptyPrayer}><Glyph name="NotebookPen" size={38} color={blue}/><Heading>Your saved moments</Heading>
+    if(!summary)return <View style={s.stack}><View style={s.emptyPrayer}><Artwork id="journey-notebook" style={{width:88,height:88,borderRadius:18}} fallback={<Glyph name="NotebookPen" size={38} color={blue}/>}/><Heading>Your saved moments</Heading>
       <Note>Choose whether to see your private Journey highlights.</Note>
       <Action label="Review Journey privacy settings" onPress={preferences}/>
     </View></View>;
@@ -860,7 +861,7 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
         <Pressable accessibilityRole="button" accessibilityLabel="Journey preferences" onPress={preferences} style={s.iconButton}><Glyph name="Settings" size={21}/></Pressable></View>
       {duration}{cover}
       <View style={s.highlightHero}>{!!summary.feelings.length&&<MoodPair size={62} ids={summary.feelings.slice(0,3).map(item=>item.moodId)}/>}
-        {!summary.feelings.length&&<Glyph name="BookHeart" size={38} color={blue}/>}
+        {!summary.feelings.length&&<Artwork id="journey-notebook" style={{width:78,height:78,borderRadius:18}} fallback={<Glyph name="BookHeart" size={38} color={blue}/>}/>}
         <Text style={s.highlightCount}>{summary.checkins}</Text><Text style={[s.body,s.center]}>{partial?'Loaded check-in days':summary.checkins===1?'Day you checked in':'Days you checked in'}</Text>
         <View style={s.metricRow}>
           <View style={s.metric}><Glyph name="NotebookPen" size={20}/><Text style={s.metricNumber}>{summary.reflections}</Text><Note>Reflections</Note></View>

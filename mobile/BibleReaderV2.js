@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Appearance,Clipboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,Share,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -289,7 +290,7 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
                 {note(editions[recentReading.edition].name+' · '+recentReading.edition)}
               </View><Text accessible={false} style={[s.chevron,{color:t.accent}]}>›</Text>
             </Pressable>}
-            <Text accessibilityRole="header" style={[s.heading,{color:t.text}]}>Browse by book</Text>
+            {artworkEnabled?<View style={s.itemTop}><Text accessibilityRole="header" style={[s.heading,{color:t.text,flex:1}]}>Browse by book</Text><Artwork id="bible-open-book" style={{width:52,height:52,borderRadius:12}}/></View>:<Text accessibilityRole="header" style={[s.heading,{color:t.text}]}>Browse by book</Text>}
             <TextInput accessibilityLabel="Find a Bible book" placeholder="Find a book" placeholderTextColor={t.muted}
               autoCorrect={false} autoCapitalize="none" returnKeyType="search" value={bookQuery} onChangeText={setBookQuery}
               maxLength={40} clearButtonMode="while-editing" style={[s.input,{borderColor:t.line,color:t.text,backgroundColor:t.panel}]}/>
@@ -353,7 +354,7 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
               {library.slice(0,libraryLimit).map(m=>item(m.ref,m))}
               {library.length>libraryLimit&&btn('Show more',()=>setLibraryLimit(n=>n+libraryPageSize),true)}
             </>:<View style={[s.empty,{backgroundColor:t.panel,borderColor:t.line}]}>
-              <Feather name="book-open" color={t.accent} size={28}/>
+              {artworkEnabled&&!data.marks.length&&!bookmarked?<Artwork id="empty-bookmarks" style={{width:88,height:88,borderRadius:16}}/>:<Feather name="book-open" color={t.accent} size={28}/>}
               <Text style={[s.action,{color:t.text,textAlign:'center'}]}>{filterLabels.length||filter!=='all'?'No matching passages':'Keep the words that stay with you'}</Text>
               {note(filterLabels.length?'Try changing your filters.':'Select a verse while reading to save, add a note or mark it.',{textAlign:'center'})}
             </View>}

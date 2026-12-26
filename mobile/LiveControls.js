@@ -3,6 +3,9 @@ import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Glyph} from './Glyph';
+import {SvgXml} from 'react-native-svg';
+import {Artwork} from './artworkAssets';
+import {gatheringCoverId,playerArt} from './playerArt.mjs';
 
 export const blue='#4148E8', ink='#11162B', grey='#60677D', mist='#F1F3F9';
 
@@ -48,6 +51,14 @@ export function RoomSheet({shown,title,close,children}){
       </SafeAreaView>
     </View>
   </Modal>;
+}
+// Covers are decorative, never indicators of attendance or live audio.
+export function RoomCover({room,wide=false,size=62,style,testID='gathering-cover'}){
+  const frame=wide?{width:'100%',aspectRatio:2,borderRadius:18}:{width:size,height:size,borderRadius:12,flexShrink:0};
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={[frame,{overflow:'hidden',backgroundColor:'#0C1433'},style]}>
+    <Artwork id={gatheringCoverId(room)} testID={testID} resizeMode="cover" style={{width:'100%',height:'100%'}}
+      fallback={<SvgXml xml={playerArt.original} width="100%" height="100%"/>}/>
+  </View>;
 }
 export function RoomTile({title,detail,icon='UserRound',selected=false,disabled=false,onPress}){
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress}

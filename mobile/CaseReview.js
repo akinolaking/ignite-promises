@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
@@ -93,7 +94,7 @@ function Queue({rows,name,open}){
       <Text style={s.body}>Needs review</Text>
       <Text style={s.note}>{current.length} assigned</Text>
     </View>
-    {current.length?current.map(item):<Text style={[s.note,s.section]}>No cases need your review.</Text>}
+    {current.length?current.map(item):<>{artworkEnabled&&<Artwork id="ops-prayer-board" style={{width:84,height:84,borderRadius:16,alignSelf:"center"}}/>}<Text style={[s.note,s.section]}>No cases need your review.</Text></>}
     {earlier.length>0&&<>
       <Text style={[s.body,s.section]}>Earlier assignments</Text>
       {earlier.map(item)}

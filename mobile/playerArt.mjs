@@ -6,3 +6,43 @@ export const playerArt = {
   "Promises": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 402 396\" preserveAspectRatio=\"xMidYMid slice\"><defs><linearGradient id=\"sky\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0.000\" stop-color=\"#081335\"/><stop offset=\"0.560\" stop-color=\"#5159a9\"/><stop offset=\"1.000\" stop-color=\"#0c1433\"/></linearGradient></defs><rect width=\"402\" height=\"396\" fill=\"url(#sky)\"/><ellipse cx=\"174\" cy=\"216\" rx=\"82\" ry=\"82\" fill=\"#ffffff\" opacity=\"0.064\"/><ellipse cx=\"174\" cy=\"216\" rx=\"70\" ry=\"70\" fill=\"#ffffff\" opacity=\"0.064\"/><ellipse cx=\"174\" cy=\"216\" rx=\"58\" ry=\"58\" fill=\"#ffffff\" opacity=\"0.064\"/><ellipse cx=\"174\" cy=\"216\" rx=\"46\" ry=\"46\" fill=\"#ffffff\" opacity=\"0.064\"/><ellipse cx=\"174\" cy=\"216\" rx=\"34\" ry=\"34\" fill=\"#ffffff\" opacity=\"0.970\"/><g fill=\"none\" transform=\"translate(0 75)\">\n<g clip-path=\"url(#clip0_82_3672)\">\n<path opacity=\"0.56\" d=\"M0 170C26.6667 158.667 59 165.333 97 190C135 214.667 175.333 219 218 203L330 158L364 165L402 145V318H0V170Z\" fill=\"#B4DBFF\"/>\n<path d=\"M0 187L54 164L106 189L169 208L194 229L299 191L333 198L402 162V318H0V187Z\" fill=\"#5159A9\"/>\n<path opacity=\"0.75\" d=\"M0 180C34.6667 188 71 203 109 225C147 247 187 248.667 229 230L338 194L402 186V318H0V180Z\" fill=\"#182750\"/>\n<path d=\"M0 214C26.6667 202 65.6667 209.334 117 236C168.333 262.667 212.667 272.667 250 266L330 234L390 217L402 209V318H0V214Z\" fill=\"#0C1433\"/>\n<path d=\"M181 135L185 125L188 135L198 139L188 141L185 151L181 141L171 139L181 135ZM81 85L83 80L85 85L90 87L85 89L83 94L81 89L76 87L81 85ZM324 115L326 109L328 115L334 117L328 119L326 125L324 119L318 117L324 115Z\" fill=\"white\"/>\n</g>\n<defs>\n<clipPath id=\"clip0_82_3672\">\n<rect width=\"402\" height=\"318\" fill=\"white\"/>\n</clipPath>\n</defs>\n</g></svg>",
   "original": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 402 330\" preserveAspectRatio=\"xMidYMid slice\"><g transform=\"scale(1.1229050279329609 2.0625)\"><defs><linearGradient id=\"air\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop stop-color=\"#333C91\"/><stop offset=\".56\" stop-color=\"#D998A8\"/><stop offset=\".76\" stop-color=\"#FFD6AD\"/><stop offset=\"1\" stop-color=\"#9677A3\"/></linearGradient><clipPath id=\"d\"><rect width=\"358\" height=\"160\" rx=\"23\"/></clipPath></defs><g clip-path=\"url(#d)\"><rect width=\"358\" height=\"160\" fill=\"url(#air)\"/><circle cx=\"264\" cy=\"82\" r=\"41\" fill=\"#FFE5BE\" opacity=\".17\"/><circle cx=\"264\" cy=\"82\" r=\"29\" fill=\"#FFF3D1\"/><path d=\"M0 71L67 94L140 79L207 99L244 96L265 108L319 88L358 68V115H0Z\" fill=\"#866797\"/><path d=\"M0 112L358 102V160H0Z\" fill=\"#BA91B1\"/><path d=\"M229 108L301 107L266 111L289 113L249 117L282 119L241 124L296 128L229 132L271 136L244 142L278 149L214 156L260 136L216 133L251 127L236 120L268 117L239 113Z\" fill=\"#FFE0BE\"/><path d=\"M0 24Q95 70 139 92L196 109H0ZM358 85L344 89L293 106L358 104Z\" fill=\"#544880\"/><path d=\"M0 59L112 99L83 103L139 122L205 130L144 133L232 160H0ZM358 107L322 117L315 125L284 134L302 135L259 160H358Z\" fill=\"#202B57\"/><path d=\"M0 95L41 103L53 121L86 146L158 160H0ZM358 75L352 103L356 102L348 113L352 113L337 130L347 129L300 160H358Z\" fill=\"#101D43\"/><path fill=\"#FFFFFF\" d=\"M210 23L211 28L216 30L211 31L210 37L208 31L203 30L208 28ZM165 58L166 61L169 62L166 63L165 67L164 63L161 62L164 61Z\"/><path d=\"M261 27l35-11M70 29h1M159 16h1M295 63h2\" stroke=\"#FFF\" opacity=\".62\"/></g></g></svg>"
 };
+
+// Decorative artwork only. Track identity and all audio/source/rights metadata
+// remain authoritative in the existing catalogue and player.
+const songCoverIds=Object.freeze({
+  'Still':'cover-rest','Way Maker':'cover-hope','Promises':'cover-comfort',
+  'Goodness of God':'cover-gratitude',original:'cover-reflection',
+});
+const localCoverIds=Object.freeze({still:'cover-reflection',rise:'cover-joy',rest:'cover-rest'});
+const hymnThemes=['cover-reflection','cover-joy','cover-comfort','cover-gratitude','cover-rest','cover-hope'];
+export function playerCoverId(track) {
+  if(typeof track==='string')return Object.hasOwn(songCoverIds,track)?songCoverIds[track]:'worship-listening';
+  if(!track||typeof track!=='object')return 'worship-listening';
+  if(Object.hasOwn(localCoverIds,track.key))return localCoverIds[track.key];
+  const match=typeof track.key==='string'&&/^hymn-(\d+)$/.exec(track.key);
+  const index=match?Number(match[1]):-1;
+  if(index>=0&&index<33&&track.key==='hymn-'+index)return hymnThemes[index%6];
+  return 'worship-listening';
+}
+
+// Use only the already-visible public room title (there is no persisted room
+// type in the current API). Unknown titles get a neutral gathering cover. No
+// caption, passage, guest ID, user data or actual audio state is inspected.
+export function gatheringCoverId(room,now=Date.now()) {
+  if(!room)return 'gathering-sunset';
+  if(room.ended===true||room.endedAt)return 'room-ended';
+  if(room.scheduled===true||room.waiting===true||room.needsPass===true||room.pendingApproval===true||
+      (room.startsAt&&Date.parse(room.startsAt)>now))return 'room-lobby';
+  const type=room.mode||room.type;
+  const known=['worship','prayer','scripture','conversation'];
+  if(known.includes(type))return 'room-'+type;
+  // A restricted room uses the same neutral active cover for host and
+  // admitted guest rather than using a title withheld from waiting guests.
+  if(room.restricted)return 'gathering-sunset';
+  const title=typeof room.title==='string'?room.title:'';
+  if(/\b(?:bible study|scripture|bible reading)\b/i.test(title))return 'room-scripture';
+  if(/\b(?:worship|praise)\b/i.test(title))return 'room-worship';
+  if(/\b(?:prayer|pray)\b/i.test(title))return 'room-prayer';
+  if(/\b(?:conversation|discussion|fellowship)\b/i.test(title))return 'room-conversation';
+  return 'gathering-sunset';
+}

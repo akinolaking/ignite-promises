@@ -1,118 +1,45 @@
 import '@fontsource/fraunces/latin-400-italic.css';
-import Handsets from '../components/landing/Handsets';
+import '@fontsource/inter/latin-700.css';
+import Carousel from '../components/landing/Carousel';
 import Sample from '../components/landing/Sample';
-import { Mark } from '../components/landing/illustrations';
-import s from './landing.module.css';
-import androidRelease from '../../releases/android/current.json';
-const androidBuild=androidRelease.versionCode;
-const androidDownload='/downloads/Promises-1.0.0-'+androidBuild+'.apk';
+import {PublicFooter,Wordmark} from '../components/landing/Support';
+import {androidBuild,androidDownload,iosDownload} from '../components/landing/release';
+import './public-site.css';
 
-function secureLink(raw: string | undefined) {
-  if (!raw) return;
-  try {
-    const url = new URL(raw);
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
-  } catch {}
-}
-
-const stores = [
-  { name: 'Android', url: androidDownload },
-  { name: 'iPhone', url: secureLink(process.env.NEXT_PUBLIC_IOS_URL) },
+const overview=[
+ ['Today','overview-today-bg','Begin with what you feel','Bring today to God.','A private space to check in, find encouragement and take the next step in faith.'],
+ ['Scripture and Today','overview-scripture-bg','A word for the day','Let Scripture speak.','Read slowly. Reflect on a passage. Carry a promise with you throughout the day.'],
+ ['Prayer','overview-prayer-bg','Speak from the heart','A moment of prayer.','Pray in your own words, or begin with a prayer when words are difficult to find.'],
+ ['Quiet Time','overview-quiet-bg','Make room for stillness','Just you and God.','Pause, read, listen and reflect at your own pace. No public scores or pressure.']
 ];
-const available = stores.some(item => item.url);
-
-const questions = [
-  ['What happens after I check in?', 'Choose a feeling, type a few words or speak. You can change the suggested feelings before you continue. Promises offers a Bible passage, a prayer you can edit and an instrumental music queue.'],
-  ['How does Today work?', 'A new devotional opens each morning. Swipe through the readings you missed since Friday, read the full scripture and finish with a prayer. Save a reading in Journey under From Today.'],
-  ['Can I look back at earlier days?', 'Save a check-in to Journey and add a reflection if you like. The Today screen shows your last seven or 30 days. You can turn off the recap in your reading and display settings.'],
-  ['Can I listen without another music app?', 'Yes. Play instrumental music in Promises, choose a song or listen to a queue of up to 15 minutes. You can also pick an audio file from your phone for private listening.'],
-  ['Can I pray with someone else?', 'Go live and invite people to join through a link or a QR code. You can share a Promises instrumental with the gathering. Music you choose from your phone stays private.'],
-  ['What can I do offline?', 'Sign in and set up your account while connected. You can then use downloaded readings and music, and keep a draft on your phone if offline drafts are enabled. Reconnect to save it to Journey or join a live gathering.'],
+const together=[
+ ['Gatherings','room-bg','You are not walking alone','Where two or three gather.','Come together for worship, Scripture, prayer and honest conversations.','Explore gatherings'],
+ ['Worship','worship-bg','Let the noise grow quiet','Peace in the stillness.','Listen to instrumental worship and make a little space for God.','Find your quiet moment'],
+ ['Prayer support','care-bg','When you need someone','You can ask for prayer.','Share an intention privately or anonymously. You choose what to share and when.','Find prayer support'],
+ ['Explore Faith','faith-bg','Grow in your own time','Draw closer to Christ.','Explore faith, consider your first commitment or deepen the one you have made.','Explore faith']
 ];
-
-function Wordmark() {
-  return <a href="#top" aria-label="Promises home" className={s.brand}>
-    <img src="/brand.svg" width="42" height="42" alt="" />Promises
-  </a>;
-}
-
-function Hills() {
-  return (
-    <svg className={s.hills} viewBox="0 0 1600 320" preserveAspectRatio="none" aria-hidden="true">
-      <path fill="#c6c4ee" d="M0 88 96 109 155 138 234 144 348 179 417 187 564 146 690 132 756 148 894 183 1097 193 1296 165 1418 144 1558 89 1600 79V320H0Z" />
-      <path fill="#aeafe9" d="M0 91 68 108 125 136 175 146 226 157 269 170 345 173 382 184 498 202 653 226 948 221 1121 205 1260 170 1371 139 1410 119 1452 112 1510 95 1561 70 1600 62V320H0Z" />
-      <path fill="#939adf" d="M0 138 63 171 109 184 169 190 267 211 354 220 536 253 781 273 958 259 1113 227 1145 218 1227 207 1313 181 1377 176 1490 140 1557 108 1600 101V320H0Z" />
-      <path fill="#7a83d0" d="M0 165 69 186 111 210 140 212 199 227 223 231 327 245 445 272 543 279 625 294 849 308 1179 252 1331 232 1437 200 1482 195 1579 155 1600 153V320H0Z" />
-      <path fill="#5e68bd" d="M0 213 78 237 141 250 252 279 316 294 417 308 500 320H0ZM810 320 1007 304 1211 263 1365 241 1494 218 1600 189V320Z" />
-    </svg>
-  );
-}
-
-export default function Home() {
-  return (
-    <div className={s.page} id="top">
-      <a className={s.skip} href="#main">Skip to content</a>
-      <div className={s.sky}>
-        <Hills />
-        <header className={s.header}>
-          <Wordmark />
-          <nav className={s.nav} aria-label="Main">
-            <a href="#check-in">Inside Promises</a>
-            <a href="#questions">FAQs</a>
-            <a href="/privacy">Privacy</a>
-          </nav>
-          <a className={s.get} href="#app">{available ? 'Get the app' : 'App availability'}<Mark name="ArrowDown" /></a>
-        </header>
-        <section id="main" className={s.hero} aria-label="Promises mobile app">
-          <div className={s.intro}>
-            <h1>Bring your day<br /><em>to God.</em></h1>
-            <p>Tell Promises how you feel. Find a Bible verse, a prayer and music for this moment.</p>
-            <a className={s.start} href="#check-in">Try a check-in <Mark name="ArrowDown" /></a>
-          </div>
-          <Handsets />
-        </section>
-      </div>
-      <main>
-        <Sample />
-        <section id="questions" aria-label="Frequently asked questions" className={s.questions}>
-          <h2>Questions<br />about Promises</h2>
-          <div>
-            {questions.map(([question, answer]) => (
-              <details key={question}>
-                <summary>{question}<Mark name="Plus" /></summary>
-                <p>{answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-        <section id="app" className={s.download}>
-          <img src="/icon.png" width="76" height="76" alt="" />
-          <h2>{available ? 'Get Promises' : 'Promises for your phone'}</h2>
-          <p>Build {androidBuild} includes {androidBuild>=23?"renewed daily readings, Bible preferences and prayer support.":"Today, with a daily reading, reflection and prayer."} You must be 16 or older to join.</p>
-          <div className="flex flex-wrap justify-center gap-3">
-            {stores.map(({ name, url }) => url ?
-              <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK · "+androidBuild : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
-              <span key={name}>{name} · Coming soon</span>
-            )}
-          </div>
-          <div className={s.releaseNotes}>
-            <p>{androidBuild===23?"For new installations and updates from Build 22. Keep your app installed to retain local data.":androidBuild===22?"For new installations and updates from Build 21. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data.":"For new installations and Build 19 with Explore faith on the dashboard. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data."}</p>
-            <div>
-              <a href={androidDownload+".sha256"}>Verify Build {androidBuild} (SHA-256)</a>
-              {androidBuild>=23&&<a href="/downloads/Promises-1.0.0-22.apk">Previous release · Build 22</a>}
-              {androidBuild>=22&&<a href="/downloads/Promises-1.0.0-21.apk">Previous release · Build 21</a>}
-              <a href="/downloads/Promises-1.0.0-18.apk">Previous release · Build 18</a>
-            </div>
-          </div>
-        </section>
-      </main>
-      <footer className={s.footer}>
-        <Wordmark />
-        <nav className="flex flex-wrap items-center gap-6" aria-label="Footer">
-          <a href="#questions">FAQs</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
-          <a href="#top" aria-label="Back to top"><Mark name="ArrowUp" /></a>
-        </nav>
-      </footer>
-    </div>
-  );
-}
+const rhythm=[
+ ['Spiritual rhythms','rhythm-bg','A little space, every day','Make faith a rhythm.','Choose gentle reminders and quiet moments that fit your everyday life.'],
+ ['Prayer journey','journey-bg','Look back with grace','Remember the journey.','Keep a reflection, revisit Scripture and record the prayers you want to remember.']
+];
+function Scene({scene}:{scene:string[]}){const [,bg,kicker,title,description,cta]=scene;return <>
+  <div className={'bg '+bg} aria-hidden="true"/><div className="art-shade" aria-hidden="true"/>
+  <div className="art-copy"><p className="kicker">{kicker}</p><h2>{title}</h2><p>{description}</p>{cta&&<div className="scene-actions"><a href="#get" className="button">{cta}<span aria-hidden="true">↗</span></a>{scene[0]==='Gatherings'&&<a href="/join" className="secondary-cta">Join a gathering ↗</a>}</div>}</div>
+</>}
+export default function Home(){return <div className="publicSite" id="top">
+  <a className="skip" href="#main">Skip to content</a>
+  <header className="header"><Wordmark href="#top"/><nav aria-label="Main navigation"><a href="#overview">Experience</a><a href="#check-in">Check in</a><a href="#together">Together</a><a href="#rhythm">Your journey</a></nav><a className="header-download" href="#get">Get Promises <span aria-hidden="true">↗</span></a></header>
+  <main id="main">
+    <section className="fold hero" aria-labelledby="hero-title"><div className="bg hero-bg" aria-hidden="true"/><div className="hero-gradient" aria-hidden="true"/><div className="hero-title"><h1 id="hero-title">PROMISES</h1><p>Bring your day to God.</p><a className="button hero-btn" href="#get">Get the app <span aria-hidden="true">↗</span></a></div><a href="#overview" className="hero-scroll" aria-label="Continue to the experience"><span aria-hidden="true">⌄</span></a></section>
+    <Carousel id="overview" label="Experience" countLabel="01 / Experience" names={overview.map(x=>x[0])} className="scenes product">{overview.map(x=><Scene key={x[0]} scene={x}/>)}</Carousel>
+    <Sample/>
+    <span id="live" className="anchor"/><Carousel id="together" label="Together" countLabel="03 / Together" names={together.map(x=>x[0])} className="scenes">{together.map(x=><Scene key={x[0]} scene={x}/>)}</Carousel>
+    <Carousel id="rhythm" label="Your journey" countLabel="04 / Your walk with God" names={rhythm.map(x=>x[0])} className="rhythms">{rhythm.map(x=><Scene key={x[0]} scene={x}/>)}</Carousel>
+    <span id="app" className="anchor"/><Carousel id="get" label="Get Promises" countLabel="05 / Promises for every day" names={['Download','Offline access','Privacy']} light className="access">{[
+      <><div className="bg dawn-bg" aria-hidden="true"/><div className="access-copy"><img src="/brand.svg" className="app-icon" alt=""/><h2>Make room for God.</h2><p>Promises is free to use. A companion for your personal walk with God.</p><a className="button primary" href={androidDownload}>Download Android · Build {androidBuild}<span aria-hidden="true">↓</span></a><small><a href="/download">Release details and earlier builds ↗</a></small><small>For ages 16 and over · {iosDownload?<a href={iosDownload}>Get Promises for iPhone</a>:'iPhone availability to be announced.'}</small></div></>,
+      <><div className="bg dawn-bg" aria-hidden="true"/><div className="access-copy"><div className="access-mark"><img src="/artwork/bible-open-book.webp" alt=""/></div><h2>Faith goes where you go.</h2><p>Read the available offline Bible editions and keep private drafts when enabled. Live gatherings and account sync require a connection.</p><a className="button primary" href="/download">Get Promises <span aria-hidden="true">↗</span></a></div></>,
+      <><div className="bg dawn-bg" aria-hidden="true"/><div className="access-copy"><div className="access-mark"><img src="/artwork/quiet-window.webp" alt=""/></div><h2>Your walk is yours.</h2><p>Choose what you share. Your private journal and prayer requests are not public. Explore our privacy information before you join.</p><a className="button primary" href="/privacy">Read our privacy notice <span aria-hidden="true">↗</span></a></div></>
+    ]}</Carousel>
+  </main>
+  <PublicFooter/>
+</div>}

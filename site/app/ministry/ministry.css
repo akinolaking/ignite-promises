@@ -17,3 +17,5 @@
 #ministry textarea,#ministry input:not([type=checkbox]),#ministry select{width:100%;min-height:44px;padding:12px;border:1px solid #9aa8c7;border-radius:10px;background:white;color:#11162b}
 #ministry[aria-busy=true]{opacity:.75}
 #ministry summary{cursor:pointer;font-weight:600}
+#ministry .ministry-art{width:88px;height:88px;object-fit:cover;border-radius:14px;display:block;max-width:100%}
+#ministry .ministry-empty-art{display:flex;align-items:center;justify-content:flex-start;padding:2px 0 6px}

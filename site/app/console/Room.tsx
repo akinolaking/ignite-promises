@@ -3,6 +3,7 @@ import {ArrowLeft,BookOpen,Lock,LockOpen,Maximize2,QrCode,RefreshCw,Users,X} fro
 import {toQR} from '../../../modules/live/index.mjs';
 import {moods} from '../../../modules/recommendations/catalogue.mjs';
 import {Button,Copy,Studio} from './Controls';
+import {OperationalArtwork,webArtworkEnabled} from '../../components/OperationalArtwork';
 import {formatTime,message,newKey,newPass,type Command,type Room,type Role,type RequestLive} from './session';
 import s from './console.module.css';
 
@@ -25,7 +26,7 @@ export function Passage({value,choose,shared}:{value:string;choose:(id:string)=>
     finally{setSearching(false);}
   }
   return <>
-    <label>Scripture
+    <label>{webArtworkEnabled?<span className="flex items-center gap-3"><OperationalArtwork id="room-scripture" className="size-12 shrink-0 rounded-lg object-cover"/>Scripture</span>:'Scripture'}
       <select className={s.field} value={value} onChange={e=>choose(e.target.value)}>
         <option value="">No passage</option>
         {customOptions.map(row=><option key={row.id} value={row.id}>{row.ref} · {row.version}</option>)}
@@ -96,7 +97,7 @@ function People({room,role,host,act}:{room:Room;role:Role;host:boolean;act:Act})
         </div>
       </div>)}
     </div>}
-    {guests.length===0?<p className={s.empty}>Guests appear here when they join your gathering.</p>:
+    {guests.length===0?<div className={webArtworkEnabled?s.emptyArt:s.empty}>{Array.isArray(role.guests)&&pending.length===0&&<OperationalArtwork id="room-lobby" className="size-16 rounded-xl shrink-0 object-cover"/>}<p className={s.caption}>{Array.isArray(role.guests)?pending.length?'No admitted guests yet.':'Guests appear here when they join your gathering.':'Guest list unavailable. Refresh to check.'}</p></div>:
       <details className={s.detail}>
         <summary>People in the room <span>{guests.length}</span></summary>
         {guests.map(id=><div className={s.between} key={id}>
@@ -153,7 +154,7 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
   const code=initial.code,host=!seat;
   const dialog=useRef<HTMLDialogElement>(null);
   const epoch=useRef(0),alive=useRef(true),writing=useRef(false),reading=useRef(false);
-  const url=(typeof location!=='undefined'&&location.hostname==='ignite-promises-testing.vercel.app'?'https://ignite-promises-testing.vercel.app':'https://live.mypromises.xyz')+'/j/'+code;
+  const url=(typeof location!=='undefined'?location.origin:'')+'/j/'+code;
   const send:Command=useCallback(<T,>(action:string,data?:Record<string,unknown>,signal?:AbortSignal)=>
     request<T>('/api/live','POST',{...data,code,action,...(seat&&action!=='join'?{seat}:{})},signal),[request,code,seat]);
   const refresh=useCallback(async()=>{
@@ -216,9 +217,10 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
       <Button tone="ghost" disabled={busy} onClick={()=>void refresh()}><RefreshCw/>Refresh</Button>
     </div>
     <div className={s.head}>
-      <div className="min-w-0 space-y-2">
-        <h1>{room.title}</h1>
-        <p className={s.caption}>{host?'Host':'Co-host'} · {room.restricted?'Private':'Open'} · {room.scheduled&&room.startsAt?'Starts '+formatTime(room.startsAt):'Ends '+formatTime(room.expiresAt)}</p>
+      <div className={webArtworkEnabled?s.roomIdentity:'min-w-0 space-y-2'}>
+        {webArtworkEnabled&&<OperationalArtwork id={room.scheduled?'room-lobby':'gathering-sunset'} className={s.roomCover} priority/>}
+        <div className="min-w-0 space-y-2"><h1>{room.title}</h1>
+        <p className={s.caption}>{host?'Host':'Co-host'} · {room.restricted?'Private':'Open'} · {room.scheduled&&room.startsAt?'Starts '+formatTime(room.startsAt):'Ends '+formatTime(room.expiresAt)}</p></div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={()=>dialog.current?.showModal()}><QrCode/>{code}</Button>
@@ -238,7 +240,7 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
           </div>
           {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · {room.passage?.version||'WEB'}{room.passage?.attribution&&<small className="block">{room.passage.attribution}</small>}</footer></blockquote>}
           {room.caption&&<p className="mt-3 break-words">{room.caption}</p>}
-          {!verse&&!room.caption&&<p className={s.caption}>No passage or message is showing.</p>}
+          {!verse&&!room.caption&&<p className={s.caption}>No passage or message is showing.</p>
           {(host||role.mayCue)&&<details className={s.detail}>
             <summary>Change what guests see</summary>
             <fieldset className="space-y-3" disabled={busy}>
@@ -277,6 +279,7 @@ export function RoomView({initial,initialPass,request,seat,leave}:{initial:Room;
       <div className={s.between}><span>Promises</span><Button aria-label="Close presentation" tone="ghost" onClick={()=>dialog.current?.close()}><X/></Button></div>
       <div className="grid items-center gap-8 md:grid-cols-[1fr_38%] p-5">
         <div className="space-y-5">
+          {webArtworkEnabled&&<OperationalArtwork id={room.scheduled?'room-lobby':'gathering-sunset'} className={s.presentationArt}/>}
           <h1>{room.title}</h1>
           {verse&&<blockquote className={s.verse}>{verse.verse}<footer>{verse.ref} · {room.passage?.version||'WEB'}{room.passage?.attribution&&<small className="block">{room.passage.attribution}</small>}</footer></blockquote>}
           {room.caption&&<p className="break-words">{room.caption}</p>}

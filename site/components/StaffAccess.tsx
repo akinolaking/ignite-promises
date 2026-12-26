@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useState,useMemo,useRef} from 'react'
 import {ShieldCheck,Radio} from 'lucide-react'
+import {OperationalArtwork} from './OperationalArtwork'
 type Session={id:string;getToken:(options?:{skipCache?:boolean})=>Promise<string|null>}
 type Identity={session?:Session|null;user?:{id:string;primaryEmailAddress?:{id:string;emailAddress:string;verification?:{status:string}}|null}|null}
 type Attempt={
@@ -193,7 +194,8 @@ export function StaffAccess({area,children}:{area:'console'|'cockpit'|'contribut
   <a href="https://mypromises.xyz/" className="inline-flex items-center gap-3 font-serif text-2xl"><img alt="" src="/icon.png" className="size-9 rounded-xl"/>Promises</a>
   <div className="mx-auto mt-12 flex items-center gap-2 text-[#4148E8]"><Icon size={19}/><h1 className="text-xl">{area==='ministry'?'Minister inbox':area==='contributor'?'Contributor workspace':control?'Cockpit':'Live Console'}</h1></div>
   <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600">{control?'Sign in with your assigned account. Staff access requires a verified email token or a recent Clerk second factor.':'Sign in to host and manage your live gatherings.'}</p>
-  {area==='console'&&<a href="/ministry" className="mt-4 text-sm text-[#343DD2] underline">Minister inbox</a>}
+  {state&&!failure&&<OperationalArtwork id={area==='console'?'room-lobby':area==='ministry'?'ops-care-inbox':area==='contributor'?'ops-editorial':'ops-members'} className="mt-5 size-24 rounded-2xl object-cover" priority/>}
+   {area==='console'&&<a href="/ministry" className="mt-4 text-sm text-[#343DD2] underline">Minister inbox</a>}
    {failure?<div role="alert" className="my-8 text-sm"><p>Sign-in couldn’t load. Check your connection.</p><button onClick={()=>setRetry(x=>x+1)} className="mt-4 rounded-full bg-indigo-600 px-6 py-3 text-white">Try again</button></div>:state?(control?<StaffEmailLogin client={state.client} signup={area==='contributor'}/>:<Login client={state.client}/>):<p className="mt-10 text-sm" role="status">Connecting…</p>}
  </main>
 }

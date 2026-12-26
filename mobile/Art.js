@@ -1,7 +1,8 @@
+import {Artwork,artworkSource} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
+  Alert, Image, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
   useWindowDimensions, View,
 } from 'react-native';
 import Svg, { Path, SvgXml } from 'react-native-svg';
@@ -38,7 +39,7 @@ function Icon({share=false}) {
 
 // The captured view contains exactly the visible card. No other profile fields,
 // journalling, prompts, controls or audio transcripts are part of this hierarchy.
-function VerseCard({cardRef, width, story, scene, verse, source, byline, rights}) {
+function VerseCard({cardRef, width, story, scene, verse, source, byline, rights, artwork, onArtLoad, onArtError}) {
   const height = width*(story ? 16/9 : 1);
   const palette = scenes[scene];
   // Reserve a fixed space for attribution, then bound the initial size by
@@ -51,6 +52,7 @@ function VerseCard({cardRef, width, story, scene, verse, source, byline, rights}
       style={{width,height,backgroundColor:palette.base,overflow:'hidden'}}>
       <View style={{height:width*300/362}}>
         <Landscape scene={scene}/>
+        {!!artwork&&<Image key={scene} source={artwork} resizeMode="cover" fadeDuration={0} style={StyleSheet.absoluteFill} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLoad={()=>onArtLoad(scene)} onError={()=>onArtError(scene)}/>}
         <View pointerEvents="none" style={[s.cardShade,{top:story?'61%':'48%'}]}/>
       </View>
       <View style={[s.copy,{top:rights?(story?'30%':'40%'):(story?'32%':'46%'),bottom:story?'17%':'13%'}]}>
@@ -76,6 +78,11 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
   const { width, height, fontScale } = useWindowDimensions();
   const narrow=width/fontScale<320;
   const [art, setArt] = useState(()=>sceneKey(scene));
+  const [readyArt,setReadyArt]=useState(null),[failedArt,setFailedArt]=useState(null);
+  const artEpoch=useRef(0),epoch=artEpoch.current;
+  const artwork=artworkSource('card-landscape-'+art);
+  const artReady=!artwork||readyArt===art||failedArt===art;
+  const chooseArt=id=>{if(id!==art){artEpoch.current++;setReadyArt(null);setFailedArt(null);setArt(id);}};
   const [story,setStory] = useState(true);
   const [signed,setSigned] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -98,7 +105,7 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
   },[backRef,dismiss]);
 
   async function shareCard() {
-    if (sharing.current || !card.current || !verse || !media?.ref) return;
+    if (sharing.current || !card.current || !verse || !media?.ref || !artReady) return;
     sharing.current = true;
     setBusy(true);
     try {
@@ -135,7 +142,9 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
     </View>
     <ScrollView removeClippedSubviews={false} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
       <VerseCard cardRef={card} width={size} story={story} scene={art} verse={verse}
-        source={source} rights={rights} byline={signed ? byline : ''}/>
+        source={source} rights={rights} byline={signed ? byline : ''} artwork={failedArt===art?null:artwork}
+        onArtLoad={id=>{if(epoch===artEpoch.current)setReadyArt(id);}} onArtError={id=>{if(epoch===artEpoch.current)setFailedArt(id);}}/>
+      {failedArt===art&&!!artwork&&<Text accessibilityRole="alert" style={[s.caption,{marginTop:8}]}>The original background is shown because this artwork could not open.</Text>}
       <View style={s.options}>
         <Text accessibilityRole="header" style={s.heading}>Make it yours.</Text>
         <View style={[s.seg,narrow&&{flexDirection:'column'}]} accessibilityRole="radiogroup" accessibilityLabel="Card format">
@@ -151,9 +160,9 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
         <View style={s.palette} accessibilityRole="radiogroup" accessibilityLabel="Background">
           {Object.entries(scenes).map(([id,option])=>
             <Pressable key={id} accessibilityRole="radio" accessibilityState={{checked:art===id}}
-              disabled={busy} onPress={()=>setArt(id)} style={[s.swatch,narrow&&{flex:0,width:'47%'}]}>
+              disabled={busy} onPress={()=>chooseArt(id)} style={[s.swatch,narrow&&{flex:0,width:'47%'}]}>
               <View style={[s.ring,art===id&&{borderColor:accent}]}>
-                <View style={s.thumb}><Landscape scene={id}/></View>
+                <View style={s.thumb}><Artwork id={"card-landscape-"+id} style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<Landscape scene={id}/>}/></View>
               </View>
               <Text style={[s.caption,art===id&&s.selected]}>{option.label}</Text>
             </Pressable>
@@ -167,9 +176,9 @@ export function CardStudio({media, name='', scene='blue', onBack, backRef}) {
       </View>
     </ScrollView>
     <View style={s.footer}>
-      <Pressable accessibilityRole="button" accessibilityState={{busy,disabled:busy||!verse||!media?.ref}}
-        disabled={busy||!verse||!media?.ref} onPress={shareCard}
-        style={({pressed})=>[s.primary,(busy||!verse||!media?.ref||pressed)&&s.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityState={{busy,disabled:busy||!verse||!media?.ref||!artReady}}
+        disabled={busy||!verse||!media?.ref||!artReady} onPress={shareCard}
+        style={({pressed})=>[s.primary,(busy||!verse||!media?.ref||!artReady||pressed)&&s.pressed]}>
         <Icon share/><Text style={s.buttonText}>{busy?'Preparing card…':'Share card'}</Text>
       </Pressable>
     </View>

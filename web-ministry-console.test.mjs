@@ -32,7 +32,7 @@ function fixture(t){
   instance?.dispose();dom.window.close();
   for(const [key,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
  });
- const mount=api=>instance=mountMinistry({api,account:{userId:'user_MockMinister'},root,autoLoad:true,assignedOnly:true});
+ const mount=(api,artwork=false)=>instance=mountMinistry({api,account:{userId:'user_MockMinister'},root,autoLoad:true,assignedOnly:true,artwork});
  const settle=async()=>{for(let i=0;i<30&&root.hasAttribute('aria-busy');i++)await new Promise(resolve=>setImmediate(resolve));assert.ok(!root.hasAttribute('aria-busy'),'pending inbox request');};
  const click=async(label,parent=root)=>{const b=[...parent.querySelectorAll('button')].find(x=>x.textContent===label);assert.ok(b,'Missing '+label);assert.equal(b.disabled,false,label);b.click();await settle();};
  return {dom,root,mount,settle,click};
@@ -93,4 +93,13 @@ test('backgrounding and disposal clear private web content and late responses ca
  document.dispatchEvent(new app.dom.window.Event('visibilitychange'));assert.equal(typeof resolveRead,'function');
  handle.dispose();resolveRead({cases:[{id,status:'accepted',message:'LATE PRIVATE MESSAGE',createdAt:'2026-12-26T09:00:00Z'}]});
  await new Promise(resolve=>setImmediate(resolve));assert.equal(app.root.textContent,'');
+});
+
+test('enabled minister artwork represents a confirmed empty queue, not loading or access denial',async t=>{
+ const app=fixture(t);let mode='empty',finish;
+ const api=()=>mode==='waiting'?new Promise(resolve=>{finish=resolve}):mode==='denied'?Promise.reject(Object.assign(Error('Denied'),{status:403})):Promise.resolve({cases:[],resources:[]});
+ mode='waiting';app.mount(api,true);assert.equal(app.root.querySelector('img'),null);
+ finish({cases:[],resources:[]});await app.settle();
+ const illustration=app.root.querySelector('img');assert.ok(illustration);assert.equal(illustration.getAttribute('src'),'/artwork/ops-care-inbox.webp');assert.equal(illustration.alt,'');assert.match(app.root.textContent,/No requests awaiting your response/);
+ mode='denied';await app.click('Refresh');assert.equal(app.root.querySelector('img'),null);assert.match(app.root.textContent,/Access or request changed/);
 });

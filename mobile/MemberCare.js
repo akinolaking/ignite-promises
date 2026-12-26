@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import {bibleLicenseRows} from '../modules/scripture/editions.mjs';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
@@ -592,7 +593,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   }
   if(hidden)return <Text style={c.muted}>Private</Text>;
   if(cohesive&&ack)return <>
-    <View style={c.ackIcon}><SvgXml xml={receipt} width={90} height={64}/></View>
+    <View style={c.ackIcon}><Artwork id="care-acknowledgement" style={{width:76,height:76,borderRadius:14}} fallback={<SvgXml xml={receipt} width={90} height={64}/>}/></View>
     <Text accessibilityRole="header" style={c.title}>{ack.title}</Text>
     <Text style={c.body}>Your message was sent. You can check for replies in Your requests.</Text>
     <Text selectable style={c.muted}>Reference {ack.id}</Text>
@@ -619,7 +620,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     <View style={c.row}><Text accessibilityRole="header" style={[c.title,s.flex]}>Your requests</Text><Pressable accessibilityLabel="Refresh requests" accessibilityRole="button" disabled={busy} onPress={()=>request()} style={c.refresh}>{busy?<ActivityIndicator color={iris}/>:<Feather name="refresh-cw" size={21} color={iris}/>}</Pressable></View>
     {!!notice&&<Text accessibilityRole="alert" style={c.stage}>{notice}</Text>}
     <View style={c.wrap}>{[['all','All'],['active','Active'],['closed','Closed']].map(([key,label])=><Pressable key={key} accessibilityRole="button" accessibilityState={{selected:requestFilter===key}} style={[c.option,requestFilter===key&&c.chosen]} onPress={()=>{setRequestFilter(key);setRequestLimit(12);}}><Text style={c.muted}>{label}</Text></Pressable>)}</View>
-    {!filteredRequests.length&&<Text style={c.muted}>No {requestFilter==='all'?'':requestFilter+' '}requests.</Text>}
+    {!filteredRequests.length&&<>{artworkEnabled&&Array.isArray(home.requests)&&home.requests.length===0&&<Artwork id="empty-private-requests" style={{width:86,height:86,borderRadius:17,alignSelf:'center'}}/>}<Text style={c.muted}>No {requestFilter==='all'?'':requestFilter+' '}requests.</Text></>}
     {filteredRequests.slice(0,requestLimit).map(row=><Pressable key={row.id} accessibilityRole="button" accessibilityLabel={'Open '+(row.kind==='care'?'pastoral care':'prayer report')+' request, '+requestStage(row)+', '+row.id} onPress={()=>setRequestId(row.id)} style={[c.row,c.listRow]}><View style={[s.flex,{gap:3}]}><Text style={c.body}>{row.kind==='care'?'Pastoral care':'Prayer report'}</Text><Text style={c.stage}>{requestStage(row)}</Text><Text style={c.muted}>{row.minister||'Review team'}{Number.isFinite(Date.parse(row.createdAt))?' · '+new Date(row.createdAt).toLocaleDateString():''}</Text></View><Feather name="chevron-right" size={22} color={iris}/></Pressable>)}
     {filteredRequests.length>requestLimit&&<Action label="Show more requests" plain onPress={()=>setRequestLimit(n=>n+12)}/>}
     <Action label="Ask for prayer" onPress={()=>onMode('care')}/>
@@ -707,6 +708,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   </>;
   const verse=gatheringPassage('scripture:'+preferredEdition+':PSA:46:1:1')||gatheringPassage('scripture:BSB:PSA:46:1:1');
   if(cohesive&&!reroute&&!follow&&adult===null)return <>
+    {artworkEnabled&&<Artwork id="prayer-care" style={{width:112,height:112,borderRadius:20,alignSelf:'center'}}/>}
     {verse&&<View style={c.verseCard}><Text selectable style={c.verse}>{verse.verse}</Text><Text style={c.link}>{verse.ref} · {verse.edition}</Text></View>}
     <Text accessibilityRole="header" style={c.title}>You can pray here.</Text>
     <Text style={c.body}>Jesus, I put my trust in you. Guide my steps and teach me to follow you. Amen.</Text>
@@ -722,7 +724,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   </>;
   return <>
     {!reroute&&!follow&&adult!==true&&<View style={c.landscape} accessible={false}>
-      <SvgXml xml={morning} width="100%" height="100%"/>
+      <Artwork id="prayer-care" style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<SvgXml xml={morning} width="100%" height="100%"/>}/>
     </View>}
     <Text accessibilityRole="header" style={c.title}>{follow?'Reply to your minister':reroute?'Choose another minister':adult===true?'Ask for prayer':'You can pray here.'}</Text>
     {reroute?<Text style={c.body}>Write a new message. Sending it withdraws your previous request. Your previous minister may already have read it.</Text>:!follow&&adult!==true&&<>

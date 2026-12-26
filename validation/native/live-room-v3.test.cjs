@@ -80,12 +80,14 @@ function backend(db,{userId='host',adFree=false,env={},allowErrors=false}={}) {
 }
 
 
-test('compact host, ordinary listener and co-host keep distinct real room permissions and advanced controls',{timeout:45000},async t=>{
+for(const withArtwork of [false,true])test('compact host, ordinary listener and co-host keep distinct real room permissions and advanced controls'+(withArtwork?' with artwork':''),{timeout:45000},async t=>{
+  const cover=(app,testID)=>app.root.findAllByType('Image').find(node=>node.props.testID===testID)?.props.source?.uri;
+  const expectCover=(app,testID,id)=>assert.equal(cover(app,testID),withArtwork?'asset://'+id+'.png':undefined);
   const db=new PGlite();t.after(()=>db.close());
   for(const name of ['schema','live','production','live-audio'])await db.exec(readFileSync(path.resolve(__dirname,'../../db',name+'.sql'),'utf8'));
   const env={PROMISES_GATHERINGS_V2:'true',LIVE_RELAY_KEY:'a'.repeat(64),LIVE_PHONE_RELAY_ENABLED:'true'};
   const config={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',
-    EXPO_PUBLIC_PROMISES_GATHERINGS_V2:'true',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true',EXPO_PUBLIC_PROMISES_REFINEMENT_V4:'true'};
+    EXPO_PUBLIC_PROMISES_GATHERINGS_V2:'true',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true',EXPO_PUBLIC_PROMISES_REFINEMENT_V4:'true',EXPO_PUBLIC_PROMISES_ARTWORK_V5:withArtwork?'true':'false'};
   const hostAPI=backend(db,{adFree:true,env,allowErrors:true});
   const helperAPI=backend(db,{userId:'helper',env,allowErrors:true});
   const capture={permission:async()=>({granted:true}),started:0,stopped:0};
@@ -99,6 +101,7 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   await host.tap('Go live');
   const room=hostAPI.room(),pass=host.calls.find(call=>call.body?.action==='create').body.pass;
   assert.ok(pass);host.has('Evening prayer');host.has('You · Host');host.has('Mic off');
+  expectCover(host,'gathering-cover','gathering-sunset');
   assert.equal(capture.started,0);assert.ok(!host.calls.some(call=>call.body?.action==='openRelay'));
   absent(host,pass);absent(host,'Prepare external encoder');absent(host,'Check microphone privately');
   await host.tap('Audio');await host.tap('Audio settings');await host.tap('Check microphone privately');
@@ -124,14 +127,17 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   const guest=await mount(t,{signedIn:true,respond:helperAPI.respond,environment:config,platform:'android'});
   await guest.tap('Go live');await guest.input(room.code);await guest.tap('Join session');
   guest.has('Private gathering');guest.has('12-character pass');
+  assert.equal(cover(guest,'gathering-cover'),undefined);assert.equal(cover(guest,'gathering-waiting-cover'),undefined);
   absent(guest,'More controls');absent(guest,'Prepare external encoder');
   await guest.input(pass);await guest.tap('Request entry');
   guest.has('Waiting for the host');
+  expectCover(guest,'gathering-waiting-cover','room-lobby');
   await host.tap('People');await host.tap('Refresh guest list');
   const admit=host.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(label=>label.children.join('').startsWith('Admit guest')));
   assert.ok(admit);await act(async()=>admit.props.onPress());
   await guest.setAppState('background');await guest.setAppState('active');
   guest.has('Listener · mic off');guest.has('Evening prayer');
+  expectCover(guest,'gathering-cover','gathering-sunset');assert.equal(cover(host,'gathering-cover'),cover(guest,'gathering-cover'));
   absent(guest,'Enable microphone');absent(guest,'Prepare external encoder');absent(guest,'End session for everyone');
   await guest.tap('Room options');guest.has('Choose a theme to share');
   await guest.tap('Hope');await guest.tap('Share theme');
@@ -148,6 +154,7 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   await guest.tap('Room options');await guest.tap('Co-host access');
   await fill(guest,'Co-host invitation code',invitation);await guest.tap('Accept and enter');
   guest.has('Co-host active');guest.has('Share Scripture');
+  expectCover(guest,'gathering-cover','gathering-sunset');
   absent(guest,'End session for everyone');absent(guest,'Enable microphone');absent(guest,'Prepare external encoder');
   await guest.tap('Share Scripture');await fill(guest,'Public caption or prayer','Pray together');
   await guest.tap('Share with everyone');guest.has('Pray together');
@@ -158,6 +165,7 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   await host.tap('Refresh guest list');await host.tap('Revoke co-host access');
   await guest.tap('Refresh guest list');absent(guest,'Co-host active');absent(guest,'Stop audio for everyone');
   await host.tap('Close people');await host.tap('End session');host.has('This session has ended');
+  expectCover(host,'gathering-ended-cover','room-ended');
   assert.deepEqual(host.links,[]);assert.deepEqual(guest.links,[]);
 });
 

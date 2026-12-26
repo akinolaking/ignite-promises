@@ -4,7 +4,8 @@ import {Alert, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, u
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
-import {playerArt} from './playerArt.mjs';
+import {playerArt,playerCoverId} from './playerArt.mjs';
+import {Artwork,artworkEnabled} from './artworkAssets';
 import Feather from './ScreenIcon';
 import {readChapter} from './readChapter.mjs';
 import {useOnlinePassage} from './OnlineScripture';
@@ -59,7 +60,7 @@ function Prayer({passage,close,large,changeSize,contrast}) {
       <View style={s.page}>
         <Header title="Prayer" onBack={close} large={large} changeSize={changeSize}/>
         <ScrollView contentContainerStyle={s.prayer}>
-          <SvgXml xml={windowArt} width={size} height={size*225/260} accessible={false}/>
+          <Artwork id="bible-open-book" testID="scripture-prayer-art" resizeMode="contain" style={{width:size,height:size*225/260}} fallback={<SvgXml xml={windowArt} width={size} height={size*225/260} accessible={false}/>}/>
           <Pressable accessibilityRole="button" accessibilityLabel={'Read '+passage.ref.split(':')[0]} onPress={close} style={s.action}>
             <Text style={s.link}>{passage.ref}</Text>
           </Pressable>
@@ -76,7 +77,7 @@ function Prayer({passage,close,large,changeSize,contrast}) {
 
 function PlayerLink({passage,onListen}) {
   return <Pressable style={s.player} accessibilityRole="button" accessibilityLabel={'Open player · '+passage.song} onPress={onListen}>
-    <View style={s.album}><SvgXml xml={playerArt[passage.song]||playerArt.original} width={46} height={46} accessible={false}/></View>
+    <View style={s.album}><Artwork id={playerCoverId(passage.song)} testID="scripture-music-cover" resizeMode="cover" style={{width:46,height:46}} fallback={<SvgXml xml={playerArt[passage.song]||playerArt.original} width={46} height={46} accessible={false}/>}/></View>
     <View style={s.grow}>
       <Text style={[s.body,s.light]}>{passage.song}</Text>
       <Text style={s.artist}>{passage.artist}</Text>
@@ -180,7 +181,7 @@ export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottom
     <View style={s.page}>
       <Header title="Scripture" onBack={onBack} large={large} changeSize={changeSize}/>
       <ScrollView style={s.grow} contentContainerStyle={s.content}>
-        {browse&&<Pressable accessibilityRole="button" onPress={browse} style={[s.action,{backgroundColor:pale,marginHorizontal:20,marginBottom:18}]}><Text style={s.link}>Browse the Bible</Text></Pressable>}
+        {browse&&<Pressable accessibilityRole="button" onPress={browse} style={[s.action,{backgroundColor:pale,marginHorizontal:20,marginBottom:18}]}>{artworkEnabled&&<Artwork id="bible-open-book" testID="scripture-invitation-browse-art" resizeMode="cover" style={{width:40,height:40,borderRadius:10}}/>}<Text style={s.link}>Browse the Bible</Text></Pressable>}
         <Verses key={passage.ref+':'+passage.version} passage={passage} api={api} offline={offline} large={large} contrast={display.contrast} onlineContent={onlineContent} onOpenBible={onOpenBible}/>
         {compact&&footer}
       </ScrollView>

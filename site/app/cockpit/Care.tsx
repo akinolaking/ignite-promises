@@ -24,12 +24,12 @@ export function FollowUps({data,ask,go}:AreaProps) {
         {canSee&&assigned&&x.concern&&x.evidence&&<details><summary>Shared reply</summary><blockquote>{x.evidence}</blockquote></details>}
         {x.escalated&&<div className="mt-3"><Btn onClick={()=>go('reviews')}>Independent review</Btn></div>}
       </Row>
-    }):<Empty>{q?'No matching cases.':'No requests need follow-up.'}</Empty>}
+    }):<Empty art={!Array.isArray(data.alerts)?undefined:q.trim()?'ops-search-empty':'ops-care-inbox'}>{!Array.isArray(data.alerts)?'Care queue unavailable.':q.trim()?'No matching cases.':'No requests need follow-up.'}</Empty>}
   </Panel>
 }
 
 export function Reviews({data,ask,list,problem}:AreaProps&{list?:ReviewList;problem?:string}) {
-  if(!list)return <Panel title="Review directory"><p className="ops-row" role="status">{problem||'Loading review assignments…'}</p></Panel>
+  if(!list)return <Panel title="Review directory"><p className="ops-row" role={problem?'alert':'status'}>{problem||'Loading review assignments…'}</p></Panel>
   const staff=list.role!=='independent'
   const candidates=reviewCandidates(data.alerts??[],list.cases)
   return <>
@@ -54,7 +54,7 @@ export function Reviews({data,ask,list,problem}:AreaProps&{list?:ReviewList;prob
             </select></label>
             <Btn type="submit" variant="primary">Assign case</Btn>
           </div>
-        </form>):<Empty>No escalated cases awaiting assignment.</Empty>}
+        </form>):<Empty art={Array.isArray(data.alerts)?'ops-quiet-queue':undefined}>{Array.isArray(data.alerts)?'No escalated cases awaiting assignment.':'Escalated case list unavailable.'}</Empty>}
     </Panel>}
     <Panel title={staff?'Review progress':'Assigned cases'} description="Use the case reference when contacting the review liaison. Keep personal details out of email.">
       {list.cases.length?list.cases.map(x=><Row key={x.id}
@@ -66,7 +66,7 @@ export function Reviews({data,ask,list,problem}:AreaProps&{list?:ReviewList;prob
             path:'/api/reviews',action:'outcome',fields:{id:x.id,outcome}})}/>:null}>
         <ol className="ops-timeline">{x.timeline.map(step=><li key={step.status}>{status(step.status)} <time>{time(step.at)}</time></li>)}</ol>
         {x.liaison&&<p>Review liaison · {x.liaison.name} · <a href={'mailto:'+x.liaison.email}>{x.liaison.email}</a></p>}
-      </Row>):<Empty>No assigned cases.</Empty>}
+      </Row>):<Empty art="ops-care-inbox">No assigned cases.</Empty>}
     </Panel>
   </>
 }
@@ -80,6 +80,6 @@ export function Reports({data,ask}:AreaProps) {
       <div className="ops-actions">{x.status==='open'&&<Btn onClick={()=>ask({title:'Flag for review',message:x.id,action:'flag',fields:{id:x.id}})}>Flag for review</Btn>}
         <Choice label="Resolve report" options={choices} run={outcome=>ask({title:'Resolve report',message:x.id+' · '+choices[outcome],action:'resolve',fields:{id:x.id,outcome}})}/>
       </div>
-    </Row>):<Empty>No reports awaiting review.</Empty>}
+    </Row>):<Empty art={Array.isArray(data.cases)?'ops-prayer-board':undefined}>{Array.isArray(data.cases)?'No reports awaiting review.':'Report queue unavailable.'}</Empty>}
   </Panel>
 }

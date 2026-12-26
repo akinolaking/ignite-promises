@@ -9,10 +9,11 @@ import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { stopRoomMusic } from './RoomMusic';
 import { useDeviceVisible } from './DeviceGate';
-import { playerArt } from './playerArt.mjs';
+import { playerArt,gatheringCoverId } from './playerArt.mjs';
+import {Artwork,artworkEnabled} from './artworkAssets';
 import { Landscape } from './Art';
 import { sessionCode, sessionInvite, webRoom } from './release.mjs';
-import { Action, blue, grey, ink, mist, styles, liveRoomV3, refinementV4, RoomTile, RoomSheet, RoomPerson, roomLayout } from './LiveControls';
+import { Action, blue, grey, ink, mist, styles, liveRoomV3, refinementV4, RoomTile, RoomSheet, RoomPerson, RoomCover, roomLayout } from './LiveControls';
 import {GatheringPassagePicker,gatheringsV2} from './GatheringPassagePicker';
 import { ConsoleDesk, Gatherings, newPass, scheduledStart } from './LiveConsole';
 
@@ -180,9 +181,9 @@ function Display({ room }) {
   </>;
 }
 
-function Sunset({small=false}) {
+function Sunset({small=false,room}) {
   return <View style={small?s.artSmall:s.art} accessible={false} importantForAccessibility="no-hide-descendants">
-    <SvgXml xml={playerArt.original} width="100%" height="100%"/>
+    <Artwork id={gatheringCoverId(room)} testID="gathering-invitation-cover" resizeMode="cover" style={{width:'100%',height:'100%'}} fallback={<SvgXml xml={playerArt.original} width="100%" height="100%"/>}/>
   </View>;
 }
 
@@ -224,7 +225,7 @@ function SharedVerse({room,verse,close}){
         </Pressable>}
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel="Return to the room" style={s.returnBar} onPress={close}>
-        <Sunset small/>
+        <Sunset small room={room}/>
         <View style={s.fill}>
           <Text style={[styles.bold,styles.white]}>{room.title}</Text>
           <Text style={[s.small,s.pale]}>Live  ·  Tap to return</Text>
@@ -284,8 +285,16 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
       {!!publicInvite&&<Pressable accessibilityRole="button" accessibilityLabel="Share invite" style={s.touch} disabled={busy} onPress={share}><Icon name="ios-share" color={ink} size={23}/></Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel="Leave session" disabled={busy} onPress={leave} style={s.leave}><Text style={s.rose}>Leave</Text></Pressable>
     </View>
-    <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
-    <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+    {artworkEnabled?<View style={s.row}>
+      <RoomCover room={room}/>
+      <View style={s.fill}>
+        <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
+        <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+      </View>
+    </View>:<>
+      <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
+      <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+    </>}
     {verse&&<Pressable accessibilityRole="button" accessibilityLabel="Scripture" onPress={read} style={s.versePreview}>
       <Text style={[s.quote,{fontSize:17,lineHeight:25}]} numberOfLines={3}>{verse.verse}</Text>
       <View style={s.row}><Text style={[styles.note,s.fill]}>{verse.ref} · {verse.version||'WEB'}</Text><Icon name="chevron-right" color={blue} size={23}/></View>
@@ -602,6 +611,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
       create={()=>{setCreating(true);setMessage('');}} resume={roomCode=>send('resume',roomCode)}/>
   </>;
   if (room?.ended&&!creating) return <>
+    {refinementV4&&artworkEnabled&&<RoomCover room={room} wide testID="gathering-ended-cover"/>}
     <Text accessibilityRole="header" style={styles.title}>This session has ended.</Text>
     <Action label="Check in" onPress={()=>{setSession(null);onCheck();}}/>
     <Action label="Done" subtle onPress={leave}/>
@@ -616,6 +626,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
   </>;
   if (!creating && room && !host && room.admissionRequired && !room.admitted) return <>
+    {refinementV4&&artworkEnabled&&<RoomCover room={{waiting:true}} wide testID="gathering-waiting-cover"/>}
     <Text accessibilityRole="header" style={styles.title}>{room.title}</Text>
     <Text accessibilityLiveRegion="polite" style={styles.bold}>
       {room.pendingApproval?'Waiting for the host · guest '+room.visitor.slice(0,6):room.scheduled?'Starting '+new Date(room.startsAt).toLocaleString():room.locked?'Admissions paused':'You’re number '+room.position+' in the queue'}
@@ -649,8 +660,16 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     <View style={s.row}><Text style={[roomLayout.label,s.fill]}>{room.scheduled?'Scheduled gathering':'Live gathering'}</Text>
       {invite&&<Pressable accessibilityRole="button" accessibilityLabel="Share invite" onPress={shareInvite} style={s.touch} disabled={busy}><Icon name="ios-share" size={23} color={ink}/></Pressable>}
     </View>
+    {refinementV4&&artworkEnabled?<View style={s.row}>
+      <RoomCover room={room}/>
+      <View style={s.fill}>
+        <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
+        <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+      </View>
+    </View>:<>
     <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
     <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+    </>}
     {room.scheduled&&<Text style={styles.note}>Scheduled for {new Date(room.startsAt).toLocaleString()}</Text>}
     {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
     {error}

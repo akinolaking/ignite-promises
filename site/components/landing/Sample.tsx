@@ -1,45 +1,32 @@
 'use client';
+import {useEffect,useState} from 'react';
+import {reflections} from './illustrations';
 
-import { useEffect, useState } from 'react';
-import { Button } from '@astryxdesign/core/Button';
-import { Mark, reflections } from './illustrations';
-import s from '../../app/landing.module.css';
-
-export default function Sample() {
+export default function Sample(){
   useEffect(()=>{
-    const legacy=location.hash.match(/^#live=([a-z0-9]{6})$/i)
-    if(legacy)location.replace('https://live.mypromises.xyz/j/'+legacy[1].toUpperCase())
-  },[])
-  const [selected, setSelected] = useState(0);
-  const [praying, setPraying] = useState(false);
-  const moment = reflections[selected];
-  return (
-    <section id="check-in" className={s.sample} aria-labelledby="check-in-title">
-      <div className={s.picker}>
-        <h2 id="check-in-title">How are you<br />feeling today?</h2>
-        <p>Try a check-in. Choose a feeling to see a verse and a prayer from Promises.</p>
-        <div className={s.options} role="group" aria-label="Choose a feeling">
-          {reflections.map(({ face, label }, i) => (
-            <button key={label} type="button" aria-pressed={selected === i} onClick={() => {
-              setSelected(i);
-              setPraying(false);
-            }}>
-              {face}{label}
-            </button>
-          ))}
-        </div>
-        <small className="flex items-center gap-2"><Mark name="LockKeyhole" />Your choice stays on this page.</small>
+    const legacy=location.hash.match(/^#live=([a-z0-9]{6})$/i);
+    if(legacy)location.replace('https://live.mypromises.xyz/j/'+legacy[1].toUpperCase());
+  },[]);
+  const [selected,setSelected]=useState(0);
+  const [praying,setPraying]=useState(false);
+  const moment=reflections[selected];
+  return <section id="check-in" className="fold moment" aria-labelledby="moment-title">
+    <span id="moment" className="anchor" />
+    <div className="bg moment-bg" aria-hidden="true"/><div className="moment-soft" aria-hidden="true"/>
+    <div className="fold-label light-label"><span>02 / A moment for you</span><span>Private example</span></div>
+    <div className="moment-content">
+      <p className="kicker">Come as you are</p>
+      <h2 id="moment-title">What’s on your heart today?</h2>
+      <p className="moment-intro">Choose how you’re feeling. Nothing you select here is saved.</p>
+      <div className="feelings" role="group" aria-label="Choose a feeling">
+        {reflections.map(({label},i)=><button key={label} type="button" aria-pressed={selected===i} onClick={()=>{setSelected(i);setPraying(false);}}><img src={'/artwork/mood-'+label.toLowerCase()+'.webp'} alt=""/>{label}</button>)}
       </div>
-      <div className={s.reading}>
-        <div aria-live="polite" aria-atomic="true">
-          <div className="flex items-center gap-2"><Mark name={praying ? 'Heart' : 'BookOpen'} />
-            {praying ? 'A prayer for this moment' : moment.ref + ' · WEB'}
-          </div>
-          <blockquote>{praying ? moment.prayer : moment.verse}</blockquote>
-        </div>
-        <Button label={praying ? 'Return to Scripture' : 'Pray with this verse'} className={s.prayerButton}
-          endContent={<Mark name="ArrowRight" />} onClick={() => setPraying(!praying)} />
+      <div className="promise" aria-live="polite">
+        <span className="promise-label">A promise for this moment</span>
+        <h3 id="verse">{moment.verse}</h3><p id="reference">{moment.ref} · WEB</p>
+        <button type="button" id="sample-prayer" aria-expanded={praying} aria-controls="prayer-example" onClick={()=>setPraying(!praying)}>{praying?'Close prayer':<>Read a prayer <span aria-hidden="true">↗</span></>}</button>
+        <p id="prayer-example" hidden={!praying}>{moment.prayer}</p>
       </div>
-    </section>
-  );
+    </div>
+  </section>
 }

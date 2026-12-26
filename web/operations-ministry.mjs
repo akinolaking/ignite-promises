@@ -1,7 +1,7 @@
 // Only the verified minister's assigned cases are sent to this workspace.
 let stop;
-/** @param {{api:(path:string,method?:'GET'|'POST',body?:Record<string,unknown>)=>Promise<any>,account?:{userId?:string,suspended?:boolean},root?:HTMLElement|null,autoLoad?:boolean,assignedOnly?:boolean}} options */
-export function mountMinistry({api, account, root:target=null, autoLoad=false, assignedOnly=false}) {
+/** @param {{api:(path:string,method?:'GET'|'POST',body?:Record<string,unknown>)=>Promise<any>,account?:{userId?:string,suspended?:boolean},root?:HTMLElement|null,autoLoad?:boolean,assignedOnly?:boolean,artwork?:boolean}} options */
+export function mountMinistry({api, account, root:target=null, autoLoad=false, assignedOnly=false, artwork=false}) {
   stop?.();
   const root=target||document.getElementById('ministry');
   if(!root)return;
@@ -12,6 +12,8 @@ export function mountMinistry({api, account, root:target=null, autoLoad=false, a
     const b=el('button',label);b.type='button';b.className='secondary';b.onclick=()=>{if(current&&!document.hidden&&root.contains(b))fn()};return b;
   };
   const message=el('p');message.setAttribute('role','status');
+  function art(id){const img=el('img');img.src='/artwork/'+id+'.webp';img.setAttribute('alt','');img.setAttribute('aria-hidden','true');img.setAttribute('width','512');img.setAttribute('height','512');img.setAttribute('loading','lazy');img.setAttribute('decoding','async');img.className='ministry-art';return img;}
+  function emptyInbox(){const row=el('div');row.className='ministry-empty-art';row.append(art('ops-care-inbox'));return row;}
   function reset(){
     generation++;
     root.replaceChildren();
@@ -129,7 +131,7 @@ export function mountMinistry({api, account, root:target=null, autoLoad=false, a
     const accept=button('Accept invitation',()=>{if(checked.checked)refresh({action:'acceptInvite',id,induction:true})});
     accept.disabled=true;
     agreement.append(checked,' I have completed safeguarding induction and agree to the ministry code of conduct.');
-    root.replaceChildren(message,el('p','Your name and ministry will appear in Prayer and follow-up. Access lasts '+days+(days===1?' day.':' days.')+' Respond by '+until+'.'),
+    root.replaceChildren(message,...(artwork?[art('ministry-application')]:[]),el('p','Your name and ministry will appear in Prayer and follow-up. Access lasts '+days+(days===1?' day.':' days.')+' Respond by '+until+'.'),
       el('p','Respond in Promises, protect confidentiality and return any request where you have a conflict. Use Alert safeguarding for follow-up. Never request a private contact method.'),
       agreement,accept,
       button('Decline invitation',()=>refresh({action:'declineInvite',id})));
@@ -202,7 +204,7 @@ export function mountMinistry({api, account, root:target=null, autoLoad=false, a
       message.textContent=command?.action==='escalate'?'Safeguarding alerted.':
         command?.action==='returnCase'?'Request returned.':command?.action==='reply'?'Reply sent.':command?.action==='close'?'Request closed.':
         command?.action==='submitResource'?'Resource sent for review.':cases.length?'Your assignments':'No requests awaiting your response.';
-      root.replaceChildren(message,...cases.map(requestCard),button('Refresh',()=>refresh()),library(resources));
+      root.replaceChildren(message,...(artwork&&cases.length===0?[emptyInbox()]:[]),...cases.map(requestCard),button('Refresh',()=>refresh()),library(resources));
       for(const field of root.querySelectorAll('[data-draft]')){
         const value=drafts.get(field.dataset.draft);
         if(value){field.value=value;if(field.closest('form'))field.closest('details').open=true;}

@@ -3,6 +3,7 @@ import {Children,useEffect,useRef,useState,type ReactNode} from 'react'
 import {Button, type ButtonProps} from '@astryxdesign/core/Button'
 import {Badge} from '@astryxdesign/core/Badge'
 import {CheckCircle2, CircleAlert, Search} from 'lucide-react'
+import {OperationalArtwork,webArtworkEnabled,type OperationalArt} from '../../components/OperationalArtwork'
 import type {Command} from './model'
 export {Badge}
 export function Btn({children,onClick,disabled,variant='secondary',type='button',icon}:{
@@ -20,8 +21,8 @@ export function Panel({title,description,action,children}:{title:string;descript
     {children}
   </section>
 }
-export function Empty({children}:{children:ReactNode}) {
-  return <div className="ops-empty"><CheckCircle2 size={17} aria-hidden/>{children}</div>
+export function Empty({children,art}:{children:ReactNode;art?:OperationalArt}) {
+  return <div className="ops-empty" role="status">{webArtworkEnabled?art&&<OperationalArtwork id={art} className="size-16 sm:size-20 shrink-0 rounded-xl object-cover"/>:<CheckCircle2 size={17} aria-hidden/>}<span className="min-w-0 break-words">{children}</span></div>
 }
 export function Row({title,meta,actions,children}:{title:ReactNode;meta?:ReactNode;actions?:ReactNode;children?:ReactNode}) {
   return <div className="ops-row">

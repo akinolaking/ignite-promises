@@ -3,9 +3,10 @@ import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInpu
 import { randomUUID } from 'expo-crypto';
 import {nativeRelayTarget,relayMount} from '../modules/live/index.mjs';
 import { moods } from '../modules/recommendations/index.mjs';
-import { Action, grey, styles, refinementV4, RoomTile, RoomPerson, RoomSheet, roomLayout } from './LiveControls';
+import { Action, grey, styles, refinementV4, RoomTile, RoomPerson, RoomSheet, RoomCover, roomLayout } from './LiveControls';
 import {StudioV2} from './StudioV2';
 import {useDeviceVisible} from './DeviceGate';
+import {artworkEnabled} from './artworkAssets';
 import { PhoneBroadcast } from './PhoneBroadcast';
 import {GatheringPassagePicker,gatheringsV2} from './GatheringPassagePicker';
 import { RoomMusic,stopRoomMusic } from './RoomMusic';
@@ -57,8 +58,16 @@ export function Gatherings({account,resume,create,back,exitLabel,busy}) {
       <Action label="Host a session" onPress={create} disabled={busy}/>
       {rooms?.length===0&&<Text style={styles.note}>No recent gatherings.</Text>}
       {rooms?.map(room=><View style={styles.section} key={room.code}>
-        <Text style={styles.bold}>{room.title}</Text>
-        <Text style={styles.note}>{room.endedAt?'Ended':room.startsAt?'Starts '+new Date(room.startsAt).toLocaleString():room.restricted?'Private gathering':'Open gathering'}</Text>
+        {refinementV4&&artworkEnabled?<View style={styles.row}>
+          <RoomCover room={room} size={58} testID="gathering-history-cover"/>
+          <View style={{flex:1}}>
+            <Text style={styles.bold}>{room.title}</Text>
+            <Text style={styles.note}>{room.endedAt?'Ended':room.startsAt?'Starts '+new Date(room.startsAt).toLocaleString():room.restricted?'Private gathering':'Open gathering'}</Text>
+          </View>
+        </View>:<>
+          <Text style={styles.bold}>{room.title}</Text>
+          <Text style={styles.note}>{room.endedAt?'Ended':room.startsAt?'Starts '+new Date(room.startsAt).toLocaleString():room.restricted?'Private gathering':'Open gathering'}</Text>
+        </>}
         {gatheringsV2&&room.endedAt&&<Text style={styles.note}>{Number.isFinite(room.released)?room.released+' visits':'Visits not reported'} · {Number.isFinite(room.played)?room.played+' playback starts':'Playback starts not reported'}</Text>}
         {!room.endedAt&&<Action subtle label={'Open '+room.title+' · '+room.code} disabled={busy} onPress={()=>resume(room.code)}/>}
       </View>)}

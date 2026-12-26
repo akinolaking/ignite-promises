@@ -32,7 +32,8 @@ import {Live} from './Live';
 import {Partners} from './Partners';
 import {Arrival} from './Arrival';
 import {MemberProfile} from './MemberProfile';
-import {Feelings} from './Feelings';
+import {Feelings,MoodPair} from './Feelings';
+import {artworkEnabled} from './artworkAssets';
 import {stopRoomMusic,useInstrumental} from './RoomMusic';
 import {movements} from './roomMusic.mjs';
 import {forMoment} from './soundtrack.mjs';
@@ -1098,7 +1099,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
 
         {prayerEditor()}{prayerMenu()}
       </>:experienceV3&&readingStep==='scripture'?<>
-         {refinementV4?<View style={s.promiseFeeling}><Feather name="heart" size={32} color={blue}/><Text style={[s.bold,{textAlign:'center',color:blue}]}>{feelingNames({context:media},moodName)}</Text></View>:<View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>}
+         {refinementV4?<View style={s.promiseFeeling}>{artworkEnabled?<MoodPair ids={Array.isArray(media.moodIds)&&media.moodIds.length?media.moodIds:[media.id]} size={56}/>:<Feather name="heart" size={32} color={blue}/>}<Text style={[s.bold,{textAlign:'center',color:blue}]}>{feelingNames({context:media},moodName)}</Text></View>:<View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>}
         {!refinementV4&&<Text style={s.note}>Scripture · 1 of 3</Text>}
         <Heading>{media.ref}</Heading>
         <Text style={s.note}>{onlineReading?'NKJV':media.version}</Text>

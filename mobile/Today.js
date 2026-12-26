@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, {useMemo, useRef, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
@@ -351,7 +352,7 @@ export function FirstJourney({entries=[],today=localDay(),go,busy,onQuickCheck,o
     </Pressable>
     <Text style={[s.body,s.soft,s.description]}>Read the verse for this check-in or write a few words about your day.</Text>
     </>:<>
-      <Text style={[s.intro,s.soft]}>Choose a feeling to start your Journey.</Text>
+      {artworkEnabled&&<Artwork id="journey-notebook" style={{height:80,width:80,borderRadius:16,alignSelf:"center"}}/>}<Text style={[s.intro,s.soft]}>Choose a feeling to start your Journey.</Text>
       <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
     </>}
     <View style={s.footer}>

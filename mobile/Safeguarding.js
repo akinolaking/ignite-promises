@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
@@ -76,7 +77,7 @@ function Inbox({data,open}){
   return <>
     <View style={s.heading}><Text accessibilityRole="header" style={s.title}>Intake</Text>
       <Text style={s.note}>{data.alerts.length} awaiting referral</Text></View>
-    {!data.alerts.length&&<Text style={s.empty}>No escalated cases awaiting referral.</Text>}
+    {!data.alerts.length&&<>{artworkEnabled&&!data.cases.length&&<Artwork id="ops-quiet-queue" style={{width:82,height:82,borderRadius:16,alignSelf:"center"}}/>}<Text style={s.empty}>No escalated cases awaiting referral.</Text></>}
     {data.alerts.map(row=><Pressable key={row.id} style={s.item} accessibilityRole="button" accessibilityLabel={label(row.id)}
       onPress={()=>open(row)}>
       <View style={s.flex}>

@@ -1,7 +1,8 @@
+import {Artwork,artworkEnabled,artworkSource} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, {useEffect,useRef,useState} from 'react';
 import {
-  Alert, BackHandler, KeyboardAvoidingView, PixelRatio, Platform, Pressable,
+  Alert, BackHandler, Image, KeyboardAvoidingView, PixelRatio, Platform, Pressable,
   ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -47,11 +48,11 @@ function Row({title,detail,press}) {
     <MaterialIcons name="chevron-right" size={23} color={blue}/>
   </Pressable>;
 }
-function Illustration({xml,w,h}) {
+function Illustration({xml,w,h,artId}) {
   const {width}=useWindowDimensions();
   const size=Math.min(w,width-44);
   return <View style={s.art} accessible={false} importantForAccessibility="no-hide-descendants">
-    <SvgXml width={size} height={size*h/w} xml={xml}/>
+    <Artwork id={artId} style={{width:size,height:size*h/w,borderRadius:22}} resizeMode="cover" fallback={<SvgXml width={size} height={size*h/w} xml={xml}/>}/>
   </View>;
 }
 
@@ -59,12 +60,17 @@ export function Wallpaper({back}) {
   const {width,fontScale}=useWindowDimensions();
   const size=Math.min(168,(width-66)/2);
   const [theme,setTheme]=useState('');
+  const [readyTheme,setReadyTheme]=useState(null),[failedTheme,setFailedTheme]=useState(null);
+  const themeEpoch=useRef(0),epoch=themeEpoch.current;
+  const chooseTheme=value=>{if(value!==theme){themeEpoch.current++;setReadyTheme(null);setFailedTheme(null);setTheme(value);}};
   const [busy,setBusy]=useState(false);
   const image=useRef(null),pending=useRef(false);
   const dawn=theme==='First light';
+  const wallpaperSource=theme?artworkSource(dawn?'wallpaper-first-light':'wallpaper-still-water'):null;
+  const artReady=!wallpaperSource||readyTheme===theme||failedTheme===theme;
   function close() {
     if (pending.current) return;
-    if (theme) setTheme('');
+    if (theme) chooseTheme('');
     else back();
   }
   useEffect(()=>{
@@ -72,7 +78,7 @@ export function Wallpaper({back}) {
     return ()=>handler.remove();
   });
   async function exportPicture() {
-    if (!image.current||pending.current) return;
+    if (!image.current||pending.current||!artReady) return;
     pending.current=true;
     setBusy(true);
     try {
@@ -96,9 +102,9 @@ export function Wallpaper({back}) {
     }
   }
   function art(title,xml) {
-    return <Pressable accessibilityLabel={title} accessibilityRole="button" onPress={()=>setTheme(title)}
+    return <Pressable accessibilityLabel={title} accessibilityRole="button" onPress={()=>chooseTheme(title)}
       style={state=>[s.theme,{width:size},pressed(state)]}>
-      <View style={s.preview}><SvgXml width={size} height={size*874/402} xml={xml}/></View>
+      <View style={s.preview}><Artwork id={title==="First light"?"wallpaper-preview-first-light":"wallpaper-preview-still-water"} style={{width:size,height:artworkEnabled?size:size*874/402}} resizeMode="cover" fallback={<SvgXml width={size} height={size*874/402} xml={xml}/>}/></View>
       <Text style={[s.label,s.center]}>{title}</Text>
       <Text style={[s.detail,s.blue,s.center]}>Preview</Text>
     </Pressable>;
@@ -116,18 +122,21 @@ export function Wallpaper({back}) {
       <Text style={[s.detail,s.center,{marginVertical:35}]}>The image saves without words or controls.</Text>
       <View style={s.fill}/>
       <Action label="Choose an image to save" press={()=>Alert.alert('Choose an image','',[
-        {text:'Still water',onPress:()=>setTheme('Still water')},
-        {text:'First light',onPress:()=>setTheme('First light')},
+        {text:'Still water',onPress:()=>chooseTheme('Still water')},
+        {text:'First light',onPress:()=>chooseTheme('First light')},
         {text:'Cancel',style:'cancel'},
       ])}/>
     </View>:<>
       <Text style={[s.title,s.center,{marginVertical:14}]}>{theme}</Text>
       <View style={s.poster} collapsable={false} ref={image}>
-        <SvgXml width={large} height={large*874/402} xml={dawn?firstLight:stillWater}/>
+        {wallpaperSource&&failedTheme!==theme?<Image key={theme} source={wallpaperSource} style={{width:large,height:large*874/402}} resizeMode="cover" fadeDuration={0}
+          accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLoad={()=>{if(epoch===themeEpoch.current)setReadyTheme(theme);}} onError={()=>{if(epoch===themeEpoch.current)setFailedTheme(theme);}}/>
+          :<SvgXml width={large} height={large*874/402} xml={dawn?firstLight:stillWater}/>}
       </View>
+      {!!wallpaperSource&&failedTheme===theme&&<Text accessibilityRole="alert" style={[s.detail,s.center]}>The original design is shown because this artwork could not open.</Text>}
       <Text style={[s.detail,s.center,{marginVertical:18}]}>Save the image to your phone, then choose it in your wallpaper settings.</Text>
       <View style={s.fill}/>
-      <Action label={busy?'Preparing image…':'Save or share image'} disabled={busy} press={exportPicture}/>
+      <Action label={busy?'Preparing image…':'Save or share image'} disabled={busy||!artReady} press={exportPicture}/>
     </>}
   </>;
 }
@@ -253,7 +262,7 @@ export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRe
       {draft.editedPrayer?<View style={s.saved}>
         <MaterialIcons name="check-circle" size={19} color="#197466"/>
         <Text style={[s.detail,{color:'#197466'}]}>Kept for this session</Text>
-      </View>:<Illustration xml={chapel} w={260} h={225}/>}
+      </View>:<Illustration xml={chapel} artId="faith-chapel" w={260} h={225}/>}
       <Action label={reference} press={read} bare/>
       <Text selectable style={s.prayer}>{draft.editedPrayer||original.replace(/\s+Amen\.$/,'')}</Text>
       {!draft.editedPrayer&&/\s+Amen\.$/.test(original)&&<Text style={[s.verse,s.center,{marginTop:29}]}>Amen.</Text>}
@@ -268,7 +277,7 @@ export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRe
     </>;
     return <>
       <Header title="Explore faith" back={leave}/>
-      <Illustration xml={dove} w={320} h={240}/>
+      <Illustration xml={dove} artId="faith-dove" w={320} h={240}/>
       <Text accessibilityRole="header" style={[s.title,s.center,{marginTop:30}]}>A quiet moment with Jesus</Text>
       <Text style={[s.label,s.center,{color:soft,lineHeight:25,marginVertical:20}]}>
         You can start with a verse, a prayer or a question you’d like to talk through.

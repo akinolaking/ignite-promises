@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
@@ -29,7 +30,7 @@ export function moodPhrase(ids) {
 
 // Today, check-in and history share the same marks at different sizes.
 // Secondary feelings retain their own distinct symbol, never a substitute mood.
-export function MoodFace({id,size=46,inverse=false}) {
+function LegacyMoodFace({id,size=46,inverse=false}) {
   if(!Object.hasOwn(faces,id))return <View style={[s.symbol,{width:size,height:size,borderRadius:size/2}]}>
     <Feather name={secondary[id]?.[0]||'circle'} color={moodColour(id)} size={Math.round(size*.66)}/>
   </View>;
@@ -38,6 +39,14 @@ export function MoodFace({id,size=46,inverse=false}) {
     xml={'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-23 -23 46 46">'+face+'</svg>'}/>;
 }
 
+export function MoodFace({id,size=46,inverse=false}) {
+  const legacy=<LegacyMoodFace id={id} size={size} inverse={inverse}/>;
+  if(!artworkEnabled||!labels.has(id))return legacy;
+  const border=inverse?'#DFE3FF':'#FFFFFF';
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:size,height:size,borderRadius:size/2,overflow:'hidden',borderWidth:size>42?2:1,borderColor:border,backgroundColor:pale}}>
+    <Artwork id={'mood-'+id} style={{width:'100%',height:'100%'}} resizeMode="cover" fallback={legacy}/>
+  </View>;
+}
 export function MoodMark({id,size=22}) {
   return <MoodFace id={id} size={size}/>;
 }
@@ -151,6 +160,7 @@ export function Feelings({choices,choose,go,show,busy,entries=[],day=localDay(),
         return <Pressable key={m.id} accessibilityRole="checkbox" accessibilityLabel={m.label}
           accessibilityHint={m.hint} accessibilityState={{checked}} disabled={busy} onPress={()=>choose(m.id)}
           style={[s.pill,checked&&s.chosen]}>
+          {artworkEnabled&&<MoodMark id={m.id} size={30}/>}
           {checked&&<Feather name="check" size={16} color={blue}/>}
           <Text style={s.pillText}>{m.label}</Text>
         </Pressable>;

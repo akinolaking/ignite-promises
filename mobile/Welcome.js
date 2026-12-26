@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
@@ -100,7 +101,7 @@ export function Welcome({done,still=false}) {
           <View style={[s.illustration,{height:compact?125:Math.min(310,Math.max(164,height*.37))}]}
             accessible={false} importantForAccessibility="no-hide-descendants">
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{opacity}]}>
-              <Landscape scene={page.scene}/>
+              <Artwork id={"card-landscape-"+page.scene} style={{width:"100%",height:"100%"}} resizeMode="cover" fallback={<Landscape scene={page.scene}/>}/>
               <Svg width="100%" height="100%">
                 <Defs><LinearGradient id="headerFade" x1="0" x2="0" y1="0" y2="1">
                   <Stop offset="0" stopColor="#061335" stopOpacity={0}/>

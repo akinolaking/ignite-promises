@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Alert,BackHandler,Image,KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -36,7 +37,7 @@ function Button({label,press,secondary=false,disabled=false}){return <Pressable 
 function Item({title,detail,press}){return <Pressable accessibilityRole="button" onPress={press} style={s.row}><View style={s.flex}><Text style={s.heading}>{title}</Text>{!!detail&&<Text style={s.note}>{detail}</Text>}</View><Glyph name="ChevronRight" color="#343DD2" size={22}/></Pressable>}
 function Chip({label,selected,press}){return <Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={press} style={[s.chip,selected&&s.selected]}><Text style={s.body}>{label}</Text></Pressable>}
 function ResourceCard({item,open}){return <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={open} style={s.card}>
- {!!item.metadata.cover&&<Image source={{uri:item.metadata.cover}} accessibilityIgnoresInvertColors style={s.cover}/>}
+ {item.metadata.cover?<Image source={{uri:item.metadata.cover}} accessibilityIgnoresInvertColors style={s.cover}/>:artworkEnabled?<Artwork id="faith-cover-default" style={{width:76,height:76,borderRadius:14,alignSelf:"flex-start"}}/>:null}
  <Text style={[s.note,s.accent]}>{features[item.featured]||kinds[item.metadata.kind]||'Teaching'}</Text>
  <Text style={s.heading}>{item.title}</Text>
  <Text style={s.note}>{item.metadata.summary||item.author}</Text><Text style={s.note}>{item.author}</Text>
@@ -123,7 +124,7 @@ export function FaithHub({account,offline,model,preferredEdition,go,onCare,onRea
     <Text style={[s.note,s.accent]}>{features[resource.featured]||kinds[resource.metadata.kind]||'Teaching'}</Text>
     <Text style={s.title}>{resource.title}</Text><Text style={s.note}>{resource.author}</Text>
     {!!resource.metadata.sourceAuthor&&<Text style={s.note}>{resource.metadata.sourceAuthor} · {resource.metadata.sourceTitle}</Text>}
-    {!!resource.metadata.cover&&<Image source={{uri:resource.metadata.cover}} style={s.cover}/>}
+    {resource.metadata.cover?<Image source={{uri:resource.metadata.cover}} style={s.cover}/>:artworkEnabled?<Artwork id={resource.id==="new-faith"?"faith-chapel":"faith-cover-default"} style={{width:106,height:106,borderRadius:16,alignSelf:"flex-start"}}/>:null}
     <Text selectable style={s.body}>{resource.body}</Text>
     {resource.metadata.references?.length>0&&<Text style={s.heading}>Scripture</Text>}
     {resource.metadata.references?.map(ref=><Button key={ref} label={ref} secondary press={()=>readScripture(ref)}/>)}
@@ -132,7 +133,7 @@ export function FaithHub({account,offline,model,preferredEdition,go,onCare,onRea
     {!!resource.contributorId&&<Button label={feed.followed.includes(resource.contributorId)?'Unfollow contributor':'Follow contributor'} secondary disabled={loading} press={()=>signInOr(()=>load(feed.followed.includes(resource.contributorId)?'unfollow':'follow',resource.contributorId))}/>}
     {!!error&&<Text style={[s.note,s.error]} accessibilityRole="alert">{error}</Text>}
    </>:<Text style={s.body}>{loading?'Loading resource…':error||'This resource is no longer available.'}</Text>:cohesive&&screen==='home'?<>
-    <View style={s.quietHero}><SvgXml xml={dove} width={Math.min(width-48,300)} height={Math.min(width-48,300)*.75} accessible={false}/>
+    <View style={s.quietHero}><Artwork id="faith-dove" style={{width:Math.min(width-48,172),height:Math.min(width-48,172),borderRadius:22}} fallback={<SvgXml xml={dove} width={Math.min(width-48,300)} height={Math.min(width-48,300)*.75} accessible={false}/>}/>
       <Text accessibilityRole="header" style={[s.title,{textAlign:'center'}]}>A quiet moment with Jesus</Text><Text style={[s.note,{textAlign:'center'}]}>Start with Scripture, prayer or a question you’d like to talk through.</Text></View>
     <Item title="Read Scripture" detail="Find a verse or passage" press={onReadBible}/>
     <Item title="Prayer of faith" detail="A short guided prayer" press={()=>begin(true)}/>
@@ -143,7 +144,7 @@ export function FaithHub({account,offline,model,preferredEdition,go,onCare,onRea
     <Item title="Faith library" detail="Teachings, studies, books and messages" press={()=>{setScreen('library');setLimit(12);}}/>
     {feed.canAuthor&&<Item title="Contributor workspace" press={()=>Linking.openURL(account.production?'https://app.mypromises.xyz/contributor':account.base+'/contributor').catch(()=>Alert.alert('Workspace unavailable.'))}/>}
    </>:<>
-    {!cohesive&&<><View style={s.hero}><SvgXml xml={dove} width={154} height={115} accessible={false}/><Text style={[s.title,{textAlign:'center'}]}>Grow in faith</Text><Text style={[s.note,{textAlign:'center'}]}>Learn, pray and make room for Jesus.</Text></View>
+    {!cohesive&&<><View style={s.hero}><Artwork id="faith-dove" style={{width:142,height:142,borderRadius:20}} fallback={<SvgXml xml={dove} width={154} height={115} accessible={false}/>}/><Text style={[s.title,{textAlign:'center'}]}>Grow in faith</Text><Text style={[s.note,{textAlign:'center'}]}>Learn, pray and make room for Jesus.</Text></View>
     <Item title="New to faith" detail="Faith in Christ" press={()=>{setSelected('new-faith');setScreen('detail')}}/>
     {onDecision&&<Item title="Follow Jesus" detail="Decision and commitment" press={onDecision}/>}
     <Item title="Prayer of faith" detail="A guided prayer" press={()=>begin(true)}/>

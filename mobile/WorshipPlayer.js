@@ -6,7 +6,8 @@ import {StatusBar} from 'expo-status-bar';
 import {SvgXml} from 'react-native-svg';
 import Icon from './ScreenIcon';
 import {songSuggestions,localMedia,readings} from '../modules/recommendations/index.mjs';
-import {playerArt} from './playerArt.mjs';
+import {playerArt,playerCoverId} from './playerArt.mjs';
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {movements} from './roomMusic.mjs';
 import {useInstrumental} from './RoomMusic';
 import {selectedAudio,privateQueue} from './privateQueue.mjs';
@@ -19,7 +20,7 @@ const find=key=>originals.find(t=>t.key===key)||songs.find(t=>t.key===key)||song
 const pressed=({pressed})=>pressed&&{opacity:.7};
 function Tile({t,size=48}){
   return <View style={{width:size,height:size,borderRadius:12,overflow:'hidden',backgroundColor:navy}}>
-    <SvgXml xml={playerArt[t.title]||playerArt.original} width={size} height={size}/></View>;
+    <Artwork id={playerCoverId(t)} testID="music-track-cover" resizeMode="cover" style={{width:size,height:size}} fallback={<SvgXml xml={playerArt[t.title]||playerArt.original} width={size} height={size}/>}/></View>;
 }
 function Control({icon,label,tap,primary,light=false,disabled=false}){
   return <Pressable accessibilityLabel={label} accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled}
@@ -181,7 +182,7 @@ export function WorshipPlayer({discover=false,selected,select,exit,offline,onRea
           <Link icon="cable" label="Connect an encoder" caption="Bring in a permitted audio mix" tap={()=>begin('encoder')}/>
           <View style={s.grow}/><Pill label="Keep listening privately" subtle tap={back}/>
         </>:<>
-          <View style={s.cover}><SvgXml width="100%" height="100%" xml={playerArt.original}/></View>
+          <View style={s.cover}><Artwork id={playerCoverId({key:'still'})} testID="music-gathering-cover" resizeMode="cover" style={{width:'100%',height:'100%'}} fallback={<SvgXml width="100%" height="100%" xml={playerArt.original}/>}/></View>
           <Text style={[s.heading,s.center]}>Still waters</Text><Text style={[s.secondary,s.center]}>Piano and warm strings · 60 bpm</Text>
           <View style={{alignItems:'center'}}><Control label="Play Still waters" icon="play-arrow" primary tap={()=>{
             stopSoundtrack();if(room.select('still',60)){select('still');setPanel('main');void room.play();}
@@ -195,9 +196,9 @@ export function WorshipPlayer({discover=false,selected,select,exit,offline,onRea
   return <View style={[s.grow,{backgroundColor:navy}]}><StatusBar style="light"/>
     <ScrollView contentContainerStyle={[s.player,{width:w}]}>
       <View style={{height:h}}>
-        <SvgXml xml={playerArt[t.title]||playerArt.original} width={w} height={h}/>
+        <Artwork id={playerCoverId(t)} testID="music-playing-cover" resizeMode="cover" style={{width:w,height:h}} fallback={<SvgXml xml={playerArt[t.title]||playerArt.original} width={w} height={h}/>}/>
         <SafeAreaView edges={['top']} style={[StyleSheet.absoluteFill,{paddingHorizontal:20}]}>
-          <View style={[s.row,{paddingTop:7}]}><Control icon="keyboard-arrow-down" label="Minimise" tap={exit}/>
+          <View style={[s.row,{paddingTop:7},artworkEnabled&&{backgroundColor:'#0C1433E8',borderRadius:26,paddingHorizontal:6,paddingBottom:7}]}><Control icon="keyboard-arrow-down" label="Minimise" tap={exit}/>
             <Text style={[s.text,s.grow,s.center]}>{own&&m.playing?'Now playing':'Listen'}</Text>
             <Control icon="queue-music" label="Music queue" tap={()=>setPanel('queue')}/></View>
         </SafeAreaView>

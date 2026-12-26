@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,AppState,Pressable,Share,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -152,7 +153,7 @@ export function PrayerBoard({account,offline,model,go,thread,openScripture,onPri
   <Title>{mode==='compose'?'Request prayer support':mode==='board'?'Prayer Board':mode==='reply'?'Write a prayer':mode==='save'?'Save your prayer':mode==='detail'?'Your prayer request':mode==='requests'?'My requests':mode==='service'?'Prayer Warrior':mode==='answered'?'Mark as answered':mode==='correction'?'Correct request':'Prayer support'}</Title>
   {!!receipt&&<Text accessibilityLiveRegion="polite" style={s.receipt}>{receipt}</Text>}{!!error&&<Text accessibilityRole="alert" style={s.problem}>{error}</Text>}{offline&&<Note>You’re offline. Drafts stay on this phone; reconnect to submit or receive prayer.</Note>}
   {cohesive&&mode==='home'&&<>
-   <View style={s.hero}><Text style={s.eyebrow}>PRAYER & SUPPORT</Text><Text style={s.heroTitle}>You don’t have to pray alone.</Text><Note>Choose how you would like to receive prayer.</Note></View>
+   <View style={s.hero}>{artworkEnabled&&<Artwork id="prayer-private" style={{height:90,width:90,borderRadius:16}}/>}<Text style={s.eyebrow}>PRAYER & SUPPORT</Text><Text style={s.heroTitle}>You don’t have to pray alone.</Text><Note>Choose how you would like to receive prayer.</Note></View>
    <Button label="Request prayer support" onPress={newRequest}/>
    <Row label="My requests" detail={home?home.requests.length?'View updates and received prayers':'No requests yet':'Check your requests'} onPress={()=>{setFilter('all');setLimit(12);setMode('requests');}}/>
    <Row label="Private minister or prayer partner support" detail="Speak to someone you trust" onPress={onPrivateCare}/>
@@ -165,7 +166,7 @@ export function PrayerBoard({account,offline,model,go,thread,openScripture,onPri
    <Button label="Request prayer support" onPress={newRequest}/>
    <View style={s.wrap}>{[['all','All'],['open','Open'],['answered','Answered']].map(([id,label])=><Pressable key={id} accessibilityRole="button" accessibilityLabel={label+' requests'} accessibilityState={{selected:filter===id}} onPress={()=>{setFilter(id);setLimit(12);}} style={[s.chip,filter===id&&s.selected]}><Text style={s.label}>{label}</Text></Pressable>)}</View>
    {visibleRequests.slice(0,limit).map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Open '+statusLabels[item.status]+' prayer request'} onPress={()=>openRequest(item)} style={s.listRow}><View style={{flex:1,gap:5}}><Text style={s.status}>{statusLabels[item.status]}{item.answered?' · Answered':''}</Text><Text numberOfLines={2} style={s.body}>{item.intention}</Text><Note>{item.replies.length} received {item.replies.length===1?'prayer':'prayers'}</Note></View><Glyph name="ChevronRight" color={blue} size={20}/></Pressable>)}
-   {home&&!visibleRequests.length&&<Note>No {filter==='all'?'':filter+' '}requests yet.</Note>}
+   {home&&!visibleRequests.length&&<>{artworkEnabled&&!home.requests.length&&!offline&&!error&&<Artwork id="empty-private-requests" style={{width:86,height:86,borderRadius:18,alignSelf:'center'}}/>}<Note>No {filter==='all'?'':filter+' '}requests yet.</Note></>}
    {!home&&<Button label="Refresh prayer support" quiet disabled={!ready} onPress={refresh}/>}
    {visibleRequests.length>limit&&<Button label="Show more requests" quiet onPress={()=>setLimit(n=>n+12)}/>}
    {!!home?.requests.length&&<Button label="Export my private prayer requests" quiet onPress={()=>Alert.alert('Export private requests?','Only your own requests and received prayers are included. Choose a trusted destination.',[{text:'Cancel'},{text:'Export',onPress:()=>Share.share({message:JSON.stringify(home.requests,null,2)})}])}/>}
@@ -214,7 +215,7 @@ export function PrayerBoard({account,offline,model,go,thread,openScripture,onPri
    <Note>Anonymous intentions approved by a moderator. Replies are reviewed before private delivery.</Note>
    {cohesive&&<><Button label="Refresh Prayer Board" quiet disabled={!ready} onPress={()=>command({action:'board'})}/><View style={s.wrap}>{[['board','Intentions'],['replies','My replies']].map(([id,label])=><Pressable key={id} accessibilityRole="button" accessibilityState={{selected:boardTab===id}} onPress={()=>{setBoardTab(id);setBoardLimit(12);}} style={[s.chip,boardTab===id&&s.selected]}><Text style={s.label}>{label}</Text></Pressable>)}</View></>}
    {(!cohesive||boardTab==='board')&&list.board.slice(0,cohesive?boardLimit:undefined).map(item=><Pressable accessibilityRole="button" accessibilityLabel={'Write prayer for '+item.category+': '+item.intention} key={item.id} style={s.panel} onPress={()=>openReply(item)}><Text style={s.label}>{item.pinned?'Pinned · ':''}{item.category}</Text><Text style={s.body}>{item.intention}</Text><Text style={s.link}>Write a prayer</Text></Pressable>)}
-   {(!cohesive||boardTab==='board')&&!list.board.length&&<Note>No approved intentions at the moment.</Note>}
+   {(!cohesive||boardTab==='board')&&!list.board.length&&<>{artworkEnabled&&!offline&&!error&&!busy&&<Artwork id="ops-prayer-board" style={{width:86,height:86,borderRadius:18,alignSelf:'center'}}/>}<Note>No approved intentions at the moment.</Note></>}
    {(!cohesive||boardTab==='replies')&&list.replies.slice(0,cohesive?boardLimit:undefined).map(item=><View key={item.id} style={s.panel}><Text style={s.label}>{item.status}</Text><Text style={s.body}>{item.prayer}</Text>{item.correction&&<Note>{item.correction}</Note>}{item.status==='correction'&&<Button label="Revise prayer" quiet onPress={()=>editReply(item)}/>}</View>)}
   </>}
   {mode==='board'&&list&&cohesive&&(boardTab==='replies'?list.replies:list.board).length>boardLimit&&<Button label="Show more" quiet onPress={()=>setBoardLimit(n=>n+12)}/>}

@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,AppState,Modal,Pressable,ScrollView,Share,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -74,6 +75,7 @@ export function FaithDecision({account,offline,go,edition=defaultEdition,model,a
   <Title>{cohesive&&followup?'Request a minister':step==='choice'?'Faith in Christ':step==='first'?'Follow Jesus':step==='date'?'Your private milestone':'My decision'}</Title>
   {!!error&&<Text style={s.problem} accessibilityRole="alert">{error}</Text>}{!!notice&&<Text style={s.success} accessibilityLiveRegion="polite">{notice}</Text>}
   {!(cohesive&&followup)&&(!loaded?<Note>Opening your private record…</Note>:step==='choice'?<>
+   {artworkEnabled&&!entry&&!error&&<Artwork id="commit-to-christ" style={{width:132,height:132,borderRadius:20,alignSelf:'center'}}/>}
    {entry?<><Note>You have recorded your decision privately{entry.date?' · '+entry.date:''}.</Note><Button label="View or edit my milestone" quiet onPress={()=>setStep('saved')}/></>:<Button label="I want to give my life to Christ" onPress={()=>setStep('first')}/>}
    <Button label="I’ve already given my life to Christ" quiet onPress={()=>setDeep(true)}/>
    {remote?.milestone&&!entry&&<Button label="Restore my optional private backup" quiet onPress={()=>localSave(remote.milestone)}/>}
@@ -115,7 +117,7 @@ export function FaithDecision({account,offline,go,edition=defaultEdition,model,a
   {!cohesive&&<Button label="Close" quiet onPress={onClose}/>}
   {deep&&<Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setDeep(false)} transparent>
    <View style={s.overlay}><ScrollView style={s.sheet} contentContainerStyle={s.stack}>
-    <Title>Deepen your commitment to Christ</Title><Note>Continue growing in faith, love and service. Let these passages encourage you; your earlier decision remains yours.</Note>
+    <Title>Deepen your commitment to Christ</Title>{artworkEnabled&&<Artwork id="deepen-commitment" style={{width:104,height:104,borderRadius:18,alignSelf:'center'}}/>}<Note>Continue growing in faith, love and service. Let these passages encourage you; your earlier decision remains yours.</Note>
     {encouragement.map(([book,chapter,start,end])=><Reading key={book+chapter} edition={version} book={book} chapter={chapter} start={start} end={end}/>)}
     {!entry&&<Button label="Record my earlier decision (optional)" quiet onPress={()=>{setDeep(false);openDate('choice',date,false);}}/>}
     {entry&&<Note>Your private decision date has not changed.</Note>}

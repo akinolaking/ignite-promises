@@ -1,0 +1,257 @@
+
+
+.publicSite{--ink:#11162c;--indigo:#4048e5;--light:#fffaf0;--font:Inter,Arial,sans-serif;--serif:Fraunces,Georgia,serif}
+.publicSite *{box-sizing:border-box} .publicSite{margin:0;background:#0b0e21;color:#fff;font:400 16px/1.55 var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.018em}
+.publicSite a{color:inherit;text-decoration:none}
+.publicSite button{font:inherit;color:inherit;cursor:pointer}
+.publicSite a:focus-visible,.publicSite button:focus-visible,.publicSite summary:focus-visible{outline:3px solid #a9b0ff;outline-offset:4px}
+.publicSite img{display:block;max-width:100%}
+.publicSite h1,.publicSite h2,.publicSite h3,.publicSite p{margin:0}
+.publicSite h2{font:400 clamp(42px,5.3vw,80px)/1.02 var(--serif);letter-spacing:-.06em;text-wrap:balance}
+.publicSite p{text-wrap:pretty}
+.publicSite .skip{position:absolute;left:10px;top:-150px;z-index:10;background:white;color:#10142b;padding:12px}
+.publicSite .skip:focus{top:10px}
+.publicSite .header{position:absolute;z-index:20;top:0;left:0;right:0;height:82px;display:flex;align-items:center;justify-content:space-between;gap:25px;padding:0 clamp(24px,5.8vw,92px);color:white;background:linear-gradient(180deg,#0a0d20a5,transparent)}
+.publicSite .brand{display:inline-flex;align-items:center;gap:10px;font:400 28px/1 var(--serif);letter-spacing:-.065em;white-space:nowrap}
+.publicSite .brand img{width:35px;height:35px;border-radius:8px}
+.publicSite .header nav{display:flex;align-items:center;gap:32px;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.publicSite .header nav a:hover,.publicSite .footer nav a:hover{text-decoration:underline;text-underline-offset:5px}
+.publicSite .header-download{border:1px solid #ffffffa6;padding:10px 17px;display:flex;gap:18px;align-items:center;font-size:12px;font-weight:700;white-space:nowrap;border-radius:2px}
+.publicSite .button{display:inline-flex;align-items:center;justify-content:center;gap:20px;border:1px solid #fff9;padding:14px 24px;min-height:49px;border-radius:2px;font-weight:700;font-size:13px;white-space:nowrap;transition:background .15s,color .15s}
+.publicSite .button:hover,.publicSite .header-download:hover{background:white;color:#11162b}
+.publicSite .button.primary{background:#4048e5;border-color:#4048e5;color:white}
+.publicSite .button.primary:hover{background:#343ac7}
+.publicSite .fold{isolation:isolate;position:relative;overflow:hidden;width:100%;min-height:max(760px,100svh);background:#11162c}
+.publicSite .bg{position:absolute;inset:0;z-index:-2;background-position:center;background-size:cover;background-repeat:no-repeat}
+.publicSite .hero{height:max(760px,100svh);display:grid;place-items:center;text-align:center;color:#fff}
+.publicSite .hero-bg{background-image:url(/artwork/scene-hero-centred.webp);background-position:center 55%}
+.publicSite .hero-gradient{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#0c102977 0%,#1013233e 25%,#10132324 63%,#0a0d2459 100%),radial-gradient(ellipse at center 40%,#12162c48,transparent 70%)}
+.publicSite .hero-title{position:relative;transform:translateY(-12%);padding:20px 20px 60px;text-shadow:0 2px 26px #0a0d24c4}
+.publicSite .hero h1{font:700 clamp(80px,11vw,160px)/.94 var(--font);letter-spacing:-.055em}
+.publicSite .hero-title p{font:400 clamp(20px,2.4vw,34px)/1.4 var(--serif);margin-top:20px;letter-spacing:-.02em}
+.publicSite .hero-btn{margin-top:30px;text-shadow:none;background:#1219342b}
+.publicSite .hero-scroll{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);width:48px;height:48px;display:grid;place-items:center;font-size:42px;line-height:1;color:#fff}
+.publicSite .hero-scroll span{transform:translateY(-6px)}
+.publicSite .fold-label{position:absolute;z-index:5;top:28px;left:clamp(24px,5.8vw,85px);right:clamp(24px,5.8vw,85px);display:flex;justify-content:space-between;align-items:center;gap:12px;color:#dce0f7;font-size:11px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;text-shadow:0 1px 5px #0a0d20a0}
+.publicSite .fold-label.light-label{color:#444d66;text-shadow:none}
+.publicSite .kicker{font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:11px;color:#c8cef8;margin:0 0 13px}
+.publicSite .carousel{height:max(760px,100svh)}
+.publicSite .slides,.publicSite .slide{position:absolute;inset:0}
+.publicSite .slide[hidden]{display:none!important}
+.publicSite .slide{isolation:isolate;overflow:hidden}
+.publicSite .carousel-controls{position:absolute;z-index:8;left:26px;right:26px;bottom:19px;height:44px;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:10px}
+.publicSite .arrow{font-size:44px;line-height:1;border:0;background:transparent;display:grid;place-items:center;width:48px;height:44px;color:#fff;text-shadow:0 1px 12px #090b1cd5}
+.publicSite .arrow:hover{color:#bbbbff}
+.publicSite .dots{display:flex;align-items:center;justify-content:center;gap:6px}
+.publicSite .dot{height:36px;width:36px;border:0;background:transparent;display:grid;place-items:center;padding:0}
+.publicSite .dot:before{content:"";width:8px;height:8px;border-radius:50%;background:#eeefff6b;transition:width .15s,background .15s}
+.publicSite .dot[aria-current=true]:before{width:19px;border-radius:12px;background:white}
+.publicSite .access-controls .dot:before{background:#151b3f66}
+.publicSite .access-controls .dot[aria-current=true]:before{background:#4048e5}
+.publicSite .access-controls .arrow{color:#151b3f;text-shadow:none}
+.publicSite .access-controls .arrow:hover{color:#4048e5}
+.publicSite .product{background:#10142c}
+.publicSite .moment{color:#12172e;display:grid;place-items:center;text-align:center;padding:94px 24px 75px;background:#fbf4e7;min-height:max(720px,84svh)}
+.publicSite .moment-bg{background-image:url(/artwork/scene-closing-wide.webp);background-position:center bottom}
+.publicSite .moment-soft{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#fffaf0b0 0%,#fffaf0ca 36%,#fffaf070 65%,transparent 100%)}
+.publicSite .moment-content{width:min(100%,900px);position:relative;padding:5px 0 50px}
+.publicSite .moment-content .kicker{color:#4048e5}
+.publicSite .moment h2{font-size:clamp(44px,5.1vw,79px);max-width:18ch;margin:0 auto}
+.publicSite .moment-intro{color:#525b72;font-size:16px;margin:17px auto 26px}
+.publicSite .feelings{display:flex;justify-content:center;gap:clamp(10px,2.6vw,42px);margin:0 auto 26px}
+.publicSite .feelings button{display:flex;flex-direction:column;align-items:center;gap:10px;border:0;background:transparent;font-weight:400;font-size:13px;padding:6px 0;min-width:0;color:#515b73}
+.publicSite .feelings img{width:clamp(49px,6.3vw,88px);height:clamp(49px,6.3vw,88px);border-radius:50%;object-fit:cover}
+.publicSite .feelings button[aria-pressed=true]{color:#333cd2;font-weight:700}
+.publicSite .feelings button[aria-pressed=true] img{outline:2px solid #4048e5;outline-offset:4px}
+.publicSite .promise{margin:0 auto;max-width:690px;padding-top:17px;border-top:1px solid #9b99bb36;min-height:140px}
+.publicSite .promise-label{font-weight:700;font-size:11px;letter-spacing:.11em;text-transform:uppercase;color:#4048e5}
+.publicSite .promise h3{font:400 clamp(26px,3.4vw,46px)/1.12 var(--serif);letter-spacing:-.04em;margin:11px auto;max-width:29ch}
+.publicSite .promise #reference{font-size:13px;color:#4f5681}
+.publicSite .promise #sample-prayer{border:0;background:transparent;padding:13px 12px;color:#3039d0;font-weight:700;font-size:14px}
+.publicSite .promise #sample-prayer:hover{text-decoration:underline;text-underline-offset:4px}
+.publicSite .promise #prayer-example{font-size:15px;max-width:58ch;margin:3px auto 0;color:#222b44}
+.publicSite .scenes{background:#11162c}
+.publicSite .art-slide,.publicSite .rhythm-slide{display:flex;align-items:flex-end;justify-content:center;text-align:center;padding:110px 26px 97px}
+.publicSite .art-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#10142a26 0%,#14172e05 25%,#11162c17 38%,#0c1129ad 65%,#0b1027e8 100%)}
+.publicSite .art-copy{position:relative;z-index:1;max-width:880px;width:100%;padding:0 0 5px;text-shadow:0 2px 14px #06091ab3}
+.publicSite .art-copy h2{font-size:clamp(50px,6.7vw,100px);line-height:1;text-wrap:balance}
+.publicSite .art-copy p:not(.kicker){color:#f0f1fb;font-size:clamp(16px,1.55vw,22px);max-width:44ch;margin:18px auto 0}
+.publicSite .art-copy .button{margin-top:26px;background:#11162c32;text-shadow:none}
+.publicSite .art-copy .button:hover{background:white;color:#11162c}
+.publicSite .room-bg{background-image:url(/artwork/scene-gathering-sunset.webp);background-position:center 52%}
+.publicSite .worship-bg{background-image:url(/artwork/scene-worship-wide.webp);background-position:center}
+.publicSite .care-bg{background-color:#2b2756;background-image:url(/artwork/prayer-care.webp);background-position:center 40%;background-size:cover}
+.publicSite .faith-bg{background-color:#2c3860;background-image:url(/artwork/faith-dove.webp);background-position:center 44%;background-size:cover}
+.publicSite .rhythms{background:#11162c}
+.publicSite .rhythm-bg{background-image:url(/artwork/spiritual-rhythm.webp);background-position:center 46%;background-size:cover}
+.publicSite .journey-bg{background-image:url(/artwork/journey-notebook.webp);background-position:center 45%;background-size:cover}
+.publicSite .access{color:#12172e;background:#fcf5e9}
+.publicSite .access-slide{display:grid;place-items:center;text-align:center;padding:90px 24px 112px}
+.publicSite .dawn-bg{background-image:url(/artwork/scene-closing-wide.webp);background-position:center bottom}
+.publicSite .access-copy{width:min(820px,100%);padding:15px 0 55px}
+.publicSite .access-copy h2{font-size:clamp(57px,7.5vw,108px);line-height:.98;letter-spacing:-.065em;max-width:11ch;margin:auto}
+.publicSite .access-copy p{font-size:clamp(17px,1.5vw,20px);line-height:1.55;max-width:37ch;margin:24px auto;color:#404b62}
+.publicSite .app-icon{width:74px;height:74px;border-radius:20px;box-shadow:0 15px 30px #4048e52c;margin:0 auto 30px}
+.publicSite .access-copy small{display:block;color:#525b72;font-size:12px;margin-top:18px}
+.publicSite .access-mark{width:135px;height:135px;margin:0 auto 27px;overflow:hidden;border-radius:50%;box-shadow:0 12px 28px #232b4730}
+.publicSite .access-mark img{width:100%;height:100%;object-fit:cover}
+.publicSite .footer{background:#10142b;color:#cbd2eb;padding:34px clamp(24px,5.8vw,85px) 26px;text-align:center}
+.publicSite .footer-help{max-width:600px;margin:0 auto 30px}
+.publicSite .footer summary{font-size:13px;font-weight:700;cursor:pointer;text-align:left;padding:14px 0;border-bottom:1px solid #ffffff27}
+.publicSite .faq p{font-size:13px;text-align:left;color:#c1c9e5;margin-top:10px}
+.publicSite .footer-row{display:flex;align-items:center;justify-content:space-between;gap:22px;border-top:1px solid #ffffff26;padding-top:26px;flex-wrap:wrap}
+.publicSite .footer-row .brand{font-size:23px;color:white}
+.publicSite .footer-row .brand img{width:29px;height:29px}
+.publicSite .footer nav{display:flex;gap:22px;align-items:center;font-size:13px}
+.publicSite .footer small,.publicSite .release-note{font-size:11px;color:#adb5d2}
+.publicSite .release-note{margin:24px 0 0}
+@media(max-width:760px){.publicSite .header{height:66px;padding:0 20px;gap:12px}
+.publicSite .header nav{display:none}
+.publicSite .brand{font-size:24px;gap:7px}
+.publicSite .brand img{width:30px;height:30px}
+.publicSite .header-download{font-size:11px;padding:8px 11px;gap:8px}
+.publicSite .fold{min-height:max(720px,100svh)}
+.publicSite .hero{height:max(720px,100svh)}
+.publicSite .hero-bg{background-position:50% center;background-size:auto 100%}
+.publicSite .hero-gradient{background:linear-gradient(180deg,#0c10296e,#1013236a 32%,#10132335 63%,#0a0d2491 100%)}
+.publicSite .hero-title{transform:translateY(-14%);padding:20px 10px 60px}
+.publicSite .hero h1{font-size:clamp(51px,14.6vw,92px);letter-spacing:-.045em}
+.publicSite .hero-title p{font-size:23px;margin-top:15px}
+.publicSite .hero-btn{margin-top:23px}
+.publicSite .hero-scroll{bottom:18px;font-size:37px}
+.publicSite .fold-label{top:19px;left:20px;right:20px;font-size:9px;letter-spacing:.1em}
+.publicSite .kicker{font-size:10px;letter-spacing:.1em;margin-bottom:10px}
+.publicSite .carousel{height:max(720px,100svh)}
+.publicSite .carousel-controls{left:10px;right:10px;bottom:12px;grid-template-columns:44px 1fr 44px;gap:4px}
+.publicSite .arrow{width:44px;font-size:40px}
+.publicSite .dots{gap:3px}
+.publicSite .dot{width:30px;height:38px}
+.publicSite .dot:before{width:7px;height:7px}
+.publicSite .dot[aria-current=true]:before{width:16px}
+.publicSite .moment{min-height:720px;padding:84px 20px 60px}
+.publicSite .moment-bg{background-image:url(/artwork/wallpaper-first-light.webp);background-position:center bottom}
+.publicSite .moment-soft{background:linear-gradient(180deg,#fffaf087 0%,#fffaf0b0 40%,#fffaf070 74%,transparent 100%)}
+.publicSite .moment-content{padding:0 0 25px}
+.publicSite .moment h2{font-size:clamp(43px,11.9vw,57px);line-height:1.03}
+.publicSite .moment-intro{font-size:14px;margin:16px auto 19px;max-width:26ch}
+.publicSite .feelings{gap:9px;margin:0 auto 22px}
+.publicSite .feelings button{font-size:10px;gap:7px}
+.publicSite .feelings img{width:clamp(39px,12.4vw,53px);height:clamp(39px,12.4vw,53px)}
+.publicSite .feelings button[aria-pressed=true] img{outline-offset:3px}
+.publicSite .promise{padding-top:15px;min-height:165px}
+.publicSite .promise-label{font-size:10px}
+.publicSite .promise h3{font-size:31px;line-height:1.13;margin:10px auto}
+.publicSite .promise #reference{font-size:12px}
+.publicSite .promise #sample-prayer{font-size:13px}
+.publicSite .promise #prayer-example{font-size:14px}
+.publicSite .art-slide,.publicSite .rhythm-slide{padding:80px 22px 85px}
+.publicSite .art-shade{background:linear-gradient(180deg,#151a3a38 0%,transparent 25%,#14172f25 42%,#10152cbd 66%,#0b1028ef 100%)}
+.publicSite .art-copy h2{font-size:clamp(47px,12.6vw,65px);line-height:1.03}
+.publicSite .art-copy p:not(.kicker){font-size:16px;line-height:1.55;max-width:34ch;margin-top:16px}
+.publicSite .art-copy .button{margin-top:22px}
+.publicSite .room-bg{background-position:54% center;background-size:auto 100%}
+.publicSite .worship-bg{background-position:83% center;background-size:auto 100%}
+.publicSite .care-bg{background-position:center;background-size:auto 100%}
+.publicSite .faith-bg{background-position:center;background-size:auto 100%}
+.publicSite .rhythm-bg,.publicSite .journey-bg{background-position:center;background-size:auto 100%}
+.publicSite .access-slide{padding:75px 20px 100px}
+.publicSite .dawn-bg{background-image:url(/artwork/wallpaper-first-light.webp);background-position:center bottom}
+.publicSite .access-copy{padding-bottom:30px}
+.publicSite .access-copy h2{font-size:clamp(54px,15vw,76px)}
+.publicSite .access-copy p{font-size:16px;line-height:1.55;max-width:28ch;margin:21px auto}
+.publicSite .app-icon{width:63px;height:63px;margin-bottom:28px;border-radius:15px}
+.publicSite .access-copy small{font-size:11px;max-width:27ch;margin:15px auto 0}
+.publicSite .access-mark{width:105px;height:105px;margin-bottom:24px}
+.publicSite .button{font-size:12px;min-height:45px;padding:12px 17px;gap:13px}
+.publicSite .footer{padding:24px 20px}
+.publicSite .footer-row{justify-content:center;gap:18px}
+.publicSite .footer-row nav{justify-content:center;gap:17px}
+.publicSite .footer-row small{flex-basis:100%}
+.publicSite .release-note{font-size:10px}
+.publicSite .footer-help{max-width:100%;margin-bottom:25px}
+}
+@media(max-width:340px){.publicSite .header{padding:0 14px}
+.publicSite .header-download{font-size:10px;padding-inline:8px}
+.publicSite .hero h1{font-size:49px}
+.publicSite .moment{padding-inline:15px}
+.publicSite .feelings{gap:7px}
+.publicSite .feelings img{width:39px;height:39px}
+.publicSite .feelings button{font-size:9px}
+.publicSite .promise h3{font-size:29px}
+.publicSite .art-copy h2{font-size:43px}
+.publicSite .art-copy p:not(.kicker){font-size:15px}
+.publicSite .fold-label{font-size:8px}
+.publicSite .count{white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){.publicSite .button,.publicSite .dot:before{transition:none}}
+.publicSite 
+.rhythm-bg{background-image:url(/artwork/scene-rhythm-wide.webp);background-position:center 48%}
+.publicSite .journey-bg{background-image:url(/artwork/scene-journey-wide.webp);background-position:center 48%}
+.publicSite .care-bg{background-image:url(/artwork/scene-prayer-care-wide.webp);background-position:center 42%}
+.publicSite .faith-bg{background-image:url(/artwork/scene-faith-wide.webp);background-position:center 44%}
+.publicSite .art-shade{background:linear-gradient(180deg,#0c102998 0%,#0c102920 16%,transparent 36%,#10152c61 56%,#0b1027bc 86%,#0b1027ed 100%)}
+.publicSite .hero-btn{background:#12193475}
+@media(max-width:760px){.publicSite .care-bg{background-image:url(/artwork/prayer-care.webp);background-position:center 42%;background-size:auto 100%}
+.publicSite .faith-bg{background-image:url(/artwork/faith-dove.webp);background-position:center 40%;background-size:auto 100%}
+.publicSite .rhythm-bg{background-image:url(/artwork/spiritual-rhythm.webp);background-position:center 45%;background-size:auto 100%}
+.publicSite .journey-bg{background-image:url(/artwork/journey-notebook.webp);background-position:center 45%;background-size:auto 100%}
+.publicSite .art-shade{background:linear-gradient(180deg,#10142a9a 0%,#151a3a12 17%,transparent 31%,#14172f25 42%,#10152cbd 66%,#0b1028ef 100%)}
+.publicSite .moment-soft{background:linear-gradient(180deg,#fffaf0b0 0%,#fffaf0d9 52%,#fffaf09e 70%,transparent 100%)}
+}
+
+.publicSite .anchor{display:block;position:relative;width:0;height:0}
+.publicSite .overview-today-bg{background-image:url(/artwork/scene-overview-today.webp)}
+.publicSite .overview-scripture-bg{background-image:url(/artwork/scene-overview-scripture.webp)}
+.publicSite .overview-prayer-bg{background-image:url(/artwork/scene-overview-prayer.webp)}
+.publicSite .overview-quiet-bg{background-image:url(/artwork/scene-overview-quiet.webp)}
+.publicSite .product .art-shade{background:linear-gradient(180deg,#0c102998 0%,#0c102920 16%,transparent 36%,#10152c61 56%,#0b1027d6 86%,#0b1027f5 100%)}
+.publicSite .footer nav{flex-wrap:wrap;justify-content:center}
+.publicSite .footer-help a,.publicSite .access-copy small a{text-decoration:underline;text-underline-offset:3px}
+.publicSite .footer-help>details>p{font-size:13px;margin:14px 0}
+@media(max-width:760px){.publicSite .product .art-shade{background:linear-gradient(180deg,#10142a9a 0%,#151a3a12 17%,transparent 31%,#14172f25 42%,#10152cbd 66%,#0b1028ef 100%)}}
+.publicSite .support-header{position:relative;background:#10142b;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:20px clamp(20px,6vw,85px)}
+.publicSite .support-header nav{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:13px}
+.publicSite .support-header nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.publicSite .support-hero{position:relative;isolation:isolate;min-height:360px;display:flex;align-items:flex-end;justify-content:center;text-align:center;overflow:hidden;padding:65px 24px}
+.publicSite .support-hero .bg{background-image:url(/artwork/scene-hero-centred.webp);background-position:center 48%}
+.publicSite .support-hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#10142b27,#10142bb8 75%,#10142bf2)}
+.publicSite .support-hero h1{font:400 clamp(42px,6vw,80px)/1.04 var(--serif);letter-spacing:-.06em;text-wrap:balance;margin:12px 0;color:white}
+.publicSite .support-hero p:not(.kicker){font-size:17px;color:#eef0fa;max-width:46ch;margin:auto}
+.publicSite .support-content{background:#fffaf0;color:#12172e;padding:60px 24px 85px}
+.publicSite .support-prose{width:min(100%,760px);margin:auto;overflow-wrap:anywhere;line-height:1.7}
+.publicSite .support-prose h2{font-size:clamp(31px,4vw,42px);line-height:1.13;letter-spacing:-.045em;margin:38px 0 14px}
+.publicSite .support-prose h3{font:400 25px/1.3 var(--serif);margin:27px 0 12px;letter-spacing:-.03em}
+.publicSite .support-prose p{margin:0 0 16px}
+.publicSite .support-prose a:not(.button){color:#343cd1;text-decoration:underline;text-underline-offset:3px}
+.publicSite .support-prose details{border-bottom:1px solid #b6b8c4;padding:14px 0;margin:0}
+.publicSite .support-prose summary{cursor:pointer;font-weight:700;line-height:1.5}
+.publicSite .support-prose details p{margin:12px 0 3px;color:#36405c}
+.publicSite .support-prose ul{padding-inline-start:24px;list-style:disc;margin:12px 0 32px}
+.publicSite .support-prose li{margin:8px 0}
+.publicSite .support-prose .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:#4048e5}
+.publicSite .support-prose .checksum{font-family:monospace;word-break:break-all}
+.publicSite .support-prose .notice-version{font-size:13px;color:#50596c}
+.publicSite .support-prose section{scroll-margin-top:20px}
+@media(max-width:420px){.publicSite .support-header{align-items:flex-start;flex-direction:column}
+.publicSite .support-header nav{gap:14px}
+.publicSite .support-hero{min-height:300px;padding:48px 20px}
+.publicSite .support-content{padding:38px 22px 60px}}
+@media(prefers-reduced-motion:reduce){.publicSite *{scroll-behavior:auto}}
+
+/* Slides size naturally when text is enlarged rather than clipping the content. */
+.publicSite .carousel{height:auto}
+.publicSite .slides,.publicSite .slide{position:relative;inset:auto}
+.publicSite .slide{min-height:max(760px,100svh)}
+.publicSite .hero{height:auto}
+.publicSite .scene-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px;margin-top:26px}
+.publicSite .scene-actions .button{margin:0}
+.publicSite .scene-actions .secondary-cta{font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:4px;padding:10px}
+@media(max-width:760px){.publicSite .slide{min-height:max(720px,100svh)}.publicSite .scene-actions{margin-top:22px;gap:8px}.publicSite .scene-actions .secondary-cta{font-size:12px}}
+@media(max-width:300px){.publicSite .feelings{flex-wrap:wrap}.publicSite .hero h1{font-size:clamp(27px,14vw,49px)}.publicSite .fold-label{white-space:normal}.publicSite .button{white-space:normal}}
+/* Astryx's shared reset explicitly sets heading and paragraph colors; opt the
+ * public scenes into their local light/dark foreground without affecting staff. */
+.publicSite h1,.publicSite h2,.publicSite h3,.publicSite .hero-title p{color:inherit}
+.publicSite .hero h1,.publicSite .hero-title p,.publicSite .art-copy h2{color:#fff}
+.publicSite .moment h2,.publicSite .promise h3,.publicSite .access-copy h2,.publicSite .support-prose h2,.publicSite .support-prose h3{color:#12172e}
+.publicSite .support-hero h1{color:#fff}
+/* The praying figure sits just left of centre in the approved panoramic scene. */
+@media(max-width:760px){.publicSite .overview-prayer-bg{background-position:43% center}}

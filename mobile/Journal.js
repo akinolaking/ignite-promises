@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View} from 'react-native';
@@ -367,7 +368,7 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
           <Pressable accessibilityRole="button" accessibilityLabel="Open full journal" style={s.recentAction} onPress={()=>update({pane:'journal'})} disabled={busy}><Text style={s.link}>View journal</Text></Pressable></View>
         {recent.length?recent.map(item=><Pressable key={item.day} accessibilityRole="button" accessibilityLabel={'Open reflection, '+dayLabel(item.day)} onPress={()=>open(item.moodId,item)} disabled={busy} style={s.recentEntry}>
           <MoodPair ids={moodIds(item)} size={35}/><View style={s.grow}><Text style={s.label}>{dayLabel(item.day)}</Text><Text style={s.note} numberOfLines={2}>{item.reflection}</Text></View><Feather name="chevron-right" size={18} color={blue}/>
-        </Pressable>):<View style={s.recentEmpty}><Text style={s.label}>No reflections yet</Text><Text style={s.note}>Write a few words during your next check-in.</Text></View>}
+        </Pressable>):<View style={s.recentEmpty}>{artworkEnabled&&!before&&!lockedCount&&<Artwork id="journey-notebook" style={{height:68,width:68,borderRadius:14,alignSelf:"flex-start"}}/>}<Text style={s.label}>No reflections yet</Text><Text style={s.note}>Write a few words during your next check-in.</Text></View>}
       </View>}
       <View style={s.tools}>
         {!refined&&category('Journal','edit-3',()=>update({pane:'journal'}))}
@@ -405,8 +406,8 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
           <Text style={s.link}>Clear filters</Text>
         </Pressable>}
       </>}
-      {pane==='journal'&&!results.length&&!filtering&&<Text style={s.note}>No reflections saved yet.</Text>}
-      {pane==='scripture'&&!results.length&&<Text style={s.note}>No passages saved yet.</Text>}
+      {pane==='journal'&&!results.length&&!filtering&&<>{artworkEnabled&&!before&&!lockedCount&&<Artwork id="journey-notebook" style={{width:94,height:94,borderRadius:18,alignSelf:'center'}}/>}<Text style={s.note}>No reflections saved yet.</Text></>}
+      {pane==='scripture'&&!results.length&&<>{artworkEnabled&&!before&&!lockedCount&&<Artwork id="saved-scripture" style={{width:94,height:94,borderRadius:18,alignSelf:'center'}}/>}<Text style={s.note}>No passages saved yet.</Text></>}
       {results.slice(0,limit).map(e=>pane==='scripture'?<Scripture key={e.day} item={e} day={day} open={open} busy={busy}/>:
         <Reflection key={e.day} item={e} open={open} busy={busy}/>)}
       {pane==='search'&&<Text style={s.note}>Search covers saved reflections, feelings, prayers and passages.</Text>}

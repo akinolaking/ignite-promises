@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Pressable,StyleSheet,Text,View,ActivityIndicator,useWindowDimensions} from 'react-native';
 import {Glyph} from './Glyph';
@@ -82,11 +83,12 @@ export function Notifications({inbox,offline,go}) {
       <Button label="Refresh" disabled={offline||busy} onPress={()=>request()}/>
       <Button label="Mark all read" disabled={offline||busy||!data.unread} onPress={()=>request({action:'readAll'})}/>
     </View>
+    {offline&&artworkEnabled&&!data.items.length&&<Artwork id="offline" style={{width:68,height:68,borderRadius:14,alignSelf:'center'}}/>}
     {offline&&<Text style={s.note} accessibilityLiveRegion="polite">{refined?'You’re offline. Reconnect for updates.':'You’re offline. Reconnect to check for updates. Notification permissions are not required for this inbox.'}</Text>}
     {!!error&&<Text style={s.problem} accessibilityRole="alert">{error}</Text>}
     {busy&&!data.items.length&&<ActivityIndicator color={blue} accessibilityLabel="Loading notifications"/>}
     {!data.items.length&&!busy&&!error&&!offline&&(!revised||data.unread!==null)&&<View style={s.empty}>
-      <Glyph name="Bell" color={blue} size={26}/><Text style={s.title}>You’re all caught up.</Text>
+      {data.unread!==null?<Artwork id="empty-notifications" style={{width:90,height:90,borderRadius:18}} fallback={<Glyph name="Bell" color={blue} size={26}/>}/>:<Glyph name="Bell" color={blue} size={26}/>}<Text style={s.title}>You’re all caught up.</Text>
       {!refined&&<Text style={s.note}>Saved check-ins, prayer request responses and prayer partner updates appear here.</Text>}
     </View>}
     {data.items.map((row,index)=>refined?<View key={row.id}>

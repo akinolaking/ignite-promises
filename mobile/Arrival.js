@@ -1,3 +1,4 @@
+import {Artwork,artworkEnabled} from './artworkAssets';
 import {sansFamily} from './typography';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -72,6 +73,7 @@ function Introduction({step, change, signIn}) {
     </View>
     <View style={s.introText} onTouchStart={e=>{touchStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};}}
       onTouchEnd={swipe} onTouchCancel={()=>{touchStart.current=null;}}>
+      {artworkEnabled&&<Artwork id={["landing-horizon","journey-notebook","faith-dove"][step]} style={{width:Math.min(width-64,fontScale>1.4?112:step===0?216:140),height:Math.min(140,width-64,fontScale>1.4?92:140),alignSelf:"center",borderRadius:18,marginBottom:22}} resizeMode="cover"/>}
       <View accessible accessibilityRole="header" accessibilityLiveRegion="polite">
         {step===0?<>{line('Welcome to',19,31,-0.45)}{line('Promises.',48,62,-1.8,true)}</>:
           step===1?<>{line('Track your feelings.',25,36,-0.9)}{line('See what changes.',32,43,-1.1,true,blue)}</>:

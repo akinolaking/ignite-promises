@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {CalendarClock,ChevronRight,Lock,LogOut,Radio,RefreshCw,Users} from 'lucide-react';
 import {StaffAccess,type StaffContext} from '../../components/StaffAccess';
+import {OperationalArtwork,webArtworkEnabled} from '../../components/OperationalArtwork';
 import {Button} from './Controls';
 import {Passage,RoomView} from './Room';
 import {formatTime,message,newKey,newPass,validCode,type Room,type Recent,type RequestLive} from './session';
@@ -56,6 +57,8 @@ function CoHost({request,open}:LobbyProps){
   }
   return <form onSubmit={submit} className="space-y-4">
     <h2>Join as co-host</h2>
+    {!session&&<OperationalArtwork id="room-lobby" className="size-20 rounded-xl object-cover"/>}
+    {session&&!admitted&&<OperationalArtwork id="room-lobby" className="size-20 rounded-xl object-cover"/>}
     {!session?<><p className={s.caption}>Join here first, then give your guest number to the host.</p>
       <label>Gathering code<input className={s.field} required value={code} pattern="[A-Z0-9]{6}" autoComplete="off" maxLength={6} onChange={e=>setCode(e.target.value.trim().toUpperCase())}/></label>
       <label>Private access pass (if required)<input className={s.field} type="password" autoComplete="off" maxLength={12} value={pass} onChange={e=>setPass(e.target.value.trim().toLowerCase())}/></label></>:
@@ -119,15 +122,17 @@ function Lobby({request,open}:LobbyProps){
           <div className="flex items-center gap-3"><Radio size={22}/>Live Console</div>
           <h2>Bring everyone together</h2>
           <p>Share your voice, a passage or a worship set. Your microphone stays off until you choose to use it.</p>
+          <OperationalArtwork id="gathering-sunset" className={s.heroArt} priority/>
         </section>
         <section className={s.card}>
           <h2><CalendarClock/>Current and recent</h2>
           {listError?<p className={s.warning} role="alert">{listError}</p>:
             !rows?<p role="status" className={s.empty}>Loading gatherings…</p>:rows.length===0?
-            <p className={s.empty}>Your gatherings will appear here once you create one.</p>:
+            (webArtworkEnabled?<div className={s.emptyArt}><OperationalArtwork id="room-lobby" className="size-20 rounded-xl shrink-0 object-cover"/><p className={s.caption}>Your gatherings will appear here once you create one.</p></div>:<p className={s.empty}>Your gatherings will appear here once you create one.</p>):
             <div className={s.list}>{rows.map(row=>
               <button key={row.code} type="button" disabled={busy||!!row.endedAt} onClick={()=>void enter({action:'resume',code:row.code})} className={s.recent}>
-                <span className="min-w-0 space-y-1">
+                {row.endedAt&&<OperationalArtwork id="room-ended" className="size-12 rounded-lg shrink-0 object-cover"/>}
+                <span className="min-w-0 flex-1 space-y-1">
                   <span className="block break-words">{row.title}</span>
                   <span className={s.caption}>{row.endedAt?'Ended · '+(row.released||0)+' visits · '+(row.played||0)+' playback starts':
                     (row.startsAt?'Start '+formatTime(row.startsAt):'Ends '+formatTime(row.expiresAt))+' · '+row.code}</span>
