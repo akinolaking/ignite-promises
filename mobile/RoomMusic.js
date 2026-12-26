@@ -1,5 +1,5 @@
 import {sansFamily} from './typography';
-import React,{useEffect,useRef,useSyncExternalStore} from 'react';
+import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import { AppState,Pressable,StyleSheet,Text,View } from 'react-native';
 import { createAudioPlayer,setAudioModeAsync } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
@@ -56,8 +56,9 @@ const time=seconds=>'0:'+String(Math.floor(seconds)).padStart(2,'0');
 // ConsoleDesk supplies host, room and the authenticated account API. Its
 // license checkbox and the dedicated Share action are both required.
 export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=false,
-    stopVersion=0,onStatus,onPlaying,onDenied,onReleased,relayTarget='production'}){
+    stopVersion=0,onStatus,onPlaying,onDenied,onReleased,relayTarget='production',compact=false}){
   const music=useInstrumental();
+  const [expanded,setExpanded]=useState(false);
   const owner=useRef({}).current;
   const latest=useRef({});
   const code=room?.code;
@@ -87,7 +88,8 @@ export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=
     onReleased:response=>latest.current.onReleased?.(response)});
   const live=music.phase==='live';
   return <View style={s.deck}>
-    <Text style={s.heading} accessibilityRole="header">Original instrumentals</Text>
+    {compact?<Action subtle label={(expanded?'Hide music selection':'Music · '+music.title)} onPress={()=>setExpanded(v=>!v)}/>:<Text style={s.heading} accessibilityRole="header">Original instrumentals</Text>}
+    {(!compact||expanded)&&<>
     <View style={s.options} accessibilityRole="radiogroup" accessibilityLabel="Instrumental">
       {Object.entries(movements).map(([key,title])=><Option key={key} label={title} selected={music.key===key}
         disabled={disabled||music.broadcasting} choose={()=>music.select(key)}/>)}
@@ -96,6 +98,8 @@ export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=
       {tempos.map(tempo=><Option key={tempo} label={tempo+' bpm'} selected={music.tempo===tempo}
         disabled={disabled||music.broadcasting} choose={()=>music.select(music.key,tempo)}/>)}
     </View>
+    </>}
+    {(!compact||expanded||music.playing||music.loading||music.broadcasting)&&<>
     <View style={s.progress}>
       <Text style={s.time}>{time(music.position)}</Text>
       <View style={s.rail}><View style={[s.fill,{width:Math.min(100,100*music.position/music.duration)+'%'}]}/></View>
@@ -105,14 +109,15 @@ export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=
       disabled={disabled&&!music.playing&&!music.loading} subtle={music.playing}
       onPress={music.playing||music.loading?music.pause:music.play}/>
     <Text accessibilityLiveRegion="polite" style={s.note}>{music.error||music.notice||
-      (music.loading?'Preparing your music…':music.playing?'Playing privately on repeat.':'Choose a piece and a tempo. The music loops on this phone.')}</Text>
+      (music.loading?'Preparing music…':music.playing?(compact?'Playing on this phone':'Playing privately on repeat.'):(compact?'Choose a piece to play.':'Choose a piece and a tempo. The music loops on this phone.'))}</Text>
     {host&&music.broadcasting?<Action label={live?'Stop sharing music':'Cancel sharing'} subtle
       onPress={()=>deck.stopSharing(owner,'Sharing ended. The music keeps playing here.')}/>:
       host?<>
-        <Text style={s.note}>Only this instrumental goes to the room. Keep Promises open while sharing. The microphone stays off.</Text>
-        <Action label="Share music with the gathering" onPress={send}
+        <Text style={s.note}>{compact?'Only the music is shared; keep Promises open.':'Only this instrumental goes to the room. Keep Promises open while sharing. The microphone stays off.'}</Text>
+        <Action label={compact?"Share music":"Share music with the gathering"} onPress={send}
           disabled={disabled||!licensed||room?.relayActive||room?.scheduled||!music.playing}/>
       </>:onGoLive&&music.playing?<Action label="Go live with this music" onPress={onGoLive}/>:null}
+    </>}
   </View>;
 }
 

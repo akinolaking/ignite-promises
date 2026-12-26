@@ -1,0 +1,10 @@
+# Build 23 — Gatherings room refinement
+
+Gate: `EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3=true` (off by default). Existing backend, permissions, signed relay leases, streaming state, local instrumental deck and microphone rights/permission checks are unchanged. Keep the existing Gatherings V2 and Scripture picker flags enabled for the candidate.
+
+- Setup: title, open-by-code or private audience, optional Scripture picker, host name and schedule behind setup options, clear Go live button and visible mic-off state.
+- Host: anonymous actual guest roster and precise microphone status, Scripture/caption controls, music preview/selection/share, native mic mute/unmute and private test, safe End action. More controls contains invite/QR presentation, private pass, admissions, guest/audio controls, co-host delegation, external encoder and audio metrics. Local audio settings expose recording imports, monitoring, gains and rights checks only when opened. No recipient identities or fabricated speaker indicators.
+- Ordinary member: clear Listener/Mic off role, explicit Listen or browser player, Scripture and spiritual follow-up, room options for themes, delegated invitation acceptance and reporting. The same mounted player stays connected through Scripture and options.
+- Accepted co-host: only server-authorized delegated controls; cue permission and optional end permission remain distinct, with no host encoder or native audio grant. Revocation closes privileged actions. Host departure leaves the room open and stops this phone's audio; End confirms closure.
+
+Verification: legacy native Live suite 17/17; new gated native workflow 3/3 (real PGlite host/private admission/member/co-host/encoder/role revocation, 320×540 and 1.6 font scale harness; audio player continuity/leave; schedule/optional name) and 1/1 mic-state unit test. Exact Figma node could not be accessed: Starter MCP context and screenshot quota exhausted, browser requested sign-in. Existing Promises component/colour system retained, but visual parity with inaccessible Figma and actual physical device acceptance are not claimed. No deployment performed.

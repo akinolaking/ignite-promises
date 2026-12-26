@@ -1,6 +1,8 @@
 import {sansFamily} from './typography';
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Glyph} from './Glyph';
 
 export const blue='#4148E8', ink='#11162B', grey='#60677D', mist='#F1F3F9';
 
@@ -29,4 +31,58 @@ export const styles=StyleSheet.create({
     minHeight:54,padding:10,borderWidth:2,borderColor:'transparent'},
   carousel:{gap:12},card:{backgroundColor:mist,width:216,padding:14,gap:8,borderRadius:18,borderWidth:2,borderColor:'transparent'},
   chosen:{borderColor:blue,backgroundColor:'#E8EBFF'}
+});
+
+export const liveRoomV3=process.env.EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3==='true';
+export function RoomSheet({shown,title,close,children}){
+  if(!shown)return null;
+  return <Modal visible transparent animationType="slide" onRequestClose={close}>
+    <View style={roomLayout.overlay}>
+      <SafeAreaView style={roomLayout.sheet} accessibilityViewIsModal>
+        <View style={roomLayout.sheetHeader}>
+          <Text accessibilityRole="header" style={[styles.title,{flex:1,marginVertical:0}]}>{title}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={'Close '+title.toLowerCase()} onPress={close} style={roomLayout.icon}><Glyph name="X" size={22}/></Pressable>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:12,paddingBottom:20}}>{children}</ScrollView>
+      </SafeAreaView>
+    </View>
+  </Modal>;
+}
+export function RoomTile({title,detail,icon='UserRound',selected=false,disabled=false,onPress}){
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress}
+    style={[roomLayout.tile,selected&&roomLayout.tileActive,disabled&&{opacity:.5}]}>
+    <View style={roomLayout.icon}><Glyph name={icon} color={blue} size={22}/></View>
+    <View style={{flex:1,minWidth:0}}><Text style={styles.bold}>{title}</Text>{!!detail&&<Text style={styles.note}>{detail}</Text>}</View>
+    <Glyph name="ChevronRight" color={blue} size={19}/>
+  </Pressable>;
+}
+export function RoomPerson({name,status,active=false,mic=false}){
+  return <View style={roomLayout.person} accessible accessibilityLabel={name+' · '+status}>
+    <View style={[roomLayout.avatar,active&&roomLayout.avatarActive]}>
+      <Glyph name={mic?(active?'Mic':'MicOff'):'UserRound'} color={active?'#16695A':blue} size={30}/>
+    </View>
+    <Text style={[styles.bold,roomLayout.personText]} numberOfLines={1}>{name}</Text>
+    <Text style={[styles.note,roomLayout.personText]}>{status}</Text>
+  </View>;
+}
+export const roomLayout=StyleSheet.create({
+  overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#0C143366'},
+  sheet:{maxHeight:'88%',borderTopLeftRadius:28,borderTopRightRadius:28,backgroundColor:'white',paddingHorizontal:20,paddingTop:18,flexShrink:1},
+  sheetHeader:{flexDirection:'row',gap:10,alignItems:'center',marginBottom:14},
+  icon:{height:46,width:46,borderRadius:23,backgroundColor:mist,alignItems:'center',justifyContent:'center',flexShrink:0},
+  tile:{minHeight:66,flexDirection:'row',gap:12,alignItems:'center',borderRadius:18,padding:10,backgroundColor:'#F7F8FC'},
+  tileActive:{backgroundColor:'#E8F1FF'},
+  stage:{backgroundColor:'#F3F5FB',borderRadius:24,padding:18,gap:14},
+  people:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:12},
+  person:{width:88,alignItems:'center',gap:5},
+  personText:{textAlign:'center',fontSize:13,lineHeight:18,maxWidth:'100%'},
+  avatar:{width:64,height:64,borderRadius:32,backgroundColor:'#E3E8F8',justifyContent:'center',alignItems:'center',borderWidth:2,borderColor:'transparent'},
+  avatarActive:{backgroundColor:'#E1F4EF',borderColor:'#297C6A'},
+  audience:{flexDirection:'row',flexWrap:'wrap',gap:10},
+  audienceChoice:{flexGrow:1,flexBasis:130,borderRadius:16,backgroundColor:mist,borderWidth:2,borderColor:'transparent',padding:14,minHeight:70,gap:3},
+  audienceSelected:{borderColor:blue,backgroundColor:'#E8EBFF'},
+  heading:{fontFamily:sansFamily,fontSize:25,lineHeight:33,color:ink,fontWeight:'600'},
+  label:{fontFamily:sansFamily,fontSize:14,lineHeight:21,color:'#16695A',fontWeight:'600'},
+  danger:{borderRadius:25,minHeight:50,backgroundColor:'#FFF0EE',alignItems:'center',justifyContent:'center',padding:12},
+  dangerText:{fontFamily:sansFamily,fontSize:16,lineHeight:23,color:'#A33249',fontWeight:'600'}
 });

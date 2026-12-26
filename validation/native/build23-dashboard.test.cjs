@@ -68,3 +68,53 @@ test('feedback member journey requires explicit submit, gives actual receipt and
  assert.equal(items.length,0);await app.tap('Send feedback');assert.equal(items.length,1);
  app.has('Thank you for your feedback.');app.has('The button did not open.');
 });
+test('Check-in licensed online display does not persist protected text; explicit preview opens same offline chapter',async t=>{
+ const sample='Synthetic licensed response for display only';
+ const {respond:base,writes}=fixtures(({url})=>{
+  if(url.includes('/v1/media?edition=NKJV&access=1'))return Response.json({edition:'NKJV',available:true,onlineOnly:true});
+  if(url.includes('/v1/media?edition=NKJV&passage=')){
+   const id=decodeURIComponent(url.split('passage=')[1]);
+   return Response.json({id,reference:'Test reference',version:'NKJV',verse:sample,attribution:'Display-only test attribution',offline:false,shareAllowed:false,presentationAllowed:false});
+  }
+  return Response.json({},{status:503});
+ });
+ const app=await mount(t,{signedIn:true,environment:{...environment,EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'},respond:base});
+ await app.tap('Worried');await app.tap('Open my Promise');
+ app.has(sample);app.has('Display-only test attribution');
+ const onlineText=app.root.findAllByType('Text').find(n=>n.props.children===sample);
+ assert.equal(onlineText.props.selectable,false);
+ await app.tap('Read full chapter');app.has(sample);
+ assert.ok(app.calls.some(c=>/passage=[A-Z0-9]+\.\d+$/.test(c.url)));
+ await app.tap('Back');
+ await app.tap('Change translation');await app.tap('LSV');
+ assert.doesNotMatch(app.screen(),new RegExp(sample));
+ await app.tap('Read full chapter');
+ app.has('LSV');
+ await app.tap('Back');
+ await app.tap('Continue to prayer');await app.tap('Continue to reflection');await app.tap('Skip reflection');
+ assert.equal(writes.length,1);assert.equal(writes[0].context.scriptureEdition,'LSV');assert.doesNotMatch(JSON.stringify(writes),new RegExp(sample));
+});
+test('Unlicensed online Scripture response is not fetched or activated; decision parent navigation returns without loops',async t=>{
+ const {respond:base}=fixtures(({url,method,body})=>{
+  if(url.includes('/v1/media?edition=NKJV&access=1'))return Response.json({edition:'NKJV',available:false,onlineOnly:true});
+  if(url==='/v1/prayerBoard')return Response.json(method==='GET'?{requests:[],warrior:null,canRespond:false}:{milestone:null,followups:[]});
+  return Response.json({},{status:503});
+ });
+ const app=await mount(t,{signedIn:true,environment:{...environment,EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true',EXPO_PUBLIC_PROMISES_DECISION_V3:'true',EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3:'true',EXPO_PUBLIC_PROMISES_PRAYER_JOURNEY_V2:'true'},respond:base});
+ await app.tap('Worried');await app.tap('Open my Promise');app.has('BSB');
+ assert.ok(app.calls.some(c=>c.url.includes('edition=NKJV&access=1')));
+ assert.ok(!app.calls.some(c=>c.url.includes('edition=NKJV&passage=')));
+ await app.tap('Continue to prayer');await app.tap('Give my life to Christ');
+ await app.tap('Request prayer support');
+ app.has('Prayer support');await app.back();app.has('Faith in Christ');
+ await app.tap('Close');app.has('Prayer · 2 of 3');
+});
+
+test('Quiet Time can visit Focus settings and back to original dashboard',async t=>{
+ const {respond}=fixtures(()=>Response.json({},{status:503}));
+ const app=await mount(t,{signedIn:true,environment:{...environment,EXPO_PUBLIC_PROMISES_QUIET_TIME_V2:'true'},respond});
+ await app.tap('Start Quiet Time');app.has('Begin Quiet Time');
+ await app.tap('Focus settings');app.has('Reminders & Focus');
+ await app.back();app.has('Begin Quiet Time');
+ await app.back();app.has('How are you feeling?');
+});

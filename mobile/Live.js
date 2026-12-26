@@ -12,7 +12,7 @@ import { useDeviceVisible } from './DeviceGate';
 import { playerArt } from './playerArt.mjs';
 import { Landscape } from './Art';
 import { sessionCode, sessionInvite, webRoom } from './release.mjs';
-import { Action, blue, grey, ink, mist, styles } from './LiveControls';
+import { Action, blue, grey, ink, mist, styles, liveRoomV3, RoomTile, RoomSheet, RoomPerson, roomLayout } from './LiveControls';
 import {GatheringPassagePicker,gatheringsV2} from './GatheringPassagePicker';
 import { ConsoleDesk, Gatherings, newPass, scheduledStart } from './LiveConsole';
 
@@ -137,7 +137,7 @@ function Presentation({room,invite}){
       <SafeAreaView style={{flex:1,backgroundColor:'#0C1433'}}>
         <ScrollView contentContainerStyle={{flexGrow:1,padding:24,gap:18,justifyContent:'center'}}>
           <Text accessibilityRole="header" style={[styles.title,styles.white]}>{room.title}</Text>
-          {verse&&<><Text selectable style={styles.quote}>{verse.verse}</Text><Text style={[styles.bold,styles.white]}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={[styles.note,styles.white]}>{verse.attribution}</Text>}</>}
+          {verse&&<><Text selectable style={styles.quote}>{verse.verse}</Text><Text style={[styles.bold,styles.white]}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&(!liveRoomV3||verse.edition==='NKJV')&&<Text style={[styles.note,styles.white]}>{verse.attribution}</Text>}</>}
           {!!room.caption&&<Text style={[styles.bold,styles.white]}>{room.caption}</Text>}
           <RoomQR invite={invite} size={260}/>
           <Text style={[styles.code,{textAlign:'center'}]}>{room.code}</Text>
@@ -173,7 +173,7 @@ function Display({ room }) {
       <Text selectable accessibilityLabel={room.code.split('').join(' ')} style={styles.code} adjustsFontSizeToFit numberOfLines={1}>{room.code}</Text>
       {verse && <>
         <Text style={styles.quote}>{verse.verse}</Text>
-        <Text style={[styles.bold,styles.white]}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={[styles.note,styles.white]}>{verse.attribution}</Text>}
+        <Text style={[styles.bold,styles.white]}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&(!liveRoomV3||verse.edition==='NKJV')&&<Text style={[styles.note,styles.white]}>{verse.attribution}</Text>}
       </>}
     </View>
     <Responses room={room}/>
@@ -213,7 +213,7 @@ function SharedVerse({room,verse,close}){
       <ScrollView contentContainerStyle={s.passage}>
         <Text accessibilityRole="header" style={s.heading}>{book}</Text>
         <Text style={s.link}>{verse.version||'World English Bible   ·   WEB'}</Text>
-        {!!verse.attribution&&<Text style={styles.note}>{verse.attribution}</Text>}
+        {!!verse.attribution&&(!liveRoomV3||verse.edition==='NKJV')&&<Text style={styles.note}>{verse.attribution}</Text>}
         <View style={s.highlight}>
           <Text style={s.link}>{number}</Text>
           <Text selectable style={[s.quote,s.fill]}>{verse.verse}</Text>
@@ -235,9 +235,9 @@ function SharedVerse({room,verse,close}){
   </Modal>;
 }
 
-function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onCheck,onReport}){
+function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onCheck,onReport,memberOptions,compact=false}){
   const [reading,setReading]=useState(false);
-  const [output,setOutput]=useState(false);
+  const [output,setOutput]=useState(false),[more,setMore]=useState(false);
   const verse=room.passage??moods.find(m=>m.id===room.moodId);
   const playback=room.admitted&&relayMount(room.playback,room.code,'listen',nativeRelayTarget(base,process.env.EXPO_PUBLIC_BUILD_CHANNEL))?room.playback:null;
   const publicInvite=room.admitted&&!room.restricted&&sessionInvite(base,room.code);
@@ -248,6 +248,36 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
     try{await Share.share({message:publicInvite});}
     catch{Alert.alert('Couldn’t share the link.','You can share the room code instead.');}
   }
+  if(compact)return <>
+    <View style={s.row}><Text style={[roomLayout.label,s.fill]}>{room.scheduled?'Scheduled gathering':'Live gathering'}</Text>
+      {!!publicInvite&&<Pressable accessibilityRole="button" accessibilityLabel="Share invite" style={s.touch} disabled={busy} onPress={share}><Icon name="ios-share" color={ink} size={23}/></Pressable>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Leave session" disabled={busy} onPress={leave} style={s.leave}><Text style={s.rose}>Leave</Text></Pressable>
+    </View>
+    <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
+    <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+    <View style={roomLayout.stage}>
+      <View style={roomLayout.people}>
+        <RoomPerson name={host||'Host'} status="Host"/>
+        <RoomPerson name="You" status="Listener · mic off" mic/>
+      </View>
+      {!!room.visitor&&<Text style={styles.note}>Guest {room.visitor.slice(0,6)}</Text>}
+    </View>
+    {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality} relayResume={room.relayResume} relayTarget={nativeRelayTarget(base,process.env.EXPO_PUBLIC_BUILD_CHANNEL)}/>:
+      browser&&!room.playback?<AudioLine label="Listen in browser" detail="Room audio" disabled={busy} icon="north-east" press={openAudio}/>:
+      <Text style={styles.note}>Audio not available yet.</Text>}
+    {verse&&<RoomTile title="Scripture" detail={verse.ref+' · '+(verse.version||'WEB')} icon="BookOpen" onPress={read}/>}
+    {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
+    <RoomTile title={onCare?'Give my life to Christ':'Check in'} icon="Heart" disabled={busy} onPress={onCare||onCheck}/>
+    <RoomTile title="Room options" detail="Themes, co-host and reporting" icon="Ellipsis" disabled={busy} onPress={()=>setMore(true)}/>
+    <RoomSheet shown={more} title="Room options" close={()=>setMore(false)}>
+      {memberOptions?.(()=>setMore(false))}
+      {(playback||browser)&&<RoomTile title="Audio output" detail="Choose a device in phone settings" icon="Headphones" onPress={()=>setOutput(v=>!v)}/>}
+      {output&&<Text style={styles.note}>Choose headphones or Bluetooth in your phone’s audio settings.</Text>}
+      {room.admitted&&<Action subtle label="Report session" disabled={busy} onPress={()=>{setMore(false);onReport()}}/>}
+      {!!onCare&&<Action subtle label="Check in on my own" disabled={busy} onPress={()=>{setMore(false);onCheck()}}/>}
+    </RoomSheet>
+    {reading&&verse&&<SharedVerse key={verse.id} room={room} verse={verse} close={()=>setReading(false)}/>}
+  </>;
   return <>
     <View style={s.row}>
       <View style={s.dot}/>
@@ -263,7 +293,7 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
     </View>
     {verse&&<Pressable accessibilityRole="button" accessibilityLabel={'Open '+verse.ref} onPress={read} style={s.verse}>
       <Text style={s.quote}>{verse.verse}</Text>
-      <Text style={styles.note}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={styles.note}>{verse.attribution}</Text>}
+      <Text style={styles.note}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&(!liveRoomV3||verse.edition==='NKJV')&&<Text style={styles.note}>{verse.attribution}</Text>}
     </Pressable>}
     {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
     {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality} relayResume={room.relayResume} relayTarget={nativeRelayTarget(base,process.env.EXPO_PUBLIC_BUILD_CHANNEL)}/>:
@@ -308,7 +338,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   const [title,setTitle] = useState('');
   const [restricted,setRestricted]=useState(false);
   const [hostLabel,setHostLabel]=useState('');
-  const [named,showName]=useState(false);
+  const [named,showName]=useState(false),[setupOptions,setSetupOptions]=useState(false);
   const [pass,setPass]=useState('');
   const [qr,showQR]=useState(false);
   const [moodId,setMoodId] = useState(null);
@@ -491,9 +521,11 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
   function closeStudio(){showQR(false);setMessage('');setStudio(studioBack.current);}
   function resetCreate(){
     setCreating(false);setTitle('');setMoodId(null);setRestricted(false);
-    showName(false);setHostLabel('');setScheduled(false);setDay('');setTime('');
+    showName(false);setHostLabel('');setScheduled(false);setDay('');setTime('');setSetupOptions(false);
   }
   function minimiseCreate(){setCreating(false);setMessage('');}
+  const leaveHostView=()=>Alert.alert('Leave host view?','The gathering stays open. Audio from this phone stops.',[
+    {text:'Stay',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>studio==='room'&&studioBack.current==='gatherings'?closeStudio():onExit()}]);
   const leave=()=>{
     setPass('');showQR(false);setCohost(false);void depart();setSession(null);
     if(studio==='room'&&studioBack.current==='gatherings')closeStudio();
@@ -504,6 +536,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     backRef.current=()=>{
       if(busy)return;
       if(creating){minimiseCreate();return;}
+      if(liveRoomV3&&host&&room&&!room.ended&&studio!=='gatherings'){leaveHostView();return;}
       if(studio==='room'&&!room?.ended){closeStudio();return;}
       if(studio==='gatherings'){onExit();return;}
       if(cohost){setCohost(false);return;}
@@ -550,6 +583,50 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     {error}
     <Action label="Leave waiting room" subtle disabled={busy} onPress={leave}/>
   </>;
+  const shareInvite=async()=>{if(!invite)return;try{await Share.share({message:invite});}catch{Alert.alert('Couldn’t share the link.','Share the session code instead.')}};
+  const endRoom=()=>Alert.alert('End session?','Everyone will leave this session.',[
+    {text:'Cancel',style:'cancel'},{text:'End session',style:'destructive',onPress:()=>send('end')}
+  ]);
+  const reportRoom=()=>Alert.alert('Report session','Choose a reason.',[
+    {text:'Inappropriate content',onPress:()=>report('content')},{text:'Safety concern',onPress:()=>report('safety')},{text:'Audio problem',onPress:()=>report('sound')}
+  ],{cancelable:true});
+  const themeOptions=close=> <>
+    <Text style={styles.bold}>Choose a theme to share</Text>
+    <View style={styles.grid}>{Object.entries(themes).map(([key,label])=>
+      <Pressable accessibilityRole="radio" accessibilityState={{checked:selection===key}} key={key} onPress={()=>setSelection(key)} disabled={busy}
+        style={[styles.cell,selection===key&&styles.chosen]}><Text style={styles.bold}>{label}</Text></Pressable>)}</View>
+    <Action label={shared?(shared===selection?'Shared':'Update theme'):'Share theme'} disabled={busy||!selection||shared===selection} onPress={()=>send('share')}/>
+    {shared&&<Action label="Withdraw my theme" subtle disabled={busy} onPress={()=>send('withdraw')}/>}
+    <Responses room={room}/>
+    {room.admitted&&!account.userId&&account.configured&&<Action label="Sign in as a co-host" subtle disabled={busy} onPress={()=>{close();account.signIn(room.code)}}/>}
+    {room.admitted&&account.userId&&!cohost&&<Action label="Co-host access" subtle disabled={busy} onPress={()=>{close();setCohost(true)}}/>}
+  </>;
+  if(liveRoomV3&&room&&!creating)return host?<>
+    <View style={s.row}><Text style={[roomLayout.label,s.fill]}>{room.scheduled?'Scheduled gathering':'Live gathering'}</Text>
+      {invite&&<Pressable accessibilityRole="button" accessibilityLabel="Share invite" onPress={shareInvite} style={s.touch} disabled={busy}><Icon name="ios-share" size={23} color={ink}/></Pressable>}
+    </View>
+    <Text accessibilityRole="header" style={roomLayout.heading}>{room.title}</Text>
+    <Text style={styles.note}>{room.restricted?'Private gathering':'Open by code'} · {room.code}</Text>
+    {room.scheduled&&<Text style={styles.note}>Scheduled for {new Date(room.startsAt).toLocaleString()}</Text>}
+    {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
+    {error}
+    <ConsoleDesk key={room.code} compact host account={account} room={room} keys={identifiers} setSession={setSession} onBusy={deskBusy}
+      onOwnerAccess={allowed=>denyOwner(allowed?null:room.code)} close={leaveHostView}
+      inviteOptions={<>{invite&&<Action label={qr?'Hide QR code':'Show QR code'} subtle onPress={()=>showQR(!qr)}/>}
+      {invite&&qr&&<RoomQR invite={invite}/>}
+      {gatheringsV2&&invite&&<Presentation room={room} invite={invite}/>}<Responses room={room}/></>}/>
+    {deniedOwner!==room.code&&<Pressable accessibilityRole="button" accessibilityLabel="End session" disabled={busy} onPress={endRoom} style={[roomLayout.danger,busy&&s.dim]}><Text style={roomLayout.dangerText}>End session</Text></Pressable>}
+    <Action subtle label={exitLabel} disabled={busy} onPress={leaveHostView}/>
+  </>:<>
+    <Listening compact room={room} base={account.base} busy={busy} leave={leave}
+      quality={metrics=>api('/api/live','POST',{action:'quality',code:room.code,token:visitor(room.code).token,metrics}).catch(()=>{})}
+      browser={browser} openAudio={openAudio} onCare={onCare} onCheck={onCheck} onReport={reportRoom} memberOptions={themeOptions}/>
+    {error}
+    {cohost&&room.admitted&&account.userId&&<ConsoleDesk compact key={room.code} account={account} room={room}
+      seat={visitor(room.code).token} keys={identifiers} setSession={setSession} onBusy={deskBusy} close={()=>setCohost(false)}
+      presentation={gatheringsV2&&sessionInvite(account.base,room.code)?<Presentation room={room} invite={sessionInvite(account.base,room.code)}/>:null}/>}
+  </>;
+
   if (room&&!creating) return <>
     {host?<Display room={room}/>:<Listening room={room} base={account.base} busy={busy} leave={leave}
       quality={metrics=>api('/api/live','POST',{action:'quality',code:room.code,token:visitor(room.code).token,metrics}).catch(()=>{})}
@@ -595,6 +672,36 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
     </>}
   </>;
 
+  if(liveRoomV3&&creating)return <>
+    <Text accessibilityRole="header" style={roomLayout.heading}>Start a gathering</Text>
+    <Text style={styles.bold}>Gathering name</Text>
+    <TextInput value={title} accessibilityLabel="Session name" maxLength={80} editable={!busy} style={styles.input}
+      placeholder="Evening prayer" placeholderTextColor={grey} onChangeText={setTitle}/>
+    <Text style={styles.bold}>Who can join?</Text>
+    <View style={roomLayout.audience} accessibilityRole="radiogroup">
+      {[[false,'Open by code','Anyone with your code'],[true,'Private','Pass and host approval']].map(([value,label,detail])=>
+        <Pressable key={label} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{checked:restricted===value,disabled:busy}}
+          disabled={busy} onPress={()=>setRestricted(value)} style={[roomLayout.audienceChoice,restricted===value&&roomLayout.audienceSelected]}>
+          <Text style={styles.bold}>{label}</Text><Text style={styles.note}>{detail}</Text>
+        </Pressable>)}
+    </View>
+    <Text style={styles.bold}>Scripture · optional</Text>
+    {gatheringsV2?<GatheringPassagePicker selected={moodId} onSelect={setMoodId} disabled={busy} userId={account.userId} preferred={account.profile?.scriptureEdition||account.profile?.translation}/>:
+      <View style={styles.grid}>{moods.slice(0,6).map(m=><Pressable accessibilityRole="button" key={m.id} disabled={busy} accessibilityState={{selected:moodId===m.id}} style={[styles.cell,moodId===m.id&&styles.chosen]} onPress={()=>setMoodId(moodId===m.id?null:m.id)}><Text style={styles.bold}>{m.ref}</Text></Pressable>)}</View>}
+    <RoomTile title="More setup options" detail={scheduled?'Scheduled for later':named?'Host name added':'Host name and scheduling'} icon="Settings" disabled={busy} onPress={()=>setSetupOptions(true)}/>
+    <RoomSheet shown={setupOptions} title="Setup options" close={()=>setSetupOptions(false)}>
+      <Action label={named?'Remove host name':'Add host display name'} subtle disabled={busy} onPress={()=>{setHostLabel('');showName(!named)}}/>
+      {named&&<TextInput value={hostLabel} accessibilityLabel="Host display name" maxLength={48} editable={!busy} style={styles.input} placeholder="Host display name" placeholderTextColor={grey} onChangeText={setHostLabel}/>}
+      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:scheduled}} disabled={busy} style={[styles.action,styles.subtle]} onPress={()=>setScheduled(!scheduled)}><Text style={styles.bold}>{scheduled?'✓ ':''}Schedule for later</Text></Pressable>
+      {scheduled&&<><TextInput value={day} onChangeText={setDay} accessibilityLabel="Start date, year month day" placeholder="YYYY-MM-DD" placeholderTextColor={grey} style={styles.input} editable={!busy} maxLength={10}/>
+      <TextInput value={time} onChangeText={setTime} accessibilityLabel="Local start time, hours and minutes" placeholder="HH:MM" placeholderTextColor={grey} style={styles.input} editable={!busy} maxLength={5}/></>}
+      <Action label="Done" onPress={()=>setSetupOptions(false)}/>
+    </RoomSheet>
+    {error}
+    <Action label={scheduled?'Schedule session':'Go live'} disabled={busy||!title.trim()} onPress={()=>send('create')}/>
+    <Text style={[styles.note,s.center]}>{scheduled?'Audio stays off until you start it.':'Your microphone stays off until you enable it.'}</Text>
+    <Action label={studio==='gatherings'?'Back to gatherings':'Join instead'} subtle disabled={busy} onPress={minimiseCreate}/>
+  </>;
   const valid=code.length===6;
   return <>
     <Text accessibilityRole="header" style={creating?styles.title:s.heading}>{creating?'Host a session':'Join a gathering'}</Text>
@@ -624,7 +731,7 @@ export function Live({ backRef, account, session, setSession, identifiers, onBus
           <Text style={styles.bold}>{m.ref}</Text><Text style={styles.note}>{m.verse}</Text>
         </Pressable>)}
       </ScrollView>
-      <GatheringPassagePicker selected={moodId} onSelect={setMoodId} disabled={busy} userId={account.userId} preferred={account.profile?.translation}/>
+      <GatheringPassagePicker selected={moodId} onSelect={setMoodId} disabled={busy} userId={account.userId} preferred={account.profile?.scriptureEdition||account.profile?.translation}/>
       {error}
       <Action label={scheduled?'Schedule session':'Start session'} disabled={busy || !title.trim()} onPress={()=>send('create')}/>
       <Action label={studio==='gatherings'?'Back to gatherings':'Join instead'} subtle disabled={busy} onPress={minimiseCreate}/>

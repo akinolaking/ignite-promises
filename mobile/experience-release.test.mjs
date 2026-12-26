@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
+assert.equal(JSON.parse(readFileSync(new URL('./app.json',import.meta.url))).expo.android.versionCode,23);
 const build=JSON.parse(readFileSync(new URL('./eas.json',import.meta.url))).build;
 const liveKey='pk_live_'+btoa('clerk.mypromises.xyz$'),testKey='pk_test_fixture';
 const run=(profile,changes={})=>spawnSync(process.execPath,['check-release.mjs'],{cwd:new URL('.',import.meta.url),env:{EAS_BUILD_PROFILE:profile,...build[profile].env,...changes},encoding:'utf8'}).status;

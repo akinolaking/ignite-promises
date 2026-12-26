@@ -38,7 +38,7 @@ test('production elevation APK cannot be built with test identity, missing appro
  const release=build['elevation-release-apk'];
  assert.equal(release.extends,'release-apk');
  assert.equal(release.autoIncrement,false);
- assert.equal(JSON.parse(readFileSync(new URL('./app.json',import.meta.url))).expo.android.versionCode,22);
+ assert.equal(JSON.parse(readFileSync(new URL('../releases/android/22.json',import.meta.url))).versionCode,22);
  assert.equal(invoke('elevation-release-apk',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey,PROMISES_ELEVATION_RELEASE_APPROVED:'false'}).status,1);
  const approved={EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey,PROMISES_ELEVATION_RELEASE_APPROVED:'true'};
  assert.equal(invoke('elevation-release-apk',approved).status,0);

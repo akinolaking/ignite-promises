@@ -33,8 +33,8 @@ function Gain({label,value,set}){
   </View>;
 }
 
-export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDenied,onReleased,relayTarget='production'}){
-  const [state,update]=useState(initial),[tracks,setTracks]=useState([]),[tab,setTab]=useState('voice');
+export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDenied,onReleased,relayTarget='production',compact=false,onMicState}){
+  const [state,update]=useState(initial),[tracks,setTracks]=useState([]),[tab,setTab]=useState('voice'),[advanced,setAdvanced]=useState(false);
   const [local,setLocal]=useState(false),[monitor,setMonitor]=useState(false),[duck,setDuck]=useState(true);
   const [voiceGain,setVoiceGain]=useState(1),[musicGain,setMusicGain]=useState(.7),[previewed,setPreviewed]=useState('');
   const active=useRef(null),releasing=useRef(null),mounted=useRef(true),preview=useRef(null),trackRef=useRef([]),picking=useRef(false);
@@ -52,6 +52,7 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
     }catch{finish(task,'Microphone format changed. Start a new session.');}
   }});
   const idle=state.mode==='idle';
+  useEffect(()=>{if(compact&&!advanced&&idle&&tab!=='voice')setTab('voice');},[compact,advanced,idle,tab]);
   function set(task,fields){if(mounted.current&&active.current===task)update(before=>({...before,...fields}));}
   function notify(message){if(mounted.current)update(before=>({...before,notice:message}));}
   function signal(mode){latest.current?.onStatus?.(mode);}
@@ -315,15 +316,16 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
   useEffect(()=>{const task=active.current;if(task?.mode==='live'&&(!licensed||room.ended||room.scheduled||!room.phoneRelayAvailable))finish(task,'Audio permission changed. Broadcast stopped.');},[licensed,room.ended,room.scheduled,room.phoneRelayAvailable]);
   useEffect(()=>{const task=active.current;if(task?.hasMic){if(isStreaming)task.seenCapture=true;else if(task.seenCapture)finish(task,'Microphone capture was interrupted.');}},[isStreaming]);
 
+  useEffect(()=>{onMicState?.({ready:state.ready,hasMic:state.hasMic,muted:state.muted});},[state.ready,state.hasMic,state.muted,onMicState]);
   const task=active.current,sessionReady=!idle&&state.ready,canBroadcast=!!licensed&&room.phoneRelayAvailable&&!room.relayActive&&!room.scheduled;
   return <View style={styles.section}>
-    <Text accessibilityRole="header" style={styles.bold}>Audio studio</Text>
-    <Text accessibilityLiveRegion="polite" style={styles.note}>{state.notice||'Off air · your microphone is not recording.'}</Text>
-    <Meter label="Voice" value={state.voice}/><Meter label="Music" value={state.music}/>
+    <Text accessibilityRole="header" style={styles.bold}>{compact?'Microphone':'Audio studio'}</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.note}>{(compact?state.notice.replace('Connected · muted until you choose to speak or play.','Connected · muted.').replace('Private microphone check · no audio is sent.','Private mic check.').replace('Microphone added muted.','Mic muted.'):state.notice)||(compact?'Mic off':'Off air · your microphone is not recording.')}</Text>
+    {(!compact||advanced)&&<><Meter label="Voice" value={state.voice}/><Meter label="Music" value={state.music}/></>}
     {!idle&&<>
-      {state.mode==='live'&&<><Gain label="Voice gain" value={voiceGain} set={setVoiceGain}/><Gain label="Music gain" value={musicGain} set={setMusicGain}/>
-        <Toggle label="Lower music while speaking" value={duck} change={setDuck}/>
-        {sessionReady&&<Action label={state.hasMic?(state.muted?'Unmute microphone':'Mute microphone'):'Add muted microphone'} subtle
+      {state.mode==='live'&&<>{(!compact||advanced)&&<><Gain label="Voice gain" value={voiceGain} set={setVoiceGain}/><Gain label="Music gain" value={musicGain} set={setMusicGain}/>
+        <Toggle label="Lower music while speaking" value={duck} change={setDuck}/></>}
+        {sessionReady&&<Action label={state.hasMic?(state.muted?(compact?'Speak · Unmute microphone':'Unmute microphone'):'Mute microphone'):'Add muted microphone'} subtle
           disabled={!!task?.permission} onPress={()=>state.hasMic?mute():void enableMic(task)}/>}
       </>}
       {sessionReady&&!!task?.set.length&&<>
@@ -338,13 +340,13 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
       <Action label={state.mode==='test'?'Stop private check':'Stop audio'} subtle onPress={()=>finish(active.current,'Audio stopped.')}/>
     </>}
     {idle&&<>
-      <View style={styles.grid}><Action label="Microphone" subtle={tab!=='voice'} disabled={disabled} onPress={()=>{stopPreview();setTab('voice');}}/>
-        <Action label="Worship set" subtle={tab!=='set'} disabled={disabled} onPress={()=>{stopPreview();setTab('set');}}/></View>
+      {(!compact||advanced)&&<View style={styles.grid}><Action label="Microphone" subtle={tab!=='voice'} disabled={disabled} onPress={()=>{stopPreview();setTab('voice');}}/>
+        <Action label="Worship set" subtle={tab!=='set'} disabled={disabled} onPress={()=>{stopPreview();setTab('set');}}/></View>}
       {state.settings&&<Action subtle label="Open microphone settings" onPress={()=>Linking.openSettings().catch(()=>{})}/>}
       {tab==='voice'?<>
-        <Text style={styles.note}>Check your microphone privately for ten seconds. Start live muted, then unmute when ready.</Text>
-        <Action label="Check microphone privately" subtle disabled={disabled} onPress={()=>void start('test')}/>
-        <Action label="Start microphone muted" disabled={disabled||!canBroadcast} onPress={()=>void start('live')}/>
+        <Text style={styles.note}>{compact?'Starts muted. Unmute when ready.':'Check your microphone privately for ten seconds. Start live muted, then unmute when ready.'}</Text>
+        {(!compact||advanced)&&<Action label="Check microphone privately" subtle disabled={disabled} onPress={()=>void start('test')}/>}
+        <Action label={compact?'Enable microphone · muted':'Start microphone muted'} disabled={disabled||!canBroadcast} onPress={()=>void start('live')}/>
       </>:<>
         <Text style={styles.note}>Choose up to 20 recordings, 200 MB each. Files are selected from your phone, never uploaded to the room.</Text>
         <Action label="Add audio files" subtle disabled={disabled||tracks.length>=maxSetTracks} onPress={()=>void pick('add')}/>
@@ -374,5 +376,7 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
           onPress={()=>void start(local?'local':'live')}/>
       </>}
     </>}
+    {compact&&<Action label={advanced?'Hide audio settings':'Audio settings'} subtle disabled={busyForAdvanced()} onPress={()=>{if(advanced&&idle){stopPreview();setTab('voice');}setAdvanced(!advanced)}}/>}
   </View>;
+  function busyForAdvanced(){return picking.current||state.loading;}
 }

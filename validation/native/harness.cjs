@@ -27,6 +27,8 @@ function loadScreen(name, mocks, fetch, config=env) {
   const mod = {};
   compiled.get(name)(id => {
     if(id==='./ScreenIcon'&&!mocks[id])return 'Icon';
+    if(id==='react-native-safe-area-context'&&!mocks[id])return {SafeAreaProvider:'SafeAreaProvider',SafeAreaView:'SafeAreaView'};
+    if(id==='react-native-svg'&&!mocks[id])return {__esModule:true,default:'Svg',SvgXml:'SvgXml',Circle:'circle',Ellipse:'ellipse',Line:'line',ClipPath:'clipPath',Defs:'defs',LinearGradient:'linearGradient',Rect:'rect',Stop:'stop',G:'g',Path:'path'};
     if(id==='expo-network'&&!mocks[id])return {};
     if(id==='@react-native-community/datetimepicker'&&!mocks[id])return 'DateTimePicker';
     if(id==='@clerk/expo/google'&&!mocks[id])return {useSignInWithGoogle:()=>({})};

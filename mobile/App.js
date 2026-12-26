@@ -44,6 +44,7 @@ import {Notifications,useNotifications} from './Notifications';
 import {Explore} from './Explore';
 import {BibleReader} from './BibleReader';
 import {ScriptureInvitation} from './ScriptureInvitation';
+import {useOnlinePassage} from './OnlineScripture';
 import {DeviceGate,ProtectionSettings,useDeviceVisible} from './DeviceGate';
 import {MemberGate,MemberCentre,Notices,DeleteAccount} from './MemberCare';
 import {MinisterConsole} from './MinisterConsole';
@@ -295,6 +296,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [options,setOptions]=useState([]), [choices,setChoices]=useState([]), [media,setMedia]=useState(null);
   const [ownFeeling,setOwnFeeling]=useState(''), [edit,setEdit]=useState('');
   const [why,setWhy]=useState(false), [editionEdited,setEditionEdited]=useState(false);
+  const onlineReading=useOnlinePassage({api:a.api,offline:disconnected,enabled:experienceV3&&elevatedScripture&&page==='reading'&&readingStep==='scripture'&&!media?.reopened&&!editionEdited,preferred:scriptureLocal?.onlinePreferred!==false,reference:media?.ref,userId:a.userId});
   const filters=useRef({search:'',year:'',period:'week'});
   const allFrom=useRef('check'), preferences=useRef({}), matchedWords=useRef(false);
   const [day,setDay]=useState(null),[note,setNote]=useState(''),[prefs,setPrefs]=useState(profile);
@@ -516,24 +518,34 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     clearInvite();
   },[invite,busy,a.paused]);
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
-  function go(next,verse,returning=false){
-    if(next==='prayerBoard'){if(!prayerBoardV3)return;setBoardThread(typeof verse==='string'?verse:null);if(page!=='prayerBoard')parentPage.current.prayerBoard=page;}
-    if(next==='decision'){if(!decisionV3)return;if(page!=='decision')parentPage.current.decision=page;}
+  function go(next,verse,returning=false,parentReturn=false){
+    const rememberParent=route=>{
+      if(parentReturn||route===page)return;
+      // Direct cross-links back to an ancestor are returns, not new parents.
+      const seen=new Set();let ancestor=page;
+      while(ancestor&&!seen.has(ancestor)){
+        if(ancestor===route)return;
+        seen.add(ancestor);ancestor=parentPage.current[ancestor];
+      }
+      parentPage.current[route]=page;
+    };
+    if(next==='prayerBoard'){if(!prayerBoardV3)return;setBoardThread(typeof verse==='string'?verse:null);rememberParent('prayerBoard');}
+    if(next==='decision'){if(!decisionV3)return;rememberParent('decision');}
     const rhythmRoute={quietTime:'quiet',prayerJourney:'prayer',rhythms:'rhythms',journeyInsights:'insights'}[next];
     if(rhythmRoute&&!rhythmFlags[rhythmRoute])return;
-    if(rhythmRoute&&parentPage.current[page]!==next)parentPage.current[next]=page;
+    if(rhythmRoute)rememberParent(next);
     if(next==='savedVerses'||next==='browseBible')return setLibrary(next==='savedVerses'?'saved':'books');
     if(elevatedScripture&&next==='myDefaultBible')return setLibrary('editions');
     if(elevatedScripture&&next==='bibleLegal')return setLibrary('legal');
-    if(next==='readBible')return setLibrary(elevatedScripture&&verse?.ref?{reference:verse.ref,fixedEdition:verse.reopened?verse.scriptureEdition:undefined}:'books');
+    if(next==='readBible')return setLibrary(elevatedScripture&&verse?.ref?{reference:verse.onlineChapter?verse.ref.split(':')[0]:verse.ref,fixedEdition:verse.reopened||verse.explicitEdition?(scripture.validEdition(verse.scriptureEdition)?verse.scriptureEdition:scripture.validEdition(verse.version)?verse.version:'WEB'):undefined}:'books');
     if(next==='boardScripture'&&elevatedScripture){const attached=require('../modules/scripture/gathering.mjs').gatheringPassage(verse);if(attached)return setLibrary({reference:attached.ref,fixedEdition:attached.edition});return;}
     setLibrary(null);
     generation.current++;setToday(iso());
     cancel();setStatus('');setSaveError('');
     const fromPlayer=page==='player'||page==='listen';
-    if(['models','notices','profileEdit','feedback'].includes(next))parentPage.current[next]=page;
+    if(['models','notices','profileEdit','feedback'].includes(next))rememberParent(next);
     if(next==='plan'&&!a.proEnabled)next='profile';
-    if(['reminders','activity','notifications','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','notifications','gate','reading','quietTime','prayerJourney'].includes(page))parentPage.current[next]=page;
+    if(['reminders','activity','notifications','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','notifications','gate','reading','quietTime','prayerJourney','decision','prayerBoard'].includes(page))rememberParent(next);
     if(next==='offlineDraft'&&['journey','history','today','storage','settings','you'].includes(page))parentPage.current.offlineDraft=page;
     if(next==='offlineDraft'&&['reading','reflection'].includes(page))parentPage.current.offlineDraft='journey';
     if(next==='prayer'&&!['psalm','reading','loading'].includes(page))prayerFrom.current=fromPlayer?'player':'today';
@@ -586,7 +598,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(page==='devotional')return go(devotionalFrom.current);
     if(page==='history')return go('journey');
     if(page==='profile')return go('today');
-    if(Object.hasOwn(parentPage.current,page))return go(parentPage.current[page]);
+    if(Object.hasOwn(parentPage.current,page))return go(parentPage.current[page],undefined,false,true);
     if(page==='reminders')return go('profile');
     if(page==='notifications')return go('today');
     if(['activity','protection','storage'].includes(page))return go('you');
@@ -989,10 +1001,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>
         <Text style={s.note}>Scripture · 1 of 3</Text>
         <Heading>{media.ref}</Heading>
-        <Text style={s.note}>{media.version}</Text>
-        <Text selectable style={[s.verse,display.large&&s.largeVerse,display.contrast&&s.black]}>{media.verse}</Text>
+        <Text style={s.note}>{onlineReading?'NKJV':media.version}</Text>
+        <Text selectable={!onlineReading} style={[s.verse,display.large&&s.largeVerse,display.contrast&&s.black]}>{onlineReading?.text||media.verse}</Text>
         {!!media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}
-        <Btn text="Read full chapter" light press={()=>go('readBible',media)}/>
+        <Btn text="Read full chapter" light press={()=>go('readBible',{...media,explicitEdition:!onlineReading,onlineChapter:!!onlineReading})}/>
         {scripture&&!media.reopened&&<><Btn text="Change translation" flat press={()=>setChooseCheckEdition(v=>!v)}/>{chooseCheckEdition&&<View style={s.wrap}>
           {scripture.offlineEditions.map(edition=><Pressable key={edition} accessibilityRole="radio" accessibilityLabel={edition} accessibilityState={{checked:edition===media.scriptureEdition}} style={[s.chip,edition===media.scriptureEdition&&s.selected]} onPress={()=>{
             const {scriptureUnavailable,...source}=media;
@@ -1003,7 +1015,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         </View>}</>}
         <Btn text={why?'Hide explanation':'Why this passage?'} flat press={()=>setWhy(!why)}/>
         {why&&<Text style={s.note}>{readingReason(media)}</Text>}
-        <Text style={s.note}>{media.attribution}</Text>
+        <Text style={s.note}>{onlineReading?.attribution||media.attribution}</Text>
+        {!!onlineReading&&<Text style={s.note}>Your Journey will save the {media.version} offline edition.</Text>}
         <Btn text="Continue to prayer" press={()=>{setReadingStep('prayer');scroll.current?.scrollTo({y:0,animated:!display.still});}}/>
       </>:<>
         {!experienceV3&&<><View style={{marginHorizontal:-20,aspectRatio:402/259}}>

@@ -65,6 +65,10 @@ export async function migrate(env=process.env) {
       const result=await (await import('./build23-hosted-check.mjs')).checkBuild23Hosted(env);
       if(result.status==='not-armed')throw Error('Build23 QA configuration invalid');
     }
+    if(build23&&env.PROMISES_BUILD23_STAFF_QA==='true'){
+      const result=await (await import('./build23-hosted-staff.mjs')).checkBuild23HostedStaff(env);
+      if(result?.status==='not-armed')throw Error('Build23 staff QA configuration invalid');
+    }
   }catch(e){
     console.error('Preview migration stopped', /^[A-Z0-9]{5}$/.test(e.code)?e.code:'transport',Number(e.position)||0);
     throw Error('Preview storage verification failed');

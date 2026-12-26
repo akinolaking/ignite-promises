@@ -6,7 +6,7 @@ import {microphonePermission} from './microphonePermission.mjs';
 import { Action,styles } from './LiveControls';
 import { phoneGrant,phonePcm,phonePublisher,sampleRate } from './phonePcm.mjs';
 
-export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,onReleased,onDenied,relayTarget='production'}) {
+export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,onReleased,onDenied,relayTarget='production',compact=false}) {
   const active=useRef(null),arming=useRef(null),releasing=useRef(null),mounted=useRef(true),seenCapture=useRef(false);
   const [mode,setMode]=useState('idle'),[message,notify]=useState('');
   const code=room.code;
@@ -107,8 +107,8 @@ export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,
       <Action label="Pause microphone" subtle onPress={()=>finish(active.current,'Microphone paused. Resume when you’re ready.','paused')}/>
       <Action label="Stop phone broadcast" subtle onPress={()=>finish(active.current,'Phone broadcast stopped.')}/>
     </>:(mode==='starting'||mode==='permission')?<Action label="Cancel microphone setup" subtle onPress={()=>finish(active.current,'Microphone setup cancelled.')}/>:<>
-      <Text style={styles.note}>The app sends microphone audio live and does not save a recording.</Text>
-      <Action label={mode==='paused'?'Resume microphone':'Start phone microphone'} disabled={disabled||!licensed} onPress={start}/>
+      <Text style={styles.note}>{compact?'Microphone audio is live, not recorded.':'The app sends microphone audio live and does not save a recording.'}</Text>
+      <Action label={mode==='paused'?'Resume microphone':compact?'Enable microphone · live':'Start phone microphone'} disabled={disabled||!licensed} onPress={start}/>
       {mode==='settings'&&<Action label="Open microphone settings" subtle onPress={()=>Linking.openSettings().catch(()=>{})}/>}
     </>}
   </>;
