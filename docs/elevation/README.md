@@ -1,0 +1,36 @@
+# Promises elevation handover
+
+Started 2026-12-26 UTC. User requested implementation of all non-AI phases, GitHub progress records, and physical-device testing reserved for the product owner. Do not add AI classification or AI moderation. Do not include secrets, credentials, production data or user-identifying test records in any notes.
+
+## Baseline and branches
+
+- Production source / distribution: release/android-21-download at a9a36f0075fd7b2b2af1bffffbe243adb1448e82, Android Build 21 source 8a677e05a0378ec2a2f12dcf3333dabd22a1575a. **Repository default main is a distinct legacy static site, not the active Promises application.** Do not merge into or overwrite main; base work on the active release branch.
+- Integration branch: feature/promises-elevation-20261226. Isolate deliverables by phase; promote only after acceptance.
+- Preserve existing APK signing identity, dashboard fixtures/navigation, Today, Prayer, Explore Faith, existing account data, and 66-book WEB library. No production deployment or configuration changes until review.
+
+## Workstream ledger
+
+| Stream | Branch | Status | Handover |
+|---|---|---|---|
+| P0A dashboard + first name + country + notification bell | feature/promises-elevation-dashboard-20261226 | In progress | docs/elevation/dashboard.md |
+| P1 Scripture and reader | feature/promises-elevation-scripture-20261226 | In progress | docs/elevation/scripture.md |
+| P2 Gatherings parity (non-AI) | feature/promises-elevation-gatherings-20261226 | In progress | docs/elevation/gatherings.md |
+| P3 Quiet Time, prayer, rhythms + non-AI Journey insight | feature/promises-elevation-rhythms-20261226 | In progress | docs/elevation/rhythms.md |
+| AI emotional classification and AI moderation | Deferred by owner | Excluded | Future approved scope only |
+
+## Mandatory gate / evidence criteria
+
+Each workstream: flag disabled by default; independent enabled/disabled regression tests, additive data changes and safe rollback; unit/integration tests, visual and functional entry-point evidence as available; state what could not be verified. No real physical-device testing by agents; product owner will perform it. A code change, unit test or screenshot is not an end-to-end physical test. No unsupported claims.
+
+For every progress entry: date, phase, source commit and branch, implemented vs partial/blocked, exact commands/test counts, visual verification scope and next action. Do not record keys, tokens, passwords, app secrets or private data. Do not copy live customer records. Continue on this ledger after each meaningful checkpoint. The full plan is [PLAN.md](PLAN.md).
+
+## Updated scope (2026-12-26)
+
+- Optional country field in user profile, Clerk and authorised Cockpit user management. Validate ISO code, provide clear/select/update, and no IP/location guessing.
+- First name and country must persist from onboarding and user profile changes and appear correctly in Cockpit.
+
+## Initial observations
+
+- First-name persistence investigation has started; preliminary source review shows application profile PUT persists local database profile but not Clerk's first name, while Cockpit uses Clerk's name. Verify and fix both write/read paths; test existing and newly onboarded users without exposing customer records.
+- NKJV online entitlement and complete offline rights not verified. Free app means non-commercial eligibility may apply; publisher terms still govern. No unlicensed full Bible bundling. BSB/WEB/LSV/FBV subject to confirmed exact publisher source rights.
+- Prior Gatherings audit found local 45/45 live tests passed, but incomplete mobile studio controls, Figma direct comparison blocked, and public relay health probe returned 503. No production remediation has been authorised as part of source staging.
