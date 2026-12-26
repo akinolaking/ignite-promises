@@ -7,7 +7,7 @@ const checkOnly=e.PROMISES_RUNTIME_BINDING_CHECK==='true';
 const releaseBuild=e.PROMISES_PRODUCTION_RELEASE_BUILD==='true';
 if(checkOnly||releaseBuild){
  const checks=productionBindingChecks(e);
- console.log('Production readonly binding checks: '+JSON.stringify({...checks,systemProjectPresent:!!e.VERCEL_PROJECT_ID}));
+ console.log('Production readonly binding checks: '+JSON.stringify({...checks,systemProjectPresent:!!e.VERCEL_PROJECT_ID,systemProjectId:/^prj_[A-Za-z0-9]+$/.test(e.VERCEL_PROJECT_ID||'')?e.VERCEL_PROJECT_ID:'unrecognized',systemProjectProductionURL:/^[a-zA-Z0-9.-]+$/.test(e.VERCEL_PROJECT_PRODUCTION_URL||'')?e.VERCEL_PROJECT_PRODUCTION_URL:'unrecognized'}));
  if(Object.values(checks).some(v=>v!==true))throw Error('Production runtime binding mismatch; no promotion');
  const sql=neon(e.DATABASE_URL);
  const rows=await sql`SELECT current_user='promises_runtime' AND current_database()='neondb'
