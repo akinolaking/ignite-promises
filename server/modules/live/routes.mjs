@@ -10,6 +10,6 @@ export function liveRoutes({ service, authenticate }) {
     }
     if (params.size) bad();
     const body = readBody(req, ['action', 'code', 'title', 'moodId', 'requestId', 'token', 'theme', 'stream', 'listener', 'sdp', 'mayEnd', 'seat', 'startsAt', 'reason', 'licensed', 'pass', 'hostLabel', 'caption', 'queue', 'metrics', 'mayCue', 'mode']);
-    return service.change(body, () => authenticate(req, ['broadcast','create','openRelay'].includes(body.action)));
+    return service.change(body, () => authenticate(req, ['broadcast','create','openRelay','renewRelay'].includes(body.action)));
   });
 }

@@ -365,3 +365,25 @@ test('PostgreSQL authorises broadcast, atomically reserves seats and purges desc
     await request({action:'end',code},host);
   });
 });
+
+test('isolated exact-stream renewal prevents guest, stale stream and revoked stream reuse',async t=>{
+  const db=new PGlite();t.after(()=>db.close());
+  for(const f of ['schema','live','production','live-audio'])await db.exec(await readFile(new URL('../../db/'+f+'.sql',import.meta.url),'utf8'));
+  const sql=(strings,...values)=>{const query=strings.reduce((text,chunk,i)=>text+(i?'$'+i:'')+chunk,'');const run=async client=>(await client.query(query,values)).rows;return {run,then:(resolve,reject)=>run(db).then(resolve,reject)};};
+  sql.transaction=ops=>db.transaction(async tx=>{const rows=[];for(const op of ops)rows.push(await op.run(tx));return rows;});
+  const env={LIVE_RELAY_KEY:randomBytes(32).toString('hex'),LIVE_PHONE_RELAY_ENABLED:'true',LIVE_RELAY_ENV:'test',PROMISES_VERCEL_RELAY_RESUME:'true',
+    VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',VERCEL_PROJECT_PRODUCTION_URL:'ignite-promises-testing.vercel.app',
+    NEON_PROJECT_ID:'rough-queen-87958143',CLERK_PUBLISHABLE_KEY:'pk_test_fixture',CLERK_SECRET_KEY:'sk_test_fixture'};
+  const handler=liveHandler({env,connect:async()=>sql,authenticate:async req=>({userId:req.headers.owner,adFree:req.headers.paid===true})});
+  async function req(body,owner='host',paid=true){let status,data;await handler({url:'/api/live',method:'POST',body,headers:{'content-type':'application/json',owner,paid}},{setHeader(){},status(n){status=n;return this;},json(v){data=v;}});return{status,data};}
+  const {data:room}=await req({action:'create',title:'Renew test',requestId:randomUUID()});const code=room.code;
+  const first=await req({action:'openRelay',code,licensed:true,mode:'phone'});assert.equal(first.status,200);
+  const stream=new URL(first.data.url).pathname.split('/').at(-1).replace('.pcm','');
+  const renewal={action:'renewRelay',code,licensed:true,stream};
+  assert.equal((await req(renewal,'stranger')).status,403);
+  assert.equal((await req(renewal,'host',false)).status,403);
+  assert.equal((await req({...renewal,stream:randomUUID()})).status,403);
+  const next=await req(renewal);assert.equal(next.status,200);assert.equal(next.data.url,first.data.url);
+  await req({action:'closeRelay',code,stream});
+  assert.equal((await req(renewal)).status,403);
+});

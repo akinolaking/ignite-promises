@@ -31,6 +31,7 @@ async function participant(code, signal, command) {
 export function liveSession({app,render,bar,button,icon,esc,art,api,notice,account,signIn,check}) {
   // Session tokens are scoped to this tab and cleared on sign-out or pagehide.
   const audio = worshipAudio({app,api,button});
+  let relayRenewRetries=0,relayRenewTimer=null;
   const consolePage=window.location.pathname.endsWith('/Console.html')||(window.location.hostname==='console.mypromises.xyz'&&window.location.pathname==='/');
   const personal=['console.mypromises.xyz','cockpit.mypromises.xyz','app.mypromises.xyz'].includes(window.location.hostname)
     ?'https://app.mypromises.xyz/':'./Promises.html';
@@ -223,6 +224,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   }
   let relayStats,outputChanged;
   function stopPlayer(){
+    clearTimeout(relayRenewTimer);relayRenewTimer=null;
     if(outputChanged)navigator.mediaDevices?.removeEventListener?.('devicechange',outputChanged);
     relayStats?.close();relayStats=null;outputChanged=null;
     const player=app.querySelector('[data-broadcast-player]');
@@ -714,16 +716,21 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }
     return '';
   }
-  function playRelay(){
+  function playRelay(renewing=false){
     const player=app.querySelector('[data-broadcast-player]');
     if(!player || !room?.admitted || !relayMount(room.playback,room.code,'listen',browserRelayTarget(window.location.hostname)))return;
     audio.stop();stopPlayer();
+    if(!renewing)relayRenewRetries=0;
     const result=app.querySelector('[data-broadcast-result]');
     relayStats=playbackMonitor(player,room.code,visitor(room.code).token,Date.now());
     outputChanged=()=>{player.pause();result.textContent='Output changed. Check your headphones before resuming.';};
     navigator.mediaDevices?.addEventListener?.('devicechange',outputChanged);
     result.textContent='Connecting…';
-    const retry=()=>{relayStats?.close();result.textContent='Waiting for the encoder. Tap Listen to try again.';};
+    const retry=()=>{relayStats?.close();result.textContent='Waiting for the encoder. Tap Listen to try again.';
+      if(window.location.hostname!=='ignite-promises-testing.vercel.app'||room?.relayResume!==true||relayRenewRetries>=3)return;
+      const previous=player.src,code=room?.code;clearTimeout(relayRenewTimer);
+      relayRenewTimer=setTimeout(()=>{if(!player.isConnected||document.hidden||!room?.admitted||room.code!==code||room.playback===previous)return;relayRenewRetries++;playRelay(true);},9500);
+    };
     player.onplaying=()=>{result.textContent='Connected to worship audio.';};
     player.onerror=player.onended=retry;
     player.hidden=false;

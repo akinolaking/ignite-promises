@@ -89,7 +89,7 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
   if (!anonymous && !chapter && !licensedScripture && !status && !operations && !devotional && !journey && !billing && !notifications &&
-      !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
+      !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay','renewRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
   if(staff||ministry)headers['X-Promises-Staff-Mfa']='1';

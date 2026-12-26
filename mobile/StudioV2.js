@@ -48,7 +48,7 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
       const data=task.convert(buffer);task.lastVoice=Date.now();task.seenBuffer=true;
       // The private test has no publisher. Muted capture discards data.
       if(task.mode==='test'){set(task,{voice:level(data)});}
-      else if(!task.muted)task.voice.append(data);
+      else if(!task.muted&&!task.renewing)task.voice.append(data);
     }catch{finish(task,'Microphone format changed. Start a new session.');}
   }});
   const idle=state.mode==='idle';
@@ -203,15 +203,40 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
       });
       const grant=await task.opening;
       if(!authorized(task)){finish(task,'Host access or app state changed.');return;}
-      task.timeout=setTimeout(()=>finish(task,'The relay did not confirm audio.'),10000);
-      task.publisher=phonePublisher(grant,{
-        onReady:()=>{if(active.current===task){task.clock=setInterval(()=>tick(task),100);tick(task);}},
-        onAudio:()=>{if(active.current===task){clearTimeout(task.timeout);signal('live');set(task,{ready:true,notice:'Connected · muted until you choose to speak or play.'});}},
-        onClose:()=>finish(task,'Broadcast stopped. Check your connection and reconnect.')
-      });
+      connectPublisher(task,grant);
     }catch(error){
       if(active.current===task&&[401,403,404,410].includes(error?.status))latest.current.onDenied?.();
       finish(task,error?.status===409?'Another source is broadcasting. Stop it first.':'Could not prepare audio.');
+    }
+  }
+  function connectPublisher(task,grant){
+    if(!authorized(task))return finish(task,'Host access changed. Audio stopped.');
+    clearTimeout(task.timeout);task.lastTick=0;
+    task.timeout=setTimeout(()=>finish(task,'The relay did not confirm audio.'),10000);
+    task.publisher=phonePublisher(grant,{
+      onReady:()=>{if(active.current===task){task.renewing=false;task.voice.clear();task.lastTick=0;task.clock=setInterval(()=>tick(task),100);tick(task);}},
+      onAudio:()=>{if(active.current===task){clearTimeout(task.timeout);signal('live');set(task,{ready:true,notice:task.renewed?'Live again. Missed audio was not replayed.':'Connected · muted until you choose to speak or play.'});}},
+      onClose:()=>finish(task,'Broadcast stopped. Check your connection and reconnect.'),
+      ...(relayTarget==='test'&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'?{onRenew:()=>void renewPublisher(task)}:{})
+    });
+  }
+  async function renewPublisher(task){
+    if(!authorized(task)||task.renewing)return finish(task,'Could not reconnect safely.');
+    clearInterval(task.clock);task.renewing=true;task.voice.clear();task.lastTick=0;task.renewed=true;
+    // A prepared music source is paused and must be started deliberately again;
+    // do not replay audio captured during the transport gap.
+    if(task.playing){task.playing=false;task.player?.pause();}
+    set(task,{ready:false,playing:false,music:0,voice:0,notice:'Renewing live connection…'});
+    signal('starting');
+    try{
+      task.opening=api('/api/live','POST',{action:'renewRelay',code,stream:task.streamID,licensed:true}).then(value=>phoneGrant(value,code,relayTarget));
+      const grant=await task.opening;
+      if(active.current!==task)return;
+      if(grant.stream!==task.streamID||!authorized(task))throw Error('Invalid renewal');
+      connectPublisher(task,grant);
+    }catch(error){
+      if(active.current===task&&[401,403,404,410].includes(error?.status))latest.current.onDenied?.();
+      finish(task,'Could not renew live audio. Start again.');
     }
   }
   function mute(){

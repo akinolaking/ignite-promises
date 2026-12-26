@@ -22,11 +22,11 @@ test('gated studio handles multi-file set, rights, local transport, relay mix, m
     ['file:///cache/A.wav',new Uint8Array(100)],['file:///cache/B.m4a',new Uint8Array(200)],
   ]);
   const picked=[],played=[],released=[],sent=[],calls=[],modes=[],saved=[];
-  let socketCount=0,bufferListener,permissionCalls=0,stops=0;
+  let socketCount=0,currentSocket,bufferListener,permissionCalls=0,stops=0;
   const appState={currentState:'active',listeners:new Set(),addEventListener(_,fn){this.listeners.add(fn);return{remove:()=>this.listeners.delete(fn)}}};
   const previous=global.WebSocket;
   class Socket{
-    constructor(){socketCount++;setTimeout(()=>this.onmessage?.({data:'{"type":"ready"}'}),0);}
+    constructor(){socketCount++;currentSocket=this;setTimeout(()=>this.onmessage?.({data:'{"type":"ready"}'}),0);}
     send(data){sent.push(data.slice(0));setTimeout(()=>{this.onmessage?.({data:'{"type":"ack"}'});this.onmessage?.({data:'{"type":"onAir"}'});},0);}
     close(){this.closed=true;}
   }
@@ -68,17 +68,17 @@ test('gated studio handles multi-file set, rights, local transport, relay mix, m
     'expo-document-picker':{getDocumentAsync:async()=>({canceled:false,assets:picked.shift()})},
     'expo-sharing':{isAvailableAsync:async()=>true,shareAsync:async uri=>saved.push(bytes.get(uri))}
   };
-  const {StudioV2}=loadScreen('StudioV2',mocks,()=>assert.fail('Unexpected fetch'),{});
+  const {StudioV2}=loadScreen('StudioV2',mocks,()=>assert.fail('Unexpected fetch'),{EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'true'});
   const code='ABC123',streamID=randomUUID();
   const room={code,phoneRelayAvailable:true,relayActive:false};
   const api=async(path,method,body)=>{
     calls.push(body);
-    if(body.action==='openRelay')return{code,url:'wss://media.mypromises.xyz/v1/'+code+'/'+streamID+'.pcm',password:'-.1790000000.'+'a'.repeat(43)};
+    if(body.action==='openRelay'||body.action==='renewRelay')return{code,url:'wss://media-testing.mypromises.xyz/v1/'+code+'/'+streamID+'.pcm',password:'-.1790000000.'+'a'.repeat(43)};
     if(body.action==='closeRelay')return{cleared:true};
     assert.fail('Unexpected API '+body.action);
   };
   let tree;
-  const props={room,api,licensed:true,disabled:false,stopVersion:0,onStatus:mode=>modes.push(mode),onDenied:()=>assert.fail('Unexpected denial'),onReleased:()=>{}};
+  const props={room,api,relayTarget:'test',licensed:true,disabled:false,stopVersion:0,onStatus:mode=>modes.push(mode),onDenied:()=>assert.fail('Unexpected denial'),onReleased:()=>{}};
   await act(async()=>{tree=create(React.createElement(StudioV2,props));});
   t.after(async()=>{await act(async()=>tree.unmount());assert.equal(appState.listeners.size,0);});
   const txt=node=>node.findAllByType('Text').map(x=>x.children.join('')).join(' ');
@@ -123,6 +123,11 @@ test('gated studio handles multi-file set, rights, local transport, relay mix, m
   await tap('Mute microphone');await tick(120);assert.ok(rms(sent.at(-1))<musicOnly+1,'mute flushes queued voice');
   await tap('Next');has('A.wav');await tick(120);
   await tap('Pause recording');await tick(110);assert.equal(rms(sent.at(-1)),0,'paused music and muted mic output silence');
+  await act(async()=>currentSocket.onmessage({data:'{"type":"renew"}'}));
+  await tick(400);
+  assert.equal(socketCount,2);assert.ok(calls.some(call=>call.action==='renewRelay'&&call.stream===streamID));
+  assert.ok(!calls.some(call=>call.action==='closeRelay'),'planned rotation retains exact stream');
+  assert.equal(rms(sent.at(-1)),0,'no buffered voice or music is replayed after rotation');
   await act(async()=>tree.update(React.createElement(StudioV2,{...props,stopVersion:1})));
   await tick(40);has('Audio was stopped');assert.ok(calls.some(call=>call.action==='closeRelay'&&call.stream===streamID));assert.ok(stops>0);
   assert.ok(modes.includes('live')&&modes.at(-1)==='idle');

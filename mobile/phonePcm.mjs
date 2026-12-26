@@ -40,7 +40,7 @@ export function phonePcm() {
 
 // RN WebSocket does not expose a working bufferedAmount. Relay ACKs permit a
 // small fixed window so neither the JS nor native socket queues grow unchecked.
-export function phonePublisher(grant,{Socket=globalThis.WebSocket,onReady,onAudio,onClose}) {
+export function phonePublisher(grant,{Socket=globalThis.WebSocket,onReady,onAudio,onClose,onRenew}) {
   const {url,password}=grant;
   const socket=new Socket(url,[],{headers:{Authorization:'Basic '+Buffer.from('source:'+password).toString('base64')}});
   let closed=false,ready=false,sentAudio=false,onAir=false,queued=0;
@@ -72,6 +72,7 @@ export function phonePublisher(grant,{Socket=globalThis.WebSocket,onReady,onAudi
     let type;
     try{type=JSON.parse(event.data).type;}catch{closeUnexpected();return;}
     if(type==='ready'&&!ready){ready=true;clearTimeout(timeout);onReady();return;}
+    if(type==='renew'&&ready&&onAir&&typeof onRenew==='function'){close();onRenew();return;}
     if(type==='onAir'&&ready&&sentAudio){if(!onAir){onAir=true;onAudio();}return;}
     if(type!=='ack'||!ready||!inflight.length){closeUnexpected();return;}
     inflight.shift();

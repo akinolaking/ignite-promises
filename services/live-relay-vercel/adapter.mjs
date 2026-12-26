@@ -24,9 +24,11 @@ export function createAdapter({environment,key,bus,phoneEnabled=true,fetcher=fet
     const id=bus.scope(code,stream),owner=randomUUID();let acquired=false,closed=false,child,monitor,flushTimer,windowTimer,ready=false,lastAudio=Date.now(),revoked=[],pending=[],queued=0,writing=false,checking=false,allowance=96000;
     async function stop(reason='stop'){
       if(closed)return;closed=true;cleanups.delete(stop);clearInterval(monitor);clearInterval(flushTimer);clearTimeout(windowTimer);pending=[];queued=0;
-      if(phone){if(reason==='rotate'){try{source.send('{"type":"renew"}');source.close(4001,'Renew relay');}catch{source.terminate();}}else source.terminate();}else{try{source.end();req.destroy();}catch{}}
       if(child){child.stdin.destroy();child.kill('SIGKILL');}
-      if(acquired)await bus.release(id,owner,reason).catch(()=>{});
+      // Release distributed ownership BEFORE notifying a rotating client.
+      // A fast same-stream reconnect must not race its own previous lease.
+      const released=acquired?await bus.release(id,owner,reason).catch(()=>0):0;
+      if(phone){if(reason==='rotate'&&released){try{source.send('{"type":"renew"}');source.close(4001,'Renew relay');}catch{source.terminate();}}else source.terminate();}else{try{source.end();req.destroy();}catch{}}
     }
     cleanups.add(stop);
     const enqueue=data=>{

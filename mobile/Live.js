@@ -33,7 +33,7 @@ function AudioLine({label,detail,press,icon='headphones',disabled=false}){
 }
 // Mount only after an explicit tap. The Expo hook owns teardown and releases
 // the native player on leave, role changes, revocation and room closure.
-function Playing({url,stop,report}) {
+function Playing({url,stop,report,onInterrupted}) {
   const {useAudioPlayer,useAudioPlayerStatus}=require('expo-audio');
   const player=useAudioPlayer(url);
   const state=useAudioPlayerStatus(player);
@@ -46,6 +46,7 @@ function Playing({url,stop,report}) {
   const stats=useRef({start:Date.now(),since:Date.now(),mode:'idle',metrics:{delay:null,stalls:0,stalled:0,heard:0,loss:0,reconnects:0}});
   const latest=useRef(report);latest.current=report;
   const ended=failed||state.didJustFinish||state.playbackState==='error';
+  useEffect(()=>{if(ended)onInterrupted?.();},[ended,onInterrupted]);
   useEffect(()=>{
     const s=stats.current,now=Date.now();
     if(s.mode!=='idle')s.metrics[s.mode]+=Math.max(0,now-s.since);
@@ -82,12 +83,23 @@ function Playing({url,stop,report}) {
   </>;
 }
 
-function DeviceAudio({playback,report}) {
-  // A heartbeat renews the ticket for *new* connections. Never replace a
-  // playing stream just because its short-lived start credential rotated.
-  const [source,setSource]=useState(null);
-  return source?<Playing url={source} report={report} stop={()=>setSource(null)}/>:
-    <AudioLine label="Listen to worship audio" detail="Starts on this phone" icon="play-arrow" press={()=>setSource(playback)}/>;
+function DeviceAudio({playback,report,relayResume}){
+  const [source,setSource]=useState(null),[waiting,setWaiting]=useState(false);
+  const tries=useRef(0);
+  const allow=relayResume===true&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'&&process.env.EXPO_PUBLIC_BUILD_CHANNEL==='testing';
+  useEffect(()=>{
+    if(!allow||!waiting||!source||!playback||source===playback||AppState.currentState!=='active')return;
+    if(tries.current>=3){setWaiting(false);return;}
+    tries.current++;setWaiting(false);setSource(playback);
+  },[allow,waiting,source,playback]);
+  useEffect(()=>{
+    const sub=AppState.addEventListener('change',state=>{if(allow&&state!=='active'){setWaiting(false);setSource(null);}});
+    return ()=>sub.remove();
+  },[allow]);
+  const interrupt=React.useCallback(()=>{if(allow&&tries.current<3&&AppState.currentState==='active')setWaiting(true);},[allow]);
+  return source?<><Playing key={source} url={source} report={report} onInterrupted={interrupt} stop={()=>{setWaiting(false);setSource(null);}}/>
+    {waiting&&<Text style={styles.note}>Reconnecting when the gathering supplies a fresh audio ticket…</Text>}</>:
+    <AudioLine label="Listen to worship audio" detail="Starts on this phone" icon="play-arrow" press={()=>{tries.current=0;setWaiting(false);setSource(playback);}}/>;
 }
 
 function RoomQR({invite,size=188}){
@@ -243,7 +255,7 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
       <Text style={styles.note}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={styles.note}>{verse.attribution}</Text>}
     </Pressable>}
     {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
-    {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality}/>:
+    {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality} relayResume={room.relayResume}/>:
       browser&&!room.playback?<AudioLine label="Listen in browser" detail="Open room audio on the web"
         disabled={busy} icon="north-east" press={openAudio}/>:null}
     {(playback||browser)&&output&&<Text accessibilityLiveRegion="polite" style={styles.note}>

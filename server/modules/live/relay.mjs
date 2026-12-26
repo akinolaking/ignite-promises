@@ -42,6 +42,7 @@ export function createRelay(env={}) {
   const url=(code,stream)=>origin+'/v1/'+code+'/'+stream+'.mp3';
   const token=(purpose,code,stream,visitor='-')=>grant(key,purpose,code,stream,visitor,Date.now(),environment);
   return {
+    renewPhone:environment==='test'&&env.PROMISES_VERCEL_RELAY_RESUME==='true'&&phoneEnabled==='true',
     publisher:(code,stream)=>({code,url:url(code,stream),password:token('publish',code,stream)}),
     ...(phoneEnabled==='true'&&{
       phonePublisher:(code,stream)=>({code,url:origin.replace('https:','wss:')+'/v1/'+code+'/'+stream+'.pcm',

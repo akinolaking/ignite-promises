@@ -215,3 +215,12 @@ test('the deployment CSP has exactly one environment-specific media origin and r
   assert.ok(global.headers.some(h=>h.key==='X-Content-Type-Options'));
   assert.ok(global.headers.some(h=>h.key==='Permissions-Policy'));
 });
+
+test('phone renewal signal invokes gated handler without treating rotation as connection failure',()=>{
+  const stream=randomUUID(),code='ABC123',events=[];let socket;
+  class Socket{constructor(){socket=this;}send(){}close(){events.push('closed');}emit(type){this.onmessage?.({data:JSON.stringify({type})});}}
+  const grant=phoneGrant({code,url:'wss://media-testing.mypromises.xyz/v1/'+code+'/'+stream+'.pcm',password:'-.1790000000.'+'a'.repeat(43)},code,'test');
+  const publisher=phonePublisher(grant,{Socket,onReady:()=>events.push('ready'),onAudio:()=>events.push('air'),onClose:()=>events.push('failed'),onRenew:()=>events.push('renew')});
+  socket.emit('ready');publisher.send(new ArrayBuffer(9600));socket.emit('ack');socket.emit('onAir');socket.emit('renew');
+  assert.deepEqual(events,['ready','air','closed','renew']);
+});
