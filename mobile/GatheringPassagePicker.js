@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Keyboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useDeviceVisible} from './DeviceGate';
+import {moods} from '../modules/recommendations/catalogue.mjs';
 import {Action,blue,grey,ink,mist,styles} from './LiveControls';
 
 export const gatheringsV2=process.env.EXPO_PUBLIC_PROMISES_GATHERINGS_V2==='true';
@@ -11,11 +12,12 @@ export function GatheringPassagePicker({selected,onSelect,disabled,userId,prefer
   const {height,width,fontScale}=useWindowDimensions();
   const visible=useDeviceVisible();
   const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[submitted,setSubmitted]=useState('');
-  const preview=registry?.gatheringPassage(selected);
+  const legacy=registry&&moods.find(item=>item.id===selected);
+  const preview=registry?.gatheringPassage(selected)||(legacy?{id:legacy.id,ref:legacy.ref,verse:legacy.verse,edition:'WEB',version:'World English Bible'}:null);
   const [edition,setEdition]=useState(preview?.edition||registry?.gatheringEditions.find(item=>item.id===preferred)?.id||'BSB');
   const changed=useRef(false);
   useEffect(()=>{
-    if(!gatheringsV2||process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2!=='true'||!userId||registry?.gatheringPassage(selected))return;
+    if(!gatheringsV2||process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2!=='true'||!userId||preview)return;
     let cancelled=false;
     const secure=require('expo-secure-store');
     const {makeScriptureStore}=require('./scriptureState.mjs');

@@ -17,8 +17,8 @@ test('narrow large-text Scripture sheet bounds search results, closes without ed
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'}
   },undefined,{EXPO_PUBLIC_PROMISES_GATHERINGS_V2:'true'});
   let tree;
-  function Screen({disabled=false}){
-    const [selected,setSelected]=React.useState(null);
+  function Screen({disabled=false,initial=null}){
+    const [selected,setSelected]=React.useState(initial);
     return React.createElement(GatheringPassagePicker,{selected,disabled,preferred:'FBV',onSelect:id=>{selectedIds.push(id);setSelected(id);}});
   }
   await act(async()=>{tree=create(React.createElement(Screen));});
@@ -61,4 +61,22 @@ test('narrow large-text Scripture sheet bounds search results, closes without ed
   await act(async()=>tree.update(React.createElement(Screen,{disabled:true})));
   assert.equal(tab('Find a Bible passage').props.disabled,true);
   assert.ok(dismissals.length>=3);
+  // A room created by a pre-Build23 client may still hold a mood ID.
+  // The new compact picker must show that exact legacy WEB verse and
+  // permit clear/replace without requiring the old carousel.
+  await act(async()=>tree.update(React.createElement(Screen,{key:'legacy',initial:'sad'})));
+  assert.match(text(tree.root),/Psalm 147:3.*World English Bible · WEB/);
+  assert.match(text(tree.root),/He heals the broken in heart/);
+  await tap('Find a Bible passage');
+  assert.match(text(tree.root),/Selected · Psalm 147:3/);
+  assert.equal(tab('WEB · Formal').props.accessibilityState.checked,true);
+  await tap('Close Scripture search');
+  assert.deepEqual(selectedIds,['scripture:LSV:JHN:3:16:18',null]);
+  await tap('Clear selected passage');
+  assert.equal(selectedIds.at(-1),null);assert.doesNotMatch(text(tree.root),/Psalm 147:3/);
+  await act(async()=>tree.update(React.createElement(Screen,{key:'replace-legacy',initial:'sad'})));
+  await tap('Find a Bible passage');await tap('BSB · Balanced');await input('John 3:16');await tap('Search Scripture');await tap('Choose John 3:16');
+  assert.equal(selectedIds.at(-1),'scripture:BSB:JHN:3:16:16');
+  assert.doesNotMatch(text(tree.root),/Psalm 147:3/);
+  assert.match(text(tree.root),/John 3:16.*Berean Standard Bible/);
 });
