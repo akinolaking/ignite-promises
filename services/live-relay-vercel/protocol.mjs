@@ -37,9 +37,10 @@ export function deployedConfig(env){
   // Never enable a different project, preview host or production alias with
   // a testing key. Runtime health is unavailable until securely configured.
   if(!Object.hasOwn(contexts,environment)||env.VERCEL_PROJECT_ID!==contexts[environment]||env.VERCEL_ENV!=='production'||env.LIVE_RELAY_ENABLED!=='true')return null;
+  if(environment==='production'&&env.PROMISES_VERCEL_RELAY_PRODUCTION!=='true')return null;
   if(!/^[a-f0-9]{64}$/i.test(env.LIVE_RELAY_KEY||''))return null;
   let url;
-  try{url=new URL(env.LIVE_RELAY_REDIS_URL||(environment==='test'&&env.LIVE_RELAY_MARKETPLACE_REDIS==='true'?env.REDIS_URL:undefined));if(url.protocol!=='rediss:'||!url.password||!['','/'].includes(url.pathname)||url.search||url.hash)return null;}
+  try{url=new URL(env.LIVE_RELAY_REDIS_URL||(env.LIVE_RELAY_MARKETPLACE_REDIS==='true'&&(environment==='test'||env.PROMISES_VERCEL_RELAY_PRODUCTION==='true')?env.REDIS_URL:undefined));if(url.protocol!=='rediss:'||!url.password||!['','/'].includes(url.pathname)||url.search||url.hash)return null;}
   catch{return null;}
   const number=(value,fallback,limit)=>{const n=value===undefined?fallback:Number(value);return Number.isInteger(n)&&n>0&&n<=limit?n:null};
   // Conservative limits until actual remote load/usage approval.

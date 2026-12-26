@@ -3,6 +3,9 @@ import Handsets from '../components/landing/Handsets';
 import Sample from '../components/landing/Sample';
 import { Mark } from '../components/landing/illustrations';
 import s from './landing.module.css';
+import androidRelease from '../../releases/android/current.json';
+const androidBuild=androidRelease.versionCode;
+const androidDownload='/downloads/Promises-1.0.0-'+androidBuild+'.apk';
 
 function secureLink(raw: string | undefined) {
   if (!raw) return;
@@ -13,7 +16,7 @@ function secureLink(raw: string | undefined) {
 }
 
 const stores = [
-  { name: 'Android', url: '/downloads/Promises-1.0.0-21.apk' },
+  { name: 'Android', url: androidDownload },
   { name: 'iPhone', url: secureLink(process.env.NEXT_PUBLIC_IOS_URL) },
 ];
 const available = stores.some(item => item.url);
@@ -85,17 +88,18 @@ export default function Home() {
         <section id="app" className={s.download}>
           <img src="/icon.png" width="76" height="76" alt="" />
           <h2>{available ? 'Get Promises' : 'Promises for your phone'}</h2>
-          <p>Build 21 includes Today, with a daily reading, reflection and prayer. You must be 16 or older to join.</p>
+          <p>Build {androidBuild} includes Today, with a daily reading, reflection and prayer. You must be 16 or older to join.</p>
           <div className="flex flex-wrap justify-center gap-3">
             {stores.map(({ name, url }) => url ?
-              <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK · 21" : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
+              <a key={name} href={url}>{name === "Android" && url.endsWith(".apk") ? "Download Android APK · "+androidBuild : "Get Promises for " + name} <Mark name="ArrowUpRight" /></a> :
               <span key={name}>{name} · Coming soon</span>
             )}
           </div>
           <div className={s.releaseNotes}>
-            <p>For new installations and Build 19 with Explore faith on the dashboard. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data.</p>
+            <p>{androidBuild===22?"For new installations and updates from Build 21. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data.":"For new installations and Build 19 with Explore faith on the dashboard. If you use Build 18 or the earlier Build 19, keep your app installed. Uninstalling can erase local data."}</p>
             <div>
-              <a href="/downloads/Promises-1.0.0-21.apk.sha256">Verify Build 21 (SHA-256)</a>
+              <a href={androidDownload+".sha256"}>Verify Build {androidBuild} (SHA-256)</a>
+              {androidBuild===22&&<a href="/downloads/Promises-1.0.0-21.apk">Previous release · Build 21</a>}
               <a href="/downloads/Promises-1.0.0-18.apk">Previous release · Build 18</a>
             </div>
           </div>

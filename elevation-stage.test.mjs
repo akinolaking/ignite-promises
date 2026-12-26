@@ -28,3 +28,10 @@ test('real provider acceptance probe cannot run outside explicit sandbox identit
  assert.equal(Boolean(providerCheckEligible(testEnv)),true);
  for(const delta of [{CLERK_SECRET_KEY:'sk_live_fixture'},{CLERK_PUBLISHABLE_KEY:'pk_live_fixture'},{PROMISES_ELEVATION_PROVIDER_CHECK:'false'},{NEON_PROJECT_ID:'other'},{VERCEL_PROJECT_ID:'other'},{VERCEL_GIT_COMMIT_REF:'main'}]) assert.equal(Boolean(providerCheckEligible({...testEnv,...delta})),false);
 });
+
+test('hosted real media acceptance is explicit and sandbox-only',async()=>{
+ const {relayCheckEligible}=await import('./scripts/elevation-relay-check.mjs');
+ const env={...isolated,PROMISES_ELEVATION_RELAY_CHECK:'true',LIVE_RELAY_ENV:'test',PROMISES_VERCEL_RELAY_RESUME:'true',NEON_PROJECT_ID:'rough-queen-87958143',CLERK_PUBLISHABLE_KEY:'pk_test_fixture',CLERK_SECRET_KEY:'sk_test_fixture'};
+ assert.equal(Boolean(relayCheckEligible(env)),true);
+ for(const delta of [{PROMISES_ELEVATION_RELAY_CHECK:'false'},{LIVE_RELAY_ENV:'production'},{PROMISES_VERCEL_RELAY_RESUME:'false'},{NEON_PROJECT_ID:'production'},{CLERK_PUBLISHABLE_KEY:'pk_live_fixture'},{CLERK_SECRET_KEY:'sk_live_fixture'},{VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qFQudtTk'},{VERCEL_GIT_COMMIT_REF:'main'}])assert.equal(Boolean(relayCheckEligible({...env,...delta})),false);
+});

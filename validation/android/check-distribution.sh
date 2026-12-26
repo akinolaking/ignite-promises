@@ -2,15 +2,18 @@
 # Verify the exact signed APK published in the website build.
 set -euo pipefail
 : "${ANDROID_HOME:?Install the Android SDK}"
-manifest=releases/android/21.json
-file="public/downloads/Promises-1.0.0-21.apk"
+code="${1:-$(node -p "require('./releases/android/current.json').versionCode")}"
+[[ "$code" == 21 || "$code" == 22 ]]
+manifest="releases/android/$code.json"
+file="public/downloads/Promises-1.0.0-$code.apk"
 sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
 expected=$(node -p "require('./$manifest').certificate.replaceAll(':','').toLowerCase()")
 echo "$(node -p "require('./$manifest').sha256")  $file" | sha256sum -c -
 "$sdk/apksigner" verify --print-certs "$file" > "$RUNNER_TEMP/certificate.txt"
 grep -F "certificate SHA-256 digest: $expected" "$RUNNER_TEMP/certificate.txt"
+test "$(grep -c "^Signer #[0-9]* certificate SHA-256 digest:" "$RUNNER_TEMP/certificate.txt")" = 1
 "$sdk/aapt" dump badging "$file" > "$RUNNER_TEMP/package.txt"
-grep -F "package: name='com.onenetservers.ignitepromises' versionCode='21'" "$RUNNER_TEMP/package.txt"
+grep -F "package: name='com.onenetservers.ignitepromises' versionCode='$code'" "$RUNNER_TEMP/package.txt"
 if grep -q application-debuggable "$RUNNER_TEMP/package.txt"; then exit 1; fi
 grep -F 'native-code:' "$RUNNER_TEMP/package.txt"
 python3 - "$file" <<'PY'

@@ -83,10 +83,10 @@ function Playing({url,stop,report,onInterrupted}) {
   </>;
 }
 
-function DeviceAudio({playback,report,relayResume}){
+function DeviceAudio({playback,report,relayResume,relayTarget}){
   const [source,setSource]=useState(null),[waiting,setWaiting]=useState(null);
   const tries=useRef(0),used=useRef(new Set());
-  const allow=relayResume===true&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'&&process.env.EXPO_PUBLIC_BUILD_CHANNEL==='testing';
+  const allow=relayResume===true&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'&&((relayTarget==='test'&&process.env.EXPO_PUBLIC_BUILD_CHANNEL==='testing')||(relayTarget==='production'&&process.env.EXPO_PUBLIC_BUILD_CHANNEL==='production'&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_PRODUCTION==='true'));
   useEffect(()=>{
     if(!allow||!waiting||!playback||used.current.has(playback)||AppState.currentState!=='active')return;
     if(tries.current>=3){setWaiting(null);return;}
@@ -266,7 +266,7 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
       <Text style={styles.note}>{verse.ref} · {verse.version||'WEB'}</Text>{!!verse.attribution&&<Text style={styles.note}>{verse.attribution}</Text>}
     </Pressable>}
     {!!room.caption&&<Text accessibilityLiveRegion="polite" style={styles.bold}>{room.caption}</Text>}
-    {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality} relayResume={room.relayResume}/>:
+    {playback?<DeviceAudio key={playback.split('?')[0]} playback={playback} report={quality} relayResume={room.relayResume} relayTarget={nativeRelayTarget(base,process.env.EXPO_PUBLIC_BUILD_CHANNEL)}/>:
       browser&&!room.playback?<AudioLine label="Listen in browser" detail="Open room audio on the web"
         disabled={busy} icon="north-east" press={openAudio}/>:null}
     {(playback||browser)&&output&&<Text accessibilityLiveRegion="polite" style={styles.note}>

@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const productionOrigin='https://media.mypromises.xyz',testingOrigin='https://media-testing.mypromises.xyz';
+const productionProject='prj_6qKsWAFTiH3G1nUNEvK6qFQudtTk';
 const testingProject='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',testingHost='ignite-promises-testing.vercel.app',testingDB='rough-queen-87958143';
 function sign(key, text,environment) {
   if(!['production','test'].includes(environment))throw Error('Unknown relay environment');
@@ -38,11 +39,21 @@ export function createRelay(env={}) {
     /^pk_test_/.test(env.CLERK_PUBLISHABLE_KEY||'')&&/^sk_test_/.test(env.CLERK_SECRET_KEY||'');
   const testMarker=env.VERCEL_PROJECT_ID===testingProject||env.VERCEL_PROJECT_PRODUCTION_URL===testingHost||env.NEON_PROJECT_ID===testingDB;
   if(requested==='test'&&!isolated||testMarker&&requested!=='test'||requested&& !['test','production'].includes(requested))return null;
+  // Existing legacy production grants remain compatible with gate off. New
+  // distributed relay renewal requires exact production API identity and a
+  // deliberate second release switch in addition to the normal enable flag.
+  const production=env.VERCEL_ENV==='production'&&env.VERCEL_PROJECT_ID===productionProject&&
+    env.APP_ORIGIN?.split(',')[0]==='https://app.mypromises.xyz'&&
+    !!env.NEON_PROJECT_ID&&env.NEON_PROJECT_ID!==testingDB&&
+    URL.parse(env.DATABASE_URL||'')?.username==='promises_runtime'&&
+    /^pk_live_/.test(env.CLERK_PUBLISHABLE_KEY||'')&&/^sk_live_/.test(env.CLERK_SECRET_KEY||'');
+  const productionRenew=env.PROMISES_VERCEL_RELAY_PRODUCTION==='true';
+  if(productionRenew&&(requested!=='production'||!production))return null;
   const environment=requested==='test'?'test':'production',origin=environment==='test'?testingOrigin:productionOrigin;
   const url=(code,stream)=>origin+'/v1/'+code+'/'+stream+'.mp3';
   const token=(purpose,code,stream,visitor='-')=>grant(key,purpose,code,stream,visitor,Date.now(),environment);
   return {
-    renewPhone:environment==='test'&&env.PROMISES_VERCEL_RELAY_RESUME==='true'&&phoneEnabled==='true',
+    renewPhone:(environment==='test'||productionRenew&&production)&&env.PROMISES_VERCEL_RELAY_RESUME==='true'&&phoneEnabled==='true',
     publisher:(code,stream)=>({code,url:url(code,stream),password:token('publish',code,stream)}),
     ...(phoneEnabled==='true'&&{
       phonePublisher:(code,stream)=>({code,url:origin.replace('https:','wss:')+'/v1/'+code+'/'+stream+'.pcm',

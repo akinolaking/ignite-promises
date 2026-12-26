@@ -738,7 +738,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     const retry=()=>{
       if(!player.hasAttribute('src')||player.src!==issuedPlayback)return;
       const previous=player.src,code=room?.code;
-      const canRenew=window.location.hostname==='ignite-promises-testing.vercel.app'&&room?.relayResume===true&&room.admitted&&!document.hidden&&relayRenewRetries<3;
+      const canRenew=['ignite-promises-testing.vercel.app','app.mypromises.xyz','live.mypromises.xyz','mypromises.xyz'].includes(window.location.hostname)&&room?.relayResume===true&&room.admitted&&!document.hidden&&relayRenewRetries<3;
       stopPlayer();
       result.textContent=canRenew?'Waiting for a fresh audio ticket…':'Waiting for the encoder. Tap Listen to try again.';
       if(canRenew)relayRenewPending={previous,code,polls:0};

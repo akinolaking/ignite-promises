@@ -55,3 +55,14 @@ test('Marketplace Redis alias is opt-in and isolated to the exact test project',
   assert.equal(deployedConfig({...env,LIVE_RELAY_MARKETPLACE_REDIS:'true',LIVE_RELAY_ENV:'production',VERCEL_PROJECT_ID:'prj_rdvLqOeH3i91SRlRtFPBGLEyzKDv'}),null);
   assert.equal(deployedConfig({...env,LIVE_RELAY_MARKETPLACE_REDIS:'true',REDIS_URL:'redis://default:fixture@redis.invalid:6379'}),null);
 });
+
+test('production Marketplace Redis alias requires exact production relay project and independent opt-in',()=>{
+  const env={LIVE_RELAY_ENV:'production',LIVE_RELAY_ENABLED:'true',LIVE_RELAY_KEY:'b'.repeat(64),VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_rdvLqOeH3i91SRlRtFPBGLEyzKDv',REDIS_URL:'rediss://default:fixture@redis.invalid:6379',LIVE_RELAY_MARKETPLACE_REDIS:'true'};
+  assert.equal(deployedConfig(env),null);
+  const approved={...env,PROMISES_VERCEL_RELAY_PRODUCTION:'true'};
+  assert.equal(deployedConfig(approved).redisURL,env.REDIS_URL);
+  assert.equal(deployedConfig({...approved,VERCEL_PROJECT_ID:'other'}),null);
+  assert.equal(deployedConfig({...approved,LIVE_RELAY_MARKETPLACE_REDIS:'false'}),null);
+  assert.equal(deployedConfig({...approved,REDIS_URL:'redis://default:fixture@redis.invalid:6379'}),null);
+  assert.equal(deployedConfig({...approved,LIVE_RELAY_REDIS_URL:'rediss://default:fixture@override.invalid:6379'}).redisURL,'rediss://default:fixture@override.invalid:6379');
+});

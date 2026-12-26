@@ -217,7 +217,7 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
       onReady:()=>{if(active.current===task){task.renewing=false;task.voice.clear();task.lastTick=0;task.clock=setInterval(()=>tick(task),100);tick(task);}},
       onAudio:()=>{if(active.current===task){clearTimeout(task.timeout);signal('live');set(task,{ready:true,notice:task.renewed?'Live again. Missed audio was not replayed.':'Connected · muted until you choose to speak or play.'});}},
       onClose:()=>finish(task,'Broadcast stopped. Check your connection and reconnect.'),
-      ...(relayTarget==='test'&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'?{onRenew:()=>void renewPublisher(task)}:{})
+      ...(process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'&&(relayTarget==='test'||(relayTarget==='production'&&process.env.EXPO_PUBLIC_BUILD_CHANNEL==='production'&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_PRODUCTION==='true'))?{onRenew:()=>void renewPublisher(task)}:{})
     });
   }
   async function renewPublisher(task){

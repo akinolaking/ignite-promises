@@ -224,3 +224,19 @@ test('phone renewal signal invokes gated handler without treating rotation as co
   socket.emit('ready');publisher.send(new ArrayBuffer(9600));socket.emit('ack');socket.emit('onAir');socket.emit('renew');
   assert.deepEqual(events,['ready','air','closed','renew']);
 });
+
+test('production distributed renewal requires exact production API, production DB/runtime role, live Clerk and deliberate flags',()=>{
+  const env={LIVE_RELAY_KEY:'a'.repeat(64),LIVE_PHONE_RELAY_ENABLED:'true',LIVE_RELAY_ENV:'production',
+    VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qFQudtTk',APP_ORIGIN:'https://app.mypromises.xyz',
+    NEON_PROJECT_ID:'production-fixture',DATABASE_URL:'postgresql://promises_runtime:fixture@fixture.neon.tech/app',
+    CLERK_PUBLISHABLE_KEY:'pk_live_fixture',CLERK_SECRET_KEY:'sk_live_fixture',PROMISES_VERCEL_RELAY_RESUME:'true'};
+  assert.equal(createRelay(env).renewPhone,false);
+  const enabled={...env,PROMISES_VERCEL_RELAY_PRODUCTION:'true'};
+  assert.equal(createRelay(enabled).renewPhone,true);
+  for(const changes of [{VERCEL_PROJECT_ID:'other'},{VERCEL_ENV:'preview'},{NEON_PROJECT_ID:'rough-queen-87958143'},
+    {NEON_PROJECT_ID:''},{DATABASE_URL:'postgresql://admin:fixture@fixture.neon.tech/app'},
+    {APP_ORIGIN:'https://ignite-promises-testing.vercel.app'},{CLERK_SECRET_KEY:'sk_test_fixture'},
+    {CLERK_PUBLISHABLE_KEY:'pk_test_fixture'},{LIVE_RELAY_ENV:undefined}]){
+    assert.equal(createRelay({...enabled,...changes}),null);
+  }
+});
