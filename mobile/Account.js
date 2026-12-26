@@ -54,6 +54,7 @@ function loadedAccount(result) {
     history: Array.isArray(result.history) ? result.history : [],
     nextBefore: result.nextBefore || null, lockedCount: result.lockedCount || 0,
     entryRevisions: result.entryRevisions === true,
+    profileCountry: result.profileCountry===true,
     operations: result.sync && Number.isInteger(result.journalLimit),
   };
 }

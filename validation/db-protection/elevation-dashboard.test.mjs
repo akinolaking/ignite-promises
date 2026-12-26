@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {createJourney} from '../../server/modules/journey/index.mjs';
 import {privacyRepository} from '../../server/modules/identity/repository.mjs';
+import {identityRoutes} from '../../server/modules/identity/routes.mjs';
 import {identityService} from '../../server/modules/identity/service.mjs';
 import {setClerkFirstName,setClerkCountry,directoryMember} from '../../server/modules/identity/providers/clerk.mjs';
 import {createNotifications} from '../../server/modules/notifications/index.mjs';
@@ -38,7 +39,7 @@ async function fixture(t){
     tag.transaction=execute;
     return tag;
   };
-  const people=new Map(['alice','bob','admin'].map(id=>[id,{id,firstName:id==='bob'?'Existing':null,lastName:'',privateMetadata:{retained:true},createdAt:1}]));
+  const people=new Map(['alice','bob','admin','user_Erase','user_Other'].map(id=>[id,{id,firstName:id==='bob'?'Existing':null,lastName:'',privateMetadata:{retained:true},createdAt:1}]));
   let fail=false; const updates=[];
   const clerk={users:{
     async updateUser(id,p){if(fail)throw Error('fake provider outage');updates.push({id,...p});const u=people.get(id);Object.assign(u,p);return u;},
@@ -47,7 +48,7 @@ async function fixture(t){
   const identity=identityService({billingEnabled:()=>false,verify:async h=>{
     const user=people.get(h.authorization);
     if(!user)throw Object.assign(new Error('unknown fixture'),{status:401});
-    return {userId:user.id,user,sessionActive:async()=>true,factorAge:0,
+    return {userId:user.id,user,sessionId:'session_fixture',firstFactorAge:0,sessionActive:async()=>true,factorAge:0,remove:async()=>people.delete(user.id),
       setFirstName:name=>setClerkFirstName(clerk,user,name),
       setCountry:country=>setClerkCountry(clerk,user,country),
       memberPage:async(_,__,country)=>({total:people.size,users:[...people.values()].map(v=>directoryMember(v,country))})};
@@ -55,7 +56,7 @@ async function fixture(t){
   function make(enabled){
     return router([createJourney({connect,hasDatabase:()=>true,authenticate:identity.authenticate,
       ...(enabled?{syncFirstName:identity.syncFirstName,syncCountry:identity.syncCountry}:{})}).routes,
-      createNotifications({connect,authenticate:identity.authenticate,enabled}).routes],{env:{}});
+      createNotifications({connect,authenticate:identity.authenticate,enabled}).routes,identityRoutes(identity)],{env:{}});
   }
   function client(owner,enabled=true){
     const run=make(enabled);
@@ -93,6 +94,10 @@ test('explicit first-name and optional country sync to only the authenticated ow
   assert.equal((await bob('/v1/me')).profile.name,'Legacy draft');
   await alice('/v1/me','PUT',{profile:{name:'Ari',country:'GB',age:30,gender:'female'}});
   assert.equal((await alice('/v1/me')).profile.country,'GB');
+  assert.equal((await alice('/v1/me')).profileCountry,true);
+  assert.equal((await oldAlice('/v1/me')).profileCountry,undefined);
+  await oldAlice('/v1/me','PUT',{profile:{goal:6}});
+  assert.equal((await oldAlice('/v1/me')).profile.country,'GB');
   assert.deepEqual(people.get('alice').privateMetadata,{retained:true,promisesCountry:'GB'});
   assert.equal(people.get('alice').firstName,'Ari');
   const directory=await identity.members({authorization:'admin'},new URLSearchParams());
@@ -178,5 +183,30 @@ test('notification reads derive from real account-owned source rows; pagination,
   assert.ok(!(await alice('/v1/notifications')).items.some(x=>x.kind.startsWith('partner')));
   assert.ok(!(await bob('/v1/notifications')).items.some(x=>x.kind.startsWith('partner')));
   await db.exec("DELETE FROM promises_profiles WHERE owner_id='alice'");
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM promises_profiles WHERE owner_id='alice'")).rows[0].count,0);
   assert.equal((await db.query("SELECT count(*)::int AS count FROM promises_notification_reads WHERE owner_id='alice'")).rows[0].count,0);
+});
+
+test('real erasure action clears country and notification receipts before deleting the scoped Clerk identity; other owner stays intact',async t=>{
+  const {db,people,client,connect}=await fixture(t);
+  const owner=client('user_Erase'),other=client('user_Other');
+  await owner('/v1/me','PUT',{profile:{name:'Test Owner',country:'GB'}});
+  await other('/v1/me','PUT',{profile:{name:'Other Test',country:'NG'}});
+  const day=new Date().toISOString().slice(0,10);
+  await owner('/v1/entries','POST',{moodId:'worried',day,ref:'Psalm 46:1'});
+  await other('/v1/entries','POST',{moodId:'worried',day,ref:'Psalm 46:1'});
+  await owner('/v1/notifications','POST',{action:'readAll'});
+  await other('/v1/notifications','POST',{action:'readAll'});
+  assert.equal(people.get('user_Erase').privateMetadata.promisesCountry,'GB');
+  assert.deepEqual(await connect({userId:'user_Other'})`SELECT profile FROM promises_profiles WHERE owner_id='user_Erase'`,[]);
+  const pending=await owner('/v1/account','POST',{action:'deleteRequest'});
+  assert.equal(typeof pending.challenge,'string');
+  await other('/v1/account','POST',{action:'deleteConfirm',confirmation:'DELETE',challenge:pending.challenge},409);
+  assert.deepEqual(await owner('/v1/account','POST',{action:'deleteConfirm',confirmation:'DELETE',challenge:pending.challenge}),{deleted:true});
+  assert.ok(!people.has('user_Erase'));
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM promises_profiles WHERE owner_id='user_Erase'")).rows[0].count,0);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM promises_notification_reads WHERE owner_id='user_Erase'")).rows[0].count,0);
+  assert.equal((await other('/v1/me')).profile.country,'NG');
+  assert.equal((await other('/v1/notifications')).items.length,1);
+  assert.equal((await other('/v1/notifications')).unread,0);
 });
