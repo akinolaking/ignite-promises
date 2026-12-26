@@ -5,7 +5,7 @@ import {Client, neonConfig} from '@neondatabase/serverless';
 // A distinct role and schema for the one integrated preview. Nothing is
 // copied from pre-existing tables. No preview SQL executes on production.
 export async function previewSQL() {
-  const names=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','privacy'];
+  const names=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','feedback','faith','privacy'];
   const scripts=await Promise.all(names.map(n=>readFile(new URL('../db/'+n+'.sql', import.meta.url),'utf8')));
   const sql=scripts.join('\n').replace(/^(BEGIN|COMMIT);\s*$/gm,'')
     .replace(/\bpublic\b/g,'promises_edge')

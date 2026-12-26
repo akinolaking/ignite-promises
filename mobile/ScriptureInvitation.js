@@ -7,6 +7,7 @@ import {SvgXml} from 'react-native-svg';
 import {playerArt} from './playerArt.mjs';
 import Feather from './ScreenIcon';
 import {readChapter} from './readChapter.mjs';
+import {useOnlinePassage} from './OnlineScripture';
 import {readings, localMedia} from '../modules/recommendations/index.mjs';
 
 const ink='#11162B',blue='#4148E8',soft='#60677D',pale='#F1F3F9',navy='#121A34';
@@ -93,7 +94,7 @@ async function shareVerse(passage) {
   catch{Alert.alert('Couldn’t open sharing.');}
 }
 
-function Verses({passage,api,offline,large,contrast}) {
+function Verses({passage,api,offline,large,contrast,onlineContent,onOpenBible}) {
   const [title,focus]=passage.ref.split(':');
   const elevated=process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true'&&!!passage.scriptureEdition;
   const excerpt=!elevated&&passage.ref===defaultPassage.ref&&passage.version==='WEB'
@@ -131,30 +132,32 @@ function Verses({passage,api,offline,large,contrast}) {
     }
   }
   const full=canRead&&chapter;
+  const online=!!onlineContent&&!full;
   return <>
     <View style={s.title}>
       <Text accessibilityRole="header" style={[s.heading,contrast&&s.dark]}>{title}</Text>
-      <Text style={[s.link,contrast&&s.dark]}>{(elevated?passage.editionName:'World English Bible')+'   ·   '+(full&&!elevated?'WEB':passage.version)}</Text>
+      <Text style={[s.link,contrast&&s.dark]}>{online?'New King James Version   ·   NKJV':(elevated?passage.editionName:'World English Bible')+'   ·   '+(full&&!elevated?'WEB':passage.version)}</Text>
     </View>
-    {(full?full.verses:excerpt.map((verse,i)=>[i+Number(focus),verse])).map(([number,verse])=><View key={number} style={[s.row,number===Number(focus)&&s.highlight]}>
+    {(full?full.verses:online?[[Number(focus)||1,onlineContent.text]]:excerpt.map((verse,i)=>[i+Number(focus),verse])).map(([number,verse])=><View key={number} style={[s.row,number===Number(focus)&&s.highlight]}>
       <Text style={[s.number,contrast&&s.dark]}>{number}</Text>
-      <Text selectable style={[s.verse,large&&s.large,contrast&&s.dark]}>{verse||'Not printed in this edition.'}</Text>
+      <Text selectable={!online} style={[s.verse,large&&s.large,contrast&&s.dark]}>{verse||'Not printed in this edition.'}</Text>
     </View>)}
-    <Text style={[s.note,s.center]}>{full?full.attribution:passage.attribution}</Text>
+    {online&&<Text style={[s.note,s.center]}>{onlineContent.attribution}</Text>}
     {canRead&&<Pressable accessibilityRole="button" disabled={pending} accessibilityState={{disabled:pending,busy:pending}}
-      style={s.action} onPress={read}>
-      <Text style={s.link}>{pending?'Opening…':full?'Close chapter':'Read chapter · '+(elevated?passage.version:'WEB')}</Text>
+      style={s.action} onPress={online&&onOpenBible?()=>onOpenBible(title):read}>
+      <Text style={s.link}>{pending?'Opening…':full?'Close chapter':'Read chapter · '+(online?'NKJV':elevated?passage.version:'WEB')}</Text>
     </Pressable>}
     {canRead&&failed&&<Text accessibilityRole="alert" style={[s.note,s.center]}>Couldn’t open this chapter. Try again or continue in Bible.com.</Text>}
     {passage.scriptureUnavailable&&<Text accessibilityRole="alert" style={[s.note,s.center]}>{passage.scriptureUnavailable}</Text>}
-    {offline&&<Text style={[s.note,s.center]}>{elevated?'Reconnect to open the translation source website.':'Reconnect to continue in Bible.com.'}</Text>}
-    <Pressable accessibilityRole="button" onPress={()=>shareVerse(passage)} style={s.action}>
+    {offline&&!elevated&&<Text style={[s.note,s.center]}>Reconnect to continue in Bible.com.</Text>}
+    {!online&&<Pressable accessibilityRole="button" onPress={()=>shareVerse(passage)} style={s.action}>
       <Feather name="share" size={18} color={blue}/><Text style={s.link}>{'Share '+passage.ref}</Text>
-    </Pressable>
+    </Pressable>}
   </>;
 }
 
-export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottomNav,api,offline=false,display={},onBack,onListen,miniPlayer,visible=true,initialPrayer=false}) {
+export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottomNav,api,offline=false,display={},onBack,onListen,miniPlayer,visible=true,initialPrayer=false,userId,onlinePreferred=false,onOpenBible}) {
+  const onlineContent=useOnlinePassage({api,offline,enabled:visible&&!passage.reopened,preferred:onlinePreferred,reference:passage.ref,userId});
   const [large,setLarge]=useState(!!display.large);
   const [praying,setPraying]=useState(initialPrayer);
   const {height,fontScale}=useWindowDimensions();
@@ -162,10 +165,12 @@ export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottom
   const changeSize=()=>setLarge(v=>!v);
   const footer=<View style={s.footer}>
     {miniPlayer||(onListen&&<PlayerLink passage={passage} onListen={onListen}/>)}
-    <Pressable accessibilityRole="link" style={[s.action,s.primary,offline&&s.offline]} onPress={()=>openBible(passage)}
+    {onOpenBible?<Pressable accessibilityRole="button" style={[s.action,s.primary]} onPress={()=>onOpenBible(passage.ref)}>
+      <Text style={[s.body,s.center,s.light]}>Open Bible reader</Text>
+    </Pressable>:<Pressable accessibilityRole="link" style={[s.action,s.primary,offline&&s.offline]} onPress={()=>openBible(passage)}
       disabled={offline} accessibilityState={{disabled:offline}}>
-      <Text style={[s.body,s.center,offline?s.muted:s.light]}>{passage.scriptureEdition?'Open translation source website':'Continue in Bible.com'}</Text>
-    </Pressable>
+      <Text style={[s.body,s.center,offline?s.muted:s.light]}>Continue in Bible.com</Text>
+    </Pressable>}
     <Pressable accessibilityRole="button" style={s.action} onPress={()=>setPraying(true)}>
       <Text style={s.link}>Pray with this verse</Text>
     </Pressable>
@@ -176,7 +181,7 @@ export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottom
       <Header title="Scripture" onBack={onBack} large={large} changeSize={changeSize}/>
       <ScrollView style={s.grow} contentContainerStyle={s.content}>
         {browse&&<Pressable accessibilityRole="button" onPress={browse} style={[s.action,{backgroundColor:pale,marginHorizontal:20,marginBottom:18}]}><Text style={s.link}>Browse the Bible</Text></Pressable>}
-        <Verses key={passage.ref+':'+passage.version} passage={passage} api={api} offline={offline} large={large} contrast={display.contrast}/>
+        <Verses key={passage.ref+':'+passage.version} passage={passage} api={api} offline={offline} large={large} contrast={display.contrast} onlineContent={onlineContent} onOpenBible={onOpenBible}/>
         {compact&&footer}
       </ScrollView>
       {!compact&&footer}

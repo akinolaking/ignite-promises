@@ -118,3 +118,101 @@ REVOKE UPDATE(active) ON public.promises_today_contributors FROM promises_runtim
 GRANT UPDATE(active) ON public.promises_today_contributors TO promises_runtime;
 DROP POLICY IF EXISTS today_update ON public.promises_today_contributors;
 CREATE POLICY today_update ON public.promises_today_contributors FOR UPDATE TO promises_runtime USING(current_setting('app.today_role',true)='admin') WITH CHECK(current_setting('app.today_role',true)='admin');
+
+-- Build 23: keep excerpt and existing delivery/snapshot identities unchanged.
+DO $reflection$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.promises_today_days'::regclass AND conname='today_reflection_length') THEN
+  ALTER TABLE public.promises_today_days ADD CONSTRAINT today_reflection_length CHECK(
+    NOT (content ? 'reflection') OR (jsonb_typeof(content->'reflection')='string'
+      AND char_length(btrim(content->>'reflection')) BETWEEN 1 AND 4500
+      AND cardinality(regexp_split_to_array(btrim(content->>'reflection'), '\\s+')) BETWEEN 1 AND 250));
+ END IF;
+END $reflection$;
+
+CREATE TABLE IF NOT EXISTS public.promises_today_revisions (
+ card_id uuid NOT NULL REFERENCES public.promises_today_days(id),
+ revision_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ previous_content jsonb NOT NULL,
+ reflection text NOT NULL CHECK(char_length(reflection) BETWEEN 1 AND 4500
+   AND cardinality(regexp_split_to_array(btrim(reflection), '\\s+')) BETWEEN 1 AND 250),
+ at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.promises_today_revisions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.promises_today_revisions FROM PUBLIC,promises_runtime;
+
+CREATE TABLE IF NOT EXISTS public.promises_today_votes (
+ owner_id text NOT NULL,
+ card_id uuid NOT NULL REFERENCES public.promises_today_days(id),
+ direction text NOT NULL CHECK(direction IN ('up','down')),
+ PRIMARY KEY(owner_id, card_id)
+);
+ALTER TABLE public.promises_today_votes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.promises_today_votes FROM PUBLIC,promises_runtime;
+GRANT SELECT,INSERT,UPDATE(direction),DELETE ON public.promises_today_votes TO promises_runtime;
+DROP POLICY IF EXISTS today_read ON public.promises_today_votes;
+DROP POLICY IF EXISTS today_insert ON public.promises_today_votes;
+DROP POLICY IF EXISTS today_update ON public.promises_today_votes;
+DROP POLICY IF EXISTS today_delete ON public.promises_today_votes;
+CREATE POLICY today_read ON public.promises_today_votes FOR SELECT TO promises_runtime
+ USING(current_setting('app.today_role',true)='member' AND owner_id=current_setting('app.user_id',true));
+CREATE POLICY today_insert ON public.promises_today_votes FOR INSERT TO promises_runtime
+ WITH CHECK(current_setting('app.today_role',true)='member' AND owner_id=current_setting('app.user_id',true)
+  AND owner_id<>'today:public'
+  AND EXISTS(SELECT 1 FROM public.promises_today_deliveries v WHERE v.owner_id=current_setting('app.user_id',true) AND v.card_id=promises_today_votes.card_id)
+  AND EXISTS(SELECT 1 FROM public.promises_today_days d JOIN public.promises_today_series s ON s.id=d.series_id
+    JOIN public.promises_today_contributors c ON c.id=s.contributor_id WHERE d.id=promises_today_votes.card_id AND s.status='published' AND c.active
+    AND s.start_date+d.position<=(now() AT TIME ZONE 'Europe/London')::date));
+CREATE POLICY today_update ON public.promises_today_votes FOR UPDATE TO promises_runtime
+ USING(current_setting('app.today_role',true)='member' AND owner_id=current_setting('app.user_id',true))
+ WITH CHECK(current_setting('app.today_role',true)='member' AND owner_id=current_setting('app.user_id',true)
+  AND EXISTS(SELECT 1 FROM public.promises_today_deliveries v WHERE v.owner_id=current_setting('app.user_id',true) AND v.card_id=promises_today_votes.card_id)
+  AND EXISTS(SELECT 1 FROM public.promises_today_days d JOIN public.promises_today_series s ON s.id=d.series_id
+    JOIN public.promises_today_contributors c ON c.id=s.contributor_id WHERE d.id=promises_today_votes.card_id AND s.status='published' AND c.active
+    AND s.start_date+d.position<=(now() AT TIME ZONE 'Europe/London')::date));
+CREATE POLICY today_delete ON public.promises_today_votes FOR DELETE TO promises_runtime
+ USING(current_setting('app.today_role',true)='member' AND owner_id=current_setting('app.user_id',true));
+
+-- No editor or administrator may query individual reader identities. Counts
+-- are deliberately withheld below five responses per devotional.
+CREATE OR REPLACE FUNCTION public.promises_today_vote_insights()
+RETURNS TABLE(card_id uuid,series_id uuid,day_position integer,up integer,down integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_catalog AS $$
+ SELECT d.id,s.id,d.position,
+ CASE WHEN count(v.card_id)>=5 THEN count(*) FILTER (WHERE direction='up')::int END,
+ CASE WHEN count(v.card_id)>=5 THEN count(*) FILTER (WHERE direction='down')::int END
+ FROM public.promises_today_days d JOIN public.promises_today_series s ON s.id=d.series_id
+ JOIN public.promises_today_contributors c ON c.id=s.contributor_id
+ LEFT JOIN public.promises_today_votes v ON v.card_id=d.id
+ WHERE s.status IN ('published','retired') AND s.start_date+d.position<=(now() AT TIME ZONE 'Europe/London')::date
+ AND (current_setting('app.today_role',true)='admin'
+   OR (current_setting('app.today_role',true)='editor' AND c.active AND EXISTS(
+    SELECT 1 FROM public.promises_today_access a WHERE a.id=s.contributor_id AND a.owner_id=current_setting('app.user_id',true))))
+ GROUP BY d.id,s.id,d.position;
+$$;
+REVOKE ALL ON FUNCTION public.promises_today_vote_insights() FROM PUBLIC,promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_today_vote_insights() TO promises_runtime;
+
+-- A reviewed revision replaces ONLY the current reflection; old saved snapshots,
+-- excerpt, source, publication date, deliveries and stable card ID do not change.
+CREATE OR REPLACE FUNCTION public.promises_today_revise(target uuid,expected text,updated text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_catalog AS $$
+DECLARE old_content jsonb;
+BEGIN
+ IF current_setting('app.today_role',true) IS DISTINCT FROM 'admin'
+ OR nullif(current_setting('app.user_id',true),'') IS NULL
+ OR updated IS NULL OR char_length(btrim(updated)) NOT BETWEEN 1 AND 4500
+ OR cardinality(regexp_split_to_array(btrim(updated), '\\s+')) NOT BETWEEN 1 AND 250 THEN RETURN false; END IF;
+ SELECT d.content INTO old_content FROM public.promises_today_days d
+ JOIN public.promises_today_series s ON s.id=d.series_id
+ WHERE d.id=target AND s.status IN ('published','draft') FOR UPDATE OF d;
+ IF NOT FOUND THEN RETURN false; END IF;
+ IF old_content->>'reflection' IS NOT DISTINCT FROM updated THEN RETURN true; END IF;
+ IF coalesce(old_content->>'reflection','') IS DISTINCT FROM expected THEN RETURN false; END IF;
+ INSERT INTO public.promises_today_revisions(card_id,previous_content,reflection) VALUES(target,old_content,updated);
+ UPDATE public.promises_today_days SET content=content||jsonb_build_object('reflection',updated) WHERE id=target;
+ INSERT INTO public.promises_today_audit(actor_id,event,subject) VALUES(current_setting('app.user_id',true),'revise',target);
+ RETURN true;
+END; $$;
+REVOKE ALL ON FUNCTION public.promises_today_revise(uuid,text,text) FROM PUBLIC,promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_today_revise(uuid,text,text) TO promises_runtime;

@@ -253,13 +253,17 @@ BEGIN
     ('promises_incidents','opened_by,assigned_to,resolved_by'),
     ('promises_test_checkouts','owner_id'), ('promises_test_billing_events','owner_id'),
     ('promises_paid_checkouts','owner_id'), ('promises_paid_billing_events','owner_id'),
-    ('promises_today_follows','owner_id'), ('promises_today_deliveries','owner_id'), ('promises_today_saves','owner_id'),
+    ('promises_today_follows','owner_id'), ('promises_today_deliveries','owner_id'), ('promises_today_saves','owner_id'), ('promises_today_votes','owner_id'),
     ('promises_today_access','owner_id'), ('promises_today_audit','actor_id')
   ) AS list(rel,fields) LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS promises_prevent_recreation ON public.%I',item.rel);
     EXECUTE format('CREATE TRIGGER promises_prevent_recreation BEFORE INSERT OR UPDATE ON public.%I
       FOR EACH ROW EXECUTE FUNCTION public.promises_prevent_recreation(%s)',item.rel,item.fields);
   END LOOP;
+  IF to_regclass('public.promises_feedback') IS NOT NULL THEN
+    EXECUTE 'DROP TRIGGER IF EXISTS promises_prevent_recreation ON public.promises_feedback';
+    EXECUTE 'CREATE TRIGGER promises_prevent_recreation BEFORE INSERT OR UPDATE ON public.promises_feedback FOR EACH ROW EXECUTE FUNCTION public.promises_prevent_recreation(owner_id)';
+  END IF;
 END; $triggers$;
 
 CREATE OR REPLACE FUNCTION public.promises_erase_guard(uid text)
@@ -303,6 +307,7 @@ BEGIN
   guard:=public.promises_erase_guard(uid);
   IF guard IS NOT NULL THEN RETURN guard; END IF;
   IF NOT retry THEN
+    DELETE FROM public.promises_today_votes WHERE owner_id=uid;
     DELETE FROM public.promises_today_follows WHERE owner_id=uid;
     DELETE FROM public.promises_today_deliveries WHERE owner_id=uid;
     DELETE FROM public.promises_today_saves WHERE owner_id=uid;
@@ -311,6 +316,10 @@ BEGIN
     UPDATE public.promises_today_audit SET actor_id=retired WHERE actor_id=uid;
     DELETE FROM public.promises_entries WHERE owner_id=uid;
     DELETE FROM public.promises_spiritual_state WHERE owner_id=uid;
+    IF to_regclass('public.promises_feedback') IS NOT NULL THEN
+      EXECUTE 'UPDATE public.promises_feedback SET assigned_to=NULL WHERE assigned_to=$1' USING uid;
+      EXECUTE 'UPDATE public.promises_feedback_audit SET actor_id=$1 WHERE actor_id=$2' USING retired,uid;
+    END IF;
     DELETE FROM public.promises_profiles WHERE owner_id=uid;
     DELETE FROM public.promises_partners WHERE uid IN(owner_id,partner_id);
     DELETE FROM public.promises_partner_blocks WHERE uid IN(owner_id,blocked_id);

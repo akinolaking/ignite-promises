@@ -105,18 +105,19 @@ function FeelingRing({start,busy}) {
   </Pressable>;
 }
 
-export function Feelings({choices,choose,go,show,busy,entries=[],day=localDay(),onSupport}) {
+export function Feelings({choices,choose,go,show,busy,entries=[],day=localDay(),onSupport,choosePrimary,ownFeeling}) {
   const {width,fontScale}=useWindowDimensions();
   const [stage,setStage]=useState(choices.length?'review':'start');
   const time=new Date().toLocaleTimeString('en-GB',{hour:'numeric',minute:'2-digit',hour12:true});
   const compact=width/fontScale<328;
   const ready=!!choices.length&&!busy;
+  const refined=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
   if(stage==='review'&&choices.length) {
     return <View style={s.review}>
       <MoodPair ids={choices} size={Math.min(167,(width-60)/(1+(choices.length-1)*.56))}/>
-      <Text style={[s.heading,s.centered]} accessibilityRole="header">{moodPhrase(choices)}</Text>
+      <Text style={[s.heading,s.centered]} accessibilityRole="header">{refined&&ownFeeling?.trim()?ownFeeling.trim():moodPhrase(choices)}</Text>
       <Text style={s.note}>Today at {time}</Text>
-      <Text style={[s.label,s.centered,s.lead]}>{moodName(choices[0])} will guide your reading.</Text>
+      {refined?<><Text style={[s.label,s.centered]}>A Scripture and prayer for this moment.</Text>{choices.length>1&&<><Text style={s.note}>Which feeling is most present?</Text><View style={s.pills}>{choices.map(id=><Pressable key={id} accessibilityRole="radio" accessibilityLabel={moodName(id)+' is most present'} accessibilityState={{checked:id===choices[0]}} disabled={busy} onPress={()=>choosePrimary?.(id)} style={[s.pill,id===choices[0]&&s.chosen]}><Text style={s.pillText}>{moodName(id)}</Text>{id===choices[0]&&<Feather name="check" size={16} color={blue}/>}</Pressable>)}</View></>}</>:<Text style={[s.label,s.centered,s.lead]}>{moodName(choices[0])} will guide your reading.</Text>}
       {choices.length>1&&<Text style={[s.note,s.centered]}>You can keep {choices.length===2?'both':'these'} feelings in Journey.</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel="Change feelings"
         onPress={()=>setStage('pick')} style={s.secondary} disabled={busy}>
@@ -130,7 +131,7 @@ export function Feelings({choices,choose,go,show,busy,entries=[],day=localDay(),
   }
   if(stage==='pick') return <>
     <Text accessibilityRole="header" style={s.heading}>What feels closest?</Text>
-    <Text style={s.note}>Choose up to four. Your last choice leads.</Text>
+    <Text style={s.note}>{refined?'Choose up to four feelings.':'Choose up to four. Your last choice leads.'}</Text>
     <View style={s.grid}>
       {moods.slice(0,6).map(m=>{
         const checked=choices.includes(m.id);

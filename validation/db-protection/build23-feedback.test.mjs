@@ -1,0 +1,73 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {createFeedback} from '../../server/modules/feedback/index.mjs';
+import {router} from '../../server/shared/http.mjs';
+import {cleanScreenshot} from '../../server/modules/feedback/screenshot.mjs';
+const {PGlite}=createRequire(new URL('../native/package.json',import.meta.url))('@electric-sql/pglite');
+test('real feedback persists, scopes owners and admin with fresh MFA, withdraws and erases cleanly',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ for(const n of ['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','feedback','privacy'])await db.exec(await readFile('db/'+n+'.sql','utf8'));
+ const connect=({userId})=>{
+  const queries=new WeakMap();
+  const execute=ops=>db.transaction(async tx=>{
+   await tx.exec('SET LOCAL ROLE promises_runtime');
+   await tx.query("SELECT public.promises_set_context($1,'','')",[userId]);
+   const result=[];for(const op of ops){const {q,v}=queries.get(op);result.push((await tx.query(q,v)).rows)}return result;
+  });
+  const tag=(s,...v)=>{const q=s.reduce((acc,x,i)=>acc+(i?'$'+i:'')+x,'');const op={then(a,b){return execute([op]).then(([r])=>r).then(a,b)}};queries.set(op,{q,v});return op};
+  tag.transaction=execute;return tag;
+ };
+ await db.exec("INSERT INTO promises_profiles(owner_id,profile) VALUES('user_Alice','{}'),('user_Bob','{}'),('user_Admin','{}')");
+ const authenticate=async h=>({userId:h.authorization,factorAge:h.factor==='stale'?100:0});
+ const client=(owner,enabled=true)=>async(url,method='GET',body,status=200,stale=false)=>{
+   const app=router([createFeedback({connect,authenticate,authenticateEditorial:authenticate,env:{PROMISES_FEEDBACK_V1:String(enabled),PROMISES_SUPER_ADMINS:'user_Admin'}}).routes],{env:{}});
+   let value,code;await app({url,method,body,headers:{authorization:owner,'content-type':'application/json',factor:stale?'stale':'fresh'}},{setHeader(){},status(n){code=n;return this},json(v){value=v}});
+   assert.equal(code,status,JSON.stringify(value));return value;
+ };
+ const alice=client('user_Alice'),bob=client('user_Bob'),admin=client('user_Admin');
+ await client('user_Alice',false)('/v1/feedback','GET',undefined,404);
+ const input={action:'submit',requestKey:'fixture-0001',category:'issue',message:'Button needed',replyAllowed:true,build:'23',platform:'android',screen:'reading'};
+ const {item}=await alice('/v1/feedback','POST',input);assert.ok(item.id);
+ assert.equal((await alice('/v1/feedback','POST',input)).item.id,item.id);
+ await alice('/v1/feedback','POST',{...input,message:'different'},409);
+ assert.deepEqual((await bob('/v1/feedback')).items,[]);
+ await bob('/v1/feedback','POST',{action:'withdraw',id:item.id},404);
+ await bob('/v1/feedbackStaff','GET',undefined,403);
+ await admin('/v1/feedbackStaff','GET',undefined,403,true);
+ const page=await admin('/v1/feedbackStaff?category=issue&build=23&screen=reading');
+ assert.equal(page.items.length,1);assert.equal(page.items[0].id,item.id);assert.ok(!Object.hasOwn(page.items[0],'owner_id'));
+ await db.exec("INSERT INTO promises_incidents(id,opened_by,category,priority) VALUES('00000000-0000-0000-0000-000000000099','user_Admin','accounts','standard')");
+ await admin('/v1/feedbackStaff','POST',{action:'triage',id:item.id,status:'planned',priority:'high',assign:'me',reply:'Thank you',incidentId:'00000000-0000-0000-0000-000000000099'});
+ assert.equal((await admin('/v1/feedbackStaff')).items[0].incidentId,'00000000-0000-0000-0000-000000000099');
+ assert.equal((await alice('/v1/feedback')).items[0].reply,'Thank you');
+ assert.equal((await alice('/v1/feedback?export=1')).items[0].build,'23');
+ const denied=(await bob('/v1/feedback','POST',{...input,requestKey:'fixture-0002',replyAllowed:false})).item;
+ await admin('/v1/feedbackStaff','POST',{action:'triage',id:denied.id,reply:'Not consented'},404);
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b5X8AAAAASUVORK5CYII=';
+ const attachment=(await alice('/v1/feedback','POST',{...input,requestKey:'fixture-image',screenshot:png,screenshotType:'image/png'})).item;
+ assert.equal(attachment.hadScreenshot,true);
+ assert.ok((await alice('/v1/feedback?attachment='+attachment.id)).screenshot);
+ await bob('/v1/feedback?attachment='+attachment.id,'GET',undefined,404);
+ await alice('/v1/feedback','POST',{action:'withdraw',id:attachment.id});
+ await alice('/v1/feedback?attachment='+attachment.id,'GET',undefined,404);
+ await alice('/v1/feedback','POST',{action:'withdraw',id:item.id});
+ assert.equal((await alice('/v1/feedback')).items.find(r=>r.id===item.id).message,null);
+ assert.equal((await alice('/v1/feedback')).items.find(r=>r.id===item.id).reply,null);
+ assert.ok(!(await admin('/v1/feedbackStaff')).items.some(r=>r.id===item.id));
+ await db.exec("UPDATE promises_feedback SET updated_at=now()-interval '91 days' WHERE id='"+attachment.id+"'");
+ assert.equal((await admin('/v1/feedbackStaff','POST',{action:'purgeExpired'})).removed,1);
+ const ownerSql=connect({userId:'user_Alice'}),proof='b'.repeat(64);
+ assert.equal((await ownerSql`SELECT public.promises_erase_request(${proof}) AS state`)[0].state,'issued');
+ assert.equal((await ownerSql`SELECT public.promises_erase_confirm(${proof}) AS state`)[0].state,'erased');
+
+ assert.equal((await db.query("SELECT count(*)::int AS count FROM promises_feedback WHERE owner_id='user_Alice'")).rows[0].count,0);
+ assert.equal((await db.query("SELECT count(*)::int AS count FROM promises_feedback_audit")).rows[0].count,0);
+ assert.equal((await bob('/v1/feedback')).items.length,1);
+});
+test('screenshot input rejects arbitrary bytes and strips embedded metadata from supported image',()=>{
+ const b=Buffer.from([255,216,255,225,0,6,1,2,3,4,255,218,0,2,255,217]);
+ assert.equal(cleanScreenshot(b.toString('base64'),'image/jpeg'),Buffer.from([255,216,255,218,0,2,255,217]).toString('base64'));
+ assert.equal(cleanScreenshot(Buffer.from('<svg>').toString('base64'),'image/png'),null);
+});

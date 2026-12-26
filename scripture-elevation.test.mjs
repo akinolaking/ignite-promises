@@ -46,7 +46,7 @@ test('private library migration, marks, two-edition identity, sharing without pr
   const store={get:async k=>values.get(k),set:async(k,v)=>{if(fail&&k.includes('.B.'))throw Error('interrupted');assert.ok(Buffer.byteLength(v)<=1600);values.set(k,v);},remove:async k=>{values.delete(k);}};
   values.set(libraryKey('member1'),JSON.stringify({saved:[[42,2,16]],recent:[[18,55,3]]}));
   const reader=makeScriptureStore('member1',store),other=makeScriptureStore('member2',store);
-  const migrated=await reader.load();assert.equal(migrated.edition,'WEB');assert.equal(migrated.marks.length,1);assert.equal(migrated.marks[0].ref.edition,'WEB');
+  const migrated=await reader.load();assert.equal(migrated.edition,'BSB');assert.equal(migrated.onlinePreferred,true);assert.equal(migrated.marks.length,1);assert.equal(migrated.marks[0].ref.edition,'WEB');
   assert.equal((await other.load()).marks.length,0);
   const r=verseRef('BSB',[42,2,16]),r2=verseRef('BSB',[42,2,17]);
   let value=updateMarks({...migrated,edition:'BSB',editionChosen:true},[r,r2],{saved:true,note:'my private note 🌱',colour:'amber',emoji:'🙏'}).state;
@@ -127,4 +127,25 @@ test('approved online-only metadata and chapter retrieval require separate appro
   const service=mediaService({providers:{approvedOnlineEdition:async()=>({edition:'NKJV',available:true,extra:'private'})}});
   assert.deepEqual(await service.onlineAccess('NKJV',{userId:'fixture',proEnabled:false}),{edition:'NKJV',available:true,onlineOnly:true});
   assert.deepEqual(await service.onlineAccess('NKJV',{userId:'fixture',proEnabled:true}),{edition:'NKJV',available:false,onlineOnly:true});
+});
+
+import {parseOnlineReference,bibleMode} from './mobile/scriptureOnline.mjs';
+import {bibleLicenseRows} from './modules/scripture/editions.mjs';
+test('new online preference is independent of the explicit offline edition and historical WEB identities',async()=>{
+  const defaulted=normalizeState({edition:'WEB',editionChosen:false,onlinePreferred:false});
+  assert.equal(defaulted.edition,'BSB');assert.equal(defaulted.onlinePreferred,true);
+  const chosen=normalizeState({edition:'FBV',editionChosen:true,onlinePreferred:false,onlinePreferenceChosen:true});
+  assert.equal(chosen.edition,'FBV');assert.equal(chosen.onlinePreferred,false);
+  assert.equal(bibleMode({onlineAvailable:true}),'NKJV');
+  assert.equal(bibleMode({onlineAvailable:false}),'offline');
+  assert.equal(bibleMode({onlineAvailable:true,offline:true}),'offline');
+  assert.equal(bibleMode({onlineAvailable:true,onlinePreferred:false}),'offline');
+  assert.equal(bibleMode({onlineAvailable:true,fixedEdition:true}),'offline');
+  assert.deepEqual(parseOnlineReference('1 Corinthians 13:4–5 (ASV)'),{position:[45,12,4],id:'1CO.13.4-5'});
+  assert.deepEqual(parseOnlineReference('Psalm 56:3'),{position:[18,55,3],id:'PSA.56.3'});
+  assert.equal(parseOnlineReference('My private prayer'),null);
+  const guest=makeScriptureStore(null,{}),other=makeScriptureStore(null,{});
+  await guest.save({...chosen,edition:'LSV'});assert.equal((await guest.load()).edition,'LSV');assert.equal((await other.load()).edition,'BSB');
+  const legal=JSON.stringify(bibleLicenseRows);
+  for(const name of ['Berean Standard Bible','Literal Standard Version','Free Bible Version','World English Bible Updated','CC BY-SA 4.0','Thomas Nelson','American Standard Version'])assert.ok(legal.includes(name));
 });

@@ -115,7 +115,7 @@ function Overview({openTool,canCare,staff,profile,account,entries=[],edit,onSett
     </>}
     <Row icon="LockKeyhole"  label="Use screen lock" toggle={lock.enabled} onPress={lock.toggle} disabled={!lock.available}/>
     {!!lock.message&&<Text accessibilityLiveRegion="polite" style={s.detail}>{lock.message}</Text>}
-    <Row icon="Bell" label="Reminders" onPress={onReminders||onSettings}
+    <Row icon="Bell" label={process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true'?'Reminders & Focus':'Reminders'} onPress={onReminders||onSettings}
       detail={remindersEnabled===undefined?null:remindersEnabled?'On':'Off'}/>
     <Row icon="ShieldCheck" label="Privacy and data" onPress={onPrivacy||onSettings}/>
     <Row exit icon="LogOut" label="Sign out" onPress={onSignOut||signOut}/>

@@ -144,3 +144,19 @@ test('invalid reading details and hidden inputs cannot enter a saved journey', (
     {ownFeeling:'x'.repeat(61)}, {ownFeeling:'a\u202eb'}, {prayer:'boom\u0000'}, {transcript:'never store'}
   ]) assert.throws(()=>confirmedEntry({...first,context:{...context,...change}},moods));
 });
+
+test('Build23 owner export includes private feedback pages without reader identity',async()=>{
+ const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+ const requests=[];
+ const api=async path=>{
+  requests.push(path);
+  if(path==='/api/me?export=1')return {sync:true,profile:{name:'A'},history:[],nextBefore:null};
+  if(path==='/api/today?scope=votes')return {votes:[{id:a,direction:'up'}],next:a};
+  if(path==='/api/today?scope=votes&after='+a)return {votes:[{id:b,direction:'down'}],next:null};
+  assert.fail(path);
+ };
+ const result=await downloadJourney(api,()=>true,{includingTodayVotes:true});
+ assert.deepEqual(result,{profile:{name:'A'},history:[],todayVotes:[{id:a,direction:'up'},{id:b,direction:'down'}]});
+ assert.equal(requests.length,3);
+ await assert.rejects(downloadJourney(async path=>path.startsWith('/api/me')?{sync:true,profile:{},history:[],nextBefore:null}:{votes:[{id:a,direction:'up'}],next:a},()=>true,{includingTodayVotes:true}),/Invalid feedback export page/);
+});

@@ -21,7 +21,7 @@
       "destination": "/Console.html"
     },
     {
-      "source": "/api/:action(config|me|entries|spiritualState|live|media|billing|stripeWebhook|paystackWebhook|partners|prayerShares|account|operations|cockpit|ministry|reviews|today|todayEditorial|staffMfa|staffMembers|notifications)",
+      "source": "/api/:action(config|me|entries|spiritualState|live|media|billing|stripeWebhook|paystackWebhook|partners|prayerShares|account|operations|cockpit|ministry|reviews|today|todayEditorial|faith|faithEditorial|staffMfa|staffMembers|notifications|feedback|feedbackStaff)",
       "destination": "/api?__action=:action"
     },
     {
@@ -99,6 +99,14 @@
       "destination": "/Invite.html"
     },
     {
+      "source": "/v1/feedback",
+      "destination": "/api?__action=feedback"
+    },
+    {
+      "source": "/v1/feedbackStaff",
+      "destination": "/api?__action=feedbackStaff"
+    },
+    {
       "source": "/v1/notifications",
       "destination": "/api?__action=notifications"
     },
@@ -173,6 +181,14 @@
     {
       "source": "/v1/today",
       "destination": "/api?__action=today"
+    },
+    {
+      "source": "/v1/faith",
+      "destination": "/api?__action=faith"
+    },
+    {
+      "source": "/v1/faithEditorial",
+      "destination": "/api?__action=faithEditorial"
     },
     {
       "source": "/v1/todayEditorial",

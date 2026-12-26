@@ -210,7 +210,7 @@ export function operationsRepository(connect) {
           UPDATE public.promises_resources SET reviewed_by=${ctx.userId},reviewed_at=now(),status=${status},
             reviewed_rights=CASE WHEN ${status}::text='published' THEN true ELSE reviewed_rights END,
             checked_readability=CASE WHEN ${status}::text='published' THEN true ELSE checked_readability END
-          WHERE id=${id}::uuid AND status=${status==='retired'?'published':'pending'} AND author_id<>${ctx.userId}
+          WHERE id=${id}::uuid AND status=${status==='retired'?'published':'pending'} AND author_id<>${ctx.userId} AND to_jsonb(promises_resources)->>'faith' IS NULL
           RETURNING id,status
         ), logged AS (
           INSERT INTO public.promises_ops_audit(actor_id,role,event,subject)
@@ -266,7 +266,7 @@ export function operationsRepository(connect) {
           id IN (SELECT id FROM public.promises_member_alerts) AS prompted
         FROM public.promises_cases WHERE owner_id=${ctx.userId} AND status <> 'withdrawn'
         ORDER BY created_at DESC LIMIT 50`,
-        sql`SELECT id,title,content FROM public.promises_resources WHERE status='published' ORDER BY reviewed_at DESC LIMIT 20`
+        sql`SELECT id,title,content FROM public.promises_resources WHERE status='published' AND to_jsonb(promises_resources)->>'faith' IS NULL ORDER BY reviewed_at DESC LIMIT 20`
       ]);
       return {consent:current ?? null, requests,resources};
     },
@@ -325,7 +325,7 @@ export function operationsRepository(connect) {
           approved_by AS approver,term_days AS days,induction_at AS induction,expires_at AS expires FROM public.promises_assignments WHERE expires_at>now() ORDER BY expires_at`,
         alertList(sql),
         sql`SELECT id,title,content,status,submitted_at AS submitted FROM public.promises_resources
-          WHERE status IN ('pending','published') ORDER BY status,submitted_at LIMIT 100`,
+          WHERE status IN ('pending','published') AND to_jsonb(promises_resources)->>'faith' IS NULL ORDER BY status,submitted_at LIMIT 100`,
         incidentList(sql,ctx),stats(sql),recent(sql),
         sql`SELECT provider,enabled,changed_at AS changed FROM public.promises_controls ORDER BY provider`,
         sql`SELECT * FROM public.promises_ops_trends`,
@@ -370,7 +370,7 @@ export function operationsRepository(connect) {
                  WHERE kind='report' AND owner_id<>${ctx.userId} AND status IN ('open','flagged')
                  ORDER BY created_at LIMIT 100`,
         log(sql,ctx,care?'care.read':'reports.read'),
-        ...(care?[sql`SELECT id,title,status,CASE WHEN status='rejected' THEN content END AS revision FROM public.promises_resources WHERE author_id=${ctx.userId}
+        ...(care?[sql`SELECT id,title,status,CASE WHEN status='rejected' THEN content END AS revision FROM public.promises_resources WHERE author_id=${ctx.userId} AND to_jsonb(promises_resources)->>'faith' IS NULL
            ORDER BY submitted_at DESC LIMIT 40`]:[])
       ]);
       return care?{cases,resources}:cases;

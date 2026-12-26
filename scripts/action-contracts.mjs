@@ -6,8 +6,10 @@ const invitations={acceptInvite:'id induction',declineInvite:'id'};
 export const actions={
   prayerShares:{share:'link requestKey text confirmed',revoke:'id'},
   staffMembers:{suspend:'id confirmation',restore:'id confirmation'},
-  today:{follow:'id',unfollow:'id',save:'id',unsave:'id'},
-  todayEditorial:{claim:'',invite:'name email ministry avatar?',submit:'contributorId title days',publish:'id start isDefault reviewed rights',retire:'id',revoke:'id'},
+  faith:{follow:'id',unfollow:'id',save:'id',unsave:'id'},
+  faithEditorial:{grant:'id',revoke:'id',draft:'id? requestId? resource',submit:'id? requestId? resource',publish:'id rights reviewed',reject:'id',retire:'id',feature:'id slot'},
+  today:{follow:'id',unfollow:'id',save:'id',unsave:'id',voteUp:'id',voteDown:'id',clearVote:'id'},
+  todayEditorial:{claim:'',invite:'name email ministry avatar?',submit:'contributorId title days',publish:'id start isDefault reviewed rights',revise:'id expectedReflection reflection reviewed rights',retire:'id',revoke:'id'},
   account:{pause:'',resume:'',deleteRequest:'',deleteConfirm:'challenge confirmation'},
   partners:{
     invite:'name',accept:'name token',decline:'token',verify:'id code',stop:'id? ownerId?',
@@ -42,7 +44,9 @@ export const actions={
 const instructions={
   prayerShares:'Member-only explicit sharing with a currently verified prayer partner for 24 hours. No private journal is submitted. Revocation remains available without renewed consent.',
   staffMembers:'Super administrator only. Recent verification required. Protected admin accounts cannot be suspended.',
-  today:'Signed-in members can follow contributors and save a delivered card. Public reads use scope=public.',
+  faith:'Only signed-in members save resources or follow contributors. Public reading does not require sign-in.',
+  faithEditorial:'Recent MFA and an approved contributor grant or super administrator role are required.',
+  today:'Signed-in members can follow contributors, save and privately rate a delivered card. Public reads use scope=public.',
   todayEditorial:'Staff and contributors must use fresh MFA for writes. Only administrators publish, schedule, invite or revoke.',
   account:'The account owner uses a recent session for deletion. Request a new single-use challenge before confirming. A retried deletion may require a new challenge.',
   partners:'Use the member session. Pro starts a partnership. Confirm the recipient separately. A single-use prepared token binds sharing to the selected feeling and timestamp. Protective actions remain available without a subscription.',
@@ -62,12 +66,19 @@ function field(name,key){
     if(key==='text')return {type:'string',minLength:1,maxLength:500};
     if(key==='confirmed')return {const:true};
   }
+  if(name==='faith'||name==='faithEditorial'){
+    if(['id','requestId'].includes(key))return {type:'string',format:'uuid'};
+    if(key==='slot')return {enum:[null,'book-month','message-week','message-month']};
+    if(['rights','reviewed'].includes(key))return {const:true};
+    if(key==='resource')return {type:'object',required:['kind','title','summary','body','topic','references','rightsConfirmed'],additionalProperties:false,properties:{kind:{enum:['article','study','series','book','message']},title:{type:'string',maxLength:100},summary:{type:'string',maxLength:240},body:{type:'string',maxLength:3000},topic:{type:'string',maxLength:60},references:{type:'array',maxItems:8,items:{type:'string',maxLength:100}},sourceUrl:{type:'string'},sourceTitle:{type:'string'},sourceAuthor:{type:'string'},cover:{type:'string'},rightsConfirmed:{const:true}}};
+  }
   if(name==='today'||name==='todayEditorial'){
     if(['id','contributorId'].includes(key))return {type:'string',format:'uuid'};
     if(key==='start')return {type:'string',format:'date'};
     if(key==='isDefault')return {type:'boolean'};
     if(['rights','reviewed'].includes(key))return {const:true};
-    if(key==='days'){const limits={topic:44,title:72,reference:90,scripture:1800,excerpt:250,prayer:500,sourceUrl:250,sourceTitle:180,sourceSpeaker:120,sourceNote:200};return {type:'array',minItems:7,maxItems:7,items:{type:'object',required:['topic','title','reference','scripture','excerpt','prayer'],additionalProperties:false,properties:Object.fromEntries(Object.entries(limits).map(([k,maxLength])=>[k,{type:'string',maxLength}]))}};}
+    if(['reflection','expectedReflection'].includes(key))return {type:'string',maxLength:4500};
+    if(key==='days'){const limits={topic:44,title:72,reference:90,scripture:1800,excerpt:250,reflection:4500,prayer:500,sourceUrl:250,sourceTitle:180,sourceSpeaker:120,sourceNote:200};return {type:'array',minItems:7,maxItems:7,items:{type:'object',required:['topic','title','reference','scripture','excerpt','prayer'],additionalProperties:false,properties:Object.fromEntries(Object.entries(limits).map(([k,maxLength])=>[k,{type:'string',maxLength}]))}};}
   }
   if(name==='reviews'){
     if(key==='id')return {type:'string',format:'uuid'};

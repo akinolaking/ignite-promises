@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 import path from 'node:path'
+import {bibleLicenseRows} from '../../modules/scripture/editions.mjs'
 export default function Notice({terms=false}:{terms?:boolean}){
  const raw=readFileSync(path.resolve(process.cwd(),'../web/operations-notices.html'),'utf8')
  const sections=Array.from(raw.matchAll(/<section id="(terms|privacy|ai|providers)">([\s\S]*?)<\/section>/g))
@@ -14,6 +15,10 @@ export default function Notice({terms=false}:{terms?:boolean}){
   {sections.filter(([,name])=>(name==='terms')===terms).map(([,name,html])=>
    <section key={name} id={name} className="space-y-5 pb-6 [&_a]:text-indigo-700 [&_a]:underline [&_h2]:font-serif [&_h2]:text-2xl [&_h3]:pt-4 [&_h3]:text-xl"
     dangerouslySetInnerHTML={{__html:html.replace(/^\s*<h2>.*?<\/h2>/,name==='terms'||name==='privacy'?'':'$&')}}/>)}
+  {terms?<section id="bible-translations" className="space-y-4 border-t border-slate-200 pt-6 pb-8">
+   <h2 className="font-serif text-2xl">Bible translations</h2>
+   {bibleLicenseRows.map((row,i)=>typeof row==='string'?<p key={i} className="break-words">{row.split(/(https:\/\/[^\s]+)/g).map((part,j)=>part.startsWith('https://')?<a key={j} href={part} className="text-indigo-700 underline">{part}</a>:part)}</p>:<h3 key={i} className="font-serif text-xl">{row.heading}</h3>)}
+  </section>:<a href="/terms#bible-translations" className="block pb-8 text-indigo-700">Bible translations</a>}
   <a href="/" className="block border-t border-slate-200 pt-6 text-indigo-700">Back to Promises</a>
  </main>
 }

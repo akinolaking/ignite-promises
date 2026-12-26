@@ -282,7 +282,7 @@ export async function exportJournal(api,current) {
   let file;
   try {
     if (!await Sharing.isAvailableAsync()) throw Error('Files unavailable');
-    const result = await downloadJourney(api,current);
+    const result = await downloadJourney(api,current,{includingTodayVotes:process.env.EXPO_PUBLIC_PROMISES_TODAY_V2==='true'});
     if (!current()) return;
     file = new File(Paths.cache,'Promises-'+randomUUID()+'.json');
     file.create({overwrite:false});

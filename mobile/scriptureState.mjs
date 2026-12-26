@@ -16,7 +16,7 @@ function markOf(row){
 export function normalizeState(raw={}){
   const unique=(rows,key)=>Array.from(new Map(rows.map(r=>[key(r),r])).values());
   const marks=Array.isArray(raw.marks)?unique(raw.marks.map(markOf).filter(Boolean),m=>refKey(m.ref)):[];
-  return {version:2,edition:validEdition(raw.edition)?raw.edition:defaultEdition,editionChosen:raw.editionChosen===true,onlinePreferred:raw.onlinePreferred===true,theme:['system','light','dark'].includes(raw.theme)?raw.theme:'system',
+  return {version:2,edition:raw.editionChosen===true&&validEdition(raw.edition)?raw.edition:defaultEdition,editionChosen:raw.editionChosen===true,onlinePreferred:raw.onlinePreferenceChosen!==true||raw.onlinePreferred===true,onlinePreferenceChosen:raw.onlinePreferenceChosen===true,theme:['system','light','dark'].includes(raw.theme)?raw.theme:'system',
     marks:marks.slice(0,150),recent:Array.isArray(raw.recent)?unique(raw.recent.filter(storedReference),refKey).slice(0,30):[]};
 }
 export function migrateLegacy(raw={}){
@@ -24,7 +24,7 @@ export function migrateLegacy(raw={}){
   // assigned a different verse number in BSB or LSV.
   const saved=Array.isArray(raw.saved)?raw.saved.map(r=>verseRef('WEB',Array.isArray(r)?r:[])).filter(Boolean):[];
   const recent=Array.isArray(raw.recent)?raw.recent.map(r=>verseRef('WEB',Array.isArray(r)?r:[])).filter(Boolean):[];
-  return normalizeState({edition:saved.length||recent.length?'WEB':defaultEdition,marks:saved.map(ref=>({ref,saved:true})),recent});
+  return normalizeState({edition:defaultEdition,marks:saved.map(ref=>({ref,saved:true})),recent});
 }
 export function marksFor(state,ref){return state?.marks?.find(m=>same(m.ref,ref))||{ref,saved:false,note:'',colour:'',emoji:''};}
 export function updateMarks(state,refs,patch){
@@ -48,6 +48,7 @@ export function shareMessage(refs){
 // All storage operations use the account-level queue; no global fallback.
 export function makeScriptureStore(id,storage){
   const key=scriptureKey(id),legacy=libraryKey(id);
+  if(!key){let session=normalizeState();return {load:async()=>session,save:async value=>{session=normalizeState(value);}};}
   return {
     load(){return withBookmark(key,async k=>{
       const value=await readChunks(k,storage);

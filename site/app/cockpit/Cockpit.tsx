@@ -7,7 +7,9 @@ import {
   LayoutDashboard,LogOut,Menu,Radio,RefreshCw,ShieldCheck,SlidersHorizontal,
   TriangleAlert,UsersRound,WalletCards,X,type LucideIcon
 } from 'lucide-react'
+import {Feedback} from './Feedback'
 import {Members} from './Members'
+import {FaithEditorial} from '../../components/FaithEditorial'
 import {TodayEditorial} from '../../components/TodayEditorial'
 import {StaffAccess,type StaffContext} from '../../components/StaffAccess'
 import {accessError,permissions,roles,sections,time,type Command,type Dashboard,type ReviewList,type Section,type ServiceCall} from './model'
@@ -18,7 +20,7 @@ import {Audit,Overview,Providers} from './Overview'
 import {Finance,Health,Incidents,Live,type Trip} from './Operations'
 
 const icons:Record<Section,LucideIcon>={
-  today:BookOpen,members:UsersRound,overview:LayoutDashboard,live:Radio,health:Activity,incidents:TriangleAlert,alerts:HeartHandshake,
+  today:BookOpen,members:UsersRound,feedback:Flag,overview:LayoutDashboard,live:Radio,health:Activity,incidents:TriangleAlert,alerts:HeartHandshake,
   reviews:ShieldCheck,reports:Flag,resources:BookOpen,access:UsersRound,applications:ClipboardCheck,
   providers:SlidersHorizontal,finance:WalletCards,audit:FileClock,invitation:ContactRound,
 }
@@ -170,7 +172,7 @@ export function Workspace({request,signOut,email}:StaffContext) {
   const available=permissions[data.role]
   const selected=available.includes(section)?section:available[0]
   const props={data,ask:(c:Command)=>{if(!busy)setConfirm(c)},go}
-  const Panel=selected==='today'||selected==='members'||selected==='reviews'||selected==='health'||selected==='incidents'?null:panels[selected]
+  const Panel=selected==='today'||selected==='members'||selected==='feedback'||selected==='reviews'||selected==='health'||selected==='incidents'?null:panels[selected]
   return <div className="ops ops-shell">
     <a href="#ops-content" className="ops-skip">Skip to workspace</a>
     <aside>
@@ -208,7 +210,7 @@ export function Workspace({request,signOut,email}:StaffContext) {
       <fieldset onFocusCapture={e=>{if(auto&&canPoll(data)&&e.target.closest('.ops-tools,.ops-find,.ops-table,input,textarea,select'))setInspecting(true)}}
         onClickCapture={e=>{if(auto&&canPoll(data)&&e.target instanceof Element&&e.target.closest('.ops-pager'))setInspecting(true)}}
         disabled={busy} className="grid min-w-0 gap-5" key={data.role+selected} aria-label={sections[selected]}>
-        {selected==='members'?<Members request={request}/>:selected==='today'?<TodayEditorial request={request} signOut={signOut}/>:Panel?<Panel {...props}/>:selected==='health'?<Health {...props} trips={trips} link={x=>go('incidents',x)}/>:
+        {selected==='feedback'?<Feedback request={request}/>:selected==='members'?<Members request={request}/>:selected==='today'?<TodayEditorial request={request} signOut={signOut}/>:selected==='resources'&&process.env.NEXT_PUBLIC_PROMISES_FAITH_V3==='true'?<><Resources {...props}/><FaithEditorial request={request}/></>:Panel?<Panel {...props}/>:selected==='health'?<Health {...props} trips={trips} link={x=>go('incidents',x)}/>:
           selected==='incidents'?<Incidents {...props} trace={trace} clear={()=>setTrace(undefined)}/>:
           <Reviews {...props} list={reviews} problem={reviewIssue}/>}
       </fieldset>

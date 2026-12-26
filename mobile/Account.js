@@ -72,8 +72,13 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
   const live = path === '/api/live' && method === 'POST';
   const devotionalPublic=method==='GET'&&path==='/api/today?scope=public'&&data===undefined;
-  const devotional=path==='/api/today'&&(method==='GET'&&data===undefined||method==='POST'&&['save','unsave','follow','unfollow'].includes(data?.action));
-  const anonymous = devotionalPublic || media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
+  const devotionalV2=process.env.EXPO_PUBLIC_PROMISES_TODAY_V2==='true'&&(
+    method==='GET'&&data===undefined&&/^\/api\/today\?scope=votes(?:&after=[a-f0-9-]{36})?$/i.test(path)||
+    path==='/api/today'&&method==='POST'&&['voteUp','voteDown','clearVote'].includes(data?.action));
+  const devotional=devotionalV2||path==='/api/today'&&(method==='GET'&&data===undefined||method==='POST'&&['save','unsave','follow','unfollow'].includes(data?.action));
+  const faithPublic=method==='GET'&&path==='/api/faith?scope=public'&&data===undefined;
+  const faith=path==='/api/faith'&&(method==='GET'&&data===undefined||method==='POST'&&['save','unsave','follow','unfollow'].includes(data?.action));
+  const anonymous = faithPublic || devotionalPublic || media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
   const notifications = (method==='GET'&&data===undefined&&/^\/api\/notifications(?:\?before=[a-f0-9]{64})?$/.test(path))||
     (path==='/api/notifications'&&method==='POST'&&['read','unread','readAll'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
@@ -85,10 +90,11 @@ async function request(path, method = 'GET', data, session, signal, operation) {
         || ['claimIncident','resolveIncident','claimAlert','promptHandover'].includes(data?.action)));
   const prayerShares=path==='/api/prayerShares'&&(method==='GET'&&data===undefined||method==='POST'&&['share','revoke'].includes(data?.action));
   const spiritualState=path==='/api/spiritualState'&&(method==='DELETE'||method==='GET'&&data===undefined||method==='POST'&&typeof data?.expectedRevision==='string');
-  const operations = spiritualState || prayerShares || ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
+  const feedback=(method==='GET'&&data===undefined&&/^\/api\/feedback\?(?:export=1(?:&offset=\d{1,5})?|offset=\d{1,5}|attachment=[a-f0-9-]{36})$/.test(path))||path==='/api/feedback'&&(method==='GET'&&data===undefined||method==='POST'&&['submit','withdraw'].includes(data?.action));
+  const operations = feedback || spiritualState || prayerShares || ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
-  if (!anonymous && !chapter && !licensedScripture && !status && !operations && !devotional && !journey && !billing && !notifications &&
+  if (!anonymous && !chapter && !licensedScripture && !status && !operations && !devotional && !faith && !journey && !billing && !notifications &&
       !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay','renewRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };

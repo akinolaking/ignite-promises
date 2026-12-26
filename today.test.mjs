@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync,readdirSync} from 'node:fs';
 import * as calendar from './modules/today/index.mjs';
-import {todayService,checkDay} from './server/modules/today/service.mjs';
+import {todayService,checkDay,reflectionWords} from './server/modules/today/service.mjs';
 const uid='user_Member',adminId='user_Admin',id='00000000-0000-4000-8000-000000000001',alt='00000000-0000-4000-8000-000000000002';
 const now=()=>new Date('2027-01-05T12:00:00Z');
 const config={env:{PROMISES_SUPER_ADMINS:adminId},calendar,now};
@@ -21,14 +21,20 @@ test('follow is a stable weighting rather than an exclusive filter',()=>{
  assert.equal(Array.from({length:100},(_,h)=>calendar.chooseDaily(items,new Set([id]),h)).filter(x=>x.id===id).length,60);
  assert.equal(calendar.chooseDaily([],new Set(),0),null);
 });
-test('source validation and 250-character limit, 84 complete distinct editorial cards',()=>{
+test('legacy 250-character preview and 84 complete distinct long editorial reflections',()=>{
  assert.throws(()=>checkDay({...day,excerpt:'x'.repeat(251)}),{status:400});
+ assert.equal(reflectionWords(checkDay({...day,reflection:Array(250).fill('word').join(' ')}).reflection),250);
+ assert.equal(checkDay(day).reflection,undefined);
+ assert.throws(()=>checkDay({...day,reflection:Array(251).fill('word').join(' ')}),{status:400});
+ assert.throws(()=>checkDay({...day,reflection:'x'.repeat(4501)}),{status:400});
  assert.throws(()=>checkDay({...day,sourceUrl:'https://example.com/watch?v=rb4drmLtgaA'}),{status:400});
  const files=readdirSync(new URL('./content/today/',import.meta.url)).filter(x=>/^\d\d\.json$/.test(x));
  assert.equal(files.length,12);
  const days=files.flatMap(f=>{const item=JSON.parse(readFileSync(new URL('./content/today/'+f,import.meta.url)));assert.equal(item.days.length,7);return item.days.map(checkDay)});
  assert.equal(days.length,84);assert.equal(new Set(days.map(d=>d.title)).size,84);
  assert.equal(new Set(days.map(d=>d.excerpt)).size,84);
+ assert.equal(new Set(days.map(d=>d.reflection)).size,84);
+ assert.ok(days.every(d=>reflectionWords(d.reflection)>=150&&reflectionWords(d.reflection)<=250));
  assert.ok(days.every(d=>!!d.sourceUrl&&!!d.sourceNote&&d.excerpt.length<=250));
 });
 test('future card is never returned, including a malicious candidate from storage',async()=>{

@@ -26,7 +26,7 @@ export type StaffContext={
  request:<T>(path:string,method?:'GET'|'POST'|'DELETE'|'PATCH',body?:unknown,signal?:AbortSignal)=>Promise<T>
 }
 function endpoint(path:string){
- if(!/^\/api\/(config|me|live|operations|reviews|cockpit|ministry|media|todayEditorial|staffMfa|staffMembers)(\?[^#\s]*)?$/.test(path))throw Error('Unavailable request')
+ if(!/^\/api\/(config|me|live|operations|reviews|cockpit|ministry|media|todayEditorial|faithEditorial|staffMfa|staffMembers|feedbackStaff)(\?[^#\s]*)?$/.test(path))throw Error('Unavailable request')
  const base=location.hostname.endsWith('.mypromises.xyz')||location.hostname==='mypromises.xyz'?'https://api.mypromises.xyz':''
  return base+'/v1/'+path.slice(5)
 }

@@ -46,17 +46,20 @@ export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry
         </View>
         <Glyph name="ChevronRight" size={21} color="#FFFFFF"/>
       </Pressable>
-      {route('Bell','Activity and notifications','activity')}
-      {rhythmFlags.quiet&&route('Moon','Reminders & Focus','reminders')}
+      {process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true'&&route('BookOpen','My default Bible','myDefaultBible')}
+      {process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true'?<>{account.sync&&process.env.EXPO_PUBLIC_PROMISES_NOTIFICATIONS_V2==='true'&&route('Bell','Notifications','notifications')}{route('Headphones','Listening activity','activity')}</>:route('Bell','Activity and notifications','activity')}
+      {(rhythmFlags.quiet||process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true')&&route('Moon','Reminders & Focus','reminders')}
       {rhythmFlags.rhythms&&route('CalendarDays','Spiritual rhythms','rhythms')}
       {rhythmFlags.prayer&&route('BookHeart','Prayer journey','prayerJourney')}
       {rhythmFlags.insights&&route('NotebookPen','Journey insights','journeyInsights')}
       {route('UserRoundPen','Manage account','profileEdit')}
       {account.proEnabled&&route('BookHeart','Plan and billing','plan')}
-      {route('ShieldCheck','Privacy and AI','notices')}
+      {route('ShieldCheck',process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true'?'Privacy and data':'Privacy and AI','notices')}
+      {process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true'&&route('BookOpen','Legal · Bible translations','bibleLegal')}
       {route('LockKeyhole','App lock','protection')}
       {route('Smartphone','Storage and offline use','storage')}
       {route('CircleHelp','Help and support','requests')}
+      {process.env.EXPO_PUBLIC_PROMISES_FEEDBACK_V1==='true'&&route('PenLine','Send feedback','feedback')}
       {route('Radio','Live gatherings','live')}
       {route('BookOpen','Explore faith','explore')}
       <MenuItem icon="Mic" label="Host studio" onPress={onHost} disabled={busy}/>

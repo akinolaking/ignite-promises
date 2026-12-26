@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-export function todayRepository(connect) {
+export function todayRepository(connect,{enabled=false}={}) {
   async function run(p,role,make) {
     const uid=p?.userId||'today:public',sql=await connect({userId:uid});
     const [,,, ...results]=await sql.transaction([
@@ -22,14 +22,17 @@ export function todayRepository(connect) {
   }
   return {
     async feed(p,start,end){
-      const [rows,contributors,follows,assigned,stored]=await run(p,'member',sql=>[
+      const [rows,contributors,follows,assigned,stored,votes]=await run(p,'member',sql=>[
         cards(sql,start,end),
         sql`SELECT id,name,ministry,avatar FROM public.promises_today_contributors WHERE active ORDER BY name LIMIT 100`,
         sql`SELECT contributor_id AS id FROM public.promises_today_follows WHERE owner_id=${p?.userId||''}`,
         sql`SELECT card_id AS id,to_char(day,'YYYY-MM-DD') AS day FROM public.promises_today_deliveries WHERE owner_id=${p?.userId||''} AND day BETWEEN ${start}::date AND ${end}::date`,
-        sql`SELECT snapshot AS card,saved_at AS "savedAt" FROM public.promises_today_saves WHERE owner_id=${p?.userId||''} ORDER BY saved_at DESC LIMIT 500`
+        sql`SELECT snapshot AS card,saved_at AS "savedAt" FROM public.promises_today_saves WHERE owner_id=${p?.userId||''} ORDER BY saved_at DESC LIMIT 500`,
+        ...(enabled?[sql`SELECT card_id AS id,direction FROM public.promises_today_votes v WHERE owner_id=${p?.userId||''} AND (
+          EXISTS(SELECT 1 FROM public.promises_today_deliveries d WHERE d.owner_id=v.owner_id AND d.card_id=v.card_id AND d.day BETWEEN ${start}::date AND ${end}::date)
+          OR EXISTS(SELECT 1 FROM public.promises_today_saves s WHERE s.owner_id=v.owner_id AND s.card_id=v.card_id))`]:[])
       ]);
-      return {candidates:rows.map(r=>r.card),contributors,followed:follows.map(r=>r.id),assigned,saved:stored.map(r=>({...r.card,savedAt:r.savedAt}))};
+      return {candidates:rows.map(r=>r.card),contributors,followed:follows.map(r=>r.id),assigned,...(enabled?{votes}:{}),saved:stored.map(r=>({...r.card,savedAt:r.savedAt}))};
     },
     async assign(p,chosen){
       if(!chosen.length)return;
@@ -56,6 +59,23 @@ export function todayRepository(connect) {
       const [existing]=await run(p,'member',sql=>[sql`SELECT card_id FROM public.promises_today_saves WHERE owner_id=${p.userId} AND card_id=${id}::uuid`]);
       return existing.length>0;
     },
+    async vote(p,id,direction){
+      const [rows]=await run(p,'member',sql=>[direction===null?
+        sql`DELETE FROM public.promises_today_votes WHERE owner_id=${p.userId} AND card_id=${id}::uuid RETURNING card_id`:
+        sql`INSERT INTO public.promises_today_votes(owner_id,card_id,direction)
+          SELECT ${p.userId},d.id,${direction} FROM public.promises_today_days d
+          JOIN public.promises_today_series s ON s.id=d.series_id JOIN public.promises_today_contributors c ON c.id=s.contributor_id
+          JOIN public.promises_today_deliveries v ON v.owner_id=${p.userId} AND v.card_id=d.id AND v.day=s.start_date+d.position
+          WHERE d.id=${id}::uuid AND s.status='published' AND c.active AND s.start_date+d.position<=(now() AT TIME ZONE 'Europe/London')::date
+          ON CONFLICT(owner_id,card_id) DO UPDATE SET direction=EXCLUDED.direction RETURNING card_id`]);
+      return direction===null||rows.length>0;
+    },
+    async voteExport(p,after){
+      const [rows]=await run(p,'member',sql=>[sql`SELECT card_id AS id,direction FROM public.promises_today_votes
+        WHERE owner_id=${p.userId} AND (${after}::uuid IS NULL OR card_id>${after}::uuid) ORDER BY card_id LIMIT 501`]);
+      const votes=rows.slice(0,500);
+      return {votes,next:rows.length>500?votes.at(-1).id:null};
+    },
     async profile(p){const [[r]]=await run(p,'editor',sql=>[sql`SELECT c.id,c.name,c.ministry,c.avatar FROM public.promises_today_access a JOIN public.promises_today_contributors c ON c.id=a.id WHERE a.owner_id=${p.userId} AND c.active`]);return r},
     async invited(p){if(!p.verifiedEmail)return false;const [[r]]=await run(p,'claim',sql=>[sql`SELECT id FROM public.promises_today_access WHERE email=${p.verifiedEmail.toLowerCase()} AND owner_id IS NULL`]);return Boolean(r)},
     async claim(p){
@@ -63,16 +83,17 @@ export function todayRepository(connect) {
       return Boolean(r?.id);
     },
     async editorial(p,admin){
-      const [contributors,series,audit]=await run(p,admin?'admin':'editor',sql=>[
+      const [contributors,series,audit,insights]=await run(p,admin?'admin':'editor',sql=>[
         sql`SELECT c.id,c.name,c.ministry,c.avatar,c.active,(a.owner_id IS NOT NULL) AS claimed,(a.id IS NULL) AS editorial
         FROM public.promises_today_contributors c LEFT JOIN public.promises_today_access a USING(id) WHERE ${admin} OR a.owner_id=${p.userId} ORDER BY c.name`,
         sql`SELECT s.id,s.contributor_id AS "contributorId",s.title,s.status,to_char(s.start_date,'YYYY-MM-DD') AS start,s.is_default AS "isDefault",
-        (SELECT coalesce(jsonb_agg(d.content ORDER BY d.position),'[]'::jsonb) FROM public.promises_today_days d WHERE d.series_id=s.id) AS days
+        (SELECT coalesce(jsonb_agg(d.content || jsonb_build_object('id',d.id) ORDER BY d.position),'[]'::jsonb) FROM public.promises_today_days d WHERE d.series_id=s.id) AS days
         FROM public.promises_today_series s WHERE ${admin} OR EXISTS(SELECT 1 FROM public.promises_today_access a WHERE a.id=s.contributor_id AND a.owner_id=${p.userId})
         ORDER BY s.created_at DESC LIMIT 200`,
-        sql`SELECT actor_id AS actor,event,subject,at FROM public.promises_today_audit ORDER BY at DESC LIMIT 100`
+        sql`SELECT actor_id AS actor,event,subject,at FROM public.promises_today_audit ORDER BY at DESC LIMIT 100`,
+        ...(enabled?[sql`SELECT card_id AS "cardId",series_id AS "seriesId",day_position AS position,up,down FROM public.promises_today_vote_insights() ORDER BY series_id,day_position`]:[])
       ]);
-      return {role:admin?'admin':'contributor',contributors,series,audit};
+      return {role:admin?'admin':'contributor',contributors,series,audit,...(enabled?{insights}:{})};
     },
     async invite(p,profile){
       const id=randomUUID();
@@ -92,6 +113,10 @@ export function todayRepository(connect) {
       ), audit AS (INSERT INTO public.promises_today_audit(actor_id,event,subject) SELECT ${p.userId},'publish',id FROM changed)
       SELECT id FROM changed`]);
       return rows.length>0;
+    },
+    async revise(p,id,expected,reflection){
+      const [[row]]=await run(p,'admin',sql=>[sql`SELECT public.promises_today_revise(${id}::uuid,${expected},${reflection}) AS ok`]);
+      return row?.ok===true;
     },
     async retire(p,id){
       const [rows]=await run(p,'admin',sql=>[sql`WITH changed AS (UPDATE public.promises_today_series SET status='retired' WHERE id=${id}::uuid AND status='published' RETURNING id),

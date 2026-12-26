@@ -104,11 +104,16 @@ const reviewState=choice('assigned','in_review','resolved','not_resolved','inter
 const reviews=record({role:choice('independent','admin','safeguarding'),reviewers:list(record({key:text,name:text})),
   cases:list(record({id:uuid,status:reviewState,level:choice(2,3),reason:choice('boundaries','pressure','conduct','other'),
     timeline:list(record({status:reviewState,at:timestamp})),liaison:record({name:text,email:text})}))});
-const todayContent={topic:text,title:text,reference:text,scripture:text,excerpt:{type:'string',maxLength:250},prayer:text,sourceUrl:nullable(text),sourceTitle:nullable(text),sourceSpeaker:nullable(text),sourceNote:nullable(text)};
-const devotional=record({...todayContent,id:uuid,day:text,contributorId:uuid,contributor:text,ministry:text,avatar:nullable(text),series:text,isDefault:flag});
+const todayContent={topic:text,title:text,reference:text,scripture:text,excerpt:{type:'string',maxLength:250},reflection:{type:'string',maxLength:4500},prayer:text,sourceUrl:nullable(text),sourceTitle:nullable(text),sourceSpeaker:nullable(text),sourceNote:nullable(text)};
+const devotional=record({...todayContent,id:uuid,day:text,contributorId:uuid,contributor:text,ministry:text,avatar:nullable(text),series:text,isDefault:flag},['reflection']);
 const contributor=record({id:uuid,name:text,ministry:text,avatar:nullable(text),active:flag,claimed:flag,editorial:flag},['active','claimed','editorial']);
-const todayFeed=record({today:text,start:text,slots:list(record({day:text,locked:flag,card:nullable(devotional)})),contributors:list(contributor),followed:list(uuid),saved:list(record({...devotional.properties,savedAt:timestamp}))});
-const todayEditorial=record({role:choice('admin','contributor','invitee'),invited:flag,contributors:list(contributor),series:list(record({id:uuid,contributorId:uuid,title:text,status:text,start:nullable(text),isDefault:flag,days:list(record(todayContent))})),audit:list(record({actor:text,event:text,subject:uuid,at:timestamp}))},['invited','audit']);
+const todayVote=record({id:uuid,direction:choice('up','down')});
+const todayVoteExport=record({votes:list(todayVote),next:nullable(uuid)});
+const todayFeed=record({today:text,start:text,slots:list(record({day:text,locked:flag,card:nullable(devotional)})),contributors:list(contributor),followed:list(uuid),saved:list(record({...devotional.properties,savedAt:timestamp},['reflection'])),votes:list(todayVote)},['votes']);
+const todayEditorial=record({role:choice('admin','contributor','invitee'),invited:flag,contributors:list(contributor),series:list(record({id:uuid,contributorId:uuid,title:text,status:text,start:nullable(text),isDefault:flag,days:list(record({...todayContent,id:uuid},['reflection','id']))})),audit:list(record({actor:text,event:text,subject:uuid,at:timestamp})),insights:list(record({cardId:uuid,seriesId:uuid,position:count,up:nullable(count),down:nullable(count)}))},['invited','audit','insights']);
+const faithMetadata=record({kind:choice('article','study','series','book','message'),summary:text,topic:text,references:list(text),sourceUrl:text,sourceTitle:text,sourceAuthor:text,cover:text,rightsConfirmed:flag},['kind','summary','topic','references','sourceUrl','sourceTitle','sourceAuthor','cover','rightsConfirmed']);
+const faithFeed=record({items:list(record({id:uuid,title:text,body:text,metadata:faithMetadata,contributorId:nullable(uuid),author:text,avatar:nullable(text),publishedAt:nullable(timestamp),featured:nullable(text)})),bookmarks:list(uuid),followed:list(uuid),canAuthor:flag});
+const faithEditorial=record({role:choice('admin','contributor'),items:list(record({id:uuid,title:text,body:text,metadata:faithMetadata,status:text,editorial:flag,mine:flag,featured:nullable(text),featureUntil:nullable(day),author:nullable(text)})),contributors:list(record({id:uuid,name:text,approved:flag}))});
 const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_email_code','clerk_mfa')},['factorAge','method']);
 const notificationId={type:'string',pattern:'^[a-f0-9]{64}$'};
 const notificationInbox=record({items:list(record({id:notificationId,kind:choice('checkin','care','partnerShare','partnerCheck','partnerCall','partnerPrayer'),at:timestamp,read:flag,title:text,detail:text,destination:choice('journey','requests','partners')})),unread:count,next:nullable(notificationId)});
@@ -121,13 +126,18 @@ export const spiritualData=record({prayers:{...list(prayerRecord),maxItems:40},p
   time:{type:'string',pattern:'^(?:[01]\\d|2[0-3]):[0-5]\\d$'},remind:flag,paused:flag,snoozedUntil:nullable({type:'integer'})
 })),maxItems:3},activity:{...list(record({kind:choice('Scripture','Prayer','Reflection','Quiet time'),day})),maxItems:1464},insights:flag});
 const spiritualState=record({data:nullable(spiritualData),revision:either(uuid,{const:'new'})});
+const feedbackItem=record({id:uuid,category:choice('improvement','issue','general'),message:nullable(text),replyAllowed:flag,status:choice('new','acknowledged','planned','resolved','closed','withdrawn'),reply:nullable(text),createdAt:timestamp,updatedAt:timestamp,hadScreenshot:flag});
+const feedbackStaffItem=record({...feedbackItem.properties,build:nullable(text),platform:nullable(text),screen:nullable(text),priority:choice('low','normal','high'),assigned:flag,screenshot:nullable(text),screenshotType:nullable(text),incidentId:nullable(uuid)});
 const publicResponses={
+ feedback:{GET:either(record({items:list(record({...feedbackItem.properties,build:nullable(text),platform:nullable(text),screen:nullable(text)},['build','platform','screen'])),next:nullable(count)}),record({screenshot:text,type:choice('image/png','image/jpeg')})),POST:record({item:feedbackItem})},
+ feedbackStaff:{GET:record({items:list(feedbackStaffItem),next:nullable(count)}),POST:either(record({item:feedbackStaffItem}),record({removed:count}))},
   notifications:{GET:notificationInbox,POST:notificationInbox},
   prayerShares:{GET:record({shares:{...list(prayerShare),maxItems:100}})},
   spiritualState:{GET:spiritualState,POST:spiritualState,DELETE:spiritualState},
   staffMembers:{GET:staffMembers},
   staffMfa:{GET:staffMfa},
-  today:{GET:todayFeed},todayEditorial:{GET:todayEditorial},
+  today:{GET:either(todayFeed,todayVoteExport)},todayEditorial:{GET:todayEditorial},
+  faith:{GET:faithFeed},faithEditorial:{GET:faithEditorial},
   reviews:{GET:reviews},
   config:{GET:record({clerkPublishableKey:text,generated:flag,profileCountry:flag,profileNameSync:flag},['generated','profileCountry','profileNameSync'])},
   me:{GET:either(record(access,['proEnabled','proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
@@ -239,9 +249,11 @@ add('billing','playVerify',record({plan:choice('free','pro'),state:text,until:nu
   'Verify the same receipt after an uncertain response. Do not start a second checkout to restore a receipt.');
 
 add('staffMembers','suspend restore',record({id:text,banned:flag}),'Super administrator with fresh verification; protected admins cannot be targeted.');
-add('today','follow unfollow save unsave',todayFeed,'Signed-in member; only delivered cards can be saved.');
+add('today','follow unfollow save unsave voteUp voteDown clearVote',todayFeed,'Signed-in member; only delivered cards can be saved.');
+add('faith','follow unfollow save unsave',faithFeed,'Signed-in members may bookmark published resources or follow active contributors.');
+add('faithEditorial','grant revoke draft submit publish reject retire feature',faithEditorial,'Recent verified editorial session; publication and access changes require an administrator.');
 add('todayEditorial','claim submit',todayEditorial,'Verified invitee or assigned contributor with fresh MFA.');
-add('todayEditorial','invite publish retire revoke',todayEditorial,'Super administrator with fresh MFA and editorial review.');
+add('todayEditorial','invite publish retire revoke revise',todayEditorial,'Super administrator with fresh MFA and editorial review.');
 export function actionResponse(route,name){
   const response=actions[route]?.[name];
   if(!response)throw Error('Missing response contract '+route+'/'+name);

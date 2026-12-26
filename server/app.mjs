@@ -4,7 +4,9 @@ import { liveHandler } from './modules/live/index.mjs';
 import { createMedia } from './modules/media/index.mjs';
 import { createBilling, isolatedTestProject } from './modules/billing/index.mjs';
 import { createPartners } from './modules/partners/index.mjs';
+import {createFeedback} from './modules/feedback/index.mjs';
 import { createNotifications } from './modules/notifications/index.mjs';
+import { createFaith } from './modules/faith/index.mjs';
 import { createToday } from './modules/today/index.mjs';
 import { createOperations } from './modules/operations/index.mjs';
 import { database, configured } from './shared/database.mjs';
@@ -34,6 +36,7 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
   // First-use acceptance is independent from optional participation in training.
   const requireTerms=env.VERCEL==='1'||readOnlyTest||env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
   const today=createToday({connect,authenticate,authenticateEditorial:identity.authenticateEditorial,env,requireConsent:requireTerms?operations.requireConsent:undefined});
+  const faith=env.PROMISES_FAITH_V3==='true'?createFaith({connect,authenticate,authenticateEditorial:identity.authenticateEditorial,env,requireConsent:requireTerms?operations.requireConsent:undefined}):{};
   const partners=createPartners({connect,authenticate,env,requireConsent:requireTerms?operations.requireConsent:undefined});
   const protect=routes=>Object.fromEntries(Object.entries(routes).map(([name,run])=>[name,async(req,res)=>{
     if(requireTerms && ['POST','PUT'].includes(req.method) && name!=='stripeWebhook' && name!=='paystackWebhook'){
@@ -49,5 +52,5 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     return run(req,res);
   }]));
   return router([identity.routes,protect(journey.routes),journey.spiritual,{live},media.routes,protect(billing.routes),
-    partners.routes,operations.routes,today,createNotifications({connect,authenticate,enabled:env.PROMISES_NOTIFICATIONS_V2==='true',requireConsent:requireTerms?operations.requireConsent:undefined}).routes],{env,connect,recordRequest:operations.recordRequest});
+    partners.routes,operations.routes,today,faith,createFeedback({connect,authenticate,authenticateEditorial:identity.authenticateEditorial,env,requireConsent:requireTerms?operations.requireConsent:undefined}).routes,createNotifications({connect,authenticate,enabled:env.PROMISES_NOTIFICATIONS_V2==='true',requireConsent:requireTerms?operations.requireConsent:undefined}).routes],{env,connect,recordRequest:operations.recordRequest});
 }

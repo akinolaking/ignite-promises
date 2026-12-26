@@ -28,6 +28,7 @@ function loadScreen(name, mocks, fetch, config=env) {
   compiled.get(name)(id => {
     if(id==='./ScreenIcon'&&!mocks[id])return 'Icon';
     if(id==='expo-network'&&!mocks[id])return {};
+    if(id==='@react-native-community/datetimepicker'&&!mocks[id])return 'DateTimePicker';
     if(id==='@clerk/expo/google'&&!mocks[id])return {useSignInWithGoogle:()=>({})};
     if(id==='@clerk/expo/resource-cache')return {resourceCache:()=>({})};
     if(id==='@clerk/expo'&&mocks[id])return {useClerk:()=>null,...mocks[id]};
@@ -37,7 +38,7 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
     if (id.endsWith('.m4a'))return 123;
-    if (['./SpiritualRhythms','./BibleReader','./BibleReaderV2','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./Notifications','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./GatheringPassagePicker','./StudioV2','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (['./SpiritualRhythms','./BibleReader','./BibleReaderV2','./OnlineScripture','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./Notifications','./Feedback','./FaithHub','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./GatheringPassagePicker','./StudioV2','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
@@ -100,6 +101,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
   const user = { id: 'test-user', firstName: 'Ella' };
   const mocks = {
     react: React,
+    'expo-application':{nativeBuildVersion:'23'},
     'expo-notifications':{getAllScheduledNotificationsAsync:async()=>[],getPermissionsAsync:async()=>({status:'undetermined'}),...notificationMocks},
     'react-native': rn,
     expo: { isRunningInExpoGo: () => !configured,requireOptionalNativeModule:()=>null },

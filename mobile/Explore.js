@@ -237,7 +237,7 @@ export function Explore({go,onCare,initialPrayer=false,initialNote=false,draftRe
       <Pressable accessibilityRole="button" accessibilityLabel={'Read '+reference.split(':')[0]} onPress={read}
         style={state=>[s.paper,pressed(state)]}>
         <Text style={[s.label,s.blue]}>{reference}{moment?.scriptureEdition?' · '+moment.version:''}</Text>
-        <Text style={[s.verse,{marginTop:22}]}>{verse}</Text>{moment?.scriptureEdition&&<Text style={s.detail}>{moment.attribution}</Text>}
+        <Text style={[s.verse,{marginTop:22}]}>{verse}</Text>{moment?.scriptureEdition==='NKJV'&&<Text style={s.detail}>{moment.attribution}</Text>}
       </Pressable>
       <View style={s.paper}>
         <Text style={s.detail}>{dayLabel(draft.day||localDay())}</Text>

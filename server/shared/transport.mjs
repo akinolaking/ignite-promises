@@ -7,7 +7,7 @@ export const versions=Object.freeze({
   config:'config', me:'me', entries:'entries', spiritualState:'spiritualState', live:'live', media:'media',
   'billing/checkout':'billing', 'webhooks/stripe':'stripeWebhook',
   'webhooks/paystack':'paystackWebhook', partners:'partners', prayerShares:'prayerShares', account:'account',
-  operations:'operations', cockpit:'cockpit', ministry:'ministry', reviews:'reviews', today:'today', todayEditorial:'todayEditorial',staffMfa:'staffMfa',staffMembers:'staffMembers',notifications:'notifications'
+  operations:'operations', cockpit:'cockpit', ministry:'ministry', reviews:'reviews', faith:'faith',faithEditorial:'faithEditorial',today:'today', todayEditorial:'todayEditorial',staffMfa:'staffMfa',staffMembers:'staffMembers',notifications:'notifications',feedback:'feedback',feedbackStaff:'feedbackStaff'
 });
 export const appSites=['https://mypromises.xyz','https://app.mypromises.xyz',
   'https://live.mypromises.xyz','https://console.mypromises.xyz','https://cockpit.mypromises.xyz'];
@@ -20,7 +20,7 @@ export function acceptedOrigins(env) {
   return hosts.filter(h=>URL.parse(h)?.origin===h&&h.startsWith('https://'));
 }
 const buckets={account:10,partners:35,prayerShares:35,billing:15,media:90,me:90,entries:35,spiritualState:35,
-  live:360,operations:70,cockpit:90,ministry:70,reviews:40,today:60,todayEditorial:35,staffMfa:12,staffMembers:20,notifications:60,config:90};
+  live:360,operations:70,cockpit:90,ministry:70,reviews:40,faith:60,faithEditorial:35,today:60,todayEditorial:35,staffMfa:12,staffMembers:20,notifications:60,feedback:8,feedbackStaff:40,config:90};
 const hooks=new Set(['stripeWebhook','paystackWebhook']);
 const allowedMethods=['GET','POST','DELETE','PUT','OPTIONS'];
 export function transport({env,connect,recordRequest}) {

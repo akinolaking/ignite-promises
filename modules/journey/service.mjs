@@ -131,7 +131,7 @@ export async function clearEntries(api) {
 
 // Downloads are an explicit owner action. Never merge exported records into
 // the active view, as it may be limited to the last 30 days.
-export async function downloadJourney(api, stillCurrent = () => true) {
+export async function downloadJourney(api, stillCurrent = () => true, {includingTodayVotes=false}={}) {
   const history = [];
   let profile, before;
   do {
@@ -153,5 +153,18 @@ export async function downloadJourney(api, stillCurrent = () => true) {
     }
     before = page.nextBefore;
   } while (before);
-  return { profile, history };
+  if(!includingTodayVotes)return {profile,history};
+  const todayVotes=[];let after=null;
+  do {
+    if(!stillCurrent())throw Error('Your session changed');
+    const response=await api('/api/today?scope=votes'+(after?'&after='+after:''));
+    if(!stillCurrent()||!Array.isArray(response?.votes))throw Error('Could not complete the export.');
+    for(const v of response.votes){
+      if(!v||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v.id)||!['up','down'].includes(v.direction)||(todayVotes.length&&todayVotes.at(-1).id>=v.id))throw Error('Invalid feedback export page');
+      todayVotes.push({id:v.id,direction:v.direction});
+    }
+    if(response.next!==null&&(!response.next||response.next!==response.votes.at(-1)?.id||(after&&after>=response.next)))throw Error('Invalid feedback export page');
+    after=response.next;
+  }while(after);
+  return {profile,history,todayVotes};
 }

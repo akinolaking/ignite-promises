@@ -9,20 +9,24 @@ const unavailable=()=>{throw new Problem(409,'This item is no longer available. 
 const hash=(id,day)=>createHash('sha256').update('today-v1:'+id+':'+day).digest().readUInt32BE();
 function fields(body,keys){if(!body||Object.keys(body).some(k=>k!=='action'&&!keys.includes(k)))bad()}
 function source(v){if(v==null||v==='')return null;let u;try{u=new URL(v)}catch{bad('Use a YouTube source link.')};if(u.protocol!=='https:'||u.hostname!=='www.youtube.com'||u.pathname!=='/watch'||!/^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v')||''))bad('Use a YouTube source link.');return 'https://www.youtube.com/watch?v='+u.searchParams.get('v')}
+export const reflectionWords=v=>typeof v==='string'&&v.trim()?v.trim().split(/\s+/u).length:0;
+function checkReflection(v){const cleaned=text(v,4500);if(reflectionWords(cleaned)>250)bad('Use no more than 250 words for a reflection.');return cleaned}
 export function checkDay(d){
-  if(!d||Object.keys(d).some(k=>!['topic','title','reference','scripture','excerpt','prayer','sourceUrl','sourceTitle','sourceSpeaker','sourceNote'].includes(k)))bad();
+  if(!d||Object.keys(d).some(k=>!['topic','title','reference','scripture','excerpt','reflection','prayer','sourceUrl','sourceTitle','sourceSpeaker','sourceNote'].includes(k)))bad();
   return {topic:text(d.topic,44),title:text(d.title,72),reference:text(d.reference,90),scripture:text(d.scripture,1800),
-    excerpt:text(d.excerpt,250),prayer:text(d.prayer,500),sourceUrl:source(d.sourceUrl),
+    excerpt:text(d.excerpt,250),...(d.reflection===undefined?{}:{reflection:checkReflection(d.reflection)}),prayer:text(d.prayer,500),sourceUrl:source(d.sourceUrl),
     sourceTitle:d.sourceTitle?text(d.sourceTitle,180):null,sourceSpeaker:d.sourceSpeaker?text(d.sourceSpeaker,120):null,
     sourceNote:d.sourceNote?text(d.sourceNote,200):null};
 }
 export function todayService(store,{env,requireConsent,now=()=>new Date(),calendar}) {
   const {londonDay,friday,week,validDay,chooseDaily}=calendar;
+  const enabled=env.PROMISES_TODAY_V2==='true';
+  const ensureEnabled=()=>{if(!enabled)throw new Problem(503,'This feature is not available yet.')};
   const day=()=>londonDay(now());
   async function feed(principal) {
     const today=day(), start=friday(today);
     const slots=week(today);
-    const {candidates,followed,assigned,contributors,saved}=await store.feed(principal,start,today);
+    const {candidates,followed,assigned,contributors,saved,votes=[]}=await store.feed(principal,start,today);
     const chosen=slots.filter(s=>!s.locked).flatMap(({day})=>{
       const list=candidates.filter(c=>c.day===day);
       const current=assigned.find(a=>a.day===day);
@@ -36,7 +40,7 @@ export function todayService(store,{env,requireConsent,now=()=>new Date(),calend
     if(persist)await store.assign(principal,chosen);
     // Concurrent reads/follow actions never change a delivery already assigned.
     const cards=persist?await store.delivered(principal,start,today):chosen;
-    return {today,start,slots:slots.map(s=>({...s,card:cards.find(c=>c.day===s.day)||null})),contributors,followed,saved};
+    return {today,start,slots:slots.map(s=>({...s,card:cards.find(c=>c.day===s.day)||null})),contributors,followed,saved,...(enabled?{votes:principal?.userId?votes:[]}:{})};
   }
   async function member(principal,body){
     if(!principal?.userId)throw new Problem(401,'Sign in to continue.');
@@ -46,6 +50,10 @@ export function todayService(store,{env,requireConsent,now=()=>new Date(),calend
     }else if(body.action==='save'||body.action==='unsave'){
       fields(body,['id']);if(body.action==='save')await requireConsent?.(principal.userId);
       if(!await store.save(principal,uuid(body.id),body.action==='save',friday(day()),day()))unavailable();
+    }else if(['voteUp','voteDown','clearVote'].includes(body.action)){
+      ensureEnabled();fields(body,['id']);const id=uuid(body.id);
+      if(body.action!=='clearVote')await requireConsent?.(principal.userId);
+      if(!await store.vote(principal,id,body.action==='clearVote'?null:body.action==='voteUp'?'up':'down'))unavailable();
     }else bad();
     return feed(principal);
   }
@@ -82,6 +90,10 @@ export function todayService(store,{env,requireConsent,now=()=>new Date(),calend
       if(!admin)denied();fields(body,['id','start','isDefault','rights','reviewed']);
       if(body.rights!==true||body.reviewed!==true||typeof body.isDefault!=='boolean'||!validDay(body.start)||friday(body.start)!==body.start||body.start<friday(day()))bad('Choose a Friday and confirm editorial review and rights.');
       if(!await store.publish(principal,uuid(body.id),body.start,body.isDefault))unavailable();
+    }else if(body.action==='revise'){
+      if(!admin)denied();ensureEnabled();fields(body,['id','expectedReflection','reflection','reviewed','rights']);
+      if(body.reviewed!==true||body.rights!==true||typeof body.expectedReflection!=='string'||Array.from(body.expectedReflection).length>4500)bad('Confirm the editorial review and rights.');
+      if(!await store.revise(principal,uuid(body.id),body.expectedReflection,checkReflection(body.reflection)))unavailable();
     }else if(body.action==='retire'){
       if(!admin)denied();fields(body,['id']);if(!await store.retire(principal,uuid(body.id)))unavailable();
     }else if(body.action==='revoke'){
@@ -89,5 +101,9 @@ export function todayService(store,{env,requireConsent,now=()=>new Date(),calend
     }else bad();
     return store.editorial(principal,admin);
   }
-  return {feed,member,editorial};
+  async function voteExport(principal,after){
+    if(!principal?.userId)throw new Problem(401,'Sign in to continue.');
+    ensureEnabled();return store.voteExport(principal,after===null?null:uuid(after));
+  }
+  return {feed,member,editorial,voteExport};
 }

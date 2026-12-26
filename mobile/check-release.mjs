@@ -40,7 +40,7 @@ if (['elevation-release-apk','experience-release-apk'].includes(profile) && (!el
   throw new Error('The production elevation APK requires all approved non-AI flags and the explicitly authorized production relay.');
 }
 
-const experienceFlags = ['EXPERIENCE_V3','FEEDBACK_V1','UNIFIED_REMINDERS_V3','TODAY_V2','PRAYER_BOARD_V3','DECISION_V3','FAITH_V3'];
+const experienceFlags = ['EXPERIENCE_V3','FEEDBACK_V1','UNIFIED_REMINDERS_V3','TODAY_V2','PRAYER_BOARD_V3','DECISION_V3','MINISTRY_APPLICATION_V3','FAITH_V3','LIVE_ROOM_V3'];
 const liveProfiles=['production','release-apk','elevation-release-apk','experience-release-apk'];
 if(liveProfiles.includes(profile) && experienceFlags.some(name=>process.env['EXPO_PUBLIC_PROMISES_'+name]==='true') &&
    (profile!=='experience-release-apk'||process.env.PROMISES_BUILD23_RELEASE_APPROVED!=='true')) {

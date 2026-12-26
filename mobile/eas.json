@@ -147,7 +147,9 @@
         "EXPO_PUBLIC_PROMISES_TODAY_V2": "true",
         "EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3": "true",
         "EXPO_PUBLIC_PROMISES_DECISION_V3": "true",
-        "EXPO_PUBLIC_PROMISES_FAITH_V3": "true"
+        "EXPO_PUBLIC_PROMISES_FAITH_V3": "true",
+        "EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3": "true",
+        "EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3": "true"
       }
     },
     "experience-release-apk": {
@@ -177,7 +179,9 @@
         "EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3": "true",
         "EXPO_PUBLIC_PROMISES_DECISION_V3": "true",
         "EXPO_PUBLIC_PROMISES_FAITH_V3": "true",
-        "PROMISES_BUILD23_RELEASE_APPROVED": "false"
+        "PROMISES_BUILD23_RELEASE_APPROVED": "false",
+        "EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3": "true",
+        "EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3": "true"
       }
     }
   }

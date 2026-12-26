@@ -4,6 +4,7 @@ import {Glyph} from './Glyph';
 import {sansFamily} from './typography';
 const blue='#4148E8',ink='#11162B',muted='#60677D',pale='#F1F3F9';
 export const notificationsV2=process.env.EXPO_PUBLIC_PROMISES_NOTIFICATIONS_V2==='true';
+const refined=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
 const empty=()=>({items:[],unread:null,next:null});
 function validated(result) {
   if(!result||!Array.isArray(result.items)||!Number.isInteger(result.unread)||result.unread<0||
@@ -54,6 +55,7 @@ export function useNotifications({account,offline,page,revision}){
   },[enabled,offline,page,revision,request]);
   return {enabled,data,error,busy,request};
 }
+function relativeTime(at){const minutes=Math.max(0,Math.floor((Date.now()-Date.parse(at))/60000));return minutes<1?'Now':minutes<60?minutes+' min ago':minutes<1440?Math.floor(minutes/60)+' hr ago':minutes<10080?(Math.floor(minutes/1440)===1?'1 day ago':Math.floor(minutes/1440)+' days ago'):new Date(at).toLocaleDateString();}
 function Button({label,onPress,disabled=false}) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({pressed})=>[s.button,{opacity:disabled?.45:pressed?.7:1}]}>
@@ -62,6 +64,7 @@ function Button({label,onPress,disabled=false}) {
 }
 export function Notifications({inbox,offline,go}) {
   const {data,error,busy,request}=inbox;
+  const [menu,setMenu]=useState(null);
   async function open(row){
     if(!row.read&&!await request({action:'read',id:row.id}))return;
     go(row.destination);
@@ -71,14 +74,28 @@ export function Notifications({inbox,offline,go}) {
       <Button label="Refresh" disabled={offline||busy} onPress={()=>request()}/>
       <Button label="Mark all read" disabled={offline||busy||!data.unread} onPress={()=>request({action:'readAll'})}/>
     </View>
-    {offline&&<Text style={s.note} accessibilityLiveRegion="polite">You’re offline. Reconnect to check for updates. Notification permissions are not required for this inbox.</Text>}
+    {offline&&<Text style={s.note} accessibilityLiveRegion="polite">{refined?'You’re offline. Reconnect for updates.':'You’re offline. Reconnect to check for updates. Notification permissions are not required for this inbox.'}</Text>}
     {!!error&&<Text style={s.problem} accessibilityRole="alert">{error}</Text>}
     {busy&&!data.items.length&&<ActivityIndicator color={blue} accessibilityLabel="Loading notifications"/>}
     {!data.items.length&&!busy&&!error&&!offline&&<View style={s.empty}>
       <Glyph name="Bell" color={blue} size={26}/><Text style={s.title}>You’re all caught up.</Text>
-      <Text style={s.note}>Saved check-ins, prayer request responses and prayer partner updates appear here.</Text>
+      {!refined&&<Text style={s.note}>Saved check-ins, prayer request responses and prayer partner updates appear here.</Text>}
     </View>}
-    {data.items.map(row=><View key={row.id} style={[s.card,!row.read&&s.unread]}>
+    {data.items.map(row=>refined?<View key={row.id} style={s.compactRow}>
+      <View style={s.compactMain}>
+        <Pressable onPress={()=>open(row)} disabled={offline||busy} accessibilityRole="button"
+          accessibilityLabel={(row.read?'Read: ':'Unread: ')+row.title} style={s.compactEvent}>
+          <View style={s.compactIcon}><Glyph name={row.kind==='checkin'?'NotebookPen':'HeartHandshake'} color={blue} size={19}/></View>
+          <View style={s.flex}><Text style={s.compactTitle}>{row.title}</Text><Text style={s.compactDetail}>{row.detail}</Text>
+            <Text style={s.date}>{relativeTime(row.at)}</Text></View>
+          {!row.read&&<View style={s.dot} accessibilityElementsHidden/>}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={'More actions for '+row.title} accessibilityState={{expanded:menu===row.id}} disabled={offline||busy}
+          style={s.more} onPress={()=>setMenu(menu===row.id?null:row.id)}><Glyph name="Ellipsis" color={muted} size={22}/></Pressable>
+      </View>
+      {menu===row.id&&<Button label={row.read?'Mark unread':'Mark read'} disabled={offline||busy}
+        onPress={()=>{setMenu(null);request({action:row.read?'unread':'read',id:row.id});}}/>}
+    </View>:<View key={row.id} style={[s.card,!row.read&&s.unread]}>
       <Pressable onPress={()=>open(row)} disabled={offline||busy} accessibilityRole="button"
         accessibilityLabel={(row.read?'Read: ':'Unread: ')+row.title} style={s.event}>
         <View style={s.icon}><Glyph name={row.kind==='checkin'?'NotebookPen':'HeartHandshake'} color={blue} size={21}/></View>
@@ -93,11 +110,12 @@ export function Notifications({inbox,offline,go}) {
         onPress={()=>request({action:row.read?'unread':'read',id:row.id})}/>
     </View>)}
     {!!data.next&&<Button label="Show earlier notifications" disabled={offline||busy} onPress={()=>request({before:data.next})}/>}
-    <Button label="Listening activity" onPress={()=>go('activity')}/>
-    <Button label="Back to Today" onPress={()=>go('today')}/>
+    {!refined&&<><Button label="Listening activity" onPress={()=>go('activity')}/>
+    <Button label="Back to Today" onPress={()=>go('today')}/></>}
   </View>;
 }
 const s=StyleSheet.create({
+  compactRow:{borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#E2E4EE'},compactMain:{flexDirection:'row',alignItems:'center'},compactEvent:{flex:1,flexDirection:'row',alignItems:'center',gap:10,minHeight:72,paddingVertical:9},compactIcon:{width:36,height:36,borderRadius:12,backgroundColor:pale,alignItems:'center',justifyContent:'center'},compactTitle:{fontFamily:sansFamily,color:ink,fontSize:15.5,lineHeight:21},compactDetail:{fontFamily:sansFamily,color:muted,fontSize:13,lineHeight:18},dot:{width:7,height:7,borderRadius:4,backgroundColor:blue},more:{width:44,minHeight:44,alignItems:'center',justifyContent:'center'},
   page:{gap:14,paddingBottom:18},toolbar:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:8},
   button:{padding:10,minHeight:44,justifyContent:'center',alignItems:'center'},link:{color:blue,fontFamily:sansFamily,fontSize:15},
   card:{borderWidth:1,borderColor:'#DDE1EB',borderRadius:18,padding:12},unread:{backgroundColor:'#F3F4FF',borderColor:'#A8AFFF'},

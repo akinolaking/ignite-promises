@@ -144,7 +144,7 @@ export function operationsService(store,env,gateways) {
   }
   async function recordRequest({requestId,route,method,status,elapsedMs}={}){
     if(!Number.isInteger(status)||status<100||status>599||!Number.isFinite(elapsedMs)||elapsedMs<0)return false;
-    const accepted=['config','account','me','entries','operations','cockpit','ministry','reviews','partners','billing','stripeWebhook','paystackWebhook','live','media'];
+    const accepted=['config','account','me','entries','operations','cockpit','ministry','reviews','faith','faithEditorial','partners','billing','stripeWebhook','paystackWebhook','live','media'];
     await store.record({
       requestId:typeof requestId==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)?requestId:randomUUID(),
       route:accepted.includes(route)?route:'unknown',method:['GET','POST','PUT','DELETE'].includes(method)?method:'OTHER',

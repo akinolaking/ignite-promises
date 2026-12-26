@@ -3,8 +3,9 @@ import {Alert,Appearance,Clipboard,KeyboardAvoidingView,Modal,Platform,Pressable
 import {SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import {sansFamily} from './typography';
-import {books,bookCodes,editions,defaultEdition,chapterRows,displayChapterRows,chapterCount,verseSearch,validVerse,nextChapter,verseRef,referenceArray,referenceText,referenceVerse} from '../modules/scripture/index.mjs';
-import {parseOnlineReference,approvedOnlineResponse,validOnlinePassage} from './scriptureOnline.mjs';
+import {books,bookCodes,editions,defaultEdition,chapterRows,displayChapterRows,chapterCount,verseSearch,validVerse,nextChapter,verseRef,referenceArray,referenceText,referenceVerse,validEdition} from '../modules/scripture/index.mjs';
+import {parseOnlineReference,approvedOnlineResponse,validOnlinePassage,bibleMode} from './scriptureOnline.mjs';
+import {bibleLicenseRows} from '../modules/scripture/editions.mjs';
 import {makeScriptureStore,marksFor,updateMarks,addRecent,shareMessage,colours,emojis,refKey,equalRef} from './scriptureState.mjs';
 
 const daily=[18,55,3], palette={amber:'#F8E6A5',rose:'#F5CBD7',mint:'#C7EBDD',sky:'#CDE3FC',lavender:'#DFD6F9'};
@@ -18,13 +19,18 @@ function labelOf([b,c,v]){return titleOf([b,c])+':'+v;}
 function firstVerse(edition,[b,c]){return chapterRows(edition,[b,c]).find(([,text])=>!!text)?.[0]||1;}
 
 export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,preferredEdition,onPreferredEditionChange,api,offline=false}){
+  const requested=useRef(typeof initial==='object'?parseOnlineReference(initial?.reference):null).current;
+  const fixedEdition=useRef(typeof initial==='object'&&validEdition(initial?.fixedEdition)?initial.fixedEdition:null).current;
+  const startPage=typeof initial==='string'?initial:requested?'read':'books';
+  const startPos=requested?.position||[0,0,1];
+  const requestedEnd=Number(requested?.id.match(/-(\d+)$/)?.[1]||startPos[2]);
   const [data,setData]=useState(null),[failure,setFailure]=useState(''),[saving,setSaving]=useState(false),[unsaved,setUnsaved]=useState(false);
-  const [large,size]=useState(!!display?.large),[activeEdition,setActiveEdition]=useState(null),[page,setPage]=useState(initial||'books'),[pos,move]=useState([0,0,1]);
+  const [large,size]=useState(!!display?.large),[activeEdition,setActiveEdition]=useState(fixedEdition),[page,setPage]=useState(startPage),[pos,move]=useState(startPos);
   const [query,input]=useState(''),[hits,results]=useState(null),[selected,setSelected]=useState(emptySelection),[panel,setPanel]=useState('');
   const [onlineAvailable,setOnlineAvailable]=useState(null),[onlineMode,setOnlineMode]=useState(false),[onlineContent,setOnlineContent]=useState(null),[onlineBusy,setOnlineBusy]=useState(false),[onlineProblem,setOnlineProblem]=useState('');
-  const onlineTask=useRef(null),onlineInitialized=useRef(false),onlineApi=useRef(api);onlineApi.current=api;
+  const onlineTask=useRef(null),onlineInitialized=useRef(false),sessionOffline=useRef(!!fixedEdition||['saved','recent','editions','legal'].includes(startPage)),initialPassage=useRef(requested?.id||null),legalOrigin=useRef('editions'),onlineApi=useRef(api);onlineApi.current=api;
   const [draft,noteDraft]=useState(''),[filter,setFilter]=useState('all'),[bookFilter,setBookFilter]=useState(''),[colourFilter,setColourFilter]=useState(''),[emojiFilter,setEmojiFilter]=useState('');
-  const origin=useRef(initial||'books'),editionOrigin=useRef(initial||'books'), scroll=useRef(null),active=useRef(true),stateRef=useRef(null),pending=useRef(0),chosenPreference=useRef(null),scrollFocus=useRef(null),positions=useRef(new Map());
+  const origin=useRef(startPage==='read'?'books':startPage),editionOrigin=useRef(startPage), scroll=useRef(null),active=useRef(true),stateRef=useRef(null),pending=useRef(0),chosenPreference=useRef(null),scrollFocus=useRef(requested?.position[2]||null),positions=useRef(new Map());
   const store=useRef(makeScriptureStore(userId,storage));
   const edition=activeEdition||data?.edition||defaultEdition;
   const [b,c,v]=pos;
@@ -39,28 +45,32 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
   useEffect(()=>{
     const request=onlineApi.current;
     const task=new AbortController();
-    if(offline||!request){setOnlineAvailable(false);if(onlineMode)setFailure('NKJV requires an internet connection. Showing the offline Bible.');setOnlineMode(false);setOnlineContent(null);setOnlineBusy(false);onlineTask.current?.abort();return()=>task.abort();}
+    if(offline||!request){setOnlineAvailable(false);onlineInitialized.current=false;if(onlineMode)setOnlineProblem('Connection lost · showing offline Bible');setOnlineMode(false);setOnlineContent(null);setOnlineBusy(false);onlineTask.current?.abort();return()=>task.abort();}
     setOnlineAvailable(null);
     request('/api/media?edition=NKJV&access=1','GET',undefined,task.signal).then(value=>{if(!task.signal.aborted&&active.current)setOnlineAvailable(approvedOnlineResponse(value));})
       .catch(()=>{if(!task.signal.aborted&&active.current)setOnlineAvailable(false);});
     return()=>{task.abort();onlineTask.current?.abort();};
   },[offline,userId]);
   useEffect(()=>{
-    if(!onlineInitialized.current&&data&&onlineAvailable===true){
+    if(!offline&&!onlineInitialized.current&&data&&onlineAvailable===true){
       onlineInitialized.current=true;
-      if(data.onlinePreferred&&(initial==='books'||initial==='read')){setOnlineMode(true);setPage('books');}
+      if(!sessionOffline.current&&bibleMode({onlinePreferred:data.onlinePreferred,onlineAvailable,offline,fixedEdition:!!fixedEdition})==='NKJV'){
+        setOnlineMode(true);
+        if(page==='read')void openOnline(initialPassage.current||bookCodes[b]+'.'+(c+1),pos);
+      }
     }
-  },[data,onlineAvailable]);
+  },[data,onlineAvailable,offline]);
   function clearOnline(){onlineTask.current?.abort();onlineTask.current=null;setOnlineContent(null);setOnlineBusy(false);setOnlineProblem('');}
   function leaveOnline(){clearOnline();setOnlineMode(false);}
   function beginOnline(prefer=false){
     if(offline||onlineAvailable!==true)return;
-    clear();clearOnline();onlineInitialized.current=true;setOnlineMode(true);setPage('books');
-    if(prefer)update({...stateRef.current,onlinePreferred:true});
+    clear();clearOnline();sessionOffline.current=false;onlineInitialized.current=true;setOnlineMode(true);
+    setPage('books');
+    if(prefer)update({...stateRef.current,onlinePreferred:true,onlinePreferenceChosen:true});
   }
   async function openOnline(id,row){
-    if(offline||onlineAvailable!==true||!onlineApi.current){setOnlineProblem('NKJV is unavailable online. Choose your offline edition.');return;}
-    clear();clearOnline();const task=onlineTask.current=new AbortController();setOnlineBusy(true);move(row);
+    if(offline||onlineAvailable!==true||!onlineApi.current){setOnlineProblem('NKJV unavailable · showing offline Bible');setOnlineMode(false);return;}
+    clear();clearOnline();initialPassage.current=id;const task=onlineTask.current=new AbortController();setOnlineBusy(true);setOnlineMode(true);move(row);
     if(page!=='read')origin.current=page;
     setPage('read');
     try{
@@ -69,7 +79,7 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
       const result=validOnlinePassage(payload,id);
       if(!result)throw Error('Unexpected passage response');
       setOnlineContent(result);
-    }catch{if(!task.signal.aborted&&active.current)setOnlineProblem('Could not open this NKJV passage. Check your connection or use an offline edition.');}
+    }catch{if(!task.signal.aborted&&active.current){setOnlineContent(null);setOnlineMode(false);setOnlineProblem('NKJV unavailable · showing offline Bible');scrollFocus.current=row[2];}}
     finally{if(!task.signal.aborted&&active.current){setOnlineBusy(false);onlineTask.current=null;}}
   }
   // Scroll once to the chosen verse, not repeatedly while annotations redraw.
@@ -82,7 +92,7 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
     }).catch(()=>{if(active.current&&generation===pending.current){setSaving(false);setFailure('Could not save changes on this phone. Retry before leaving the reader.');}});
   }
   function changeEdition(next){
-    if(next===edition&&data?.edition===next&&!onlineMode&&!data.onlinePreferred)return;
+    if(next===edition&&data?.edition===next&&data.editionChosen)return;
     leaveOnline();onlineInitialized.current=true;
     // Verse numbering may differ between editions; start at the chapter,
     // rather than pretending that numeric verse identity maps perfectly.
@@ -90,26 +100,37 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
     clear();results(null);move(row);
     setActiveEdition(next);
     scrollFocus.current=row[2];positions.current.clear();
-    chosenPreference.current=next;update({...stateRef.current,edition:next,editionChosen:true,onlinePreferred:false});
+    chosenPreference.current=next;update({...stateRef.current,edition:next,editionChosen:true});
   }
   function read(row,version=edition,asOnline=onlineMode){
     if(!data||!row)return;
     const [i,j,n=firstVerse(version,row)]=row;
     if(asOnline)return openOnline(bookCodes[i]+'.'+(j+1),[i,j,n]);
+    initialPassage.current=null;
     if(!validVerse(version,[i,j,n])){setFailure('That verse is not present in this edition.');return;}
     if(page!=='read')origin.current=page;
     clear();move([i,j,n]);setPage('read');scrollFocus.current=n;positions.current.clear();
     setActiveEdition(version);
     update(addRecent(stateRef.current,verseRef(version,[i,j,n])));
   }
-  function go(page){clear();clearOnline();if(['saved','recent'].includes(page))setOnlineMode(false);setPage(page);}
+  function go(next){
+    clear();clearOnline();
+    if(['saved','recent'].includes(next)){sessionOffline.current=true;setOnlineMode(false);}
+    if(next==='books'&&!['editions','legal'].includes(page)&&!fixedEdition&&data?.onlinePreferred){
+      sessionOffline.current=false;
+      if(bibleMode({onlinePreferred:data.onlinePreferred,onlineAvailable,offline})==='NKJV')setOnlineMode(true);
+    }
+    setPage(next);
+  }
   function back(){
     if(panel){setPanel('');return;}
-    if(page==='editions'&&editionOrigin.current==='read'&&onlineMode)read(pos,edition,true);
-    else if(page==='editions')go(editionOrigin.current);
+    if(unsaved){setFailure(saving?'Your private changes are being saved…':'Retry saving before leaving. Your changes have not been stored.');return;}
+    if(page==='legal'&&startPage!=='legal')go(legalOrigin.current);
+    else if(page==='editions'&&editionOrigin.current!=='editions'&&editionOrigin.current==='read'&&data?.onlinePreferred&&!sessionOffline.current&&onlineAvailable===true)read(pos,edition,true);
+    else if(page==='editions'&&editionOrigin.current!==page)go(editionOrigin.current);
+    else if(page==='read'&&startPage==='read'&&origin.current==='books'){clearOnline();close();}
     else if(page==='read')go(origin.current==='read'?'books':origin.current);
     else if(page==='chapters')go('books');
-    else if(unsaved){setFailure(saving?'Your private changes are being saved…':'Retry saving before leaving. Your changes have not been stored.');}
     else {clearOnline();close();}
   }
   const selection=selected.map(n=>verseRef(edition,[b,c,n])).filter(Boolean);
@@ -137,7 +158,7 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
     accessibilityState={{selected:chosen,disabled}} style={[s.button,{backgroundColor:chosen?t.selected:t.soft},disabled&&{opacity:.5}]}><Text style={[s.caption,{color:t.accent,fontWeight:chosen?'700':'600'}]}>{label}</Text></Pressable>;
   const note=(text,style)=><Text style={[s.note,{color:t.muted},style]}>{text}</Text>;
   const item=(ref,mark=null)=><Pressable key={refKey(ref)} accessibilityRole="button" accessibilityLabel={referenceText(ref)+' · '+ref.edition}
-    onPress={()=>{const row=referenceArray(ref);if(!row){setFailure('Your saved reference is from an unavailable edition revision. Its note and markers remain intact.');return;}leaveOnline();read(row,ref.edition,false);}} style={[s.item,{borderColor:t.line}]}>
+    onPress={()=>{const row=referenceArray(ref);if(!row){setFailure('Your saved reference is from an unavailable edition revision. Its note and markers remain intact.');return;}sessionOffline.current=true;leaveOnline();read(row,ref.edition,false);}} style={[s.item,{borderColor:t.line}]}>
     <View style={s.itemTop}><Text style={[s.action,{color:t.accent}]}>{referenceText(ref)}</Text>{note(ref.edition)}{!!mark?.emoji&&<Text accessibilityLabel={emojis[mark.emoji]}>{mark.emoji}</Text>}</View>
     <Text numberOfLines={2} style={[s.body,{color:t.text}]}>{referenceVerse(ref)||'Saved edition revision unavailable on this phone.'}</Text>
     {!!mark?.note&&<Text numberOfLines={2} style={[s.note,{color:t.muted}]}>Note: {mark.note}</Text>}
@@ -146,7 +167,7 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
   let library=data?.marks||[];
   if(bookmarked&&!library.some(m=>isDaily(m.ref)&&m.saved))library=[{...marksFor(data,verseRef('WEB',daily)),saved:true},...library.filter(m=>!isDaily(m.ref))];
   library=library.filter(m=>(filter==='all'||(filter==='saved'&&m.saved)||(filter==='notes'&&m.note)||(filter==='marks'&&(m.colour||m.emoji)))&&(!bookFilter||m.ref.book===bookFilter)&&(!colourFilter||m.colour===colourFilter)&&(!emojiFilter||m.emoji===emojiFilter));
-  const headerTitle=page==='read'?(onlineMode&&onlineContent?.reference||titleOf(pos)):page==='saved'?'My Scripture':page==='recent'?'Reading history':page==='chapters'?books[b]:'Bible';
+  const headerTitle=page==='read'?(onlineMode&&!offline&&onlineContent?.reference||titleOf(pos)):page==='saved'?'My Scripture':page==='recent'?'Reading history':page==='chapters'?books[b]:page==='editions'?'My default Bible':page==='legal'?'Bible translations':'Bible';
   const preview=panel==='share'?shareMessage(selection):'';
   return <Modal visible presentationStyle="fullScreen" onRequestClose={back}>
     <SafeAreaView style={[s.safe,{backgroundColor:t.surface}]}>
@@ -154,9 +175,9 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
         <View style={[s.header,{borderColor:t.line}]}>
           {btn('Back',back)}<Text accessibilityRole="header" style={[s.title,{color:t.text}]}>{headerTitle}</Text>{btn('Tt',()=>size(x=>!x),large)}
         </View>
-        {data&&<View style={[s.toolbar,{borderColor:t.line}]}>
-          <View style={s.itemTop}><Text numberOfLines={2} style={[s.body,{color:t.text,fontWeight:'700',flex:1}]}>{onlineMode?'New King James Version':editions[edition].name}</Text>{btn(onlineMode?'NKJV · Online':edition+' · Offline',()=>{editionOrigin.current=page;go('editions');})}</View>
-          {data.onlinePreferred&&!onlineMode&&onlineAvailable!==true&&note('NKJV is online-only. Using your selected offline Bible.') }
+        {data&&!['editions','legal'].includes(page)&&<View style={[s.toolbar,{borderColor:t.line}]}>
+          <View style={s.itemTop}><Text numberOfLines={2} style={[s.body,{color:t.text,fontWeight:'700',flex:1}]}>{onlineMode&&!offline?'New King James Version':editions[edition].name}</Text>{btn(onlineMode&&!offline?'NKJV · Online':edition+' · Offline',()=>{editionOrigin.current=page;go('editions');})}</View>
+          {!!onlineProblem&&note(onlineProblem)}
           <View style={s.wrap}>{[['books','Books'],['search','Search'],['saved','Library'],['recent','History']].map(([id,name])=>btn(name,()=>go(id),page===id))}</View>
         </View>}
         {!!failure&&<View style={[s.alert,{backgroundColor:t.soft}]}><Text accessibilityRole="alert" style={[s.note,{color:t.text}]}>{failure}</Text>{unsaved&&btn('Retry save',()=>update(stateRef.current),false,'retry',saving)}{unsaved&&!saving&&btn('Close without saving',()=>Alert.alert('Leave unsaved changes?','The last private saved version will be kept.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:close}]))}</View>}
@@ -164,19 +185,25 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
         {data&&<ScrollView ref={scroll} key={page==='read'?edition+':'+b+':'+c:page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}
           onContentSizeChange={()=>{const target=scrollFocus.current,y=positions.current.get(target);if(page==='read'&&y!=null){scrollFocus.current=null;scroll.current?.scrollTo?.({y:Math.max(0,y-10),animated:false});}}}>
           {page==='editions'&&<>
-            <Text style={[s.heading,{color:t.text}]}>Offline Bible default</Text>{note('Choose the Bible for check-ins, new daily passages and offline reading. Saved passages retain their original translation.')}
+            <Text style={[s.heading,{color:t.text}]}>Available offline</Text>{note('Choose the Bible you want to use offline.')}
             {Object.values(editions).map(e=><Pressable key={e.id} accessibilityRole="radio" accessibilityState={{checked:data.edition===e.id}} accessibilityLabel={e.name} onPress={()=>changeEdition(e.id)} style={[s.item,{borderColor:t.line,backgroundColor:data.edition===e.id?t.soft:t.surface}]}>
-              <Text style={[s.body,{color:t.text,fontWeight:'700'}]}>{e.name} ({e.id})</Text>{note(e.kind+' · Available offline · '+e.revision)}{note(e.attribution)}
+              <Text style={[s.body,{color:t.text,fontWeight:'700'}]}>{e.name} ({e.id})</Text>{note(e.kind+' · '+(data.edition===e.id?'Selected':'Full Bible'))}
             </Pressable>)}
-            <View style={[s.item,{borderColor:t.line}]}>
+            <Text style={[s.heading,{color:t.text}]}>When online</Text>
+            <Pressable accessibilityRole="radio" accessibilityLabel="Prefer NKJV when available" accessibilityState={{checked:!!data.onlinePreferred}} style={[s.item,{borderColor:t.line,backgroundColor:data.onlinePreferred?t.soft:t.surface}]} onPress={()=>{sessionOffline.current=false;update({...stateRef.current,onlinePreferred:true,onlinePreferenceChosen:true});}}>
               <Text style={[s.body,{color:t.text,fontWeight:'700'}]}>New King James Version (NKJV)</Text>
-              {note(onlineAvailable===true?'Online reader only · display access verified by the configured app entitlement. Check-ins, Today, gatherings and offline reading still use approved offline editions. Sharing rights are separate.':onlineAvailable===null?'Online only · checking availability…':'Online only · not currently available to this app. Your offline default is unchanged.')}
-              {onlineAvailable===true&&<View style={s.wrap}>{btn('Open NKJV online',()=>beginOnline(false),onlineMode)}{btn(data.onlinePreferred?'NKJV is online reader default':'Make NKJV online reader default',()=>beginOnline(true),data.onlinePreferred)}</View>}
-              {data.onlinePreferred&&btn('Use offline reader default only',()=>{leaveOnline();update({...stateRef.current,onlinePreferred:false});})}
-            </View>
-            {note('No protected translation is included in the offline packs.')}
+              {note(offline?'Connect to check availability':onlineAvailable===true?'Available online':onlineAvailable===null?'Checking availability…':'Not currently available to this app')}
+              {note(data.onlinePreferred?'Preferred when available':'Use when available')}
+            </Pressable>
+            <Pressable accessibilityRole="radio" accessibilityLabel="Use offline Bible only" accessibilityState={{checked:!data.onlinePreferred}} style={[s.item,{borderColor:t.line,backgroundColor:!data.onlinePreferred?t.soft:t.surface}]} onPress={()=>{sessionOffline.current=true;leaveOnline();update({...stateRef.current,onlinePreferred:false,onlinePreferenceChosen:true});}}>
+              <Text style={[s.body,{color:t.text,fontWeight:'700'}]}>Use {data.edition} only</Text>
+            </Pressable>
+            {onlineAvailable===true&&!offline&&btn('Open NKJV online',()=>beginOnline(false))}
+            {btn('Bible translation licences',()=>{legalOrigin.current=page;go('legal');})}
             <Text style={[s.heading,{color:t.text}]}>Reading theme</Text><View style={s.wrap}>{['system','light','dark'].map(theme=>btn(theme[0].toUpperCase()+theme.slice(1),()=>update({...stateRef.current,theme}),theme===data.theme))}</View>
+            {btn('Done',back,true,'edition-done',saving)}
           </>}
+          {page==='legal'&&<>{bibleLicenseRows.map((row,i)=>typeof row==='string'?<Text key={i} selectable style={[s.body,{color:t.text}]}>{row}</Text>:<Text key={i} accessibilityRole="header" style={[s.heading,{color:t.text}]}>{row.heading}</Text>)}</>}
           {page==='books'&&<>
             {!onlineMode&&!!data.recent[0]&&!!referenceArray(data.recent[0])&&btn('Continue at '+referenceText(data.recent[0])+' · '+data.recent[0].edition,()=>read(referenceArray(data.recent[0]),data.recent[0].edition,false))}
             {books.map((name,i)=><View key={name}>
@@ -199,8 +226,8 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
             {library.length?library.map(m=>item(m.ref,m)):note('Select a verse while reading to save, add a note or mark it.')}
           </>}
           {page==='recent'&&<>{data.recent.length?data.recent.map(ref=>item(ref)):note('Chapters you read will appear here.')}{data.recent.length>0&&btn('Clear reading history',()=>update({...stateRef.current,recent:[]}))}</>}
-          {page==='read'&&onlineMode&&<>
-            {note('NKJV · Online only. This passage is not saved, shared or copied by Promises.')}
+          {page==='read'&&onlineMode&&!offline&&<>
+
             {onlineBusy&&note('Opening passage…')}
             {!!onlineProblem&&<Text accessibilityRole="alert" style={[s.note,{color:t.muted}]}>{onlineProblem}</Text>}
             {!!onlineContent&&<><Text accessibilityRole="header" style={[s.chapterTitle,{color:t.text}]}>{onlineContent.reference}</Text>
@@ -208,13 +235,13 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
             <View style={s.wrap}>
               {onlineContent?.id.includes('.')&&onlineContent.id.split('.').length===3&&btn('Read whole chapter',()=>openOnline(bookCodes[b]+'.'+(c+1),[b,c,1]))}
               {[-1,1].map(d=>{const next=nextChapter(edition,pos,d);return next&&btn(d<0?'Previous chapter':'Next chapter',()=>read(next));})}
-              {btn('Use offline Bible',()=>{leaveOnline();read([b,c,firstVerse(edition,[b,c])],edition,false);})}
+              {btn('Use offline Bible',()=>{sessionOffline.current=true;leaveOnline();read([b,c,firstVerse(edition,[b,c])],edition,false);})}
             </View>
           </>}
-          {page==='read'&&!onlineMode&&<>
+          {page==='read'&&(!onlineMode||offline)&&<>
             <Text style={[s.chapterTitle,{color:t.text}]}>{books[b]} {c+1}</Text>
             {chapter.map(([n,text])=>{
-              const ref=verseRef(edition,[b,c,n]),m=ref?marked(ref):null,chosen=selected.includes(n),background=m?.colour?palette[m.colour]:chosen?t.selected:n===v?t.panel:t.surface;
+              const ref=verseRef(edition,[b,c,n]),m=ref?marked(ref):null,chosen=selected.includes(n),background=m?.colour?palette[m.colour]:chosen?t.selected:n===v||requested&&b===startPos[0]&&c===startPos[1]&&n>=startPos[2]&&n<=requestedEnd?t.panel:t.surface;
               return <Pressable key={n} accessibilityRole="button" accessibilityLabel={labelOf([b,c,n])+(m?.saved?', saved':'')+(m?.colour?', '+colours[m.colour]:'')+(m?.emoji?', '+emojis[m.emoji]:'')+(m?.note?', has private note':'')+(text?'':' not printed in this edition')}
                 disabled={!text} accessibilityState={{selected:chosen,disabled:!text}} onPress={()=>select(n)} onLongPress={()=>select(n)} onLayout={e=>{positions.current.set(n,e.nativeEvent.layout.y);}}
                 style={[s.verse,{backgroundColor:background,borderColor:chosen?t.accent:'transparent',borderWidth:chosen?2:2}]}>
@@ -224,11 +251,10 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
                 </View>
               </Pressable>;
             })}
-            {note(editions[edition].attribution)}
             <View style={s.wrap}>{[-1,1].map(d=>{const next=nextChapter(edition,pos,d);return next&&btn(d<0?'Previous chapter':'Next chapter',()=>read(next));})}</View>
           </>}
         </ScrollView>}
-        {page==='read'&&!onlineMode&&selection.length>0&&<View style={[s.actions,{backgroundColor:t.panel,borderColor:t.line}]}>
+        {page==='read'&&(!onlineMode||offline)&&selection.length>0&&<View style={[s.actions,{backgroundColor:t.panel,borderColor:t.line}]}>
           <View style={s.itemTop}><Text accessibilityRole="header" style={[s.body,{color:t.text,flex:1}]}>{selection.length===1?referenceText(selection[0]):selection.length+' verses selected'}</Text>{btn('Clear',clear)}</View>
           {panel==='note'?<>
             <TextInput accessibilityLabel="Private note" multiline placeholder="Your private reflection" placeholderTextColor={t.muted} value={draft} maxLength={500} onChangeText={noteDraft} style={[s.input,s.noteInput,{color:t.text,borderColor:t.line,backgroundColor:t.surface}]}/>

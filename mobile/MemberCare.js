@@ -1,4 +1,5 @@
 import {sansFamily} from './typography';
+import {bibleLicenseRows} from '../modules/scripture/editions.mjs';
 import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator, Alert, Modal, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {SvgXml} from 'react-native-svg';
@@ -11,12 +12,13 @@ import {SetupProfile} from './MemberProfile';
 import {bookmarkKey,libraryKey,scriptureKey,withBookmark} from './bookmark.mjs';
 import {eraseScriptureLibrary} from './scriptureStorage.mjs';
 import {eraseSpiritualData} from './spiritualRhythms.mjs';
+import {eraseUnifiedReminderPreferences} from './unified-reminders.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {DeviceSetup,useDeviceVisible} from './DeviceGate';
 import {ArrivalConsent} from './Arrival';
 
 const path='/api/operations';
-const labels={terms:'Terms and conditions',privacy:'Privacy and data use',ai:'AI notice',providers:'Third-party services'};
+const labels={terms:'Terms and conditions',privacy:'Privacy and data use',ai:'AI notice',providers:'Third-party services',bible:'Bible translations'};
 const reasons={alignment:'Doesn’t align with Scripture',harmful:'Could cause harm',repeated:'Repeated wording',other:'Something else'};
 const iris='#4148E8';
 function Action({label,onPress,disabled=false,plain=false,danger=false}) {
@@ -38,6 +40,7 @@ function Check({label,checked,toggle,disabled=false}) {
 const noticeEdition="Version 2026-12-14.2";
 const matchesEdition=version=>noticeEdition==='Version '+version;
 const bundledNotices={
+  bible:bibleLicenseRows,
   terms:[
     "Promises is a Christian reflection and worship app for people aged 16 and over. Keep your account secure and never share a sign-in code.",
     "Respect other participants. Do not harass, pressure or impersonate anyone. Do not disclose another person’s information, record participants without permission or share music and other media you have no right to use.",
@@ -185,7 +188,7 @@ export function DeleteAccount({account}) {
         if(hasLibrary.some(Boolean))await eraseScriptureLibrary(id,{remove:k=>SecureStore.deleteItemAsync(k)});
         await Promise.all([key,libraryKey(id)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
       }
-      if(data?.identityPending||data?.deleted)await eraseSpiritualData(SecureStore,account.userId).catch(()=>{});
+      if(data?.identityPending||data?.deleted){await eraseSpiritualData(SecureStore,account.userId).catch(()=>{});await eraseUnifiedReminderPreferences(SecureStore,account.userId).catch(()=>{});}
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');
@@ -606,8 +609,9 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
         row.kind==='report'?'This removes your prayer report.':'This removes messages, replies and any linked concern.',[{text:'Keep'}, {text:'Withdraw',style:'destructive',onPress:()=>request({action:'withdraw',id:row.id})}])}/>
     </View>)}
     <Action label="Ask for prayer" onPress={()=>onMode('care')}/>
-    {!!home.resources?.length&&<Text accessibilityRole="header" style={c.section}>Reviewed resources</Text>}
-    {home.resources?.map(item=><View style={s.panel} key={item.id}>
+    {process.env.EXPO_PUBLIC_PROMISES_FAITH_V3==='true'&&<Action label="Explore faith" plain onPress={()=>onMode('explore')}/>}
+    {process.env.EXPO_PUBLIC_PROMISES_FAITH_V3!=='true'&&!!home.resources?.length&&<Text accessibilityRole="header" style={c.section}>Reviewed resources</Text>}
+    {process.env.EXPO_PUBLIC_PROMISES_FAITH_V3!=='true'&&home.resources?.map(item=><View style={s.panel} key={item.id}>
       <Text style={c.section}>{item.title}</Text><Text style={s.body} selectable>{item.content}</Text>
     </View>)}
   </>;

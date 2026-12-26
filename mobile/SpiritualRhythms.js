@@ -13,6 +13,7 @@ import {quietMinutes,focusContexts,rhythmPractices,spiritualVault,newLocalId,add
 import {spiritualSync,sharedPayload,syncStatus} from './spiritual-sync.mjs';
 import {focusController} from './rhythm-focus.mjs';
 import {rhythmReminderService} from './rhythm-reminders.mjs';
+import {unifiedFlag,useUnifiedReminders,UnifiedReminderRows,mergeUnifiedGoals,clearUnifiedPractices} from './Reminders';
 
 export const rhythmFlags={
   quiet:process.env.EXPO_PUBLIC_PROMISES_QUIET_TIME_V2==='true',
@@ -29,6 +30,7 @@ const activeAccount=a=>a?.userId&&!a.paused&&!a.expired&&!a.unverified?a.userId:
 const anyFlag=Object.values(rhythmFlags).some(Boolean);
 export function useSpiritualRhythms(account,go,offline=false){
   const userId=anyFlag?activeAccount(account):null;
+  const reminderSnapshot=useUnifiedReminders(userId);
   const vault=React.useMemo(()=>spiritualVault(SecureStore,userId),[userId]);
   const [saved,setSaved]=useState(null);
   const [status,setStatus]=useState(null);
@@ -49,7 +51,8 @@ export function useSpiritualRhythms(account,go,offline=false){
       const next=await vault.load();
       if(revision.current!==epoch)return 'off';
       setSaved({userId,data:next});setSyncResult(result);
-      if(rhythmFlags.rhythms)reminders.refresh(userId,next.plans).then(status=>revision.current===epoch&&setStatus(status));
+      if(unifiedFlag)void mergeUnifiedGoals(userId,next.plans);
+      if(rhythmFlags.rhythms&&!unifiedFlag)reminders.refresh(userId,next.plans).then(status=>revision.current===epoch&&setStatus(status));
       return result;
     }catch{if(revision.current===epoch)setSyncResult('offline');return 'offline';}
   }
@@ -59,7 +62,7 @@ export function useSpiritualRhythms(account,go,offline=false){
     setSaved(null);setProblem('');setStatus(null);setSyncResult('off');
     if(!vault)return;
     vault.load().then(data=>{
-      if(revision.current===epoch){setSaved({userId,data});if(syncer&&(syncStatus(data).enabled||syncStatus(data).revokePending))void syncRef.current();if(rhythmFlags.rhythms)reminders.refresh(userId,data.plans).then(async s=>{
+      if(revision.current===epoch){setSaved({userId,data});if(syncer&&(syncStatus(data).enabled||syncStatus(data).revokePending))void syncRef.current();if(rhythmFlags.rhythms&&!unifiedFlag)reminders.refresh(userId,data.plans).then(async s=>{
         if(revision.current!==epoch)return;
         setStatus(s);
         const response=Notifications.getLastNotificationResponse?.();
@@ -78,7 +81,7 @@ export function useSpiritualRhythms(account,go,offline=false){
   },[syncer]);
   useEffect(()=>{if(syncer&&!offline)void syncRef.current();},[syncer,offline]);
   useEffect(()=>{
-    if(!rhythmFlags.rhythms||!userId)return;
+    if(!rhythmFlags.rhythms||unifiedFlag||!userId)return;
     const tap=async response=>{
       if(await reminders.handles(response)){
         try{await Notifications.clearLastNotificationResponse?.();}catch{}
@@ -107,7 +110,7 @@ export function useSpiritualRhythms(account,go,offline=false){
       if(revision.current!==epoch)return false;
       setSaved({userId,data:next});setProblem('');
       if(syncer&&(syncStatus(next).enabled||syncStatus(next).revokePending)){setSyncResult('queued');void syncRef.current();}
-      if(rhythmFlags.rhythms){const result=await reminders.refresh(userId,next.plans,prompt);if(revision.current===epoch)setStatus(result);}
+      if(rhythmFlags.rhythms&&!unifiedFlag){const result=await reminders.refresh(userId,next.plans,prompt);if(revision.current===epoch)setStatus(result);}
       return true;
     }catch(error){if(revision.current===epoch)setProblem(error.message==='Private journal storage limit reached'?error.message:'Couldn’t save. Check storage and try again.');return false;}
   }
@@ -124,16 +127,18 @@ export function useSpiritualRhythms(account,go,offline=false){
       }else await vault.clear();
       if(revision.current!==epoch)return false;
       await focus.end().catch(()=>{});
-      if(rhythmFlags.rhythms)await reminders.refresh(userId,[]);
+      if(rhythmFlags.rhythms&&!unifiedFlag)await reminders.refresh(userId,[]);
+      if(unifiedFlag)await clearUnifiedPractices(userId);
       const clean=await vault.load();
       if(revision.current!==epoch)return false;
       setSaved({userId,data:clean});setProblem('');setStatus('off');return true;
     }catch{if(revision.current===epoch)setProblem('Couldn’t erase private data. Please retry.');return false;}
   }
   const exportCloud=()=>syncer?.exportCloud()??Promise.reject(Error('Backup unavailable'));
-  return {data,problem,status,change,clear,userId,syncResult,syncAction,exportCloud};
+  return {data,problem,status,change,clear,userId,syncResult,syncAction,exportCloud,reminderSnapshot,reminderPlans:reminderSnapshot.plans};
 }
 export function reconcileSpiritualSignIn(account){
+  if(unifiedFlag)return;
   if(!rhythmFlags.rhythms){void reminders.retireIfPresent();return;}
   const userId=activeAccount(account);
   if(!userId)void reminders.refresh(null,[]);
@@ -168,7 +173,34 @@ function Toggle({label,value,change,disabled=false}){
   return <View style={s.row}><Text style={[s.body,s.grow]}>{label}</Text>
     <Switch accessibilityLabel={label} value={value} onValueChange={change} disabled={disabled} trackColor={{true:blue}}/></View>;
 }
-export function SpiritualLinks({go,where='today',busy=false}){
+function nextDashboardPractice(plans,now=Date.now()){
+ const date=new Date(now),candidates=[];
+ for(const p of plans||[]){
+  if(!(p.enabled??p.remind)||p.paused||!Array.isArray(p.days)||!/^\d{2}:\d{2}$/.test(p.time||''))continue;
+  const kind=p.kind||p.practice,[hour,minute]=p.time.split(':').map(Number);
+  if(p.snoozedUntil>now)candidates.push({kind,at:p.snoozedUntil});
+  for(let offset=0;offset<=7;offset++){
+   const when=new Date(date);when.setDate(date.getDate()+offset);when.setHours(hour,minute,0,0);
+   if(p.days.includes(when.getDay()+1)&&when.getTime()>now&&(!p.snoozedUntil||when.getTime()>p.snoozedUntil)){candidates.push({kind,at:when.getTime()});break;}
+  }
+ }
+ return candidates.sort((a,b)=>a.at-b.at)[0]||null;
+}
+export function SpiritualLinks({go,where='today',busy=false,model}){
+ const refined=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
+ const upcoming=nextDashboardPractice(model?.reminderPlans||model?.data?.plans);
+ if(refined&&where==='today'&&(rhythmFlags.quiet||rhythmFlags.rhythms))return <View style={s.stack}>
+  <Heading>Make room for God</Heading>
+  {rhythmFlags.quiet&&<Pressable accessibilityRole="button" accessibilityLabel="Start Quiet Time" disabled={busy} onPress={()=>go('quietTime')} style={[s.elevationCard,{backgroundColor:'#E8EBFF'}]}>
+   <View style={[s.elevationIcon,{backgroundColor:'#D6DBFF'}]}><Glyph name="Moon" size={28} color={blue}/></View>
+   <View style={s.grow}><Text style={s.heading}>Quiet Time</Text><Note>5–15 min · Scripture and prayer</Note><View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>Start</Text><Glyph name="ArrowRight" size={15}/></View></View>
+  </Pressable>}
+  {rhythmFlags.rhythms&&<Pressable accessibilityRole="button" accessibilityLabel="Manage your spiritual rhythm" disabled={busy} onPress={()=>go('rhythms')} style={[s.elevationCard,{backgroundColor:'#F4F6FA'}]}>
+   <View style={s.elevationIcon}><Glyph name="CalendarDays" size={26} color={blue}/></View>
+   <View style={s.grow}><Text style={s.heading}>Your spiritual rhythm</Text><Note>{upcoming?upcoming.kind+' · '+new Date(upcoming.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'Set your rhythm'}</Note>{upcoming&&['partial','denied','error'].includes(model?.reminderSnapshot?.status)&&<Note>Reminder needs attention</Note>}<View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>{upcoming?'Manage':'Set your rhythm'}</Text><Glyph name="ArrowRight" size={15}/></View></View>
+  </Pressable>}
+ </View>;
+
   const links=where==='today'?[rhythmFlags.quiet&&['Quiet time','quietTime','Moon'],rhythmFlags.rhythms&&['Spiritual rhythms','rhythms','CalendarDays']]:
     [rhythmFlags.prayer&&['Prayer journey','prayerJourney','BookHeart'],rhythmFlags.insights&&['Journey insights','journeyInsights','NotebookPen']];
   const items=links.filter(Boolean);
@@ -179,7 +211,7 @@ export function SpiritualLinks({go,where='today',busy=false}){
   </Pressable>)}</View>;
 }
 export function FocusSettings({model}){
-  const [state,setState]=useState('');
+  const [state,setState]=useState(''),[details,setDetails]=useState(false);
   const refresh=()=>Promise.resolve(focus.status()).then(setState).catch(()=>setState('unavailable'));
   useEffect(()=>{
     void refresh();
@@ -188,10 +220,11 @@ export function FocusSettings({model}){
   },[]);
   if(!model.data)return <Loading model={model}/>;
   return <View style={s.panel}>
-    <Heading>Quiet time and focus</Heading>
-    <Note>{Platform.OS==='ios'?'Use your iPhone’s Focus settings or a Shortcuts automation when you open Promises. In Settings → Focus, create a custom focus, choose permitted people and apps, then Add Schedule → App → Promises. This applies while the app is open, not to a specific reading screen. Only you can activate system Focus; Promises cannot silently suspend other apps.':'Optional Android notification silencing. Promises uses its own temporary Do Not Disturb rule; existing modes, calls, alarms and important bypasses are respected. Promises requests an end on exit or after at most 15 minutes; Android controls actual interruption settings. You can always end the rule in system settings.'}</Note>
+    <Heading>{unifiedFlag?'Focus':'Quiet time and focus'}</Heading>
+    {unifiedFlag&&<><Note>{Platform.OS==='ios'?'Managed in iPhone Focus settings.':state==='permission'?'Permission required':state==='already-active'?'System Focus is active':state==='unavailable'?'Unavailable on this phone':'Ready'}</Note><Pressable accessibilityRole="button" accessibilityLabel="How Focus works" onPress={()=>setDetails(v=>!v)}><Text style={s.link}>How Focus works</Text></Pressable></>}
+    {(!unifiedFlag||details)&&<Note>{Platform.OS==='ios'?'Use your iPhone’s Focus settings or a Shortcuts automation when you open Promises. In Settings → Focus, create a custom focus, choose permitted people and apps, then Add Schedule → App → Promises. This applies while the app is open, not to a specific reading screen. Only you can activate system Focus; Promises cannot silently suspend other apps.':'Optional Android notification silencing. Promises uses its own temporary Do Not Disturb rule; existing modes, calls, alarms and important bypasses are respected. Promises requests an end on exit or after at most 15 minutes; Android controls actual interruption settings. You can always end the rule in system settings.'}</Note>}
     {Platform.OS==='android'&&<>
-      {state==='permission'?<><Note>Special notification policy access is required. Your reading and check-in work without it.</Note><Action label="Open Do Not Disturb settings" light onPress={()=>focus.settings()}/></>:
+      {state==='permission'?<>{!unifiedFlag&&<Note>Special notification policy access is required. Your reading and check-in work without it.</Note>}<Action label="Open Do Not Disturb settings" light onPress={()=>focus.settings()}/></>:
         state==='unavailable'?<Note>Automatic focus is unavailable on this phone.</Note>:
         state==='already-active'?<Note>A system Focus or Do Not Disturb rule is already active. Promises will leave it unchanged.</Note>:null}
       {focusContexts.map(key=><Toggle key={key} label={focusLabels[key]} value={model.data.focus.includes(key)}
@@ -227,7 +260,7 @@ export function QuietTime({model,passage,onSettings,onDone}){
     const time=Date.now();setStart(time);setNow(time);
     if(model.data.focus.includes('quiet')){
       const result=await focus.start('quiet',duration).catch(()=> 'unavailable');
-      setFocusNote(result==='active'?'Promises focus requested.':result==='already-active'?'Existing system focus left unchanged.':'Automatic focus was not started; continue without it.');
+      setFocusNote(result==='active'?'Focus on':result==='already-active'?'System Focus unchanged':'Focus not started');
     }
   }
   async function finish(){
@@ -239,9 +272,9 @@ export function QuietTime({model,passage,onSettings,onDone}){
   const time=progress&&!progress.done?Math.floor(progress.sessionRemaining/60)+':'+String(progress.sessionRemaining%60).padStart(2,'0'):'';
   return <View style={s.stack}>
     <Heading>Make room for God</Heading>
-    {!progress?<><Note>Scripture, silence, reflection and prayer at your own pace. There is no score or streak.</Note>
+    {!progress?<><Note>{unifiedFlag?'Scripture · Silence · Reflection · Prayer':'Scripture, silence, reflection and prayer at your own pace. There is no score or streak.'}</Note>
       <View style={s.wrap}>{quietMinutes.map(min=><Pressable key={min} accessibilityRole="radio" accessibilityLabel={min+' minutes'} accessibilityState={{checked:min===duration}} onPress={()=>setDuration(min)} style={[s.chip,min===duration&&s.selected]}><Text style={s.body}>{min} min</Text></Pressable>)}</View>
-      <Action label="Begin Quiet Time" onPress={begin}/><Action light label="Focus settings" onPress={onSettings}/>
+      <Action label={unifiedFlag?"Start":"Begin Quiet Time"} onPress={begin}/>{unifiedFlag?<Pressable accessibilityRole="button" accessibilityLabel="Focus settings" onPress={onSettings}><Text style={s.link}>Focus settings</Text></Pressable>:<Action light label="Focus settings" onPress={onSettings}/>}
     </>:<>
       <View style={s.panel}>
         <Text style={s.timer} accessibilityLabel={progress.done?'Finished':time+' remaining'}>{progress.done?'Completed':time}</Text>
@@ -259,14 +292,16 @@ export function QuietTime({model,passage,onSettings,onDone}){
 }
 
 export function SpiritualSyncSettings({model}){
+  const [details,setDetails]=useState(false);
   if(!rhythmFlags.sync||!model.data)return null;
   const meta=syncStatus(model.data);
   const result=model.syncResult;
   return <View style={s.panel}>
-    <Heading>Private account backup</Heading>
-    <Note>Optional. Your requests, testimony, rhythms and confirmed activity can synchronize to your signed-in Promises account. Focus and notification opt-in stay on this phone. Backup is protected by account access and a secure connection, not end-to-end encrypted. No pastor, prayer partner or AI receives this backup.</Note>
+    <Heading>{unifiedFlag?'Private activity backup':'Private account backup'}</Heading>
+    {unifiedFlag&&<><Note>Back up your private activity across devices.</Note><Pressable accessibilityRole="button" accessibilityLabel="What’s included?" onPress={()=>setDetails(v=>!v)}><Text style={s.link}>What’s included?</Text></Pressable></>}
+    {(!unifiedFlag||details)&&<Note>Optional. Your requests, testimony, rhythms and confirmed activity can synchronize to your signed-in Promises account. Focus and notification opt-in stay on this phone. Backup is protected by account access and a secure connection, not end-to-end encrypted. No pastor, prayer partner or AI receives this backup.</Note>}
     <Toggle label="Sync private activity to my account" value={meta.enabled}
-      disabled={meta.revokePending} change={on=>on?Alert.alert('Enable private backup?','Your private prayer requests, testimony, rhythms and activity will be stored with your Promises account.',[
+      disabled={meta.revokePending} change={on=>on?Alert.alert('Enable private backup?','Your private prayer requests, testimony, rhythms and activity will be stored with your Promises account. Backup is account-protected, not end-to-end encrypted.',[
         {text:'Keep on phone',style:'cancel'},{text:'Enable backup',onPress:()=>model.syncAction('enable')}
       ]):Alert.alert('Turn off and remove cloud backup?','Your local data stays on this phone. If offline, the cloud removal is queued until you reconnect.',[
         {text:'Keep backup',style:'cancel'},{text:'Remove cloud backup',style:'destructive',onPress:()=>model.syncAction('disable')}
@@ -427,7 +462,7 @@ export function PrayerJourney({model,account,offline,onPartners}){
         <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={'Open prayer '+p.title} onPress={()=>open(p)} style={s.panel}>
           <Text style={s.label}>{p.title}</Text><Note>{p.answered?'Answered '+p.answered:'Updated '+p.updated}</Note>
         </Pressable>)}
-      <SpiritualSyncSettings model={model}/>
+      {!unifiedFlag&&<SpiritualSyncSettings model={model}/>}
       <Heading>Shared by you</Heading>
       {sharedVisible?shares.filter(x=>x.mine).map(item=><View key={item.id} style={s.panel}>
         <Text style={s.label}>{item.name}</Text><Text selectable style={s.body}>{item.text}</Text>
@@ -488,9 +523,10 @@ function RhythmEditor({practice,plan,model}){
 }
 export function SpiritualRhythms({model}){
   if(!model.data)return <Loading model={model}/>;
+  if(unifiedFlag)return <View style={s.stack}><Heading>Your spiritual rhythm</Heading><UnifiedReminderRows userId={model.userId} model={model} practiceOnly/></View>;
   return <View style={s.stack}><Heading>A rhythm that fits your life</Heading>
     <Note>Make space for Scripture, prayer or reflection. Choose only what serves you. No obligation to complete a streak.</Note>
-    <SpiritualSyncSettings model={model}/>
+    {!unifiedFlag&&<SpiritualSyncSettings model={model}/>}
     {rhythmPractices.map(practice=><RhythmEditor key={practice} practice={practice} plan={model.data.plans.find(p=>p.practice===practice)} model={model}/>)}
     {model.status==='denied'&&<Note>Notification permission is off. Your rhythm is saved, but reminders are not delivered. Allow notifications and turn on the reminder again.</Note>}
     {model.status==='error'&&<Note>Couldn’t confirm notification delivery. Reopen or turn the reminder off and on.</Note>}
@@ -519,7 +555,7 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
   return <View style={s.stack}>
     <Heading>Deeper Journey</Heading>
     <Note>Private facts from moments you saved, requests you marked answered and practices you confirmed. No scores, prediction or diagnosis.</Note>
-    <SpiritualSyncSettings model={model}/>
+    {!unifiedFlag&&<SpiritualSyncSettings model={model}/>}
     <Toggle label="Show private Journey insights" value={model.data.insights} change={value=>model.change(prev=>({...prev,insights:value}))}/>
     {summary&&<View style={s.panel}>
       <View style={s.wrap}>{[7,30].map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:period===n}} accessibilityLabel={'Past '+n+' days'} style={[s.chip,period===n&&s.selected]} onPress={()=>setPeriod(n)}><Text style={s.body}>{n} days</Text></Pressable>)}</View>
@@ -555,7 +591,8 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
 }
 const ink='#11162B',blue='#4148E8',soft='#60677D',pale='#F1F3F9';
 const s=StyleSheet.create({
-  stack:{gap:14},panel:{gap:13,padding:16,borderRadius:20,backgroundColor:pale},
+  elevationCard:{flexDirection:'row',alignItems:'center',gap:12,borderRadius:22,padding:16,minHeight:110},elevationIcon:{width:50,height:50,borderRadius:18,backgroundColor:'#E8EBFF',alignItems:'center',justifyContent:'center'},elevationAction:{fontFamily:sansFamily,color:blue,fontSize:14,lineHeight:21,marginTop:7},
+  link:{fontFamily:sansFamily,fontSize:15,color:blue,paddingVertical:10},stack:{gap:14},panel:{gap:13,padding:16,borderRadius:20,backgroundColor:pale},
   row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:48},grow:{flex:1},
   label:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:ink},
   body:{fontFamily:sansFamily,fontSize:16,lineHeight:25,color:ink},

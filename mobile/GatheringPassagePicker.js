@@ -26,7 +26,7 @@ export function GatheringPassagePicker({selected,onSelect,disabled,userId,prefer
   if(!gatheringsV2)return null;
   return <View style={styles.section}>
     <Text style={styles.bold}>Find a Bible passage</Text>
-    <Text style={styles.note}>Select an offline edition with redistributable text. Search a word or enter a reference, e.g. John 3:16–18.</Text>
+    <Text style={styles.note}>Choose a translation and search by word or reference.</Text>
     <View style={styles.grid}>{registry.gatheringEditions.map(item=><Action key={item.id} label={item.id+' · '+item.kind} subtle={edition!==item.id} disabled={disabled} onPress={()=>{changed.current=true;setEdition(item.id);}}/>)}</View>
     <TextInput value={query} onChangeText={setQuery} editable={!disabled} maxLength={120} accessibilityLabel="Search Bible passage or reference"
       placeholder="John 3:16" placeholderTextColor={grey} onSubmitEditing={()=>setSubmitted(query)} style={styles.input}/>
@@ -36,7 +36,6 @@ export function GatheringPassagePicker({selected,onSelect,disabled,userId,prefer
     {preview&&<View style={styles.section}>
       <Text style={styles.bold}>Selected · {preview.ref} · {preview.version}</Text>
       <Text selectable style={styles.note}>{preview.verse}</Text>
-      <Text style={styles.note}>{preview.attribution}</Text>
       <Action subtle label="Clear selected passage" disabled={disabled} onPress={()=>onSelect(null)}/>
     </View>}
   </View>;

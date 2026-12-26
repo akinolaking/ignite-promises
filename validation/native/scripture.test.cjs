@@ -74,7 +74,7 @@ test('an explicit reading opens the bundled chapter, renders all 11 verses and c
   await view.tap('Read chapter · WEB');
   assert.equal(view.calls.length,0);
   for(const line of chapter.text.split('\n\n'))assert.ok(view.text().includes(line));
-  assert.match(view.text(),/World English Bible \(2006\)/);
+  assert.match(view.text(),/World English Bible\s+·\s+WEB/);assert.doesNotMatch(view.text(),/Public Domain/);
   await view.tap('Close chapter');assert.doesNotMatch(view.text(),/There is a river/);
   assert.equal(view.calls.length,0);assert.deepEqual(view.shares,[]);
 });

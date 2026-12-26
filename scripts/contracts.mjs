@@ -6,11 +6,14 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const routes={
+  feedback:['GET POST','Member product feedback and withdrawal'],feedbackStaff:['GET POST','Administrator feedback review and consented reply'],
   notifications:['GET POST','Account-scoped in-app notification inbox and read state'],
   prayerShares:['GET POST','Member-scoped, explicitly consented prayer snapshots and revocation'],
   spiritualState:['GET POST DELETE','Optional private spiritual backup, versioned sync and cloud revocation'],
   staffMembers:['GET POST','Administrator-only member directory and account access controls'],
   staffMfa:['GET','Staff-only Clerk reverification policy and session freshness'],
+  faith:['GET POST','Published and bookmarked faith resources'],
+  faithEditorial:['GET POST','MFA-protected faith editorial workspace and publication'],
   today:['GET POST','Current Friday–Thursday devotional window, follows and saved journal snapshots'],
   todayEditorial:['GET POST','MFA-protected contributor workspace and editorial scheduling'],
   config:['GET','Client configuration and optional capabilities'],
@@ -37,7 +40,7 @@ const schemas={
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
-const query={notifications:{before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},today:{scope:{const:'public'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']},edition:{enum:['NKJV']},access:{enum:['1']},entitlement:{enum:['1']},passage:{type:'string',pattern:'^[A-Z0-9]{3}\\.[1-9]\\d{0,2}(?:\\.[1-9]\\d{0,2}(?:-[1-9]\\d{0,2})?)?$'}}};
+const query={feedback:{export:{const:'1'},attachment:{type:'string',format:'uuid'},offset:{type:'integer'}},feedbackStaff:{category:text,build:text,screen:text,status:text,offset:{type:'integer'}},notifications:{before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},faith:{scope:{const:'public'}},today:{scope:{enum:['public','votes']},after:{type:'string',format:'uuid'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']},edition:{enum:['NKJV']},access:{enum:['1']},entitlement:{enum:['1']},passage:{type:'string',pattern:'^[A-Z0-9]{3}\\.[1-9]\\d{0,2}(?:\\.[1-9]\\d{0,2}(?:-[1-9]\\d{0,2})?)?$'}}};
 export function contract(){
   const paths={};
   for(const [path,name] of Object.entries(versions)){
@@ -45,7 +48,7 @@ export function contract(){
     const item=paths['/v1/'+path]={};
     for(const method of methods.split(' ')){
       const hook=name.endsWith('Webhook');
-      const optional=['media','live'].includes(name)||name==='today'&&method==='GET';
+      const optional=['media','live'].includes(name)||['today','faith'].includes(name)&&method==='GET';
       const security=hook?[{[name]:[]}]:name==='config'?[]:[...(optional?[{}]:[]),{member:[]}];
       const op=item[method.toLowerCase()]={operationId:name+'_'+method.toLowerCase(),summary,security,
         responses:{
@@ -84,7 +87,7 @@ export function contract(){
       if(['POST','PUT'].includes(method)){
         const shape=schemas[name];
         const required={spiritualState:['expectedRevision','data'],entries:['moodId','day','ref'],me:['profile']};
-        const schema=name==='notifications'?{oneOf:['read','unread','readAll'].map(action=>({type:'object',additionalProperties:false,properties:{action:{const:action},...(action==='readAll'?{}:{id:{type:'string',pattern:'^[a-f0-9]{64}$'}})},required:action==='readAll'?['action']:['action','id']}))}:name==='me'&&method==='PUT'?{type:'object',properties:{...schemas.me,repairName:{const:true}},additionalProperties:false,oneOf:[{required:['profile'],not:{required:['repairName']}},{required:['repairName'],not:{required:['profile']}}]}:hook?{type:'object',description:'Provider event. Preserve the original request bytes for signature verification.'}:
+        const schema=name==='feedback'?{oneOf:[{type:'object',additionalProperties:false,required:['action','requestKey','category','message','replyAllowed'],properties:{action:{const:'submit'},requestKey:text,category:{enum:['improvement','issue','general']},message:{type:'string',maxLength:1500},replyAllowed:{type:'boolean'},build:{type:['string','null']},platform:{type:['string','null']},screen:{type:['string','null']},screenshot:{type:['string','null'],maxLength:90000},screenshotType:{type:['string','null']}}},{type:'object',additionalProperties:false,required:['action','id'],properties:{action:{const:'withdraw'},id:{type:'string',format:'uuid'}}}]}:name==='feedbackStaff'?{oneOf:[{type:'object',additionalProperties:false,required:['action','id'],properties:{action:{const:'triage'},id:{type:'string',format:'uuid'},status:{enum:['new','acknowledged','planned','resolved','closed']},priority:{enum:['low','normal','high']},assign:{enum:['me','none']},reply:{type:'string',maxLength:1000},incidentId:{type:['string','null'],format:'uuid'}}},{type:'object',additionalProperties:false,required:['action'],properties:{action:{const:'purgeExpired'}}}]}:name==='notifications'?{oneOf:['read','unread','readAll'].map(action=>({type:'object',additionalProperties:false,properties:{action:{const:action},...(action==='readAll'?{}:{id:{type:'string',pattern:'^[a-f0-9]{64}$'}})},required:action==='readAll'?['action']:['action','id']}))}:name==='me'&&method==='PUT'?{type:'object',properties:{...schemas.me,repairName:{const:true}},additionalProperties:false,oneOf:[{required:['profile'],not:{required:['repairName']}},{required:['repairName'],not:{required:['profile']}}]}:hook?{type:'object',description:'Provider event. Preserve the original request bytes for signature verification.'}:
           forAction(name)??{type:'object',properties:shape,required:required[name],additionalProperties:false};
         op.requestBody={required:true,content:{'application/json':{schema}}};
       }

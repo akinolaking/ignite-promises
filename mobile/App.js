@@ -23,8 +23,8 @@ import {bookmarkKey,withBookmark} from './bookmark.mjs';
 import {firstJourneyEligible} from './recap.mjs';
 import {dailyVerse,defaultVerse,savedMoment} from './moment.mjs';
 import {clearHomeWidgets,widgetDestination,updateMusicWidget,updateReminderWidget} from './HomeWidgets';
-import {Reminders,reconcileReminder,observeReminders,listenForReminders} from './Reminders';
-import {rhythmFlags,useSpiritualRhythms,reconcileSpiritualSignIn,useOptionalFocus,SpiritualLinks,FocusSettings,QuietTime,PrayerJourney,SpiritualRhythms,JourneyInsights} from './SpiritualRhythms';
+import {Reminders,reconcileReminder,observeReminders,listenForReminders,unifiedFlag} from './Reminders';
+import {rhythmFlags,useSpiritualRhythms,reconcileSpiritualSignIn,useOptionalFocus,SpiritualLinks,FocusSettings,QuietTime,PrayerJourney,SpiritualRhythms,JourneyInsights,SpiritualSyncSettings} from './SpiritualRhythms';
 import {SettingsMenu} from './SettingsMenu';
 import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
@@ -39,6 +39,7 @@ import {forMoment} from './soundtrack.mjs';
 import {useSoundtrack,stopSoundtrack} from './Soundtrack';
 import {MiniPlayer,WorshipPlayer} from './WorshipPlayer';
 import {Activity} from './AccountHome';
+import {Feedback} from './Feedback';
 import {Notifications,useNotifications} from './Notifications';
 import {Explore} from './Explore';
 import {BibleReader} from './BibleReader';
@@ -65,7 +66,9 @@ const moodArt=[
   {icon:'cloud',tone:'#E2E9FF'},{icon:'sun',tone:'#FCE8B6'},{icon:'wind',tone:'#D8F2EA'},
   {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
 ];
-const sectionNames={quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+const experienceV3=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
+const feedbackV1=process.env.EXPO_PUBLIC_PROMISES_FEEDBACK_V1==='true';
+const sectionNames={feedback:'Send feedback',quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
@@ -128,7 +131,7 @@ function Chapter({media,api,offline}){
     {result&&<View style={{gap:12}}>
       <Text accessibilityRole="header" style={s.bold}>{result.title}</Text>
       <Text selectable style={s.text}>{result.text}</Text>
-      <Text style={s.note}>{result.attribution}</Text>
+      {!media.scriptureEdition&&result.version==='NKJV'&&<Text style={s.note}>{result.attribution}</Text>}
       <Btn text="Back to prayer" flat press={read}/>
     </View>}
   </>;
@@ -171,7 +174,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   openRoute.current=route=>{
     if(!route||a.paused||a.expired||a.unverified||busy)return;
     if(route==='player')return openMusic(selected);
-    if(route==='reminders'||route==='prayer'||route==='check')go(route);
+    if(['reminders','prayer','check','browseBible','rhythms','note'].includes(route))go(route);
   };
   useEffect(()=>{
     let active=true;
@@ -270,7 +273,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   async function devotionalAction(action,id){
     const epoch=++todayEpoch.current;
     const result=await a.api('/api/today','POST',{action,id});
-    if(epoch===todayEpoch.current&&Array.isArray(result?.slots))setTodayFeed(result);
+    if(!Array.isArray(result?.slots)||result.slots.length!==7||!Array.isArray(result.saved)||!Array.isArray(result.followed))throw Error('Today change was not confirmed.');
+    const vote=result.votes?.find(v=>v.id===id)?.direction;
+    const acknowledged=action==='save'?result.saved.some(c=>c.id===id):action==='unsave'?!result.saved.some(c=>c.id===id):
+      action==='follow'?result.followed.includes(id):action==='unfollow'?!result.followed.includes(id):
+      Array.isArray(result.votes)&&(action==='clearVote'?vote===undefined:vote===(action==='voteUp'?'up':'down'));
+    if(!acknowledged)throw Error('Today change was not confirmed.');
+    if(epoch===todayEpoch.current)setTodayFeed(result);
   }
 
   const entries=visibleHistory(rows,a.adFree,today);
@@ -279,6 +288,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [listening,setListening]=useState(false);
   const [reader,setReader]=useState(profile.translation||'KJV');
   const [careSource,setCareSource]=useState('you');
+  const [readingStep,setReadingStep]=useState('scripture'),[chooseCheckEdition,setChooseCheckEdition]=useState(false);
   const [options,setOptions]=useState([]), [choices,setChoices]=useState([]), [media,setMedia]=useState(null);
   const [ownFeeling,setOwnFeeling]=useState(''), [edit,setEdit]=useState('');
   const [why,setWhy]=useState(false), [editionEdited,setEditionEdited]=useState(false);
@@ -421,14 +431,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     setDraft('');setVoice(false);resetSelection();setNote('');setDay(null);setEditionEdited(false);
   }
   function choose(id){
-    const next=toggleFeeling(choices,id);
+    const next=experienceV3?(choices.includes(id)?choices.filter(v=>v!==id):choices.length<4?[...choices,id]:choices):toggleFeeling(choices,id);
     if(next===choices)return Alert.alert('Unselect one feeling before choosing another.');
     setChoices(next);setMedia(null);
   }
+  function choosePrimary(id){if(choices.includes(id))setChoices([id,...choices.filter(v=>v!==id)]);}
   function choiceHint(){
     const names=feelingNames({context:{ownFeeling:ownFeeling.trim(),moodIds:choices}},moodName);
     return <>
-      <Text style={s.note}>Choose up to four. Your last choice leads the reading.</Text>
+      <Text style={s.note}>{experienceV3?'Choose up to four feelings.':'Choose up to four. Your last choice leads the reading.'}</Text>
       {!!names&&<Text accessibilityLiveRegion="polite" style={s.bold}>{names}</Text>}
     </>;
   }
@@ -506,11 +517,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(rhythmRoute&&!rhythmFlags[rhythmRoute])return;
     if(rhythmRoute&&parentPage.current[page]!==next)parentPage.current[next]=page;
     if(next==='savedVerses'||next==='browseBible')return setLibrary(next==='savedVerses'?'saved':'books');
+    if(elevatedScripture&&next==='myDefaultBible')return setLibrary('editions');
+    if(elevatedScripture&&next==='bibleLegal')return setLibrary('legal');
+    if(next==='readBible')return setLibrary(elevatedScripture&&verse?.ref?{reference:verse.ref,fixedEdition:verse.reopened?verse.scriptureEdition:undefined}:'books');
+    if(next==='boardScripture'&&elevatedScripture){const attached=require('../modules/scripture/gathering.mjs').gatheringPassage(verse);if(attached)return setLibrary({reference:attached.ref,fixedEdition:attached.edition});return;}
     setLibrary(null);
     generation.current++;setToday(iso());
     cancel();setStatus('');setSaveError('');
     const fromPlayer=page==='player'||page==='listen';
-    if(['models','notices','profileEdit'].includes(next))parentPage.current[next]=page;
+    if(['models','notices','profileEdit','feedback'].includes(next))parentPage.current[next]=page;
     if(next==='plan'&&!a.proEnabled)next='profile';
     if(['reminders','activity','notifications','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','notifications','gate','reading','quietTime','prayerJourney'].includes(page))parentPage.current[next]=page;
     if(next==='offlineDraft'&&['journey','history','today','storage','settings','you'].includes(page))parentPage.current.offlineDraft=page;
@@ -553,7 +568,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       if(next!=='you'||tabs[page]){setPrefs(profile);setAccessDraft(display);}
     }
     if(next==='all'&&['check','options','type'].includes(page))allFrom.current=page;
-    if(next==='loading')setWhy(false);
+    if(next==='loading'){setWhy(false);setReadingStep('scripture');setChooseCheckEdition(false);}
     if(next!=='reading')setListening(false);
 
     setPage(next);
@@ -595,6 +610,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         }}
       ]);return;
     }
+    if(experienceV3&&page==='reading'&&readingStep==='prayer'){setReadingStep('scripture');scroll.current?.scrollTo({y:0,animated:false});return;}
     if(page==='reading'&&media.reopened&&(media.edited||editionEdited)){
       Alert.alert('Discard changes?', 'You haven’t saved these changes yet.',[
         {text:'Keep editing',style:'cancel'},
@@ -703,7 +719,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         moodIds,ownFeeling:ownFeeling.trim(),reopened:false,confirmedAt:Date.now()};
     setMedia(next);
     setDay(date);setNote(entries.find(e=>e.day===date)?.reflection||'');
-    if(route==='editPrayer'){setEdit(next.prayer);setEditing(true);go('reading');}
+    if(route==='editPrayer'){setReadingStep('prayer');setEdit(next.prayer);setEditing(true);go('reading');}
     else go(route);
   }
   async function write(task){
@@ -757,17 +773,17 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       }
     });
   }
-  function save(confirmReplace=true,stageOnly=false){
-    if(page==='reflection'&&(protectedEntry||noteCount>limit||!note.trim()||note.length>32000))return;
+  function save(confirmReplace=true,stageOnly=false,skipReflection=false){
+    if(page==='reflection'&&!skipReflection&&(protectedEntry||noteCount>limit||!note.trim()||note.length>32000))return;
     if(!media.reopened&&saved&&confirmReplace!==false){
       Alert.alert('Replace today’s saved Promise?', 'Your existing reflection stays unless you save a new one.',[
-        {text:'Cancel',style:'cancel'}, {text:'Replace',style:'destructive',onPress:()=>save(false,stageOnly)}
+        {text:'Cancel',style:'cancel'}, {text:'Replace',style:'destructive',onPress:()=>save(false,stageOnly,skipReflection)}
       ]);return;
     }
     setSaveError('');
     const data={moodId:media.id,day,ref:media.ref};
     if(!journeyApi||hasNewAPI)data.context=snapshot(media,reader);
-    if(page==='reflection'&&note.trim())data.reflection=note.trim();
+    if(page==='reflection'&&!skipReflection&&note.trim())data.reflection=note.trim();
     if(offlineEnabled&&(disconnected||stageOnly)){
       const stage=()=>{
         setOfflineDraft({data,base:saved?{day,revision:saved.revision}:null});
@@ -837,6 +853,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       setChoices([id]);go('check');return;
     }
     if(offlineDraft){go('offlineDraft');return;}
+    if(experienceV3){clearCheckIn();setChoices([id]);go('check');return;}
     const selected=chooseReading(id,entries);
     if(!selected||busy)return;
     const moodIds=[id];
@@ -856,7 +873,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   }
   function continuePromise(route){
     if(!media)return todayEntry&&show(todayEntry.moodId,todayEntry,route);
-    if(route==='editPrayer'){setEdit(media.prayer);setEditing(true);go('reading');}
+    if(route==='editPrayer'){setReadingStep('prayer');setEdit(media.prayer);setEditing(true);go('reading');}
     else go(route);
   }
   const sharedToday={entries,today,busy,go,onQuickCheck:quickCheck,openEntry:entry=>show(entry.moodId,entry),
@@ -869,7 +886,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
           {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
         onBookmark={bookmarkDaily} onEditProfile={a.userId?()=>go('profileEdit'):null}
-        spiritualLinks={a.userId?<SpiritualLinks where="today" go={go} busy={busy}/>:null}/>;
+        spiritualLinks={a.userId?<SpiritualLinks where="today" go={go} busy={busy} model={spiritual}/>:null}/>;
       case 'live':case 'host':return <>
         {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
         <Live backRef={liveBack} account={a} session={live} setSession={setLive} identifiers={identifiers}
@@ -904,10 +921,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       </View>;
       case 'partners':return <Partners account={a} media={parentPage.current.partners==='reading'?media:null} onSkip={()=>go(parentPage.current.partners||'you')}/>;
       case 'notices':case 'requests':case 'care':case 'report':
-        return !canCare?<><Notices account={a}/>{page!=='notices'&&<Text style={s.note}>Reconnect to your account to check support requests.</Text>}</>:<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
-          onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>;
+        return <>{!canCare?<><Notices account={a}/>{page!=='notices'&&<Text style={s.note}>Reconnect to your account to check support requests.</Text>}</>:<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
+          onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>}
+          {page==='notices'&&unifiedFlag&&<SpiritualSyncSettings model={spiritual}/>}</>;
       case 'check':return <Feelings choices={choices} choose={choose} go={go} show={show} busy={busy}
-        entries={entries} day={today} onSupport={canCare?()=>care('check'):()=>go('support')}/>;
+        entries={entries} day={today} choosePrimary={choosePrimary} ownFeeling={ownFeeling} onSupport={canCare?()=>care('check'):()=>go('support')}/>;
       case 'type':return <>
         <Heading>{voice?'Does this sound right?':'What’s on your mind?'}</Heading>
         <TextInput style={s.input} accessibilityLabel="Your words" multiline textAlignVertical="top"
@@ -927,7 +945,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Btn text="Type instead" light press={()=>go('type')}/>
       </>;
       case 'voice':return <View style={s.voice}>
-        <Heading white>{stop.current?'Listening…':status||'Take a breath.\nI’m here.'}</Heading>
+        <Heading white>{stop.current?'Listening…':status||'Take a breath.\nSpeak when you’re ready.'}</Heading>
         {!status&&<Text style={[s.text,s.white]}>Speak for up to a minute.</Text>}
         {(!status||stop.current)?<Pressable accessibilityLabel={stop.current?'Finish recording':'Tap to speak'}
           accessibilityRole="button" onPress={stop.current?finish:record} style={s.mic}>
@@ -961,8 +979,28 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Btn text="Check in manually" flat press={()=>{resetSelection();go('check');}}/>
       </>;
       case 'loading':return <ActivityIndicator accessibilityLabel="Opening your Promise" color={blue} size="large"/>;
-      case 'reading':return <>
-        <View style={{marginHorizontal:-20,aspectRatio:402/259}}>
+      case 'reading':return experienceV3&&readingStep==='scripture'?<>
+        <View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>
+        <Text style={s.note}>Scripture · 1 of 3</Text>
+        <Heading>{media.ref}</Heading>
+        <Text style={s.note}>{media.version}</Text>
+        <Text selectable style={[s.verse,display.large&&s.largeVerse,display.contrast&&s.black]}>{media.verse}</Text>
+        {!!media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}
+        <Btn text="Read full chapter" light press={()=>go('readBible',media)}/>
+        {scripture&&!media.reopened&&<><Btn text="Change translation" flat press={()=>setChooseCheckEdition(v=>!v)}/>{chooseCheckEdition&&<View style={s.wrap}>
+          {scripture.offlineEditions.map(edition=><Pressable key={edition} accessibilityRole="radio" accessibilityLabel={edition} accessibilityState={{checked:edition===media.scriptureEdition}} style={[s.chip,edition===media.scriptureEdition&&s.selected]} onPress={()=>{
+            const {scriptureUnavailable,...source}=media;
+            const next=scripture.resolveScripture(source,edition);
+            if(next.scriptureUnavailable||next.scriptureEdition!==edition){Alert.alert('This passage is not available in that translation.');return;}
+            setMedia(next);setEditionEdited(true);setChooseCheckEdition(false);
+          }}><Text style={s.bold}>{edition}</Text></Pressable>)}
+        </View>}</>}
+        <Btn text={why?'Hide explanation':'Why this passage?'} flat press={()=>setWhy(!why)}/>
+        {why&&<Text style={s.note}>{readingReason(media)}</Text>}
+        <Text style={s.note}>{media.attribution}</Text>
+        <Btn text="Continue to prayer" press={()=>{setReadingStep('prayer');scroll.current?.scrollTo({y:0,animated:!display.still});}}/>
+      </>:<>
+        {!experienceV3&&<><View style={{marginHorizontal:-20,aspectRatio:402/259}}>
           <SvgXml width="100%" height="100%" xml={morning}/>
         </View>
         <View style={s.reading}>
@@ -1001,11 +1039,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         }} disabled={busy}/>
         {disconnected?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
-        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}<Text style={s.note}>{media.attribution}</Text>
+        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}<Text style={s.note}>{media.attribution}</Text></>}
+        {experienceV3&&<><Text style={s.note}>Prayer · 2 of 3</Text><Btn text="Back to Scripture" flat press={()=>setReadingStep('scripture')}/></>}
         <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>{day===today?'A prayer for today':'A prayer for this moment'}</Text>
-        <Text style={s.note}>{media.prayerSource}</Text>
+        {!experienceV3&&<Text style={s.note}>{media.prayerSource}</Text>}
         <Text accessibilityLiveRegion="polite" style={[s.text,display.large&&s.largeText,display.contrast&&s.black]} selectable>{media.prayer}</Text>
         <Btn text="Edit prayer" light icon="edit-3" disabled={busy} press={()=>{setEdit(media.prayer);setEditing(true);}}/>
+        {experienceV3&&<Btn text="Pray in my own words" light press={()=>{setEdit('');setEditing(true);}}/>}
         {editing&&deviceVisible&&<Modal visible transparent animationType="none" onRequestClose={closeEditor}>
           <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS==='ios'?'padding':undefined}>
             <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={closeEditor}/>
@@ -1027,6 +1067,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             </SafeAreaView>
           </KeyboardAvoidingView>
         </Modal>}
+        {experienceV3&&<><Btn text="Continue to reflection" press={()=>go('reflection')}/><Btn text="Skip reflection and save" light press={()=>save(true,false,true)} disabled={busy}/></>}
         <Btn text="Another prayer" light icon="refresh-cw" disabled={busy} press={()=>renewPrayer()}/>
         {!!media.prayerTopic&&<Btn text="Pray about the feeling alone" flat
           disabled={busy} press={()=>renewPrayer(true)}/>}
@@ -1038,14 +1079,17 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
         {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
+        {experienceV3&&<Btn text="Make a card" flat press={()=>go('studio')}/>}
+        {feedbackV1&&<Btn text="Send feedback" flat press={()=>go('feedback')}/>}
       </>;
-      case 'reflection':return <><View style={s.paper}>
+      case 'reflection':return <>{experienceV3&&<Text style={s.note}>Reflection · 3 of 3</Text>}<View style={s.paper}>
         <View style={s.spread}><Text style={s.bold}>{dayLabel(day||today)}</Text><Feather name="book-open" color={blue} size={20}/></View>
         <Text style={[s.note,{color:blue}]}>{media.ref}</Text>
         <TextInput value={note} onChangeText={setNote} style={[s.paperInput,display.large&&s.largeText,display.contrast&&s.black]} placeholder="What stands out?" placeholderTextColor={grey} multiline textAlignVertical="top"
           editable={!busy&&!protectedEntry} autoCorrect={false} spellCheck={false} accessibilityLabel="Reflection"/>
         <View style={{flexDirection:'row',alignItems:'center',gap:6}}><Feather name="lock" color={grey} size={15}/><Text style={s.note}>Only you</Text></View></View>
-        {protectedEntry?<Text style={s.note}>This longer reflection is preserved. Editing it requires Pro.</Text>:<>
+        {experienceV3&&<Btn text="Skip reflection" flat disabled={busy} press={()=>save(true,false,true)}/>}
+        {protectedEntry?<Text style={s.note}>{experienceV3?'Your longer reflection is preserved.':'This longer reflection is preserved. Editing it requires Pro.'}</Text>:<>
           <Text accessibilityLiveRegion="polite" style={[s.note,(noteCount>limit||note.length>32000)&&s.warning]}>
             {noteCount} / {limit} characters
           </Text>
@@ -1056,7 +1100,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           {offlineEnabled&&!disconnected&&<Btn text="Keep as offline draft" flat press={()=>save(true,true)}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
         </>}</>;
-      case 'journey':case 'history':return <>
+      case 'journey':case 'history':return <>{experienceV3&&status==='Saved to Journey.'&&<Btn text="Return to Today" light press={()=>go('today')}/>}
         {!!a.userId&&<SpiritualLinks where="journey" go={go} busy={busy}/>}
         {todayFeed&&<SavedToday feed={todayFeed} open={openDevotional} filter={journalFilter} setFilter={setJournalFilter}/>}
         {journalFilter==='personal'&&offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
@@ -1084,6 +1128,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             }}
           ])}/>
       </>;
+      case 'feedback':return feedbackV1?<Feedback key={a.userId||'guest'} account={a} offline={disconnected} origin={parentPage.current.feedback||'settings'} onSignIn={a.signIn}/>:null;
       case 'notifications':return inbox.enabled?<Notifications inbox={inbox} offline={disconnected} go={go}/>:null;
       case 'activity':return <Activity account={a} musicHistory={musicHistory} offline={disconnected}
         onListen={openMusic} onPlan={a.proEnabled?()=>go('plan'):undefined} onToday={()=>go('today')}/>;
@@ -1092,7 +1137,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {deviceVisible&&<Billing account={a} refresh={refresh} refreshing={refreshing} busy={busy} onJourney={()=>chooseTab('journey')}/>}
       </>;
       case 'models':return <ModelPack/>;
-      case 'reminders':return <><Reminders account={a}/>{rhythmFlags.quiet&&<FocusSettings model={spiritual}/>}</>;
+      case 'reminders':return <><Reminders account={a} model={spiritual}/>{rhythmFlags.quiet&&<FocusSettings model={spiritual}/>}</>;
       case 'quietTime':return rhythmFlags.quiet?<QuietTime model={spiritual} passage={passage} onSettings={()=>go('reminders')} onDone={()=>go(parentPage.current.quietTime||'today')}/>:null;
       case 'prayerJourney':return rhythmFlags.prayer?<PrayerJourney key={a.userId} model={spiritual} account={a} offline={disconnected} onPartners={()=>go('partners')}/>:null;
       case 'rhythms':return rhythmFlags.rhythms?<SpiritualRhythms model={spiritual}/>:null;
@@ -1123,8 +1168,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} editable={!busy} accessibilityLabel="First name" maxLength={80} value={prefs.name}
           onChangeText={name=>setPrefs({...prefs,name})}/>
-        {elevatedScripture&&<><Text style={s.bold}>Default offline Bible edition</Text><Text style={s.note}>Used for check-ins and new daily Scripture. The licensed online-only Bible reader preference is separate.</Text><Btn text={(scripture.offlineLabels[scriptureEdition]||scriptureEdition)+' · Offline'} light icon="book" press={()=>setLibrary('editions')}/></>}
-        {(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
+        {elevatedScripture&&<><Text style={s.bold}>My default Bible</Text><Btn text={(scripture.offlineLabels[scriptureEdition]||scriptureEdition)+' · Offline'} light icon="book" press={()=>go('myDefaultBible')}/></>}
+        {!elevatedScripture&&(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
           <Versions value={prefs.translation||'KJV'} disabled={busy} onSelect={translation=>setPrefs({...prefs,translation})}/></>}
         <Text style={s.bold}>Weekly goal</Text>
         <View style={s.days} accessibilityRole="radiogroup" accessibilityLabel="Weekly goal">{[1,2,3,4,5,6,7].map(goal=><Pressable accessibilityRole="radio"
@@ -1217,7 +1262,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     </SafeAreaView>;
   }
   if(page==='devotional'&&todayFeed)return <SafeAreaView style={{flex:1,backgroundColor:'white'}}><StatusBar style="dark"/><DevotionalReader feed={todayFeed} snapshot={devotionalSnapshot}
-    signedIn={!!a.userId} onClose={()=>go(devotionalFrom.current)} onAction={devotionalAction} onSignIn={()=>go('you')}/></SafeAreaView>;
+    signedIn={!!a.userId} onClose={()=>go(devotionalFrom.current)} onAction={devotionalAction} onSignIn={()=>go('you')} onReadBible={reference=>go('readBible',{ref:reference})}/></SafeAreaView>;
   if((page==='profile'||page==='profileEdit')&&a.userId)return <MemberProfile key={page}
     profile={profile} account={a} entries={entries} initialEdit={page==='profileEdit'} bottomNav={bottomNav}
     onSave={v=>{setProfile(v);setPrefs(v);if(page==='profileEdit')go('profile');}}
@@ -1229,9 +1274,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     onPray={()=>go('prayer')} onCard={()=>go('songCard')} onRead={()=>go('psalm')}/>;
   if(page==='songCard')return <SafeAreaView style={s.grow}><CardStudio media={{verse:passage.verse,ref:passage.ref,version:passage.version,scriptureEdition:passage.scriptureEdition}}
     scene={profile.scene} name={profile.name} backRef={studioBack} onBack={()=>go('player')}/></SafeAreaView>;
-  if(page==='psalm')return <ScriptureInvitation browse={()=>go('browseBible')} bottomNav={bottomNav} api={a.api} offline={disconnected}
+  if(page==='psalm')return <ScriptureInvitation browse={()=>go('browseBible')} bottomNav={bottomNav} api={a.api} offline={disconnected} userId={a.userId}
+    onlinePreferred={elevatedScripture&&scriptureLocal?.onlinePreferred!==false} onOpenBible={elevatedScripture?reference=>go('readBible',{...passage,ref:reference||passage.ref}):undefined}
     moment={{...passage,prayer:privatePrayer||passage.prayer,song:forMoment(passage)[0].title,artist:'Promises'}} display={display} onBack={back} onListen={()=>openMusic(forMoment(passage)[0].key)}
     miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
+  if(page==='explore'&&process.env.EXPO_PUBLIC_PROMISES_FAITH_V3==='true'){
+    const {FaithHub}=require('./FaithHub');
+    return <FaithHub key={a.userId||'guest'} account={a} offline={disconnected} model={spiritual} preferredEdition={scriptureEdition} go={go} onCare={canCare?()=>care('explore'):null} onReadBible={()=>setLibrary('search')} onPrayerSupport={process.env.EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3==='true'?()=>go('prayerBoard'):undefined}/>;
+  }
   if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null}
     initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={page==='explore'?draftRef:passageDraft}
     moment={elevatedScripture?(page==='prayer'?passage:resolveNewScripture(defaultVerse)):page==='prayer'?currentPromise:null}
@@ -1252,7 +1302,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             <Feather name="arrow-left" size={22} color={dark?'white':ink}/>
           </Pressable>
           <Text style={[s.navTitle,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
-          {page==='reading'&&!busy&&<Pressable accessibilityLabel="Make a card" accessibilityRole="button" style={s.fg} onPress={()=>go('studio')}>
+          {page==='reading'&&!busy&&!experienceV3&&<Pressable accessibilityLabel="Make a card" accessibilityRole="button" style={s.fg} onPress={()=>go('studio')}>
             <Feather name="image" size={20} color={blue}/>
           </Pressable>}
           {busy&&<ActivityIndicator accessibilityLabel="Working"  color={blue}/>}
@@ -1263,8 +1313,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             <Btn text="Refresh saved Journey" light press={reloadJourney} disabled={busy}/></>}
         </ScrollView>
         {choosing&&<View style={s.bottomAction}>
-          <Btn text={page==='check'?'Continue':'See my Promise'} disabled={!choices.length||busy}
-            press={()=>show(choices[0])}/>
+          <Btn text={experienceV3?'Review my feelings':page==='check'?'Continue':'See my Promise'} disabled={!choices.length||busy}
+            press={()=>experienceV3?go('check'):show(choices[0])}/>
         </View>}
         {(!!tabs[page]||page==='history')&&!(page==='you'&&a.userId)&&bottomNav}
       </KeyboardAvoidingView>}

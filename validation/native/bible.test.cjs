@@ -68,9 +68,9 @@ test('gated default edition settings apply to new recommendation and full chapte
   app.has('Psalm 56:3 · BSB');
   await app.tap('Saved verses');await app.tap('BSB · Offline');await app.tap('Free Bible Version');await app.back();await app.back();
   app.has('Psalm 56:3 · FBV');await app.tap('Read & pray');app.has('Free Bible Version   ·   FBV');
-  await app.tap('Read chapter · FBV');app.has('© 2018 Dr. Jonathan Gallagher');await app.back();
+  await app.tap('Read chapter · FBV');assert.doesNotMatch(app.screen(),/© 2018 Dr. Jonathan Gallagher|CC BY-SA/);await app.back();
   await app.tap('Check in');await app.tap('Type it out');await app.input('I am very worried');await app.tap('Find my feeling');await app.tap('Worried');await app.tap('See my Promise');
-  app.has('Psalm 46:1 · FBV');await app.tap('Read chapter · FBV');app.has('CC BY-SA 4.0');
+  app.has('Psalm 46:1 · FBV');await app.tap('Read chapter · FBV');app.has('Psalm 46');
 });
 
 test('NKJV remains unavailable until the gated approved online capability is returned; no protected body is persisted or shared',async t=>{
@@ -86,12 +86,46 @@ test('NKJV remains unavailable until the gated approved online capability is ret
     return respond(request);
   };
   const app=await mount(t,{signedIn:true,respond:onlineRespond,environment,platform:'android'});
-  await app.tap('Saved verses');await app.tap('BSB · Offline');app.has('not currently available to this app');assert.doesNotMatch(app.screen(),/Make NKJV online reader default|Open NKJV online/);
-  await app.back();await app.back();approved=true;await app.tap('Saved verses');await app.tap('BSB · Offline');app.has('Make NKJV online reader default');await app.tap('Make NKJV online reader default');
-  app.has('New King James Version');await app.tap('John');await app.tap('3');app.has('Synthetic approved display-only NKJV fixture');app.has('Synthetic publisher notice');
+  await app.tap('Saved verses');await app.tap('BSB · Offline');app.has('Not currently available to this app');assert.doesNotMatch(app.screen(),/Open NKJV online/);
+  await app.back();await app.back();approved=true;await app.tap('Bible');app.has('New King James Version');
+  await app.tap('Browse the Bible');app.has('New King James Version');await app.tap('John');await app.tap('3');app.has('Synthetic approved display-only NKJV fixture');app.has('Synthetic publisher notice');
   assert.doesNotMatch(app.screen(),/Share passage|Copy passage|Private note|Highlight/);
   assert.doesNotMatch(JSON.stringify([...app.stored]),/Synthetic approved display-only NKJV fixture/);
   await app.tap('Search');await app.input('John 3:16');await app.tap('Open reference');app.has('John 3:16');
   await app.setOnline(false);app.has('offline Bible');assert.doesNotMatch(app.screen(),/Synthetic approved display-only NKJV fixture/);
+  app.has('Berean Standard Bible');await app.setOnline(true);app.has('Synthetic approved display-only NKJV fixture');
   assert.equal(app.shares.length,0);
+});
+
+test('account settings has My default Bible and Legal, and explicit offline preference survives the reader reopening',async t=>{
+ const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+ const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
+ await app.tap('You');await app.tap('Account settings');await app.tap('My default Bible');
+ app.has('Available offline');app.has('Berean Standard Bible (BSB)');app.has('Literal Standard Version (LSV)');app.has('Free Bible Version (FBV)');app.has('World English Bible Updated (WEB)');
+ assert.doesNotMatch(app.screen(),/CC BY-SA 4.0|https:\/\/creativecommons/);
+ await app.tap('Literal Standard Version');await app.tap('Use offline Bible only');await app.tap('Back');
+ await app.tap('Legal · Bible translations');app.has('CC BY-SA 4.0');app.has('Berean Standard Bible');app.has('Thomas Nelson');await app.tap('Back');
+ await app.tap('My default Bible');app.has('Use LSV only');await app.tap('Back');await app.tap('Done');await app.tap('Bible');
+ app.has('Literal Standard Version');await app.tap('Open Bible reader');app.has('Psalms 46');app.has('Literal Standard Version');
+ await app.tap('Back');app.has('Scripture');
+});
+
+test('all four installed Bibles can be switched and read after connection loss without provider or download requests',async t=>{
+ const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+ const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
+ await app.setOnline(false);
+ const seen=app.calls.length;
+ await app.tap('Saved verses');
+ const {editions,passage}=require('../../modules/scripture/index.mjs');
+ for(const id of ['BSB','WEB','LSV','FBV']){
+  const version=editions[id];
+  const current=app.root.findAllByType('Pressable').find(node=>/ · Offline$/.test(node.props.accessibilityLabel||''));
+  assert.ok(current);
+  await app.tap(current.props.accessibilityLabel);await app.tap(version.name);await app.tap('Done');
+  await app.tap('Search');await app.input('John 3:16');await app.tap('Find verses');await app.tap('John 3:16 · '+id);
+  app.has(passage(id,{book:'JHN',chapter:3,start:16}).text);
+  app.has(version.name);
+  await app.tap('Library');
+ }
+ assert.equal(app.calls.length,seen);
 });

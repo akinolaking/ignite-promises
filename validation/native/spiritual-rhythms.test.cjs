@@ -143,3 +143,34 @@ test('a completed 5 minute Quiet Time is saved only after explicit confirmation 
  await act(async()=>toggle.props.onValueChange(true));
  app.has('Quiet time: 1 days you recorded');
 });
+
+test('Build23 unified editor edits the same prayer schedule from both routes, concise Focus and backup under privacy',async t=>{
+ const scheduled=new Map();
+ const notificationMocks={
+   SchedulableTriggerInputTypes:{DAILY:'daily',WEEKLY:'weekly',DATE:'date'},
+   getPermissionsAsync:async()=>({status:'granted'}),
+   getAllScheduledNotificationsAsync:async()=>[...scheduled.values()],
+   scheduleNotificationAsync:async item=>{scheduled.set(item.identifier,item);return item.identifier;},
+   cancelScheduledNotificationAsync:async id=>scheduled.delete(id)
+ };
+ const app=await mount(t,{signedIn:true,environment:{...flags,EXPO_PUBLIC_PROMISES_UNIFIED_REMINDERS_V3:'true',EXPO_PUBLIC_PROMISES_SPIRITUAL_SYNC_V2:'true'},respond:backend(),notificationMocks});
+ await app.tap('Spiritual rhythms');app.has('Your spiritual rhythm');
+ assert.equal(app.screen().includes('Private activity backup'),false);
+ await app.tap('Edit Prayer reminder');await app.tap('Choose reminder time');
+ const picker=app.root.findByType('DateTimePicker');
+ await act(async()=>picker.props.onValueChange({},new Date(2026,11,26,7,30)));
+ const toggle=app.root.findAllByType('Switch').find(x=>x.props.accessibilityLabel==='Enable reminder');
+ await act(async()=>toggle.props.onValueChange(true));
+ await app.tap('Save reminder');app.has('7:30 am');
+ assert.equal(scheduled.size,1);
+ await app.tap('Record Prayer today');app.has('Recorded');
+ await app.tap('Back');await app.tap('Reminders');app.has('7:30 am');app.has('Managed in iPhone Focus settings.');
+ await app.tap('Edit Prayer reminder');
+ const off=app.root.findAllByType('Switch').find(x=>x.props.accessibilityLabel==='Enable reminder');
+ await act(async()=>off.props.onValueChange(false));
+ await app.tap('Save reminder');assert.equal(scheduled.size,0);
+ await app.tap('Back');await app.tap('Quiet time');app.has('Scripture · Silence · Reflection · Prayer');
+ await app.tap('Start');app.has('Read slowly');await app.tap('End without saving');
+ await app.tap('Back');await app.tap('you');await app.tap('Privacy and data');app.has('Private activity backup');app.has('Back up your private activity across devices');
+ await app.tap('What’s included?');app.has('not end-to-end encrypted');
+});
