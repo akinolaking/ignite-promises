@@ -169,12 +169,15 @@ export async function initAccount(callback) {
   active?.controller.abort();
   active = clerk = undefined;
   let instance;
+  let profileCountry=false,profileNameSync=false;
   try {
     const response = await fetch(apiPath('/api/config'), {
       cache: 'no-store', credentials: apiCredentials(), redirect: 'error', signal: AbortSignal.timeout(6000)
     });
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
-      const { clerkPublishableKey } = await response.json();
+      const config=await response.json();
+      const {clerkPublishableKey}=config;
+      profileCountry=config.profileCountry===true;profileNameSync=config.profileNameSync===true;
       if (clerkPublishableKey && run === generation) {
         loading ??= loadClerk(clerkPublishableKey);
         instance = await loading;
@@ -222,7 +225,7 @@ export async function initAccount(callback) {
       }
     };
     active = account;
-    const state = { ...empty(true), userId, name: user.firstName || user.fullName || '' };
+    const state = { ...empty(true), userId, name: user.firstName || user.fullName || '',...(profileCountry?{profileCountry}:{}),...(profileNameSync?{profileNameSync}:{}) };
     try {
       const result = await api('/api/me');
       account.plan = readAccess(result);

@@ -38,6 +38,7 @@ import {forMoment} from './soundtrack.mjs';
 import {useSoundtrack,stopSoundtrack} from './Soundtrack';
 import {MiniPlayer,WorshipPlayer} from './WorshipPlayer';
 import {Activity} from './AccountHome';
+import {Notifications,useNotifications} from './Notifications';
 import {Explore} from './Explore';
 import {BibleReader} from './BibleReader';
 import {ScriptureInvitation} from './ScriptureInvitation';
@@ -63,7 +64,7 @@ const moodArt=[
   {icon:'cloud',tone:'#E2E9FF'},{icon:'sun',tone:'#FCE8B6'},{icon:'wind',tone:'#D8F2EA'},
   {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
 ];
-const sectionNames={reminders:'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+const sectionNames={reminders:'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
@@ -223,6 +224,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [before,setBefore]=useState(a.nextBefore), [locked,setLocked]=useState(a.lockedCount||0);
   const [inputCode,setInputCode]=useState(initialRoute.code||'');
   const [today,setToday]=useState(iso);
+  const inbox=useNotifications({account:a,offline:disconnected,page,revision:rows.length});
   const [todayFeed,setTodayFeed]=useState(null),[todayError,setTodayError]=useState(false),[todayRetry,setTodayRetry]=useState(0);
   const [devotionalSnapshot,setDevotionalSnapshot]=useState(null);
   const [journalFilter,setJournalFilter]=useState('personal');
@@ -459,7 +461,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     const fromPlayer=page==='player'||page==='listen';
     if(['models','notices','profileEdit'].includes(next))parentPage.current[next]=page;
     if(next==='plan'&&!a.proEnabled)next='profile';
-    if(['reminders','activity','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','gate','reading'].includes(page))parentPage.current[next]=page;
+    if(['reminders','activity','notifications','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','notifications','gate','reading'].includes(page))parentPage.current[next]=page;
     if(next==='offlineDraft'&&['journey','history','today','storage','settings','you'].includes(page))parentPage.current.offlineDraft=page;
     if(next==='offlineDraft'&&['reading','reflection'].includes(page))parentPage.current.offlineDraft='journey';
     if(next==='prayer'&&!['psalm','reading','loading'].includes(page))prayerFrom.current=fromPlayer?'player':'today';
@@ -514,6 +516,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(page==='profile')return go('today');
     if(Object.hasOwn(parentPage.current,page))return go(parentPage.current[page]);
     if(page==='reminders')return go('profile');
+    if(page==='notifications')return go('today');
     if(['activity','protection','storage'].includes(page))return go('you');
     if(page==='settings'||page==='staff')return chooseTab('you');
     if(['safeguarding','technical','reviewer'].includes(page))return staffBack.current?staffBack.current():go('staff');
@@ -810,7 +813,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   function content(){
     switch(page){
       case 'today':return <Today {...profile} {...sharedToday} partner={canCare} staff={hasStaff&&!disconnected}
-        hasDraft={!!offlineDraft} signedIn={!!a.userId} before={before} lockedCount={locked}
+        hasDraft={!!offlineDraft} signedIn={!!a.userId} notificationEnabled={inbox.enabled} notificationCount={inbox.data.unread} before={before} lockedCount={locked}
         devotional={<TodayCard feed={todayFeed} error={todayError} open={()=>openDevotional()}/>} synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
         promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
           {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
@@ -1028,6 +1031,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             }}
           ])}/>
       </>;
+      case 'notifications':return inbox.enabled?<Notifications inbox={inbox} offline={disconnected} go={go}/>:null;
       case 'activity':return <Activity account={a} musicHistory={musicHistory} offline={disconnected}
         onListen={openMusic} onPlan={a.proEnabled?()=>go('plan'):undefined} onToday={()=>go('today')}/>;
       case 'plan':return !a.proEnabled?null:<>
@@ -1084,9 +1088,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             {scene===prefs.scene&&<Feather name="check-circle" color="white" size={22} style={{margin:7}}/>}</Pressable>)}</View>
         <DisplaySettings display={accessDraft} change={setAccessDraft}/>
         <Btn text={a.sync?'Save settings':'Apply for this session'} disabled={busy} press={()=>write(async current=>{
-          const next=await savePreferences(prefs,journeyApi);
+          const data=journeyApi&&process.env.EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2==='true'?
+            Object.fromEntries(Object.entries(prefs).filter(([key,value])=>value!==profile[key])):prefs;
+          const next=await savePreferences(data,journeyApi);
           if(!current())return;
-          setProfile(next);changeDisplay(accessDraft);go('today');
+          setProfile({...profile,...next});changeDisplay(accessDraft);go('today');
         })}/>
         <Text accessibilityRole="header" style={s.section}>Support and privacy</Text>
         {canCare?<><Btn text={a.adFree?'Prayer partner and Ghost Mode':'Prayer partners'} light press={()=>go('partners')}/>

@@ -1,8 +1,9 @@
 'use client'
 import {useCallback,useEffect,useState} from 'react'
 import type {StaffContext} from '../../components/StaffAccess'
+import {countryName} from '../../../modules/journey/index.mjs'
 import {accessError} from './model'
-type Member={id:string;name:string;email:string|null;verified:boolean;banned:boolean;locked:boolean;selfPaused:boolean;protected:boolean}
+type Member={id:string;name:string;nameSource?:'profile';country?:string|null;email:string|null;verified:boolean;banned:boolean;locked:boolean;selfPaused:boolean;protected:boolean}
 type Page={total:number;offset:number;users:Member[]}
 export function Members({request}:{request:StaffContext['request']}){
  const [data,setData]=useState<Page>(),[q,setQ]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0)
@@ -26,7 +27,7 @@ export function Members({request}:{request:StaffContext['request']}){
   {error&&<p role="alert" className="text-red-700">{error}</p>}
   {busy&&<p role="status">Checking member directory…</p>}
   {data&&!busy&&!data.users.length&&<p role="status">No matching members.</p>}
-  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Member</th><th>Status</th><th>Access</th></tr></thead><tbody>{data?.users.map(row=><tr key={row.id} className="border-t"><td className="p-2"><b>{row.name}</b><p className="text-xs text-slate-600">{row.email||'No email'} · {row.verified?'Verified':'Unverified'}</p></td><td>{row.banned?'Suspended':row.locked?'Locked':row.selfPaused?'Self-paused':'Active'}</td><td>{row.protected?<span>Protected admin</span>:<button className="text-[#343DD2] underline" disabled={busy} onClick={()=>void change(row)}>{row.banned?'Restore':'Suspend'}</button>}</td></tr>)}</tbody></table></div>
+  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Member</th>{data?.users.some(row=>row.country!==undefined)&&<th>Country</th>}<th>Status</th><th>Access</th></tr></thead><tbody>{data?.users.map(row=><tr key={row.id} className="border-t"><td className="p-2"><b>{row.name}</b>{row.nameSource==='profile'&&<p className="text-xs text-slate-600">Profile name · Clerk sync pending</p>}<p className="text-xs text-slate-600">{row.email||'No email'} · {row.verified?'Verified':'Unverified'}</p></td>{data?.users.some(row=>row.country!==undefined)&&<td>{countryName(row.country)||'Not specified'}</td>}<td>{row.banned?'Suspended':row.locked?'Locked':row.selfPaused?'Self-paused':'Active'}</td><td>{row.protected?<span>Protected admin</span>:<button className="text-[#343DD2] underline" disabled={busy} onClick={()=>void change(row)}>{row.banned?'Restore':'Suspend'}</button>}</td></tr>)}</tbody></table></div>
   {data&&<div className="flex justify-between items-center text-sm"><button disabled={busy||offset===0} onClick={()=>setOffset(Math.max(0,offset-25))} className="underline disabled:opacity-40">Previous</button><span>{data.total===1?'1 member':data.total+' members'}</span><button disabled={busy||offset+25>=data.total} onClick={()=>setOffset(offset+25)} className="underline disabled:opacity-40">Next</button></div>}
  </section>
 }

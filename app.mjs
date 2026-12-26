@@ -1,3 +1,4 @@
+import {countries} from './modules/journey/index.mjs';
 import { apiCredentials, getMedia } from './web/shared/request.mjs';
 import { recap as historyPeriod, toggleFeeling, feelingNames, snapshot, saveEntry, savePreferences, clearEntries } from './modules/journey/index.mjs';
 import { mountListening } from './web/listen/index.mjs';
@@ -611,6 +612,7 @@ function preferenceDraft(){
   return {name:app.querySelector('#name').value.trim(),translation:app.querySelector('#preferred-translation').value,
     goal:Number(app.querySelector('#goal').value),showScore:app.querySelector('#score').checked,
     ...(account.sync?{personalise:app.querySelector('#personalise').checked}:{}),
+    ...(account.sync&&account.profileCountry&&app.querySelector('#country')?{country:app.querySelector('#country').value||null}:{}),
     scene:app.querySelector('.scene[aria-pressed=true]').dataset.value};
 }
 function preferencesChanged(){
@@ -645,6 +647,7 @@ function you(){
     ${button('consent','Data &amp; AI settings'+icon('next'),'line')}</div>`:''}
   ${account.selfPaused?button('resumeAccount','Resume account'):''}
   </section><section class="fields browser-panel"><h2>Settings</h2><label>Your first name<input id="name" maxlength="80" value="${esc(profile.name)}" autocomplete="given-name"></label>
+  ${account.sync&&account.profileCountry?'<label>Country (optional)<select id="country"><option value="">Not specified</option>'+Object.entries(countries).map(([code,label])=>'<option value="'+code+'"'+(profile.country===code?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':''}
   <label>Weekly goal<select id="goal">${[1,2,3,4,5,6,7].map(i=>`<option value="${i}" ${profile.goal===i?'selected':''}>${i} day${i>1?'s':''}</option>`).join('')}</select></label>
   <label class="between">Show weekly score<input type="checkbox" id="score" ${profile.showScore?'checked':''}></label>
   ${account.sync?`<label class="between">Personalise feeling suggestions<input id="personalise" type="checkbox" ${profile.personalise?'checked':''}></label>
@@ -719,7 +722,8 @@ async function syncAccess(back){
 async function prefs(){
   const data=preferenceDraft(),access=displayDraft();
   const owner=account;
-  const updated=await savePreferences(data,owner.sync?api:undefined);
+  const patch=owner.sync&&owner.profileNameSync?Object.fromEntries(Object.entries(data).filter(([key,val])=>profile[key]!==val)):data;
+  const updated=await savePreferences(patch,owner.sync?api:undefined);
   if(owner!==account)return;
   profile={...profile,...updated};display=access;applyDisplay(display);
   let local=true;

@@ -235,4 +235,24 @@ BEGIN
 END; $$;
 REVOKE ALL ON FUNCTION public.promises_erase_request(text),public.promises_erase_confirm(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.promises_erase_request(text),public.promises_erase_confirm(text) TO promises_runtime;
+-- Staff member directory may retrieve exactly the display names missing from
+-- its verified Clerk page. The service has already enforced fresh MFA and
+-- recorded members.read. No account settings, journal, or demographic data.
+CREATE OR REPLACE FUNCTION public.promises_staff_profile_names(requested jsonb)
+RETURNS TABLE(owner_id text,first_name text) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF current_setting('app.ops_role',true) IS DISTINCT FROM 'admin'
+     OR nullif(current_setting('app.user_id',true),'') IS NULL
+     OR jsonb_typeof(requested) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(requested)>25
+  THEN RETURN; END IF;
+  RETURN QUERY SELECT p.owner_id,btrim(p.profile->>'name')
+    FROM public.promises_profiles p
+    WHERE p.owner_id IN(SELECT jsonb_array_elements_text(requested))
+      AND jsonb_typeof(p.profile->'name')='string'
+      AND char_length(btrim(p.profile->>'name')) BETWEEN 1 AND 80
+      AND p.profile->>'name' !~ '[[:cntrl:]]';
+END; $$;
+REVOKE ALL ON FUNCTION public.promises_staff_profile_names(jsonb) FROM PUBLIC,promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_staff_profile_names(jsonb) TO promises_runtime;
 COMMIT;

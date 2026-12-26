@@ -21,7 +21,7 @@
       "destination": "/Console.html"
     },
     {
-      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews|today|todayEditorial|staffMfa|staffMembers)",
+      "source": "/api/:action(config|me|entries|live|media|billing|stripeWebhook|paystackWebhook|partners|account|operations|cockpit|ministry|reviews|today|todayEditorial|staffMfa|staffMembers|notifications)",
       "destination": "/api?__action=:action"
     },
     {
@@ -97,6 +97,10 @@
     {
       "source": "/j/:code([a-zA-Z0-9]{6})",
       "destination": "/Invite.html"
+    },
+    {
+      "source": "/v1/notifications",
+      "destination": "/api?__action=notifications"
     },
     {
       "source": "/v1/config",

@@ -14,6 +14,7 @@ const quick=['worried','sad','tired','peaceful','grateful'];
 const promise=moods.find(item=>item.ref==='Psalm 56:3');
 const barColors=[white,'#D7DDFF','#B5C2FF'];
 const pressed=({pressed})=>pressed&&s.pressed;
+const elevated=process.env.EXPO_PUBLIC_PROMISES_DASHBOARD_V2==='true';
 
 function Section({title,action,label,press,busy}) {
   return <View style={s.section}>
@@ -43,7 +44,7 @@ function Choices({onQuickCheck,go,busy}) {
 function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact}) {
   const foreground=compact?link:white;
   const displayed=selected||promise;
-  return <View style={[s.promise,compact&&s.compactPromise]}>
+  return <View style={[s.promise,compact&&s.compactPromise,elevated&&s.noVerticalMargin]}>
     <View style={s.row}>
       <Glyph name="BookOpen" size={19} color={foreground}/>
       <Text style={[s.small,compact?s.blue:s.white,s.grow]}>Your personal promise</Text>
@@ -128,7 +129,7 @@ function RecapCard({entries,today,go,busy,first}) {
     setIndex(next);
     pager.current?.scrollTo({x:pageWidth*next,animated:true});
   }
-  return <View style={s.recap}>
+  return <View style={[s.recap,elevated&&s.noVerticalMargin]}>
     <View style={s.recapHeader}>
       <Text style={s.cardTitle} accessibilityRole="header">Your feelings</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Recap period" style={s.segment}>
@@ -170,7 +171,7 @@ function Activities({go,live,onGoLive,busy}) {
       live?'Return to Ignite Live':onGoLive?'Go live':'Join a live session'],
     ['BookHeart','Pray',()=>go('prayer')],
   ];
-  return <View style={s.activities}>
+  return <View style={[s.activities,elevated&&s.noVerticalMargin]}>
     {items.map(([icon,name,press,label])=><Pressable key={icon} disabled={busy}
       onPress={press} accessibilityRole="button" accessibilityLabel={label||name}
       style={p=>[s.activity,compact&&s.column,pressed(p)]}>
@@ -224,7 +225,7 @@ function Shortcuts({go,busy,partner,staff,hasDraft}){
     ['Bell','Reminders','reminders'],
     staff&&['LayoutGrid','Mobile Console','staff']
   ].filter(Boolean);
-  return <View style={s.shortcuts}>
+  return <View style={[s.shortcuts,elevated&&s.noVerticalMargin]}>
     {items.map(([icon,label,route],i)=><Pressable key={route} accessibilityRole="button" accessibilityLabel={label}
       onPress={()=>go(route)} disabled={busy} style={p=>[s.quickRow,i>0&&s.divide,pressed(p)]}>
       <View style={s.quickIcon}><Glyph name={icon} size={19}/></View>
@@ -236,7 +237,7 @@ function Shortcuts({go,busy,partner,staff,hasDraft}){
 
 export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
   onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,
-  synced=true,today=localDay(),reading,devotional}) {
+  synced=true,today=localDay(),reading,devotional,notificationEnabled=false,notificationCount=null}) {
   const {width}=useWindowDimensions();
   const hour=new Date().getHours();
   const greeting=hour<12?'morning':hour<18?'afternoon':'evening';
@@ -247,16 +248,18 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
   const inspect=openEntry||(entry=>open?open(entry.moodId,entry):go('journey'));
   const verse=<DailyPromise selected={selected} compact={showScore} onReadPromise={selected&&saved?()=>inspect(saved):read}
     onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>;
-  return <View style={s.page}>
-    <View style={s.welcome}>
+  return <View style={[s.page,elevated&&s.elevatedPage]}>
+    <View style={[s.welcome,elevated&&s.elevatedWelcome]}>
       <View style={s.grow}>
         <Text style={[s.small,s.soft]}>{dayLabel(today)}</Text>
-        <Text accessibilityRole="header" style={[s.greeting,width<350&&s.narrowGreeting]}>
+        <Text accessibilityRole="header" style={[s.greeting,width<350&&s.narrowGreeting,elevated&&(width<350?s.smallGreeting:s.refinedGreeting)]}>
           {'Good '+greeting+(firstName?', '+firstName:'')}
         </Text>
       </View>
-      {signedIn&&<Pressable accessibilityRole="button" accessibilityLabel="Recent activity" disabled={busy}
-        onPress={()=>go('activity')} style={p=>[s.bell,pressed(p)]}><Glyph name="Bell" size={21} color={ink}/></Pressable>}
+      {signedIn&&<Pressable accessibilityRole="button" accessibilityLabel={notificationEnabled?('Notifications'+(notificationCount===null?'':notificationCount?' · '+notificationCount+' unread':' · No unread')):'Recent activity'} disabled={busy}
+        onPress={()=>go(notificationEnabled?'notifications':'activity')} style={p=>[s.bell,pressed(p)]}><Glyph name="Bell" size={21} color={ink}/>
+        {notificationEnabled&&notificationCount>0&&<View style={s.notificationBadge}><Text style={s.notificationCount}>{notificationCount>99?'99+':notificationCount}</Text></View>}
+      </Pressable>}
       <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={onEditProfile?'Edit profile':'Your account'}
         onPress={onEditProfile||(()=>go('you'))} style={p=>[s.avatar,pressed(p)]}>
         {firstName?<Text style={s.initial}>{Array.from(firstName)[0].toLocaleUpperCase()}</Text>:
@@ -265,8 +268,13 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
       </Pressable>
     </View>
     {devotional}
-    <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
-    <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
+    {elevated?<View style={s.feelingFold}>
+      <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
+      <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
+    </View>:<>
+      <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
+      <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
+    </>}
     {showScore?<RecapCard today={today} entries={entries} go={go} busy={busy} first={first}/>:verse}
     <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
     {showScore&&verse}
@@ -371,6 +379,15 @@ const s=StyleSheet.create({
   welcome:{...row,justifyContent:'space-between',gap:12,marginBottom:14},
   greeting:{...text,fontSize:27,lineHeight:34,letterSpacing:-1.15,marginTop:7},
   narrowGreeting:{fontSize:23,letterSpacing:-.8},
+  // Keep existing cards and order; spacing scales naturally with content.
+  elevatedPage:{gap:24,paddingTop:14,paddingBottom:10},
+  elevatedWelcome:{marginBottom:0},
+  feelingFold:{gap:4,paddingBottom:4},
+  noVerticalMargin:{marginVertical:0},
+  refinedGreeting:{fontSize:27*.85,lineHeight:34*.85,letterSpacing:-.9},
+  smallGreeting:{fontSize:23*.85,lineHeight:34*.85,letterSpacing:-.7},
+  notificationBadge:{position:'absolute',top:1,right:0,minWidth:18,height:18,borderRadius:9,backgroundColor:blue,alignItems:'center',justifyContent:'center',paddingHorizontal:3},
+  notificationCount:{...text,color:white,fontSize:10,lineHeight:14},
   avatar:{alignItems:'center',justifyContent:'center',width:50,minHeight:50,borderRadius:25,backgroundColor:'#E8EBFF'},
   initial:{...serif,color:link,fontSize:21.6,letterSpacing:-.5},
   edit:{position:'absolute',bottom:-1,right:-1,backgroundColor:ink,borderRadius:11,borderWidth:2,borderColor:white,

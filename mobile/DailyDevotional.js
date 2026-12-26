@@ -11,7 +11,7 @@ function Avatar({name,avatar}){const [failed,setFailed]=useState(false);return a
 function Author({card}){return <View style={s.row}><Avatar name={card.contributor} avatar={card.avatar}/><View style={s.flex}><Text style={s.bold}>{card.contributor}</Text><Text style={s.small}>{card.ministry}</Text></View></View>}
 export function TodayCard({feed,open,error}){
   const card=feed?.slots?.find(x=>x.day===feed.today)?.card;
-  return <View style={s.home}>
+  return <View style={[s.home,process.env.EXPO_PUBLIC_PROMISES_DASHBOARD_V2==='true'&&{marginBottom:0}]}>
     <View style={s.row}><Text style={s.heading}>Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={card?'Read Today, '+card.title:'Open Today'} onPress={open} style={s.hero}>
       <View style={s.art}><SvgXml xml={morning} width="100%" height="100%"/></View>

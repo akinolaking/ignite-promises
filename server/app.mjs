@@ -4,6 +4,7 @@ import { liveHandler } from './modules/live/index.mjs';
 import { createMedia } from './modules/media/index.mjs';
 import { createBilling, isolatedTestProject } from './modules/billing/index.mjs';
 import { createPartners } from './modules/partners/index.mjs';
+import { createNotifications } from './modules/notifications/index.mjs';
 import { createToday } from './modules/today/index.mjs';
 import { createOperations } from './modules/operations/index.mjs';
 import { database, configured } from './shared/database.mjs';
@@ -23,7 +24,7 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     if(!await proEnabled())return {userId:principal.userId,access:'included',adFree:true,billingEnabled:false,proEnabled:false};
     return {...await billing.access(principal),proEnabled:true};
   }
-  const journey=createJourney({connect,hasDatabase,authenticate});
+  const journey=createJourney({connect,hasDatabase,authenticate,syncFirstName:env.PROMISES_PROFILE_NAME_SYNC_V2==='true'?identity.syncFirstName:undefined,syncCountry:env.PROMISES_PROFILE_COUNTRY_V2==='true'?identity.syncCountry:undefined});
   const live=liveHandler({connect,env,authenticate:async (req,withBilling)=>{
     const principal=await authenticate(req.headers,withBilling);
     if(requireTerms&&(withBilling || req.body?.action==='create')) await operations.requireConsent(principal.userId);
@@ -48,5 +49,5 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     return run(req,res);
   }]));
   return router([identity.routes,protect(journey.routes),{live},media.routes,protect(billing.routes),
-    partners.routes,operations.routes,today],{env,connect,recordRequest:operations.recordRequest});
+    partners.routes,operations.routes,today,createNotifications({connect,authenticate,enabled:env.PROMISES_NOTIFICATIONS_V2==='true',requireConsent:requireTerms?operations.requireConsent:undefined}).routes],{env,connect,recordRequest:operations.recordRequest});
 }

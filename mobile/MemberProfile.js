@@ -1,15 +1,17 @@
 import {sansFamily} from './typography';
 import React, {useLayoutEffect, useRef, useState} from 'react';
-import {Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+import {Alert, BackHandler, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
   Text, TextInput, useWindowDimensions, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {memberDetails, profileGenders, saveMemberProfile, validAge, validGender} from '../modules/journey/index.mjs';
+import {countries,countryName} from '../modules/journey/index.mjs';
 import {useScreenLock} from './DeviceGate';
 import {Glyph} from './Glyph';
 import {localDay} from './historyCalendar.mjs';
 import {dashboardSummary} from './recap.mjs';
 
 const ink='#11162B', blue='#4148E8', link='#343DD2', soft='#60677D', pale='#F1F3F9', white='#FFFFFF';
+const profileCountry=process.env.EXPO_PUBLIC_PROMISES_PROFILE_COUNTRY_V2==='true';
 const pressed=({pressed})=>pressed && s.pressed;
 
 function Action({children, onPress, disabled=false}) {
@@ -89,6 +91,7 @@ function Overview({openTool,canCare,staff,profile,account,entries=[],edit,onSett
     <View style={s.identity}>
       <Avatar name={name}/>
       <Text style={[s.name,s.center]}>{name||'Your profile'}</Text>
+      {profileCountry&&!!countryName(profile.country)&&<Text style={[s.small,s.center]}>{countryName(profile.country)}</Text>}
       {!!account.email&&<Text style={[s.small,s.center]}>{account.email}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={edit}
         style={state=>[s.row,s.editButton,pressed(state)]}>
@@ -124,10 +127,36 @@ function fields(profile) {
   return {
     name:profile.name||'',
     age:validAge(profile.age)?String(profile.age):'',
-    gender:validGender(profile.gender)?profile.gender:'undisclosed'
+    gender:validGender(profile.gender)?profile.gender:'undisclosed',
+    ...(profileCountry?{country:profile.country??null}:{})
   };
 }
 
+function CountryPicker({value,update,disabled,failure}) {
+  const [open,setOpen]=useState(false),[query,setQuery]=useState('');
+  const select=code=>{update('country',code);setOpen(false);setQuery('');};
+  const rows=Object.entries(countries).filter(([code,label])=>(label+' '+code).toLowerCase().includes(query.trim().toLowerCase()));
+  return <View>
+    <Text style={s.label}>Country (optional)</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Country (optional)"
+      style={[s.field,failure?.field==='country'&&s.invalid]} disabled={disabled} onPress={()=>setOpen(true)}>
+      <Text style={[s.choice,s.flex]}>{countryName(value)||'Choose a country'}</Text>
+      <Glyph name="ChevronRight" size={19} color={soft}/>
+    </Pressable>
+    <Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}>
+      <SafeAreaView style={[s.page,{paddingHorizontal:22}]}>
+        <Bar back={()=>setOpen(false)} title="Country"/>
+        <TextInput autoFocus accessibilityLabel="Search countries" placeholder="Search countries" value={query} onChangeText={setQuery} style={[s.input,{flex:0,minHeight:50,borderBottomWidth:1,borderColor:pale}]}/>
+        <Pressable onPress={()=>select(null)} accessibilityRole="button" style={[s.row,s.destination]}><Text style={[s.choice,s.link]}>Prefer not to say / clear</Text></Pressable>
+        <FlatList data={rows} keyExtractor={item=>item[0]} keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={<Text style={s.small}>No matching countries.</Text>}
+          renderItem={({item:[code,label]})=><Pressable onPress={()=>select(code)} accessibilityRole="radio" accessibilityState={{checked:value===code}} style={[s.row,s.destination,s.divider]}>
+            <Text style={[s.choice,s.flex]}>{label}</Text>{value===code&&<Glyph name="Check" size={20} color={link}/>}
+          </Pressable>}/>
+      </SafeAreaView>
+    </Modal>
+  </View>;
+}
 function ProfileFields({value,update,disabled,failure,showAge=true}) {
   function field(key,label){
     const isName=key==='name';
@@ -146,6 +175,7 @@ function ProfileFields({value,update,disabled,failure,showAge=true}) {
   return <>
     {field('name','First name')}
     {showAge&&field('age','Age')}
+    {profileCountry&&<CountryPicker value={value.country} update={update} disabled={disabled} failure={failure}/>}
     <View accessibilityRole="radiogroup" accessibilityLabel="Gender" style={s.choices}>
       <Text style={s.label}>Gender</Text>
       {Object.entries(profileGenders).map(([key,text])=>{

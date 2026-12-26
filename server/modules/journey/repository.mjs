@@ -19,6 +19,11 @@ export function journeyRepository(connect) {
         lockedCount: count?.total || 0
       };
     },
+    async identityProfile(userId) {
+      const sql=await connect({userId});
+      const [row]=await sql`SELECT profile FROM promises_profiles WHERE owner_id=${userId}`;
+      return row?.profile||{};
+    },
     async update(userId, profile) {
       const sql = await connect({ userId });
       const [row] = await sql`
