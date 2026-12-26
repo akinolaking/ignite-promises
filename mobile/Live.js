@@ -4,7 +4,7 @@ import { Alert, AppState, Linking, Modal, Pressable, ScrollView, Share, StyleShe
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, SvgXml } from 'react-native-svg';
 import Icon from './ScreenIcon';
-import { toQR } from '../modules/live/index.mjs';
+import { toQR,nativeRelayTarget,relayMount } from '../modules/live/index.mjs';
 import { randomUUID } from 'expo-crypto';
 import { moods } from '../modules/recommendations/index.mjs';
 import { stopRoomMusic } from './RoomMusic';
@@ -216,7 +216,7 @@ function Listening({room,base,quality,browser,openAudio,busy,leave,onCare,onChec
   const [reading,setReading]=useState(false);
   const [output,setOutput]=useState(false);
   const verse=room.passage??moods.find(m=>m.id===room.moodId);
-  const playback=room.admitted&&room.playback?.startsWith('https://media.mypromises.xyz/v1/')?room.playback:null;
+  const playback=room.admitted&&relayMount(room.playback,room.code,'listen',nativeRelayTarget(base,process.env.EXPO_PUBLIC_BUILD_CHANNEL))?room.playback:null;
   const publicInvite=room.admitted&&!room.restricted&&sessionInvite(base,room.code);
   const host=room.hostLabel?.trim();
   const read=()=>setReading(true);

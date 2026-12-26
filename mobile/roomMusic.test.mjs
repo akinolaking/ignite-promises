@@ -192,7 +192,7 @@ test('stopping while the file is being written disposes the late player without 
 
 test('real local relay accepts signed PCM, encodes MP3 and delivers audible samples to a ticketed listener',
   {timeout:15000,skip:spawnSync('ffmpeg',['-version']).status!==0?'ffmpeg unavailable':false},async t=>{
-  const server=createRelayServer({key:secret,environment:'test',phoneEnabled:true,fetcher:async(_,request)=>{
+  const server=createRelayServer({key:secret,environment:'production',phoneEnabled:true,fetcher:async(_,request)=>{
     const {code,stream,token}=JSON.parse(request.body);
     assert.ok(grants.probe(code,stream,token));
     return Response.json({active:true,revoked:[]});

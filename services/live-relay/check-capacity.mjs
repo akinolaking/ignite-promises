@@ -14,14 +14,14 @@ const n=300, code='ABC999', key=randomBytes(32).toString('hex'),stream=randomUUI
 let probes=0;
 const relay=createRelayServer({key,environment:'test',capacity:n,phoneEnabled:phone,fetcher:async(_,options)=>{
   const payload=JSON.parse(options.body);
-  assert.equal(verify(key,'probe',code,stream,payload.token),'-');
+  assert.equal(verify(key,'probe',code,stream,payload.token,Date.now(),'test'),'-');
   probes++;
   return Response.json({active:true,revoked:[]});
 }});
 relay.listen(0,'127.0.0.1');
 await once(relay,'listening');
 const mount='http://127.0.0.1:'+relay.address().port+'/v1/'+code+'/'+stream+'.mp3';
-const credential=purpose=>'Basic '+Buffer.from('source:'+grant(key,purpose,code,stream)).toString('base64');
+const credential=purpose=>'Basic '+Buffer.from('source:'+grant(key,purpose,code,stream,'-',Date.now(),'test')).toString('base64');
 const source=phone ? new WebSocket(mount.replace(/^http:/,'ws:').replace(/\.mp3$/,'.pcm'),{
   headers:{Authorization:credential('phone')},
 }) : request(mount,{method:'PUT',agent:false,headers:{
@@ -58,7 +58,7 @@ async function readySource(){
 }
 async function waitForAudio(){
   // The admission probe can finish before the encoder has emitted any MP3.
-  const url=mount+'?ticket='+grant(key,'listen',code,stream,randomUUID());
+  const url=mount+'?ticket='+grant(key,'listen',code,stream,randomUUID(),Date.now(),'test');
   for(let attempt=0;attempt<40;attempt++){
     if(await new Promise((resolve,reject)=>{
       const req=get(url,{agent:false,signal:AbortSignal.timeout(2000)},res=>{
@@ -74,7 +74,7 @@ async function waitForAudio(){
 function listen(overflow=false){
   const start=performance.now();
   return new Promise((resolve,reject)=>{
-    const url=mount+'?ticket='+grant(key,'listen',code,stream,randomUUID());
+    const url=mount+'?ticket='+grant(key,'listen',code,stream,randomUUID(),Date.now(),'test');
     const req=get(url,{agent:false,signal:AbortSignal.timeout(18000)},res=>{
       if(overflow){res.resume();resolve(res.statusCode);return;}
       if(res.statusCode!==200){reject(Error('Unexpected status '+res.statusCode));return;}

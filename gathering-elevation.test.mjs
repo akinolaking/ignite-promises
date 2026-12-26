@@ -5,7 +5,8 @@ import {once} from 'node:events';
 import {setTimeout as wait} from 'node:timers/promises';
 import {WebSocket} from 'ws';
 import {createRelayServer} from './services/live-relay/server.mjs';
-import {grant,verify} from './server/modules/live/relay.mjs';
+import {createRelay,grant,verify} from './server/modules/live/relay.mjs';
+import {browserRelayTarget,nativeRelayTarget,relayMount} from './modules/live/index.mjs';
 import {phoneGrant,phonePublisher} from './mobile/phonePcm.mjs';
 import {gatheringEditions,gatheringPassage,gatheringPassageId,gatheringPassageSearch} from './modules/scripture/gathering.mjs';
 import {liveHandler} from './server/modules/live/index.mjs';
@@ -114,7 +115,7 @@ test('new native mixer sends PCM through the real publisher, signed local relay 
   const relay=createRelayServer({key,environment:'test',phoneEnabled:true,phoneCapacity:1,fetcher:async(url,options)=>{
     const body=JSON.parse(options.body);
     assert.equal(body.action,'relayProbe');
-    assert.equal(verify(key,'probe',code,stream,body.token),'-');
+    assert.equal(verify(key,'probe',code,stream,body.token,Date.now(),'test'),'-');
     assert.equal(url,'https://ignite-promises-testing.vercel.app/v1/live');
     probeCount++;
     return Response.json({active,revoked:[]});
@@ -122,7 +123,10 @@ test('new native mixer sends PCM through the real publisher, signed local relay 
   relay.listen(0,'127.0.0.1');await once(relay,'listening');
   t.after(()=>{relay.shutdown();relay.close();relay.closeAllConnections();});
   const origin='127.0.0.1:'+relay.address().port+'/v1/'+code+'/'+stream;
-  const access=phoneGrant({code,url:'wss://media.mypromises.xyz/v1/'+code+'/'+stream+'.pcm',password:grant(key,'phone',code,stream)},code);
+  const rejected=new WebSocket('ws://'+origin+'.pcm',{headers:{Authorization:'Basic '+Buffer.from('source:'+grant(key,'phone',code,stream)).toString('base64')}});
+  rejected.on('error',()=>{});
+  const [,denied]=await once(rejected,'unexpected-response');assert.equal(denied.statusCode,403);denied.resume();
+  const access=phoneGrant({code,url:'wss://media-testing.mypromises.xyz/v1/'+code+'/'+stream+'.pcm',password:grant(key,'phone',code,stream,'-',Date.now(),'test')},code,'test');
   // Route the client's normal WSS constructor to the test-only loopback
   // listener. The actual frame window, signed credentials and MP3 path run.
   let ready=false,heard=false,closed=false,announcements=0;
@@ -138,7 +142,7 @@ test('new native mixer sends PCM through the real publisher, signed local relay 
   assert.equal(heard,true);assert.equal(announcements,1);
   // Listener tickets and host keys are temporary fixtures used only locally.
   assert.equal((await fetch('http://'+origin+'.mp3?ticket=bad')).status,403);
-  const playback=await fetch('http://'+origin+'.mp3?ticket='+grant(key,'listen',code,stream,visitor));
+  const playback=await fetch('http://'+origin+'.mp3?ticket='+grant(key,'listen',code,stream,visitor,Date.now(),'test'));
   assert.equal(playback.status,200);assert.equal(playback.headers.get('content-type'),'audio/mpeg');
   const reader=playback.body.getReader();
   for(let n=0;n<4;n++){sendFrame();await wait(100);}
@@ -148,6 +152,66 @@ test('new native mixer sends PCM through the real publisher, signed local relay 
   // Revocation is observed by the unchanged relay lease probe.
   for(let n=0;n<65&&!closed;n++){sendFrame();await wait(100);}
   assert.equal(closed,true);assert.ok(probeCount>=2);
-  assert.equal((await fetch('http://'+origin+'.mp3?ticket='+grant(key,'listen',code,stream,randomUUID()))).status,404);
+  assert.equal((await fetch('http://'+origin+'.mp3?ticket='+grant(key,'listen',code,stream,randomUUID(),Date.now(),'test'))).status,404);
   await reader.cancel().catch(()=>{});
+});
+
+test('isolated test grants require exact project, deployment and database; origin and MAC cannot cross environments',()=>{
+  const key=randomBytes(32).toString('hex'),code='STG123',stream=randomUUID(),visitor=randomUUID();
+  const plain={LIVE_RELAY_KEY:key,LIVE_PHONE_RELAY_ENABLED:'true'};
+  const prod=createRelay(plain);
+  assert.equal(new URL(prod.publisher(code,stream).url).hostname,'media.mypromises.xyz');
+  const old=prod.phonePublisher(code,stream);
+  assert.equal(phoneGrant(old,code).stream,stream);
+  const testEnv={...plain,LIVE_RELAY_ENV:'test',VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',
+    VERCEL_PROJECT_PRODUCTION_URL:'ignite-promises-testing.vercel.app',NEON_PROJECT_ID:'rough-queen-87958143',CLERK_PUBLISHABLE_KEY:'pk_test_fixture',CLERK_SECRET_KEY:'sk_test_fixture'};
+  for(const bad of [{...plain,LIVE_RELAY_ENV:'test'},{...testEnv,VERCEL_ENV:'preview'},{...testEnv,VERCEL_PROJECT_ID:'other'},
+    {...testEnv,VERCEL_PROJECT_PRODUCTION_URL:'other.invalid'},{...testEnv,NEON_PROJECT_ID:'production'},
+    {...testEnv,CLERK_PUBLISHABLE_KEY:'pk_live_fixture'},{...testEnv,CLERK_SECRET_KEY:'sk_live_fixture'},{...testEnv,LIVE_RELAY_ENV:'production'},{...testEnv,LIVE_RELAY_ENV:undefined},
+    {...plain,LIVE_RELAY_ENV:'https://arbitrary.invalid'}]){
+    assert.equal(createRelay(bad),null);
+  }
+  const isolated=createRelay(testEnv),phone=isolated.phonePublisher(code,stream);
+  assert.equal(new URL(phone.url).hostname,'media-testing.mypromises.xyz');
+  assert.equal(phoneGrant(phone,code,'test').stream,stream);
+  assert.throws(()=>phoneGrant(phone,code),/Invalid/);assert.throws(()=>phoneGrant(old,code,'test'),/Invalid/);
+  assert.equal(verify(key,'phone',code,stream,old.password,Date.now(),'test'),null);
+  assert.equal(verify(key,'phone',code,stream,phone.password),null);
+  assert.equal(verify(key,'phone',code,stream,phone.password,Date.now(),'test'),'-');
+  for(const [target,service] of [['production',prod],['test',isolated]]){
+    const other=target==='production'?'test':'production',publish=service.publisher(code,stream).url,play=service.listener(code,stream,visitor);
+    assert.equal(relayMount(publish,code,'publish',target),stream);
+    assert.equal(relayMount(play,code,'listen',target),stream);
+    assert.equal(relayMount(publish,code,'publish',other),null);
+    assert.equal(relayMount(play,code,'listen',other),null);
+    assert.equal(relayMount(play+'&redirect=evil',code,'listen',target),null);
+    assert.equal(relayMount(publish+'\n',code,'publish',target),null);
+    assert.equal(relayMount(publish.replace('/v1/'+code+'/','/v1/WRONG1/'),code,'publish',target),null);
+  }
+  assert.equal(browserRelayTarget('ignite-promises-testing.vercel.app'),'test');
+  assert.equal(browserRelayTarget('ignite-promises-testing.vercel.app.evil.invalid'),'production');
+  assert.equal(nativeRelayTarget('https://ignite-promises-testing.vercel.app','testing'),'test');
+  assert.equal(nativeRelayTarget('https://ignite-promises-testing.vercel.app','production'),null);
+  assert.equal(nativeRelayTarget('https://api.mypromises.xyz','testing'),null);
+  assert.equal(nativeRelayTarget('https://api.mypromises.xyz','production'),'production');
+  assert.equal(nativeRelayTarget('https://other.invalid','production'),null);
+});
+
+test('the deployment CSP has exactly one environment-specific media origin and retains the global non-media security headers',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const conf=JSON.parse(await readFile(new URL('./vercel.json',import.meta.url),'utf8'));
+  const rules=conf.headers.filter(row=>row.headers.some(h=>h.key==='Content-Security-Policy'));
+  assert.equal(rules.length,2);
+  const accepts=(rule,hostname)=>(rule.has||[]).every(x=>x.type==='host'&&new RegExp(x.value).test(hostname))&&
+    (rule.missing||[]).every(x=>x.type==='host'&&!new RegExp(x.value).test(hostname));
+  for(const [host,allowed,denied] of [['ignite-promises-testing.vercel.app','https://media-testing.mypromises.xyz','https://media.mypromises.xyz'],
+    ['mypromises.xyz','https://media.mypromises.xyz','https://media-testing.mypromises.xyz'],
+    ['ignite-promises-testing.vercel.app.invalid','https://media.mypromises.xyz','https://media-testing.mypromises.xyz']]){
+    const matched=rules.filter(rule=>accepts(rule,host));assert.equal(matched.length,1);
+    const policy=matched[0].headers.find(h=>h.key==='Content-Security-Policy').value;
+    assert.ok(policy.includes(allowed)&&!policy.includes(denied));
+  }
+  const global=conf.headers.find(rule=>rule.source==='/(.*)'&&!rule.has&&!rule.missing);
+  assert.ok(global.headers.some(h=>h.key==='X-Content-Type-Options'));
+  assert.ok(global.headers.some(h=>h.key==='Permissions-Policy'));
 });

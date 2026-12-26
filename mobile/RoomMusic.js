@@ -56,7 +56,7 @@ const time=seconds=>'0:'+String(Math.floor(seconds)).padStart(2,'0');
 // ConsoleDesk supplies host, room and the authenticated account API. Its
 // license checkbox and the dedicated Share action are both required.
 export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=false,
-    stopVersion=0,onStatus,onPlaying,onDenied,onReleased}){
+    stopVersion=0,onStatus,onPlaying,onDenied,onReleased,relayTarget='production'}){
   const music=useInstrumental();
   const owner=useRef({}).current;
   const latest=useRef({});
@@ -81,7 +81,7 @@ export function RoomMusic({onGoLive,host=false,room,api,licensed=false,disabled=
     onPlaying?.(music.playing||music.loading);
   },[music.playing,music.loading,onPlaying]);
   useEffect(()=>()=>onPlaying?.(false),[onPlaying]);
-  const send=()=>deck.publish({owner,api,room,host,licensed,authorised,
+  const send=()=>deck.publish({owner,api,room,host,licensed,authorised,relayTarget,
     onStatus:phase=>latest.current.onStatus?.(phase),
     onDenied:()=>latest.current.onDenied?.(),
     onReleased:response=>latest.current.onReleased?.(response)});

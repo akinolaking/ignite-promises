@@ -1,4 +1,5 @@
 import { worshipAudio, playbackMonitor } from './audio.mjs';
+import {browserRelayTarget,relayMount} from '../../modules/live/index.mjs';
 import { inviteQR } from './qr.mjs';
 import { apiCredentials, apiPath } from '../shared/request.mjs';
 // A Live room receives only a broad theme on a deliberate tap. The participant
@@ -715,7 +716,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   }
   function playRelay(){
     const player=app.querySelector('[data-broadcast-player]');
-    if(!player || !room?.admitted || !room.playback?.startsWith('https://media.mypromises.xyz/v1/'))return;
+    if(!player || !room?.admitted || !relayMount(room.playback,room.code,'listen',browserRelayTarget(window.location.hostname)))return;
     audio.stop();stopPlayer();
     const result=app.querySelector('[data-broadcast-result]');
     relayStats=playbackMonitor(player,room.code,visitor(room.code).token,Date.now());
@@ -745,7 +746,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       if (!panel.isConnected || !host())return;
       room.relayActive=open;
       if(!open){show();return;}
-      if(!data.url?.startsWith('https://media.mypromises.xyz/v1/'))throw Error('Unexpected device');
+      if(!relayMount(data.url,room.code,'publish',browserRelayTarget(window.location.hostname)))throw Error('Unexpected device');
       const stop=panel.querySelector('[data-act=liveRelayStop]')?'':button('liveRelayStop','Stop device relay','secondary');
       result.innerHTML=`<p>Connect within 10 minutes. Keep the password private.</p>
         <label>Stream URL<input readonly value="${esc(data.url)}"></label>

@@ -6,7 +6,7 @@ import {microphonePermission} from './microphonePermission.mjs';
 import { Action,styles } from './LiveControls';
 import { phoneGrant,phonePcm,phonePublisher,sampleRate } from './phonePcm.mjs';
 
-export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,onReleased,onDenied}) {
+export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,onReleased,onDenied,relayTarget='production'}) {
   const active=useRef(null),arming=useRef(null),releasing=useRef(null),mounted=useRef(true),seenCapture=useRef(false);
   const [mode,setMode]=useState('idle'),[message,notify]=useState('');
   const code=room.code;
@@ -68,7 +68,7 @@ export function PhoneBroadcast({api,room,licensed,disabled,stopVersion,onStatus,
       }
       status('starting','Connecting to worship audio…');
       const result=await api('/api/live','POST',{action:'openRelay',code,licensed:true,mode:'phone'},task.abort.signal);
-      const grant=phoneGrant(result,code);task.streamID=grant.stream;
+      const grant=phoneGrant(result,code,relayTarget);task.streamID=grant.stream;
       if(active.current!==task){closeGrant(task);return;}
       task.publisher=phonePublisher(grant,{
         onReady:()=>{void capture(task);},

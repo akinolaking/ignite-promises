@@ -1,16 +1,15 @@
 import { Buffer } from 'buffer';
+import {relayMount} from '../modules/live/index.mjs';
 
 export const sampleRate=48000;
 const frameLimit=24000;
 const inflightLimit=3;
 const queueLimit=48000;
-const channelPath=/^wss:\/\/media\.mypromises\.xyz\/v1\/([A-Z0-9]{6})\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.pcm$/;
-
-export function phoneGrant(value,code) {
-  const match=typeof value?.url==='string'&&channelPath.exec(value.url);
-  if(!match||match[1]!==code||value.code!==code||typeof value.password!=='string'||
+export function phoneGrant(value,code,target='production') {
+  const stream=relayMount(value?.url,code,'phone',target);
+  if(!stream||value.code!==code||typeof value.password!=='string'||
     !/^-\.\d{10}\.[\w-]{43}$/.test(value.password))throw Error('Invalid microphone grant');
-  return {url:value.url,password:value.password,stream:match[2]};
+  return {url:value.url,password:value.password,stream};
 }
 
 // The Expo Audio stream can fall back to another hardware rate on Android.

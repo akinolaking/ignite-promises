@@ -272,10 +272,26 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(), geolocation=(), microphone=(self)"
-        },
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "missing": [{"type": "host", "value": "^ignite-promises-testing\\.vercel\\.app$"}],
+      "headers": [
         {
           "key": "Content-Security-Policy",
           "value": "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; media-src 'self' blob: https://media.mypromises.xyz https://p.scdn.co https://*.scdn.co"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{"type": "host", "value": "^ignite-promises-testing\\.vercel\\.app$"}],
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; media-src 'self' blob: https://media-testing.mypromises.xyz https://p.scdn.co https://*.scdn.co"
         }
       ]
     }

@@ -33,7 +33,7 @@ function Gain({label,value,set}){
   </View>;
 }
 
-export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDenied,onReleased}){
+export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDenied,onReleased,relayTarget='production'}){
   const [state,update]=useState(initial),[tracks,setTracks]=useState([]),[tab,setTab]=useState('voice');
   const [local,setLocal]=useState(false),[monitor,setMonitor]=useState(false),[duck,setDuck]=useState(true);
   const [voiceGain,setVoiceGain]=useState(1),[musicGain,setMusicGain]=useState(.7),[previewed,setPreviewed]=useState('');
@@ -199,7 +199,7 @@ export function StudioV2({api,room,licensed,disabled,stopVersion,onStatus,onDeni
       if(releasing.current)await releasing.current;
       if(!authorized(task)){finish(task,'Host access or app state changed.');return;}
       task.opening=api('/api/live','POST',{action:'openRelay',code,licensed:true,mode:'phone'}).then(value=>{
-        const grant=phoneGrant(value,code);task.streamID=grant.stream;return grant;
+        const grant=phoneGrant(value,code,relayTarget);task.streamID=grant.stream;return grant;
       });
       const grant=await task.opening;
       if(!authorized(task)){finish(task,'Host access or app state changed.');return;}
