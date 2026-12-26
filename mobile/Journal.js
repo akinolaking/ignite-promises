@@ -297,9 +297,10 @@ export async function exportJournal(api,current) {
 
 // The app owns the account, visible history and cursor. This view stores only
 // selection/filter metadata with the mounted account, never copies of entries.
-export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,lockedCount,before,busy,load,open,check,onListen,musicHistory=[]}) {
+export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,lockedCount,before,busy,load,open,check,onListen,musicHistory=[],refined=false,secondary=null}) {
   const {width,fontScale}=useWindowDimensions();
   const compact=width/fontScale<335;
+  const recent=useMemo(()=>entries.filter(e=>!!e.reflection).slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,2),[entries]);
   const [view,setView]=useState(filters.current);
   const [limit,setLimit]=useState(30);
   useEffect(()=>setView(filters.current),[filters,pro]);
@@ -328,6 +329,7 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
     <View style={s.toolIcon}><Feather name={icon} size={22} color={blue}/></View>
     <Text style={[s.small,s.center]}>{title}</Text>
   </Pressable>;
+  const calendar=<Calendar today={day} entries={entries} view={view} update={update} pro={pro} before={before} busy={busy} load={load} open={open}/>;
   const back=()=>update({pane:'days',search:'',year:''});
   useEffect(()=>{
     if(!backRef)return;
@@ -343,7 +345,7 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
         <Feather name="arrow-left" color={blue} size={22}/>
       </Pressable>}
       <Text accessibilityRole="header" style={[s.grow,s.center,s.label]}>
-        {detail?(pane==='journal'?'My journal':['music','scripture'].includes(pane)?'History':pane==='recap'?(period==='week'?'My week':'Your reflection recap'):'Search Journey'):'Journey'}
+        {detail?(pane==='journal'?'My journal':['music','scripture'].includes(pane)?'History':pane==='recap'?(period==='week'?'My week':'Your reflection recap'):'Search Journey'):refined?'My check-ins':'Journey'}
       </Text>
       {pro&&entries.length>0&&pane!=='search'&&<Pressable style={s.nav} accessibilityRole="button" accessibilityLabel="Search Journey"
         onPress={()=>update({pane:'search'})}><Feather name="search" color={blue} size={22}/></Pressable>}
@@ -355,13 +357,20 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
         onPress={()=>update({pane:key})}><Text style={[s.actionText,pane===key&&s.blue]}>{titleCase(key)}</Text></Pressable>)}
     </View>}
     {!detail&&<>
-      <Calendar today={day} entries={entries} view={view} update={update} pro={pro} before={before} busy={busy} load={load} open={open}/>
+      {refined?<View style={s.calendarCard}>{calendar}</View>:calendar}
       {pro&&view.scale==='month'&&<Pressable accessibilityRole="button" style={s.softButton} disabled={busy}
         onPress={()=>update({pane:'recap',period:'week'})}>
         <Text style={s.link}>Review the last 7 days</Text>
       </Pressable>}
+      {refined&&<View style={s.recent}>
+        <View style={[s.row,compact&&{flexWrap:'wrap',gap:6}]}><Text accessibilityRole="header" style={[s.heading,s.grow]}>Recent reflections</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open full journal" style={s.recentAction} onPress={()=>update({pane:'journal'})} disabled={busy}><Text style={s.link}>View journal</Text></Pressable></View>
+        {recent.length?recent.map(item=><Pressable key={item.day} accessibilityRole="button" accessibilityLabel={'Open reflection, '+dayLabel(item.day)} onPress={()=>open(item.moodId,item)} disabled={busy} style={s.recentEntry}>
+          <MoodPair ids={moodIds(item)} size={35}/><View style={s.grow}><Text style={s.label}>{dayLabel(item.day)}</Text><Text style={s.note} numberOfLines={2}>{item.reflection}</Text></View><Feather name="chevron-right" size={18} color={blue}/>
+        </Pressable>):<View style={s.recentEmpty}><Text style={s.label}>No reflections yet</Text><Text style={s.note}>Write a few words during your next check-in.</Text></View>}
+      </View>}
       <View style={s.tools}>
-        {category('Journal','edit-3',()=>update({pane:'journal'}))}
+        {!refined&&category('Journal','edit-3',()=>update({pane:'journal'}))}
         {category('Scripture','book-open',()=>update({pane:'scripture'}))}
         {onListen&&category('Music','headphones',()=>update({pane:'music'}))}
         {pro&&category('Recap','bar-chart-2',()=>update({pane:'recap'}))}
@@ -369,6 +378,7 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
       <Pressable accessibilityRole="button" style={s.primary} onPress={check} disabled={busy}>
         <Text style={[s.actionText,s.light]}>Check in</Text>
       </Pressable>
+      {refined&&secondary}
     </>}
     {pane==='music'&&<Music items={musicHistory} day={day} busy={busy} onListen={onListen}/>}
     {!pro&&pane!=='music'&&<Text style={s.note}>Last 30 days · {shortDate(shiftDay(day,-29))} – {shortDate(day)}{lockedCount>0?
@@ -411,6 +421,9 @@ export function Journey({backRef,onBack,confirmation,filters,entries,day,pro,loc
 const regular={fontFamily:sansFamily,fontSize:16,lineHeight:23,color:ink};
 const touch={minHeight:44,alignItems:'center',justifyContent:'center',paddingVertical:7};
 const s=StyleSheet.create({
+  calendarCard:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#E2E6F1',borderRadius:20,padding:12,gap:13},
+  recent:{gap:10,marginTop:8},recentAction:{...touch,paddingHorizontal:6},recentEntry:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:'#F4F6FA',borderRadius:15,padding:13,minHeight:66},
+  recentEmpty:{gap:5,padding:15,borderRadius:15,backgroundColor:'#F4F6FA'},
   total:{textAlign:'right',marginBottom:14},result:{gap:12,borderBottomWidth:1,borderColor:'#E2E4EE',paddingVertical:15},
   marks:{flexDirection:'row',alignItems:'center',gap:10},
   excerpt:{...regular,fontSize:17,lineHeight:28},

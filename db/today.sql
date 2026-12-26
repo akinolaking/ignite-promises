@@ -216,3 +216,25 @@ BEGIN
 END; $$;
 REVOKE ALL ON FUNCTION public.promises_today_revise(uuid,text,text) FROM PUBLIC,promises_runtime;
 GRANT EXECUTE ON FUNCTION public.promises_today_revise(uuid,text,text) TO promises_runtime;
+
+-- Revoke both active contributors and unused invitations atomically. An
+-- unused invitation must not remain claimable after an administrator revokes it.
+CREATE OR REPLACE FUNCTION public.promises_today_revoke(target uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_catalog AS $$
+DECLARE uid text:=nullif(current_setting('app.user_id',true),''); removed integer; changed integer;
+BEGIN
+ IF current_setting('app.today_role',true) IS DISTINCT FROM 'admin' OR uid IS NULL THEN RETURN false; END IF;
+ -- Lock the same access row updated by the claim procedure before locking
+ -- the contributor. This serializes a concurrent claim and cancellation.
+ PERFORM id FROM public.promises_today_access WHERE id=target FOR UPDATE;
+ PERFORM id FROM public.promises_today_contributors WHERE id=target FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ DELETE FROM public.promises_today_access WHERE id=target AND owner_id IS NULL;
+ GET DIAGNOSTICS removed=ROW_COUNT;
+ UPDATE public.promises_today_contributors SET active=false WHERE id=target AND active;
+ GET DIAGNOSTICS changed=ROW_COUNT;
+ IF removed+changed>0 THEN INSERT INTO public.promises_today_audit(actor_id,event,subject) VALUES(uid,'revoke',target); END IF;
+ RETURN true;
+END; $$;
+REVOKE ALL ON FUNCTION public.promises_today_revoke(uuid) FROM PUBLIC,promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_today_revoke(uuid) TO promises_runtime;

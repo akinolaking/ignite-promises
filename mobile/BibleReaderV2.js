@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Appearance,Clipboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,Appearance,Clipboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,Share,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import {sansFamily} from './typography';
@@ -17,6 +17,14 @@ const isDaily=ref=>ref.edition==='WEB'&&ref.book==='PSA'&&ref.chapter===56&&ref.
 function titleOf([b,c]){return books[b]+' '+(c+1);}
 function labelOf([b,c,v]){return titleOf([b,c])+':'+v;}
 function firstVerse(edition,[b,c]){return chapterRows(edition,[b,c]).find(([,text])=>!!text)?.[0]||1;}
+const bookSections=[['old','Old Testament'],['new','New Testament']];
+const normalBook=value=>value.toLowerCase().replace(/[^a-z0-9]/g,'');
+function bookMatches(name,index,term){
+  const q=normalBook(term);
+  if(!q)return true;
+  const aliases=index===21?['Song of Songs','Canticles']:index===18?['Psalm']:[];
+  return [name,bookCodes[index],...aliases].some(value=>normalBook(value).includes(q));
+}
 
 export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,preferredEdition,onPreferredEditionChange,api,offline=false}){
   const requested=useRef(typeof initial==='object'?parseOnlineReference(initial?.reference):null).current;
@@ -26,6 +34,13 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
   const requestedEnd=Number(requested?.id.match(/-(\d+)$/)?.[1]||startPos[2]);
   const [data,setData]=useState(null),[failure,setFailure]=useState(''),[saving,setSaving]=useState(false),[unsaved,setUnsaved]=useState(false);
   const [large,size]=useState(!!display?.large),[activeEdition,setActiveEdition]=useState(fixedEdition),[page,setPage]=useState(startPage),[pos,move]=useState(startPos);
+  const [bookQuery,setBookQuery]=useState(''),[testament,setTestament]=useState('all');
+  const {width,fontScale}=useWindowDimensions();
+  const browseWidth=Math.max(160,Math.min(width||390,660)-36),scale=Math.max(1,fontScale||1);
+  const bookColumns=browseWidth>=330&&scale<=1.25&&!large?2:1;
+  const bookWidth=Math.floor((browseWidth-(bookColumns-1)*8)/bookColumns);
+  const chapterColumns=Math.max(2,Math.min(8,Math.floor((browseWidth+8)/(Math.max(46,44*scale,large?56:44)+8))));
+  const chapterWidth=Math.floor((browseWidth-(chapterColumns-1)*8)/chapterColumns);
   const [query,input]=useState(''),[hits,results]=useState(null),[selected,setSelected]=useState(emptySelection),[panel,setPanel]=useState('');
   const [onlineAvailable,setOnlineAvailable]=useState(null),[onlineMode,setOnlineMode]=useState(false),[onlineContent,setOnlineContent]=useState(null),[onlineBusy,setOnlineBusy]=useState(false),[onlineProblem,setOnlineProblem]=useState('');
   const onlineTask=useRef(null),onlineInitialized=useRef(false),sessionOffline=useRef(!!fixedEdition||['saved','recent','editions','legal'].includes(startPage)),initialPassage=useRef(requested?.id||null),legalOrigin=useRef('editions'),onlineApi=useRef(api);onlineApi.current=api;
@@ -169,6 +184,10 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
   library=library.filter(m=>(filter==='all'||(filter==='saved'&&m.saved)||(filter==='notes'&&m.note)||(filter==='marks'&&(m.colour||m.emoji)))&&(!bookFilter||m.ref.book===bookFilter)&&(!colourFilter||m.colour===colourFilter)&&(!emojiFilter||m.emoji===emojiFilter));
   const headerTitle=page==='read'?(onlineMode&&!offline&&onlineContent?.reference||titleOf(pos)):page==='saved'?'My Scripture':page==='recent'?'Reading history':page==='chapters'?books[b]:page==='editions'?'My default Bible':page==='legal'?'Bible translations':'Bible';
   const preview=panel==='share'?shareMessage(selection):'';
+  const shownBooks=books.map((name,index)=>({name,index,section:index<39?'old':'new'})).filter(item=>(testament==='all'||item.section===testament)&&bookMatches(item.name,item.index,bookQuery));
+  const recentReading=!onlineMode&&data?.recent?.find(ref=>referenceArray(ref));
+  const latestChapter=!onlineMode&&data?.recent?.find(ref=>ref.edition===edition&&ref.book===bookCodes[b]&&referenceArray(ref));
+
   return <Modal visible presentationStyle="fullScreen" onRequestClose={back}>
     <SafeAreaView style={[s.safe,{backgroundColor:t.surface}]}>
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
@@ -205,13 +224,51 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
           </>}
           {page==='legal'&&<>{bibleLicenseRows.map((row,i)=>typeof row==='string'?<Text key={i} selectable style={[s.body,{color:t.text}]}>{row}</Text>:<Text key={i} accessibilityRole="header" style={[s.heading,{color:t.text}]}>{row.heading}</Text>)}</>}
           {page==='books'&&<>
-            {!onlineMode&&!!data.recent[0]&&!!referenceArray(data.recent[0])&&btn('Continue at '+referenceText(data.recent[0])+' · '+data.recent[0].edition,()=>read(referenceArray(data.recent[0]),data.recent[0].edition,false))}
-            {books.map((name,i)=><View key={name}>
-              {(i===0||i===39)&&<Text style={[s.heading,{color:t.text}]}>{i===0?'Old Testament':'New Testament'}</Text>}
-              <Pressable accessibilityRole="button" accessibilityLabel={name} style={[s.item,{borderColor:t.line}]} onPress={()=>{move([i,0,firstVerse(edition,[i,0])]);go('chapters');}}><Text style={[s.body,{color:t.text}]}>{name}</Text></Pressable>
-            </View>)}
+            {!!recentReading&&!bookQuery&&<Pressable accessibilityRole="button" accessibilityLabel={'Continue at '+referenceText(recentReading)+' · '+recentReading.edition}
+              onPress={()=>{sessionOffline.current=true;leaveOnline();read(referenceArray(recentReading),recentReading.edition,false);}}
+              style={[s.continueCard,{backgroundColor:t.selected,borderColor:t.line}]}>
+              <View style={s.flex}>
+                <Text style={[s.caption,{color:t.accent,fontWeight:'700'}]}>Continue reading</Text>
+                <Text style={[s.heading,{marginTop:2,color:t.text}]}>{referenceText(recentReading)}</Text>
+                {note(editions[recentReading.edition].name+' · '+recentReading.edition)}
+              </View><Text accessible={false} style={[s.chevron,{color:t.accent}]}>›</Text>
+            </Pressable>}
+            <Text accessibilityRole="header" style={[s.heading,{color:t.text}]}>Browse by book</Text>
+            <TextInput accessibilityLabel="Find a Bible book" placeholder="Find a book" placeholderTextColor={t.muted}
+              autoCorrect={false} autoCapitalize="none" returnKeyType="search" value={bookQuery} onChangeText={setBookQuery}
+              maxLength={40} clearButtonMode="while-editing" style={[s.input,{borderColor:t.line,color:t.text,backgroundColor:t.panel}]}/>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Filter Bible books" style={s.wrap}>
+              {[['all','All books'],...bookSections].map(([id,name])=><Pressable key={id} accessibilityRole="radio" accessibilityLabel={'Filter '+name} accessibilityState={{checked:testament===id}}
+                onPress={()=>setTestament(id)} style={[s.filterChip,{borderColor:testament===id?t.accent:t.line,backgroundColor:testament===id?t.selected:t.surface}]}>
+                <Text style={[s.caption,{color:testament===id?t.accent:t.text,fontWeight:testament===id?'700':'500'}]}>{name}</Text>
+              </Pressable>)}
+            </View>
+            {bookSections.map(([id,label])=>{
+              const group=shownBooks.filter(book=>book.section===id);
+              if(!group.length)return null;
+              return <View key={id} style={s.browseSection}>
+                <View style={s.itemTop}><Text accessibilityRole="header" style={[s.sectionHeading,{color:t.text,flex:1}]}>{label}</Text>{note(group.length+(group.length===1?' book':' books'))}</View>
+                <View style={s.bookGrid}>{group.map(({name,index})=><Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
+                  accessibilityHint={chapterCount(edition,index)+' chapters'} onPress={()=>{move([index,0,firstVerse(edition,[index,0])]);go('chapters');}}
+                  style={[s.bookCard,{width:bookWidth,borderColor:t.line,backgroundColor:t.panel}]}>
+                  <View style={s.flex}><Text style={[s.action,large&&{fontSize:18,lineHeight:28},{color:t.text}]}>{name}</Text>
+                    {note(chapterCount(edition,index)+(chapterCount(edition,index)===1?' chapter':' chapters'))}</View>
+                  <Text accessible={false} style={[s.chevron,{color:t.muted}]}>›</Text>
+                </Pressable>)}</View>
+              </View>;
+            })}
+            {!shownBooks.length&&<View style={[s.continueCard,{backgroundColor:t.panel,borderColor:t.line}]}><View style={s.flex}>{note('No books found.')}{btn('Show all books',()=>{setBookQuery('');setTestament('all');})}</View></View>}
           </>}
-          {page==='chapters'&&<><Text style={[s.heading,{color:t.text}]}>{books[b]}</Text><View style={s.wrap}>{Array.from({length:chapterCount(edition,b)},(_,j)=>btn(String(j+1),()=>read([b,j])))}</View></>}
+          {page==='chapters'&&<>
+            <View style={s.itemTop}><Text accessibilityRole="header" style={[s.heading,{color:t.text,flex:1}]}>Choose a chapter</Text>{note(chapterCount(edition,b)+(chapterCount(edition,b)===1?' chapter':' chapters'))}</View>
+            <View style={s.chapterGrid}>{Array.from({length:chapterCount(edition,b)},(_,j)=>{
+              const current=latestChapter?.chapter===j+1;
+              return <Pressable key={j} accessibilityRole="button" accessibilityLabel={String(j+1)} accessibilityHint={'Read '+books[b]+' chapter '+(j+1)}
+                accessibilityState={{selected:!!current}} onPress={()=>read([b,j])} style={[s.chapterCell,{width:chapterWidth,borderColor:current?t.accent:t.line,backgroundColor:current?t.selected:t.panel}]}>
+                <Text style={[s.action,large&&{fontSize:18,lineHeight:28},{color:current?t.accent:t.text}]}>{j+1}</Text>
+              </Pressable>;
+            })}</View>
+          </>}
           {page==='search'&&<>
             <TextInput accessibilityLabel="Search Scripture" style={[s.input,{borderColor:t.line,color:t.text,backgroundColor:t.panel}]} placeholderTextColor={t.muted} placeholder={onlineMode?'Exact reference, e.g. John 3:16':'Word, phrase or John 3:16'} value={query} maxLength={140} autoCorrect={false} returnKeyType="search" onChangeText={q=>{input(q);results(null);}} onSubmitEditing={()=>{if(onlineMode){const parsed=parseOnlineReference(query);if(parsed)openOnline(parsed.id,parsed.position);else setFailure('Enter an exact reference such as John 3:16.');}else results(verseSearch(edition,query));}}/>
             {btn(onlineMode?'Open reference':'Find verses',()=>{if(onlineMode){const parsed=parseOnlineReference(query);if(parsed)openOnline(parsed.id,parsed.position);else setFailure('Enter an exact reference such as John 3:16.');}else results(verseSearch(edition,query));},true)}{onlineMode&&note('Online NKJV supports explicit references only. No free-text search is sent.')}{!onlineMode&&hits&&note(!hits.length?'No matches in '+edition:hits.length>=60?'First 60 matches':hits.length+' found')}
@@ -274,4 +331,10 @@ export function BibleReaderV2({initial,close,userId,display,bookmark,bookmarked,
   </Modal>;
 }
 const body={fontFamily:sansFamily,fontSize:16,lineHeight:24};
-const s=StyleSheet.create({safe:{flex:1,width:'100%',maxWidth:660,alignSelf:'center'},flex:{flex:1},header:{flexDirection:'row',alignItems:'center',gap:10,padding:12,borderBottomWidth:1},title:{...body,fontSize:20,fontWeight:'700',textAlign:'center',flex:1},toolbar:{padding:14,paddingBottom:10,gap:10,borderBottomWidth:1},content:{padding:18,paddingBottom:32,gap:12},body,caption:{...body,fontSize:14,lineHeight:20},note:{...body,fontSize:13,lineHeight:19},action:{...body,fontWeight:'700'},heading:{...body,fontSize:20,lineHeight:28,fontWeight:'700',marginTop:8},chapterTitle:{...body,fontSize:26,lineHeight:36,fontWeight:'700',marginBottom:8},itemTop:{flexDirection:'row',alignItems:'center',gap:8},item:{paddingVertical:14,paddingHorizontal:6,borderBottomWidth:1,gap:5,borderRadius:8},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},button:{minHeight:44,minWidth:44,borderRadius:14,paddingVertical:10,paddingHorizontal:12,justifyContent:'center',alignItems:'center'},input:{...body,minHeight:46,borderWidth:1,borderRadius:14,padding:12},noteInput:{height:85,textAlignVertical:'top'},verse:{flexDirection:'row',alignItems:'flex-start',paddingHorizontal:10,paddingVertical:12,borderRadius:14,gap:10},verseNum:{...body,fontSize:14,fontWeight:'700',minWidth:21,paddingTop:3},verseText:{...body,fontSize:20,lineHeight:32},big:{fontSize:26,lineHeight:40},italic:{fontStyle:'italic'},actions:{borderTopWidth:1,padding:14,gap:10},alert:{padding:12,gap:8}});
+const s=StyleSheet.create({safe:{flex:1,width:'100%',maxWidth:660,alignSelf:'center'},flex:{flex:1},header:{flexDirection:'row',alignItems:'center',gap:10,padding:12,borderBottomWidth:1},title:{...body,fontSize:20,fontWeight:'700',textAlign:'center',flex:1},toolbar:{padding:14,paddingBottom:10,gap:10,borderBottomWidth:1},content:{padding:18,paddingBottom:32,gap:12},body,caption:{...body,fontSize:14,lineHeight:20},note:{...body,fontSize:13,lineHeight:19},action:{...body,fontWeight:'700'},heading:{...body,fontSize:20,lineHeight:28,fontWeight:'700',marginTop:8},chapterTitle:{...body,fontSize:26,lineHeight:36,fontWeight:'700',marginBottom:8},itemTop:{flexDirection:'row',alignItems:'center',gap:8},item:{paddingVertical:14,paddingHorizontal:6,borderBottomWidth:1,gap:5,borderRadius:8},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},button:{minHeight:44,minWidth:44,borderRadius:14,paddingVertical:10,paddingHorizontal:12,justifyContent:'center',alignItems:'center'},input:{...body,minHeight:46,borderWidth:1,borderRadius:14,padding:12},noteInput:{height:85,textAlignVertical:'top'},verse:{flexDirection:'row',alignItems:'flex-start',paddingHorizontal:10,paddingVertical:12,borderRadius:14,gap:10},verseNum:{...body,fontSize:14,fontWeight:'700',minWidth:21,paddingTop:3},verseText:{...body,fontSize:20,lineHeight:32},big:{fontSize:26,lineHeight:40},italic:{fontStyle:'italic'},actions:{borderTopWidth:1,padding:14,gap:10},alert:{padding:12,gap:8},
+  continueCard:{borderWidth:1,borderRadius:18,padding:16,flexDirection:'row',alignItems:'center',gap:8,minHeight:72},
+  filterChip:{minHeight:44,paddingHorizontal:12,paddingVertical:10,borderRadius:13,borderWidth:1,alignItems:'center',justifyContent:'center'},
+  browseSection:{gap:10,marginTop:6},sectionHeading:{...body,fontSize:18,lineHeight:26,fontWeight:'700'},
+  bookGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},bookCard:{minHeight:62,maxWidth:'100%',borderWidth:1,borderRadius:14,padding:10,flexDirection:'row',alignItems:'center',gap:5},
+  chevron:{fontSize:24,lineHeight:30,fontWeight:'500'},chapterGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},
+  chapterCell:{minHeight:46,borderWidth:1,borderRadius:12,alignItems:'center',justifyContent:'center',padding:6}});

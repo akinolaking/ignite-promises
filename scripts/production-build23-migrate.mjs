@@ -25,7 +25,7 @@ export async function build23SQL(){
 }
 const tables=['feedback','feedback_audit','faith_author_grants','faith_bookmarks','today_votes','today_revisions','board_requests','board_warriors','board_replies','board_audit','decision_backup','salvation_followups'];
 const privateTables=['today_revisions','board_requests','board_warriors','board_replies','board_audit','decision_backup','salvation_followups'];
-const functions=['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()'];
+const functions=['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_today_revoke(uuid)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()'];
 const array=values=>'ARRAY['+values.map(v=>"'"+v+"'").join(',')+']';
 export const ownershipGuard=`SELECT NOT EXISTS(
  SELECT FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
@@ -44,6 +44,7 @@ export const readback=`SELECT
  WHERE (p.prosecdef<>(n<>'promises_faith_author(uuid)')) OR p.proowner<>current_user::regrole OR NOT has_function_privilege('promises_runtime',p.oid,'EXECUTE')
  OR EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
  AND NOT EXISTS(SELECT FROM unnest(${array(functions)}) n WHERE to_regprocedure('public.'||n) IS NULL)
+ AND NOT has_table_privilege('promises_runtime','public.promises_today_access','DELETE')
  AND EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.promises_today_days'::regclass AND conname='today_reflection_length' AND convalidated)
  AND EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.promises_requests'::regclass AND conname='promises_requests_route_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%feedbackStaff%' AND pg_get_constraintdef(oid) LIKE '%faithEditorial%' AND pg_get_constraintdef(oid) LIKE '%prayerBoard%' AND pg_get_constraintdef(oid) LIKE '%prayerBoardStaff%')
  AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid='public.promises_today_votes'::regclass AND tgname='promises_prevent_recreation' AND tgenabled='O')

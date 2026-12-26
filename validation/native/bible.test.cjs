@@ -129,3 +129,32 @@ test('all four installed Bibles can be switched and read after connection loss w
  }
  assert.equal(app.calls.length,seen);
 });
+
+test('elevated Bible browse is local, filters Testament/books and keeps responsive chapters and recent references at narrow large text',async t=>{
+ const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+ const app=await mount(t,{signedIn:true,respond,environment,platform:'android',width:320,height:550,fontScale:1.6});
+ await app.setOnline(false);
+ const requests=app.calls.length;
+ await app.tap('Bible');await app.tap('Browse the Bible');app.has('Browse by book');app.has('39 books');app.has('27 books');
+ const nodes=()=>app.root.findAllByType('Pressable');
+ const byLabel=label=>nodes().find(n=>n.props.accessibilityLabel===label);
+ assert.equal(books.filter(name=>byLabel(name)).length,66);
+ assert.ok(byLabel('1 Thessalonians').props.style.some(x=>x?.width===284),'one full-width book card at narrow/large text');
+ await app.tap('Filter New Testament');assert.equal(books.filter(name=>byLabel(name)).length,27);assert.ok(!byLabel('Genesis'));
+ await app.input('1 Cor');assert.equal(books.filter(name=>byLabel(name)).length,1);assert.ok(byLabel('1 Corinthians'));
+ await app.tap('1 Corinthians');app.has('Choose a chapter');app.has('16 chapters');
+ const numeric=nodes().filter(n=>/^\d+$/.test(n.props.accessibilityLabel||''));
+ assert.equal(numeric.length,16);
+ assert.ok(numeric.every(n=>n.props.style.some(x=>x?.width>=44&&x.width<=284)));
+ await app.tap('14');app.has('1 Corinthians 14');await app.tap('Next chapter');app.has('1 Corinthians 15');
+ await app.tap('Back');app.has('Choose a chapter');assert.equal(byLabel('15').props.accessibilityState.selected,true);
+ await app.tap('Back');assert.equal(app.root.findByProps({accessibilityLabel:'Find a Bible book'}).props.value,'1 Cor');
+ await app.input('not a Bible book');app.has('No books found.');await app.tap('Show all books');
+ assert.equal(books.filter(name=>byLabel(name)).length,66);
+ app.has('Continue reading');await app.tap('Continue at 1 Corinthians 15:1 · BSB');app.has('1 Corinthians 15');app.has('Berean Standard Bible');
+ await app.tap('Books');await app.tap('Filter Old Testament');assert.equal(books.filter(name=>byLabel(name)).length,39);
+ await app.input('psa');await app.tap('Psalms');app.has('150 chapters');
+ assert.equal(nodes().filter(n=>/^\d+$/.test(n.props.accessibilityLabel||'')).length,150);
+ await app.tap('150');app.has('Psalms 150');await app.tap('Next chapter');app.has('Proverbs 1');
+ assert.equal(app.calls.length,requests,'book filters, chapter selection and reading all remain local');
+});

@@ -7,7 +7,7 @@ import {scopedNeon} from '../../db/scoped-neon.mjs';
 import {previewSQL} from '../../scripts/preview-db.mjs';
 import {todayRepository} from '../../server/modules/today/repository.mjs';
 import {todayService} from '../../server/modules/today/service.mjs';
-import {privacyRepository} from '../../server/modules/identity/repository.mjs';
+import {privacyRepository,staffMfaRepository} from '../../server/modules/identity/repository.mjs';
 import {todayRoutes} from '../../server/modules/today/routes.mjs';
 import {revisionRows,todayReflectionSQL} from '../../scripts/today-reflection-revisions.mjs';
 import * as calendar from '../../modules/today/index.mjs';
@@ -44,6 +44,20 @@ async function editor(svc,p){
 test('Today feedback: actual restricted SQL and HTTP route, private votes, small-sample suppression, editorial revision CAS and immutable saved snapshots',async t=>{
  const {db,svc,request,connect}=await fixture(t);
  const authorId=await editor(svc,author),otherId=await editor(svc,other);
+ // An unused contributor invitation must be eligible only until revoked.
+ const pending={userId:'user_Pending',verifiedEmail:'pending@example.test',factorAge:0};
+ const invited=await svc.editorial(admin,{action:'invite',email:pending.verifiedEmail,name:'Pending synthetic author',ministry:'Test'});
+ const pendingId=invited.contributors.find(c=>c.name==='Pending synthetic author').id;
+ const mfa=staffMfaRepository(connect);
+ assert.equal(await mfa.eligible(pending.userId,pending.verifiedEmail),true);
+ assert.equal((await svc.editorial(pending)).invited,true);
+ await assert.rejects(svc.editorial(pending,{action:'revoke',id:pendingId}),{status:403});
+ await svc.editorial(admin,{action:'revoke',id:pendingId});
+ await svc.editorial(admin,{action:'revoke',id:pendingId}); // idempotent
+ assert.equal(await mfa.eligible(pending.userId,pending.verifiedEmail),false);
+ assert.equal((await svc.editorial(pending)).invited,false);
+ await assert.rejects(svc.editorial(pending,{action:'claim'}),{status:409});
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM promises_edge.promises_today_audit WHERE subject=$1 AND event='revoke'",[pendingId])).rows[0].n,1);
  const series=JSON.parse(await readFile('content/today/01.json','utf8'));
  const draft=await svc.editorial(author,{action:'submit',contributorId:authorId,...series}),seriesId=draft.series[0].id;
  await svc.editorial(admin,{action:'publish',id:seriesId,start:calendar.friday(calendar.londonDay()),isDefault:true,reviewed:true,rights:true});

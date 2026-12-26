@@ -71,7 +71,7 @@ const moodArt=[
 ];
 const experienceV3=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
 const feedbackV1=process.env.EXPO_PUBLIC_PROMISES_FEEDBACK_V1==='true';
-const sectionNames={decision:'Faith in Christ',prayerBoard:'Prayer support',feedback:'Send feedback',quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+const sectionNames={decision:'Faith in Christ',prayerBoard:'Prayer support',feedback:'Send feedback',quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true'?'Journey highlights':'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
@@ -1058,7 +1058,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         }} disabled={busy}/>
         {disconnected?<Text style={s.note}>Connect to open another translation.</Text>:versionLink?<Btn text={'Open '+reader+' on Bible.com'} light icon="external-link" press={()=>open(versionLink)}/>:
           <Text style={s.note}>This passage isn’t available in {reader}. Choose another version.</Text>}
-        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}{['NKJV','WEBUS'].includes(media.version)&&<Text style={s.note}>{media.attribution}</Text>}</>}
+        {media.scriptureUnavailable&&<Text accessibilityRole="alert" style={s.note}>{media.scriptureUnavailable}</Text>}{['NKJV','WEBUS'].includes(media.version)?<Text style={s.note}>{media.attribution}</Text>:media.version==='WEB'?<Text style={s.note}>World English Bible</Text>:null}</>}
         {experienceV3&&<><Text style={s.note}>Prayer · 2 of 3</Text><Btn text="Back to Scripture" flat press={()=>setReadingStep('scripture')}/></>}
         <Text accessibilityRole="header" onLayout={e=>{prayerY.current=e.nativeEvent.layout.y;}} style={s.section}>{day===today?'A prayer for today':'A prayer for this moment'}</Text>
         {!experienceV3&&<Text style={s.note}>{media.prayerSource}</Text>}
@@ -1119,16 +1119,23 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           {offlineEnabled&&!disconnected&&<Btn text="Keep as offline draft" flat press={()=>save(true,true)}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
         </>}</>;
-      case 'journey':case 'history':return <>{experienceV3&&status==='Saved to Journey.'&&<Btn text="Return to Today" light press={()=>go('today')}/>}
-        {!!a.userId&&<SpiritualLinks where="journey" go={go} busy={busy}/>}
-        {todayFeed&&<SavedToday feed={todayFeed} open={openDevotional} filter={journalFilter} setFilter={setJournalFilter}/>}
-        {journalFilter==='personal'&&offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
+      case 'journey':case 'history':{
+        const related=a.userId?<SpiritualLinks where="journey" go={go} busy={busy}/>:null;
+        return <>
+        {!experienceV3&&related}
+        {(todayFeed||experienceV3)&&<SavedToday feed={todayFeed} open={openDevotional} filter={journalFilter} setFilter={setJournalFilter} refined={experienceV3}/>}
+        {(journalFilter==='personal'||!todayFeed)&&offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
         {journalFilter==='today'&&todayFeed?null:page==='journey'&&firstJourneyEligible(entries,today,locked,before)?<>
           {!!status&&<Text style={s.note} accessibilityLiveRegion="polite">{status}</Text>}
           <FirstJourney {...sharedToday} onHistory={()=>go('history')} onReflect={entry=>show(entry.moodId,entry,'reflection')}/>
+          {experienceV3&&<>
+            <Btn text="My journal" light icon="book-open" press={()=>{filters.current={...filters.current,pane:'journal'};go('history');}} disabled={busy}/>
+            {related}
+          </>}
         </>:<Journey backRef={journeyBack} onBack={()=>go(page==='history'?'journey':'today')} confirmation={status} filters={filters} entries={entries} day={today} pro={a.adFree} lockedCount={locked} before={before}
-          busy={busy} onListen={openMusic} musicHistory={musicHistory} load={older} open={show} check={()=>go('check')}/>}
-      </>;
+          busy={busy} onListen={openMusic} musicHistory={musicHistory} load={older} open={show} check={()=>go('check')} refined={experienceV3} secondary={experienceV3?related:null}/>}
+        {experienceV3&&status==='Saved to Journey.'&&<Btn text="Return to Today" light press={()=>go('today')}/>}
+      </>;}
       case 'offlineDraft':return offlineDraft&&<>
         <Heading>Offline draft</Heading>
         <Text style={s.note}>{a.cache?'Save this draft before signing out.':'Closing the app or signing out clears this draft.'}</Text>

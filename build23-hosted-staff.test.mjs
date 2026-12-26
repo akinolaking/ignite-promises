@@ -49,3 +49,34 @@ test('test email flow calls actual FAPI sequence contract and insists on verifie
 
 
 test('synthetic QA aliases stay inside the email local-part length limit',()=>{for(const role of ['admin','contributor','minister','warrior','requester','reader'])assert.ok(('b23-'+role+'-'+marker+'+clerk_test').length<=64);});
+
+test('recovery matches only exact synthetic private markers, retires owned content and never deletes unrelated identities',async()=>{
+ const oldMarker='00000000-0000-4000-8000-000000000002',oldEmail='b23-contributor-'+oldMarker+'+clerk_test@example.com';
+ const old={id:'user_Oldfixture',emailAddresses:[{id:'idn_old',emailAddress:oldEmail,verification:{status:'verified'}}],primaryEmailAddressId:'idn_old',privateMetadata:{promisesBuild23StaffFixture:'contributor:'+oldMarker},twoFactorEnabled:false};
+ const unrelated={...old,id:'user_Unrelated',privateMetadata:{}};
+ const orphan={id:'00000000-0000-4000-8000-000000000009',email:'b23-contributor-00000000-0000-4000-8000-000000000009+clerk_test@example.com'};
+ const target='00000000-0000-4000-8000-000000000003',series='00000000-0000-4000-8000-000000000004',assignment='00000000-0000-4000-8000-000000000005';
+ const deleted=[],erased=[],posts=[],inventory=[],logs=[];
+ const clerk={users:{getUser:async value=>value===id?user:value===old.id?old:assert.fail('Unexpected identity lookup'),getUserList:async params=>({data:params.emailAddress?[]:[user,old,unrelated]}),deleteUser:async value=>{deleted.push(value);return {id:value}}},
+  sessions:{getToken:async()=>({jwt:'synthetic.jwt.token'}),getSessionList:async()=>({data:[]})}};
+ const fetcher=async(url,opt)=>{
+  const path=new URL(url).pathname,body=JSON.parse(opt.body||'null');
+  if(path==='/v1/config')return Response.json({clerkPublishableKey:key});
+  if(path==='/v1/operations')return Response.json({version:'test'});
+  if(path==='/v1/me')return Response.json({profile:{age:30}});
+  if(path==='/v1/staffMfa')return Response.json({state:'verified',method:'clerk_email_code',factorAge:0});
+  posts.push([path,body]);return Response.json({ok:true});
+ };
+ const result=await checkBuild23HostedStaff({...run,PROMISES_BUILD23_STAFF_QA_MODE:'recover'},{
+  fetcher,runOnce:{ran:false},log:x=>logs.push(x),
+  signIn:async()=>({id:'sess_fixture',createdAt:Date.now()}),
+  makeDependencies:async()=>({clerk,privacy:{request:async(target)=>{erased.push(target);return 'issued'},confirm:async()=> 'erased'},
+    contributorInventory:async(A,f)=>{assert.equal(A.user.id,id);inventory.push(f.user.id);return {contributors:[{id:target,ownerId:f.user.id,active:true,granted:true,series:[series]}],assignments:[{id:assignment}]}},
+    orphanInvites:async()=>[orphan]})
+ });
+ assert.equal(result.status,'passed');assert.deepEqual(inventory,[old.id]);assert.deepEqual(deleted,[old.id]);assert.deepEqual(erased,[old.id]);
+ assert.deepEqual(posts.map(([path,body])=>[path,body.action,body.id]),[
+  ['/v1/todayEditorial','retire',series],['/v1/faithEditorial','revoke',target],['/v1/todayEditorial','revoke',target],
+  ['/v1/cockpit','offboard',assignment],['/v1/todayEditorial','revoke',orphan.id]]);
+ assert.ok(logs.every(line=>!line.includes(oldEmail)&&!line.includes(id)&&!line.includes(orphan.email)));
+});

@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState,useCallback} from 'react';
-import {Alert,AppState,Platform,Pressable,StyleSheet,Switch,Text,TextInput,View,Share} from 'react-native';
+import {Alert,AppState,Platform,Pressable,StyleSheet,Switch,Text,TextInput,View,Share,useWindowDimensions} from 'react-native';
 import {requireOptionalNativeModule} from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
@@ -188,6 +188,7 @@ function nextDashboardPractice(plans,now=Date.now()){
 }
 export function SpiritualLinks({go,where='today',busy=false,model}){
  const refined=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
+ const {width,fontScale}=useWindowDimensions();
  const upcoming=nextDashboardPractice(model?.reminderPlans||model?.data?.plans);
  if(refined&&where==='today'&&(rhythmFlags.quiet||rhythmFlags.rhythms))return <View style={s.stack}>
   <Heading>Make room for God</Heading>
@@ -201,6 +202,18 @@ export function SpiritualLinks({go,where='today',busy=false,model}){
   </Pressable>}
  </View>;
 
+ if(refined&&where==='journey'){
+  const items=[rhythmFlags.prayer&&['Prayer journey','prayerJourney','BookHeart','#E8EBFF'],rhythmFlags.insights&&['Journey highlights','journeyInsights','NotebookPen','#ECF3F0']].filter(Boolean);
+  if(!items.length)return null;
+  return <View style={s.journeyRelated}><Text accessibilityRole="header" style={s.heading}>More for your journey</Text>
+    <View style={[s.journeyRelatedRow,(width/fontScale<335||items.length===1)&&{flexDirection:'column'}]}>
+      {items.map(([label,route,icon,colour])=><Pressable key={route} accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} style={({pressed})=>[s.journeyRelatedCard,pressed&&{opacity:.7}]} onPress={()=>go(route)}>
+        <View style={[s.journeyRelatedIcon,{backgroundColor:colour}]}><Glyph name={icon} size={21} color={blue}/></View>
+        <Text style={[s.body,s.grow,{fontWeight:'600'}]}>{label}</Text><Glyph name="ChevronRight" size={17} color={soft}/>
+      </Pressable>)}
+    </View>
+  </View>;
+ }
   const links=where==='today'?[rhythmFlags.quiet&&['Quiet time','quietTime','Moon'],rhythmFlags.rhythms&&['Spiritual rhythms','rhythms','CalendarDays']]:
     [rhythmFlags.prayer&&['Prayer journey','prayerJourney','BookHeart'],rhythmFlags.insights&&['Journey insights','journeyInsights','NotebookPen']];
   const items=links.filter(Boolean);
@@ -591,6 +604,7 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
 }
 const ink='#11162B',blue='#4148E8',soft='#60677D',pale='#F1F3F9';
 const s=StyleSheet.create({
+ journeyRelated:{gap:12,marginTop:12,marginBottom:4},journeyRelatedRow:{flexDirection:'row',gap:10,alignItems:'stretch'},journeyRelatedCard:{flex:1,minHeight:64,flexDirection:'row',alignItems:'center',gap:9,paddingVertical:12,paddingHorizontal:10,borderRadius:16,backgroundColor:'#F4F6FA'},journeyRelatedIcon:{width:36,height:36,alignItems:'center',justifyContent:'center',borderRadius:12},
   elevationCard:{flexDirection:'row',alignItems:'center',gap:12,borderRadius:22,padding:16,minHeight:110},elevationIcon:{width:50,height:50,borderRadius:18,backgroundColor:'#E8EBFF',alignItems:'center',justifyContent:'center'},elevationAction:{fontFamily:sansFamily,color:blue,fontSize:14,lineHeight:21,marginTop:7},
   link:{fontFamily:sansFamily,fontSize:15,color:blue,paddingVertical:10},stack:{gap:14},panel:{gap:13,padding:16,borderRadius:20,backgroundColor:pale},
   row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:48},grow:{flex:1},

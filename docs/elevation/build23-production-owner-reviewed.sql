@@ -128,6 +128,28 @@ END; $$;
 REVOKE ALL ON FUNCTION public.promises_today_revise(uuid,text,text) FROM PUBLIC,promises_runtime;
 GRANT EXECUTE ON FUNCTION public.promises_today_revise(uuid,text,text) TO promises_runtime;
 
+-- Revoke both active contributors and unused invitations atomically. An
+-- unused invitation must not remain claimable after an administrator revokes it.
+CREATE OR REPLACE FUNCTION public.promises_today_revoke(target uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_catalog AS $$
+DECLARE uid text:=nullif(current_setting('app.user_id',true),''); removed integer; changed integer;
+BEGIN
+ IF current_setting('app.today_role',true) IS DISTINCT FROM 'admin' OR uid IS NULL THEN RETURN false; END IF;
+ -- Lock the same access row updated by the claim procedure before locking
+ -- the contributor. This serializes a concurrent claim and cancellation.
+ PERFORM id FROM public.promises_today_access WHERE id=target FOR UPDATE;
+ PERFORM id FROM public.promises_today_contributors WHERE id=target FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ DELETE FROM public.promises_today_access WHERE id=target AND owner_id IS NULL;
+ GET DIAGNOSTICS removed=ROW_COUNT;
+ UPDATE public.promises_today_contributors SET active=false WHERE id=target AND active;
+ GET DIAGNOSTICS changed=ROW_COUNT;
+ IF removed+changed>0 THEN INSERT INTO public.promises_today_audit(actor_id,event,subject) VALUES(uid,'revoke',target); END IF;
+ RETURN true;
+END; $$;
+REVOKE ALL ON FUNCTION public.promises_today_revoke(uuid) FROM PUBLIC,promises_runtime;
+GRANT EXECUTE ON FUNCTION public.promises_today_revoke(uuid) TO promises_runtime;
+
 -- Separate product feedback; never mix with prayer/care or incident content.
 
 CREATE TABLE IF NOT EXISTS public.promises_feedback(
@@ -740,11 +762,12 @@ AS ready) verified),false) AND COALESCE((SELECT ready FROM (SELECT
  AND NOT EXISTS (SELECT FROM unnest(ARRAY['promises_today_revisions','promises_board_requests','promises_board_warriors','promises_board_replies','promises_board_audit','promises_decision_backup','promises_salvation_followups']) n
  WHERE has_table_privilege('promises_runtime','public.'||n,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
  OR has_any_column_privilege('promises_runtime','public.'||n,'SELECT,INSERT,UPDATE,REFERENCES'))
- AND NOT EXISTS (SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n
+ AND NOT EXISTS (SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_today_revoke(uuid)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n
  JOIN pg_proc p ON p.oid=to_regprocedure('public.'||n)
  WHERE (p.prosecdef<>(n<>'promises_faith_author(uuid)')) OR p.proowner<>current_user::regrole OR NOT has_function_privilege('promises_runtime',p.oid,'EXECUTE')
  OR EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
- AND NOT EXISTS(SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n WHERE to_regprocedure('public.'||n) IS NULL)
+ AND NOT EXISTS(SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_today_revoke(uuid)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n WHERE to_regprocedure('public.'||n) IS NULL)
+ AND NOT has_table_privilege('promises_runtime','public.promises_today_access','DELETE')
  AND EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.promises_today_days'::regclass AND conname='today_reflection_length' AND convalidated)
  AND EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.promises_requests'::regclass AND conname='promises_requests_route_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%feedbackStaff%' AND pg_get_constraintdef(oid) LIKE '%faithEditorial%' AND pg_get_constraintdef(oid) LIKE '%prayerBoard%' AND pg_get_constraintdef(oid) LIKE '%prayerBoardStaff%')
  AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid='public.promises_today_votes'::regclass AND tgname='promises_prevent_recreation' AND tgenabled='O')
@@ -767,11 +790,12 @@ SELECT ready AS build23_ready FROM (SELECT
  AND NOT EXISTS (SELECT FROM unnest(ARRAY['promises_today_revisions','promises_board_requests','promises_board_warriors','promises_board_replies','promises_board_audit','promises_decision_backup','promises_salvation_followups']) n
  WHERE has_table_privilege('promises_runtime','public.'||n,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
  OR has_any_column_privilege('promises_runtime','public.'||n,'SELECT,INSERT,UPDATE,REFERENCES'))
- AND NOT EXISTS (SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n
+ AND NOT EXISTS (SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_today_revoke(uuid)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n
  JOIN pg_proc p ON p.oid=to_regprocedure('public.'||n)
  WHERE (p.prosecdef<>(n<>'promises_faith_author(uuid)')) OR p.proowner<>current_user::regrole OR NOT has_function_privilege('promises_runtime',p.oid,'EXECUTE')
  OR EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
- AND NOT EXISTS(SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n WHERE to_regprocedure('public.'||n) IS NULL)
+ AND NOT EXISTS(SELECT FROM unnest(ARRAY['promises_feedback_purge_expired()','promises_faith_author(uuid)','promises_today_vote_insights()','promises_today_revise(uuid,text,text)','promises_today_revoke(uuid)','promises_prayer_board(text,uuid,jsonb)','promises_board_notification_events()','promises_board_pause()']) n WHERE to_regprocedure('public.'||n) IS NULL)
+ AND NOT has_table_privilege('promises_runtime','public.promises_today_access','DELETE')
  AND EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.promises_today_days'::regclass AND conname='today_reflection_length' AND convalidated)
  AND EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.promises_requests'::regclass AND conname='promises_requests_route_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%feedbackStaff%' AND pg_get_constraintdef(oid) LIKE '%faithEditorial%' AND pg_get_constraintdef(oid) LIKE '%prayerBoard%' AND pg_get_constraintdef(oid) LIKE '%prayerBoardStaff%')
  AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid='public.promises_today_votes'::regclass AND tgname='promises_prevent_recreation' AND tgenabled='O')

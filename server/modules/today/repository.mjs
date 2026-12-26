@@ -123,8 +123,11 @@ export function todayRepository(connect,{enabled=false}={}) {
       audit AS (INSERT INTO public.promises_today_audit(actor_id,event,subject) SELECT ${p.userId},'retire',id FROM changed) SELECT id FROM changed`]);return rows.length>0;
     },
     async revoke(p,id){
-      const [rows]=await run(p,'admin',sql=>[sql`WITH changed AS (UPDATE public.promises_today_contributors SET active=false WHERE id=${id}::uuid AND active RETURNING id),
-      audit AS (INSERT INTO public.promises_today_audit(actor_id,event,subject) SELECT ${p.userId},'revoke',id FROM changed) SELECT id FROM changed`]);return rows.length>0;
+      if(!enabled){
+        const [rows]=await run(p,'admin',sql=>[sql`WITH changed AS (UPDATE public.promises_today_contributors SET active=false WHERE id=${id}::uuid AND active RETURNING id),
+        audit AS (INSERT INTO public.promises_today_audit(actor_id,event,subject) SELECT ${p.userId},'revoke',id FROM changed) SELECT id FROM changed`]);return rows.length>0;
+      }
+      const [[row]]=await run(p,'admin',sql=>[sql`SELECT public.promises_today_revoke(${id}::uuid) AS ok`]);return row?.ok===true;
     }
   };
 }

@@ -53,6 +53,11 @@ When online, prefer NKJV only if this app's actual YouVersion project has the ed
 
 Acceptance: fresh install and upgraded settings; offline default selection persists across cold restart, reading/search (real canonical chapters), account and network transitions; BSB/LSV/FBV/WEB integrity; actual licensed NKJV response if available, 403/timeout/offline fallback with accurate translation, no NKJV data persisted or bundled, saved references and old history retained. Verify Scripture picker reuse in Today, Check-in, Prayer Board and Bible. Make preference discoverable and all screen copy concise.
 
+### 1F. Browse Bible and Journey presentation (final physical feedback)
+
+- Browse the Bible: elevate library navigation, readable Testament/book groups, compact usable chapter selector and search/filter, preserve actual edition and current/recent passage, back navigation and existing saved/marked verses. Keep the reading UI restrained, no repeated licence paragraphs; all four installed editions retain offline functionality.
+- Journey: journal/history must be the primary screen content, with clear heading and entry list, and Prayer Journey / Journey Highlights as secondary, compact but discoverable actions rather than oversized rows piled above the journal. Keep current user entries, dates, edits, linked prayer notes, safe backup and insight opt-in intact. Test existing and empty histories, actual links, large font/narrow device, no regression in Today or private prayer linking.
+
 ## Phase 2 — Today devotionals and private editorial insights
 
 ### 2A. Full devotional content and Scripture reader
