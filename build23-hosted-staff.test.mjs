@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {clerkDevHost,staffQAEligible,signInClerkEmailCode,checkBuild23HostedStaff} from './scripts/build23-hosted-staff.mjs';
-const id='user_QAtest',marker='00000000-0000-4000-8000-000000000001',email='build23-staff-admin-'+marker+'+clerk_test@example.com';
+const id='user_QAtest',marker='00000000-0000-4000-8000-000000000001',email='b23-admin-'+marker+'+clerk_test@example.com';
 const key='pk_test_'+Buffer.from('example-fixture.clerk.accounts.dev$').toString('base64');
 const env={VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_tmpdz7K6wMb7018FhHJ84eKOAO4b',VERCEL_PROJECT_PRODUCTION_URL:'ignite-promises-testing.vercel.app',
  VERCEL_GIT_COMMIT_REF:'feature/promises-build23-20261226',NEON_PROJECT_ID:'rough-queen-87958143',PROMISES_BUILD23_STAGE:'true',PROMISES_BUILD23_STAFF_QA:'true',
@@ -46,3 +46,6 @@ test('test email flow calls actual FAPI sequence contract and insists on verifie
  const stale=authFixture({factor:-1});await assert.rejects(signInClerkEmailCode({env,clerk:stale.clerk,user,email,fetcher:stale.fetcher}),/assertion failed/);
  await assert.rejects(signInClerkEmailCode({env:{...env,CLERK_PUBLISHABLE_KEY:'pk_live_notallowed'},clerk:f.clerk,user,email,fetcher:f.fetcher}),/assertion failed/);
 });
+
+
+test('synthetic QA aliases stay inside the email local-part length limit',()=>{for(const role of ['admin','contributor','minister','warrior','requester','reader'])assert.ok(('b23-'+role+'-'+marker+'+clerk_test').length<=64);});

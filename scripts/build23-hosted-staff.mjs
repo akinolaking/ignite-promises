@@ -8,7 +8,7 @@ const host='https://ignite-promises-testing.vercel.app',branch='feature/promises
 const labelPrefix='Build23 staff QA: ';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const idPattern=/^user_[a-zA-Z0-9]+$/;
-const emailPattern=/^build23-staff-(admin|contributor|minister|warrior|requester|reader)-([0-9a-f-]{36})\+clerk_test@example\.com$/;
+const emailPattern=/^b23-(admin|contributor|minister|warrior|requester|reader)-([0-9a-f-]{36})\+clerk_test@example\.com$/;
 const ensure=(ok)=>{if(!ok)throw Error('Hosted staff QA assertion failed');};
 function pinned(env){
  try{
@@ -176,7 +176,7 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
   return action?post(f,path,action,fields,true):call(f,path,'GET',undefined,true);
  }
  async function create(role){
-  const marker=randomUUID(),email='build23-staff-'+role+'-'+marker+'+clerk_test@example.com';
+  const marker=randomUUID(),email='b23-'+role+'-'+marker+'+clerk_test@example.com';
   let user;
   try{user=await clerk.users.createUser({emailAddress:[email],firstName:'QA',lastName:'Fixture',skipPasswordRequirement:true,privateMetadata:{promisesBuild23StaffFixture:role+':'+marker}});log(labelPrefix+'create synthetic identity = passed')}
   catch(error){log(labelPrefix+'create synthetic identity = HTTP '+httpCode(error?.status));throw Error('Synthetic fixture creation failed')}
