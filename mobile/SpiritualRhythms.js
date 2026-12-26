@@ -536,7 +536,7 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
       {!summary.feelings.length&&<Note>No saved feelings in this period.</Note>}
       <Heading>Passages you returned to</Heading>
       {summary.passages.map(p=><Pressable key={p.ref+'|'+p.edition} accessibilityRole="button" accessibilityLabel={'Revisit '+p.ref} onPress={()=>{
-        const entry=entries.find(e=>e.ref===p.ref&&(e.version||e.context?.version||'')===p.edition);
+        const entry=entries.find(e=>e.ref===p.ref&&(e.context?.scriptureEdition||e.version||e.context?.version||'')===p.edition);
         if(entry)openEntry(entry);
       }} style={s.rule}><Text style={s.label}>{p.ref}{p.edition?' · '+p.edition:''}</Text><Note>{p.count} saved moments</Note></Pressable>)}
       {!summary.passages.length&&<Note>No saved passages in this period.</Note>}

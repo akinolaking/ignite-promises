@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode,type ComponentProps} from 'react';
+import {browserRelayTarget,relayMount} from '../../../modules/live/index.mjs';
 import {Mic,MicOff,Play,Pause,SkipBack,SkipForward,Square,Copy as CopyIcon,Check,ArrowDown,ArrowUp,X,Upload,Radio,AudioLines} from 'lucide-react';
 import {Broadcaster,type Selection,type Source,type State} from './broadcast';
 import {message,type Command,type Room,type Role} from './session';
@@ -97,7 +98,7 @@ function Encoder({room,send,refresh}:{room:Room;send:Command;refresh:()=>void}){
     try{
       const result=await send<{url:string;password:string}>(open?'openRelay':'closeRelay',open?{licensed:true}:{});
       if(open){
-        if(!result.url?.startsWith('https://media.mypromises.xyz/v1/'+room.code+'/')||!result.password)throw Error();
+        if(!relayMount(result.url,room.code,'publish',browserRelayTarget(location.hostname))||!result.password)throw Error();
         setSecret(result);
       }else{setSecret(undefined);setLicensed(false);setNotice('Encoder disconnected.')}
       refresh();

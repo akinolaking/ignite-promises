@@ -66,10 +66,16 @@ export function nextChapter(edition,[b,c],delta){
 export function verseRef(edition,ref){
   return validVerse(edition,ref)?{edition,revision:editions[edition].revision,book:bookCodes[ref[0]],chapter:ref[1]+1,verse:ref[2]}:null;
 }
+// An older saved reference may outlive its locally installed pack revision.
+// Keep its annotation and address, but never resolve it using different text.
+export function storedReference(ref){
+  return !!ref&&validEdition(ref.edition)&&typeof ref.revision==='string'&&ref.revision.length>0&&ref.revision.length<=100&&
+    /^[A-Za-z0-9 ._-]+$/.test(ref.revision)&&bookCodes.includes(ref.book)&&Number.isSafeInteger(ref.chapter)&&ref.chapter>=1&&ref.chapter<=150&&Number.isSafeInteger(ref.verse)&&ref.verse>=1&&ref.verse<=176;
+}
 export function referenceArray(ref){
-  if(!ref||!validEdition(ref.edition)||ref.revision!==editions[ref.edition].revision||!Number.isSafeInteger(ref.chapter)||!Number.isSafeInteger(ref.verse))return null;
+  if(!storedReference(ref)||ref.revision!==editions[ref.edition].revision)return null;
   const row=[bookCodes.indexOf(ref.book),ref.chapter-1,ref.verse];
   return validVerse(ref.edition,row)?row:null;
 }
-export function referenceText(ref){const row=referenceArray(ref);return row?books[row[0]]+' '+(row[1]+1)+':'+row[2]:'';}
+export function referenceText(ref){return storedReference(ref)?books[bookCodes.indexOf(ref.book)]+' '+ref.chapter+':'+ref.verse:'';}
 export function referenceVerse(ref){const row=referenceArray(ref);return row?chapterRows(ref.edition,row).find(([n])=>n===row[2])?.[1]||'':'';}

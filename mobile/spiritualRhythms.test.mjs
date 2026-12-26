@@ -122,3 +122,9 @@ test('Journey reads only saved Bible references (account-specific, no notes or b
  const clean=normalizeSavedPassages([{ref:'Genesis 1:1',edition:'WEB',note:'Private text'},{ref:'Genesis 1:1',edition:'WEB'}]);
  assert.deepEqual(clean,[{ref:'Genesis 1:1',edition:'WEB'}]);
 });
+
+test('Journey distinguishes actual pinned Scripture edition from external reference preference',()=>{
+ const entries=[{day:'2026-12-24',moodId:'worried',ref:'Psalm 46:1',context:{translation:'NKJV',scriptureEdition:'BSB'}},{day:'2026-12-23',moodId:'worried',ref:'Psalm 46:1',context:{translation:'NKJV',scriptureEdition:'FBV'}}];
+ const data={...emptyRhythms(),insights:true};
+ assert.deepEqual(new Set(journeyInsights(entries,data,'2026-12-24').passages.map(p=>p.edition)),new Set(['BSB','FBV']));
+});

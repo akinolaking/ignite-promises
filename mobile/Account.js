@@ -67,6 +67,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   }
   const media = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+$/.test(path);
   const chapter = method === 'GET' && data === undefined && /^\/api\/media\?id=[a-z0-9-]+&chapter=WEB$/.test(path);
+  const licensedScripture = process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true' && method==='GET' && data===undefined &&
+    (/^\/api\/media\?edition=NKJV&access=1$/.test(path)||/^\/api\/media\?edition=NKJV&passage=[A-Z0-9]{3}\.[1-9]\d{0,2}(?:\.[1-9]\d{0,2}(?:-[1-9]\d{0,2})?)?$/.test(path));
   const room = method === 'GET' && data === undefined && /^\/api\/live\?code=[A-Z0-9]{6}$/.test(path);
   const live = path === '/api/live' && method === 'POST';
   const devotionalPublic=method==='GET'&&path==='/api/today?scope=public'&&data===undefined;
@@ -86,7 +88,7 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const operations = spiritualState || prayerShares || ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
-  if (!anonymous && !chapter && !status && !operations && !devotional && !journey && !billing && !notifications &&
+  if (!anonymous && !chapter && !licensedScripture && !status && !operations && !devotional && !journey && !billing && !notifications &&
       !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };

@@ -21,25 +21,27 @@ const acknowledgement=nonempty('ok',{const:true});
 const identifier=nonempty('id',uuid);
 const state=record({id:uuid,status:text});
 const choiceWords=choice('KJV','NKJV','AMP','TPT','NIV');
+const offlineEdition=choice('BSB','WEB','LSV','FBV');
 const scope=choice('minister','technical','safeguarding','reviewer');
 const access={proEnabled:flag,adFree:flag,billingEnabled:flag,access:choice('included','subscription','free','unavailable'),proUntil:timestamp,factorAge:count};
 export const profile=record({name:{...text,maxLength:80},age:{type:'integer',minimum:1,maximum:120},
-  gender:choice('male','female','undisclosed'),country:nullable({type:'string',pattern:'^[A-Z]{2}$'}),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
+  gender:choice('male','female','undisclosed'),country:nullable({type:'string',pattern:'^[A-Z]{2}$'}),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,scriptureEdition:offlineEdition,
   goal:{type:'integer',minimum:1,maximum:7},personalise:flag,showScore:flag},
-  ['name','age','gender','country','scene','tradition','translation','goal','personalise','showScore']);
+  ['name','age','gender','country','scene','tradition','translation','scriptureEdition','goal','personalise','showScore']);
 export const journalContext=record({moodIds:{...list(text),minItems:1,maxItems:4,uniqueItems:true},ownFeeling:{...text,maxLength:60},
-  translation:choiceWords,prayer:{...text,minLength:1,maxLength:700},source:choice('Guided prayer','On-device AI draft','Your own words')},['ownFeeling']);
+  translation:choiceWords,prayer:{...text,minLength:1,maxLength:700},source:choice('Guided prayer','On-device AI draft','Your own words'),scriptureEdition:offlineEdition,scriptureRevision:text},['ownFeeling','scriptureEdition','scriptureRevision']);
 export const entry=record({id:uuid,moodId:text,day,ref:text,reflection:text,context:nullable(journalContext),createdAt:timestamp,
   revision:{type:'string',pattern:'^[a-f0-9]{64}$'}},['context','revision']);
 const member=record({...access,sync:flag,journalLimit:count,profile,history:list(entry),nextBefore:nullable(day),
   lockedCount:count,entryRevisions:flag,profileCountry:flag},['proEnabled','proUntil','factorAge','entryRevisions','profileCountry']);
+const presentedPassage=record({id:text,ref:text,verse:text,version:text,edition:offlineEdition,attribution:text});
 const room=record({code,title:text,moodId:nullable(text),admissionRequired:flag,scheduled:flag,
   restricted:flag,passUntil:timestamp,needsPass:flag,pendingApproval:flag,visitor:uuid,caption:text,hostLabel:text,
   startsAt:nullable(timestamp),expiresAt:timestamp,ended:flag,total:count,counts:{type:'object',additionalProperties:count},
   guestLimit:nullable(count),locked:flag,admitted:flag,waiting:flag,position:count,relayAvailable:flag,
-  relayActive:flag,phoneRelayAvailable:flag,playback:url},
+  relayActive:flag,phoneRelayAvailable:flag,playback:url,passage:presentedPassage},
   ['admissionRequired','scheduled','restricted','passUntil','needsPass','pendingApproval','visitor','caption','hostLabel',
-    'startsAt','guestLimit','locked','admitted','waiting','position','playback','relayAvailable','relayActive','phoneRelayAvailable']);
+    'startsAt','guestLimit','locked','admitted','waiting','position','playback','relayAvailable','relayActive','phoneRelayAvailable','passage']);
 const gatherings=nonempty('rooms',list(record({code,title:text,startsAt:nullable(timestamp),endedAt:nullable(timestamp),
   expiresAt:timestamp,restricted:flag,released:count,played:count},['released','played'])));
 const liveQuality=record({present:count,started:count,withinFive:count,reconnects:count,loss:count,stalls:count,stalled:count,heard:count,waitingAudio:count});
@@ -88,6 +90,9 @@ const media=record({sources:record({scripture:choice('youversion','catalogue'),m
   verse:text,version:text,attribution:text,song:text,artist:text,spotifyUrl:url,
   durationMs:{type:'integer',minimum:1,description:'Spotify track duration. Omitted for unverified catalogue links.'}},['durationMs']);
 const chapter=record({ref:text,title:text,version:choice('WEB'),attribution:text,text});
+const onlineEntitlement=record({edition:choice('NKJV'),available:flag});
+const onlineAccess=record({edition:choice('NKJV'),available:flag,onlineOnly:{const:true}});
+const onlinePassage=record({version:choice('NKJV'),id:text,reference:text,verse:text,attribution:text,offline:{const:false},shareAllowed:{const:false},presentationAllowed:{const:false}});
 const link=record({linkId:uuid,id:uuid,name:nullable(text),owner:flag,pending:flag,expiresAt:timestamp,unverified:flag,
   verificationCode:nullable(text),ghost:flag,noticeId:nullable(uuid),seenAt:nullable(timestamp),feeling:nullable(text),
   sharedAt:nullable(timestamp),sharedUntil:nullable(timestamp),weekUntil:nullable(timestamp),moment:nullable(uuid),prayed:flag,
@@ -127,7 +132,7 @@ const publicResponses={
   config:{GET:record({clerkPublishableKey:text,generated:flag,profileCountry:flag,profileNameSync:flag},['generated','profileCountry','profileNameSync'])},
   me:{GET:either(record(access,['proEnabled','proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
   entries:{POST:entry,DELETE:nonempty('deleted',{const:true})},
-  live:{GET:room},media:{GET:either(media,chapter)},
+  live:{GET:room},media:{GET:either(media,chapter,onlineEntitlement,onlineAccess,onlinePassage)},
   billing:{GET:either(billing,record({plan:choice('pro','free'),readOnly:{const:true}}))},
   stripeWebhook:{POST:nonempty('received',{const:true})},paystackWebhook:{POST:nonempty('received',{const:true})},
   partners:{GET:passports},operations:{GET:memberOperations},cockpit:{GET:cockpit},ministry:{GET:ministry}
@@ -182,7 +187,7 @@ add('live','rotatePass',record({ok:{const:true},until:timestamp}),host,'Do not r
 add('live','delegate revokeRole',acknowledgement,host,'Check current access first. Reissuing a delegate invitation replaces the previous invitation or role.');
 add('live','acceptRole',moderators,moderator,'The invitation is single-use. Refresh roleInfo after an uncertain response.');
 add('live','delegateEnd',nonempty('ended',{const:true}),moderator,'Refresh the room after an uncertain response.');
-add('live','cue',record({ok:{const:true},code}),moderator);
+add('live','cue',record({ok:{const:true},code,passage:presentedPassage},['passage']),moderator);
 add('live','broadcast',record({stream:uuid,limit:count,rtc}),host,'Reuse the original stream UUID. A different broadcaster or stream can return 409.');
 add('live','audience',nonempty('listeners',list(record({id:uuid,answer:nullable(text)}))),host,'Poll the same stream to renew the direct audio stage.');
 add('live','stopAudio',acknowledgement,host);

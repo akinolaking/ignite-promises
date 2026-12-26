@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
+import {nativeRelayTarget,relayMount} from '../modules/live/index.mjs';
 import { moods } from '../modules/recommendations/index.mjs';
 import { Action, grey, styles } from './LiveControls';
 import {StudioV2} from './StudioV2';
@@ -107,6 +108,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   const [music,setMusic]=useState('idle'),[monitor,setMonitor]=useState(false);
   const code=room.code;
   const {api}=account;
+  const relayTarget=nativeRelayTarget(account.base,process.env.EXPO_PUBLIC_BUILD_CHANNEL);
 
   function updateRoom(changes) {
     setSession(before=>before?.room.code===code?{...before,room:{...before.room,...changes}}:before);
@@ -159,7 +161,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       }else if(action==='revokeRole'){
         setCohost(null);setRole(before=>before&&({...before,accepted:false}));notify('Co-host access removed.');
       }else if(action==='openRelay'){
-        if(!response?.url?.startsWith('https://media.mypromises.xyz/v1/')||typeof response.password!=='string')throw Error('Invalid encoder');
+        if(!relayMount(response?.url,code,'publish',relayTarget)||typeof response.password!=='string')throw Error('Invalid encoder');
         setEncoder(response);setShowSecrets(false);updateRoom({relayActive:true});notify('Encoder ready. Connect within 10 minutes.');
       }else if(action==='closeRelay'){
         setEncoder(null);updateRoom({relayActive:false});notify('External broadcast stopped.');
@@ -296,13 +298,13 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       {(room.relayAvailable||phoneAvailable)&&<Choice label="I have permission to broadcast this audio" value={licensed}
         disabled={busy||phoneActive||musicActive} onPress={()=>setLicensed(!licensed)}/>}
       {phoneAvailable&&!canShareMusic&&<Text style={styles.note}>{gatheringsV2?'Refresh account access to share audio.':'A Pro account is required to share music.'}</Text>}
-      {canShareMusic&&<RoomMusic host api={api} room={room} licensed={licensed}
+      {canShareMusic&&<RoomMusic host api={api} room={room} licensed={licensed} relayTarget={relayTarget}
         disabled={busy||phoneActive||!!room.relayActive&&!musicActive} stopVersion={phoneStop}
         onPlaying={setMonitor} onStatus={setMusic} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
       {phoneAvailable&&monitor&&<Text style={styles.note}>Pause your music to use the microphone.</Text>}
-      {hasStudio&&<StudioV2 api={api} room={room} licensed={licensed} disabled={busy||monitor||musicActive}
+      {hasStudio&&<StudioV2 api={api} room={room} licensed={licensed} relayTarget={relayTarget} disabled={busy||monitor||musicActive}
         stopVersion={phoneStop} onStatus={phoneStatus} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
-      {!hasStudio&&phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} disabled={busy||monitor||musicActive||room.relayActive&&!phoneActive}
+      {!hasStudio&&phoneAvailable&&<PhoneBroadcast api={api} room={room} licensed={licensed} relayTarget={relayTarget} disabled={busy||monitor||musicActive||room.relayActive&&!phoneActive}
         stopVersion={phoneStop} onStatus={phoneStatus} onDenied={()=>loseAccess()} onReleased={phoneReleased}/>}
       {room.relayAvailable&&<>
         <Action label={room.relayActive?'Replace encoder key':'Prepare external encoder'} disabled={busy||!licensed||phoneActive||musicActive} onPress={()=>{

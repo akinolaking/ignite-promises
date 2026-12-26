@@ -4,15 +4,15 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {books,bookCodes,editions,editionBible,chapterRows,validVerse,passage,verseSearch,nextChapter,verseRef,referenceArray} from './modules/scripture/index.mjs';
 import manifests from './modules/scripture/packs/manifest.mjs';
-import {makeScriptureStore,migrateLegacy,updateMarks,marksFor,shareMessage,addRecent} from './mobile/scriptureState.mjs';
+import {makeScriptureStore,migrateLegacy,updateMarks,marksFor,shareMessage,addRecent,savedPassageMetadata,normalizeState} from './mobile/scriptureState.mjs';
 import {eraseScriptureLibrary} from './mobile/scriptureStorage.mjs';
-import {scriptureKey,libraryKey} from './mobile/bookmark.mjs';
+import {scriptureKey,libraryKey,bookmarkKey} from './mobile/bookmark.mjs';
 import {resolveScripture,localEditionChapter} from './mobile/scriptureMoment.mjs';
 import {chooseReading,localMedia} from './modules/recommendations/index.mjs';
 import {snapshot,saveEntry,savePreferences} from './modules/journey/index.mjs';
 import {confirmedEntry,preferences} from './server/modules/journey/service.mjs';
 import {moods} from './modules/recommendations/index.mjs';
-import {licensedPassage,entitlementStatus,passage as providerPassage} from './server/modules/media/providers/youversion.mjs';
+import {licensedPassage,entitlementStatus,approvedOnlineEdition,passage as providerPassage} from './server/modules/media/providers/youversion.mjs';
 import {mediaService} from './server/modules/media/service.mjs';
 
 const hash=path=>createHash('sha256').update(readFileSync(new URL(path,import.meta.url))).digest('hex');
@@ -51,7 +51,8 @@ test('private library migration, marks, two-edition identity, sharing without pr
   const r=verseRef('BSB',[42,2,16]),r2=verseRef('BSB',[42,2,17]);
   let value=updateMarks({...migrated,edition:'BSB',editionChosen:true},[r,r2],{saved:true,note:'my private note 🌱',colour:'amber',emoji:'🙏'}).state;
   assert.equal(value.marks.length,3);value=addRecent(value,r);await reader.save(value);
-  assert.equal((await reader.load()).edition,'BSB');assert.equal(marksFor(await reader.load(),r).note,'my private note 🌱');assert.equal(marksFor(await reader.load(),r2).emoji,'🙏');
+  assert.equal((await reader.load()).edition,'BSB');
+  values.set(bookmarkKey('member1'),'saved');const metadata=await savedPassageMetadata('member1',store);assert.equal(metadata.length,4);assert.ok(metadata.some(m=>m.ref==='Psalms 56:3'&&m.edition==='WEB'));assert.doesNotMatch(JSON.stringify(metadata),/private note|colour|emoji/);assert.deepEqual(await savedPassageMetadata('',store),[]);assert.equal(marksFor(await reader.load(),r).note,'my private note 🌱');assert.equal(marksFor(await reader.load(),r2).emoji,'🙏');
   const shared=shareMessage([r,r2]);assert.match(shared,/John 3:16 \(BSB\)/);assert.match(shared,/Public domain/);assert.doesNotMatch(shared,/my private note/);
   assert.match(shareMessage([verseRef('LSV',[42,2,16])]),/Covenant Press.*CC BY-SA/);
   assert.equal(shareMessage([r,verseRef('LSV',[42,2,16])]),'');
@@ -62,6 +63,7 @@ test('private library migration, marks, two-edition identity, sharing without pr
   assert.equal([...values.keys()].some(k=>k.startsWith(scriptureKey('member1'))),false);assert.ok(values.has(scriptureKey('member2')));
   assert.ok(values.has(libraryKey('member1')),'migration preserves independent old data');
   assert.equal(referenceArray({...r,revision:'unsupported'}),null);
+  const previousRef={...r,revision:'Older approved source'};const retained=normalizeState({marks:[{ref:previousRef,note:'Keep original note',saved:true}],recent:[previousRef]});assert.equal(retained.marks[0].note,'Keep original note');assert.equal(retained.recent.length,1);assert.equal(shareMessage([previousRef]),'');
   assert.equal(referenceArray({...r,chapter:'3'}),null);
 });
 
@@ -88,7 +90,7 @@ test('free-app licence explicit edition gates deny NKJV by default and avoid any
   assert.equal(await licensedPassage('NKJV','JHN.3.16',{...base,PROMISES_SCRIPTURE_V2:'true',YVP_FREE_APP_APPROVED:'true',YVP_APPROVED_BIBLE_IDS:'206'}),'missing_config');
   assert.equal(await providerPassage('JHN.3.16',base),'missing_config');assert.equal(calls,0);
   const approved={...base,PROMISES_SCRIPTURE_V2:'true',YVP_FREE_APP_APPROVED:'true',YVP_APPROVED_BIBLE_IDS:'114'};
-  assert.equal(await licensedPassage('NKJV','JHN.3',approved),null);assert.equal(calls,0);
+  assert.equal(await licensedPassage('NKJV','JHN.3.19-16',approved),null);assert.equal(calls,0);
   const result=await licensedPassage('NKJV','JHN.3.16',approved);assert.equal(calls,2);assert.equal(result.version,'NKJV');assert.equal(result.offline,false);assert.equal(result.shareAllowed,false);assert.equal(result.presentationAllowed,false);
   const service=mediaService({providers:{licensedPassage:async()=>result},policy:async()=>({scripture:true})});
   await assert.rejects(service.online('NKJV','JHN.3.16',{userId:'member',proEnabled:true}));
@@ -109,4 +111,20 @@ test('staging entitlement probe reads only catalogue metadata, gated and signed-
   const service=mediaService({providers:{entitlementStatus:async()=>({edition:'NKJV',available:true,copyright:'not returned'})}});
   await assert.rejects(service.entitlement('NKJV',null));
   assert.deepEqual(await service.entitlement('NKJV',{userId:'fixture',proEnabled:false}),{edition:'NKJV',available:true});
+});
+
+
+test('approved online-only metadata and chapter retrieval require separate approval; no unlicensed provider call',async t=>{
+  let calls=[];
+  t.mock.method(globalThis,'fetch',async url=>{calls.push(url);return Response.json(url.includes('/passages/')?{id:'JHN.3',reference:'John 3',content:'Synthetic approved chapter text'}:{id:114,localized_abbreviation:'NKJV',copyright:'Synthetic publisher notice'});});
+  const base={YVP_APP_KEY:'fixture'};
+  assert.deepEqual(await approvedOnlineEdition('NKJV',base),{edition:'NKJV',available:false,onlineOnly:true});assert.equal(calls.length,0);
+  const approved={...base,PROMISES_SCRIPTURE_V2:'true',YVP_FREE_APP_APPROVED:'true',YVP_APPROVED_BIBLE_IDS:'114'};
+  assert.deepEqual(await approvedOnlineEdition('NKJV',approved),{edition:'NKJV',available:true,onlineOnly:true});
+  const result=await licensedPassage('NKJV','JHN.3',approved);
+  assert.equal(result.reference,'John 3');assert.equal(result.offline,false);assert.equal(result.shareAllowed,false);assert.equal(result.presentationAllowed,false);
+  assert.ok(calls.some(url=>url.endsWith('/JHN.3?format=text')));
+  const service=mediaService({providers:{approvedOnlineEdition:async()=>({edition:'NKJV',available:true,extra:'private'})}});
+  assert.deepEqual(await service.onlineAccess('NKJV',{userId:'fixture',proEnabled:false}),{edition:'NKJV',available:true,onlineOnly:true});
+  assert.deepEqual(await service.onlineAccess('NKJV',{userId:'fixture',proEnabled:true}),{edition:'NKJV',available:false,onlineOnly:true});
 });

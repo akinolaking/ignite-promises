@@ -144,7 +144,7 @@ export function journeyInsights(entries,state,today=localDay(),days=7){
       feelings.set(moodId,item);
     }
     if(typeof entry.ref!=='string'||!entry.ref.trim())continue;
-    const ref=entry.ref.trim(),edition=entry.version||entry.context?.version||'';
+    const ref=entry.ref.trim(),edition=entry.context?.scriptureEdition||entry.version||entry.context?.version||'';
     const key=ref+'|'+edition;
     const found=verses.get(key)||{ref,edition,count:0};
     found.count++;

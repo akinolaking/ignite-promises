@@ -1,23 +1,23 @@
-import {withBookmark,libraryKey,scriptureKey} from './bookmark.mjs';
+import {withBookmark,libraryKey,scriptureKey,bookmarkKey} from './bookmark.mjs';
 import {readChunks,saveChunks} from './scriptureStorage.mjs';
-import {defaultEdition,validEdition,verseRef,referenceArray,referenceText,referenceVerse,editions} from '../modules/scripture/index.mjs';
+import {defaultEdition,validEdition,verseRef,storedReference,referenceArray,referenceText,referenceVerse,editions} from '../modules/scripture/index.mjs';
 
 export const colours=Object.freeze({amber:'Warm amber',rose:'Soft rose',mint:'Mint green',sky:'Sky blue',lavender:'Lavender'});
 export const emojis=Object.freeze({'🙏':'Prayer','❤️':'Love','✨':'Inspiration','🕊️':'Peace','🌱':'Growth'});
 const same= (a,b)=>a.edition===b.edition&&a.revision===b.revision&&a.book===b.book&&a.chapter===b.chapter&&a.verse===b.verse;
-export const refKey=ref=>[ref.edition,ref.book,ref.chapter,ref.verse].join('.');
+export const refKey=ref=>[ref.edition,ref.revision,ref.book,ref.chapter,ref.verse].join('.');
 export const equalRef=same;
 const cleanText=value=>typeof value==='string'?Array.from(value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g,'')).slice(0,500).join('').trim():'';
 function markOf(row){
-  if(!row||!referenceArray(row.ref))return null;
+  if(!row||!storedReference(row.ref))return null;
   const mark={ref:row.ref,saved:row.saved===true,note:cleanText(row.note),colour:Object.hasOwn(colours,row.colour)?row.colour:'',emoji:Object.hasOwn(emojis,row.emoji)?row.emoji:''};
   return mark.saved||mark.note||mark.colour||mark.emoji?mark:null;
 }
 export function normalizeState(raw={}){
   const unique=(rows,key)=>Array.from(new Map(rows.map(r=>[key(r),r])).values());
   const marks=Array.isArray(raw.marks)?unique(raw.marks.map(markOf).filter(Boolean),m=>refKey(m.ref)):[];
-  return {version:2,edition:validEdition(raw.edition)?raw.edition:defaultEdition,editionChosen:raw.editionChosen===true,theme:['system','light','dark'].includes(raw.theme)?raw.theme:'system',
-    marks:marks.slice(0,150),recent:Array.isArray(raw.recent)?unique(raw.recent.filter(referenceArray),refKey).slice(0,30):[]};
+  return {version:2,edition:validEdition(raw.edition)?raw.edition:defaultEdition,editionChosen:raw.editionChosen===true,onlinePreferred:raw.onlinePreferred===true,theme:['system','light','dark'].includes(raw.theme)?raw.theme:'system',
+    marks:marks.slice(0,150),recent:Array.isArray(raw.recent)?unique(raw.recent.filter(storedReference),refKey).slice(0,30):[]};
 }
 export function migrateLegacy(raw={}){
   // Existing WEB references stay tied to the exact edition rather than being
@@ -57,4 +57,17 @@ export function makeScriptureStore(id,storage){
     });},
     save(state){return withBookmark(key,k=>saveChunks(k,state,storage));}
   };
+}
+
+// Read-only metadata for the user's private Journey insights. No note text,
+// emoji, highlights, or reading history leaves this boundary.
+export async function savedPassageMetadata(userId,storage){
+  if(!scriptureKey(userId))return [];
+  const state=await makeScriptureStore(userId,storage).load();
+  const refs=state.marks.filter(mark=>mark.saved).map(mark=>mark.ref);
+  const daily=await withBookmark(bookmarkKey(userId),key=>storage.get(key));
+  if(daily==='saved'){
+    const ref=verseRef('WEB',[18,55,3]);if(!refs.some(other=>equalRef(other,ref)))refs.push(ref);
+  }
+  return refs.map(ref=>({ref:referenceText(ref),edition:ref.edition}));
 }

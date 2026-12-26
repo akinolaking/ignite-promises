@@ -92,3 +92,32 @@ test('phone encoder starts only after rights and microphone approval, then stops
   assert.equal(host.calls.filter(call=>call.body?.action==='closeRelay').length,2);
   assert.deepEqual(host.links,[]);
 });
+
+test('testing APK uses only the isolated relay origin even with legacy studio gate off',async t=>{
+  const initial=global.WebSocket;global.WebSocket=Socket;t.after(()=>{global.WebSocket=initial;});
+  Socket.made=[];
+  const cap={started:0,stopped:0,permission:()=>({granted:true,canAskAgain:true})};
+  const room={code,title:'Isolated test room',total:0,counts:{},admissionRequired:true,relayAvailable:true,phoneRelayAvailable:true,relayActive:false};
+  let opens=0;
+  const host=await mount(t,{signedIn:true,platform:'android',audioCapture:cap,
+    environment:{EXPO_PUBLIC_BUILD_CHANNEL:'testing',EXPO_PUBLIC_API_URL:'https://ignite-promises-testing.vercel.app',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake'},
+    respond:req=>{
+      if(req.url==='/v1/me'||req.url==='/v1/me?access=1')return Response.json({profile:{},history:[],sync:true,adFree:true});
+      const {action}=req.body;
+      if(action==='rooms')return Response.json({rooms:[room]});
+      if(action==='resume')return Response.json(room);
+      if(action==='roleInfo')return Response.json({code,onAir:false,guests:[],pending:[]});
+      if(action==='openRelay'){opens++;return Response.json({code,url:opens===1?grant.url:grant.url.replace('media.mypromises.xyz','media-testing.mypromises.xyz'),password:grant.password});}
+      assert.equal(action,'closeRelay');return Response.json({ok:true,cleared:true});
+    }});
+  await host.tap('You');await host.tap('Account settings');await host.tap('Host studio');await host.tap('Open Isolated test room');
+  await host.tap('I have permission to broadcast this audio');await host.tap('Start phone microphone');
+  assert.equal(Socket.made.length,0,'a production URL must never reach the testing socket');
+  await host.tap('Start phone microphone');
+  assert.equal(Socket.made.length,1);
+  const socket=Socket.made.at(-1);assert.equal(new URL(socket.url).hostname,'media-testing.mypromises.xyz');
+  await act(async()=>socket.emit('ready'));
+  await act(async()=>cap.onBuffer(audio(48000,[100,200,300])));
+  assert.equal(cap.started,1);
+  await host.setAppState('background');assert.equal(socket.closed,true);
+});

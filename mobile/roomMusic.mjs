@@ -110,7 +110,7 @@ export function createMusicDeck({load,foreground,Socket,yieldBatch=rest}){
     task.timer=setInterval(tick,45);
     tick();
   }
-  async function publish({owner,api,room,host,licensed,authorised,onStatus,onDenied,onReleased}){
+  async function publish({owner,api,room,host,licensed,authorised,onStatus,onDenied,onReleased,relayTarget='production'}){
     if(share||!owner||host!==true||licensed!==true||room?.phoneRelayAvailable!==true||
       room.relayActive||room.ended||room.scheduled||!/^[A-Z0-9]{6}$/.test(room.code)||
       typeof authorised!=='function'||typeof api!=='function'||!track)return false;
@@ -124,7 +124,7 @@ export function createMusicDeck({load,foreground,Socket,yieldBatch=rest}){
       if(!allowed(task)){finish(task,interrupted);return false;}
       task.opening=api('/api/live','POST',{action:'openRelay',code:task.code,licensed:true,mode:'phone'})
         .then(result=>{
-          const grant=phoneGrant(result,task.code);
+          const grant=phoneGrant(result,task.code,relayTarget);
           task.stream=grant.stream;
           return grant;
         });

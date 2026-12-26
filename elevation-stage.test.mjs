@@ -12,3 +12,12 @@ test('elevation migration requires explicit flag, exact branch and isolated proj
  await assert.rejects(migrate(fixture),/Verify branch preview database binding/);
  await assert.rejects(migrate({...fixture,NEON_PROJECT_ID:'rough-queen-87958143',DATABASE_URL:'postgresql://fixture@wrong.invalid/db'}),/Preview Neon endpoint missing/);
 });
+
+test('contract exposes optional edition metadata and private online reader query alternatives',async()=>{
+ const {contract}=await import('./scripts/contracts.mjs');
+ const api=contract(),read=api.paths['/v1/media'].get;
+ assert.ok(['edition','access','entitlement','passage'].every(name=>read.parameters.some(p=>p.name===name)));
+ const schemas=read.responses[200].content['application/json'].schema.anyOf;
+ assert.ok(schemas.some(s=>s.properties?.onlineOnly?.const===true));
+ assert.ok(schemas.some(s=>s.properties?.shareAllowed?.const===false&&s.properties?.presentationAllowed?.const===false));
+});

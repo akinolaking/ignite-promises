@@ -32,7 +32,7 @@ test('HTTP relay fans out bytes only to authorised listeners and terminates when
     const payload=JSON.parse(options.body);
     assert.equal(url,'https://ignite-promises-testing.vercel.app/v1/live');
     assert.equal(payload.action,'relayProbe');
-    assert.equal(verify(key,'probe',code,stream,payload.token),'-');
+    assert.equal(verify(key,'probe',code,stream,payload.token,Date.now(),'test'),'-');
     assert.ok(!options.body.includes(key));
     probes++;
     return Response.json({active,revoked:[revoked]});
@@ -41,11 +41,11 @@ test('HTTP relay fans out bytes only to authorised listeners and terminates when
   await once(relay,'listening');
   t.after(()=>{relay.close();relay.closeAllConnections();});
   const mount='http://127.0.0.1:'+relay.address().port+'/v1/'+code+'/'+stream+'.mp3';
-  const url=(id=randomUUID())=>mount+'?ticket='+grant(key,'listen',code,stream,id);
+  const url=(id=randomUUID())=>mount+'?ticket='+grant(key,'listen',code,stream,id,Date.now(),'test');
   assert.equal((await fetch(url())).status,404);
   assert.equal((await fetch(mount,{method:'PUT'})).status,401);
   assert.equal((await fetch(mount+'?ticket=bad')).status,403);
-  const credential=grant(key,'publish',code,stream);
+  const credential=grant(key,'publish',code,stream,'-',Date.now(),'test');
   const publisher=request(mount,{method:'PUT',headers:{
     'Content-Type':'audio/mpeg','Authorization':'Basic '+Buffer.from('source:'+credential).toString('base64')
   }});
@@ -80,7 +80,7 @@ async function phoneFixture(t,overrides={}){
     fetcher:async(_,options)=>{
       const {action,stream,token}=JSON.parse(options.body);
       assert.equal(action,'relayProbe');
-      assert.equal(verify(key,'probe',code,stream,token),'-');
+      assert.equal(verify(key,'probe',code,stream,token,Date.now(),'test'),'-');
       return Response.json({active:state.active,revoked:[]});
     },...overrides});
   relay.listen(0,'127.0.0.1');
@@ -95,14 +95,14 @@ async function phoneFixture(t,overrides={}){
     state,
     shutdown:relay.shutdown,
     phone:(stream,kind='phone',suffix='')=>{
-      const password=grant(key,kind,code,stream);
+      const password=grant(key,kind,code,stream,'-',Date.now(),'test');
       const headers={Authorization:'Basic '+Buffer.from('source:'+password).toString('base64')};
       const socket=new WebSocket('ws://'+origin+stream+'.pcm'+suffix,{headers});
       socket.on('error',()=>{});
       sockets.push(socket);
       return socket;
     },
-    listen:stream=>'http://'+origin+stream+'.mp3?ticket='+grant(key,'listen',code,stream,randomUUID())
+    listen:stream=>'http://'+origin+stream+'.mp3?ticket='+grant(key,'listen',code,stream,randomUUID(),Date.now(),'test')
   };
 }
 

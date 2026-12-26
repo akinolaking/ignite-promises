@@ -1096,7 +1096,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       case 'quietTime':return rhythmFlags.quiet?<QuietTime model={spiritual} passage={passage} onSettings={()=>go('reminders')} onDone={()=>go(parentPage.current.quietTime||'today')}/>:null;
       case 'prayerJourney':return rhythmFlags.prayer?<PrayerJourney key={a.userId} model={spiritual} account={a} offline={disconnected} onPartners={()=>go('partners')}/>:null;
       case 'rhythms':return rhythmFlags.rhythms?<SpiritualRhythms model={spiritual}/>:null;
-      case 'journeyInsights':return rhythmFlags.insights?<JourneyInsights model={spiritual} entries={entries} today={today} openEntry={entry=>show(entry.moodId,entry)} onSavedVerses={()=>go('savedVerses')}/>:null;
+      case 'journeyInsights':return rhythmFlags.insights?<JourneyInsights model={spiritual} entries={entries} today={today} openEntry={entry=>show(entry.moodId,entry)} onSavedVerses={()=>go('savedVerses')} loadSavedPassages={privateScripture?.savedPassageMetadata}/>:null;
       case 'protection':return <ProtectionSettings/>;
       case 'you':
         return <SettingsMenu workspaces={workspaces} rhythmFlags={rhythmFlags}
@@ -1123,7 +1123,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} editable={!busy} accessibilityLabel="First name" maxLength={80} value={prefs.name}
           onChangeText={name=>setPrefs({...prefs,name})}/>
-        {elevatedScripture&&<><Text style={s.bold}>Default Bible edition</Text><Btn text={(scripture.offlineLabels[scriptureEdition]||scriptureEdition)+' · Offline'} light icon="book" press={()=>setLibrary('editions')}/></>}
+        {elevatedScripture&&<><Text style={s.bold}>Default offline Bible edition</Text><Text style={s.note}>Used for check-ins and new daily Scripture. The licensed online-only Bible reader preference is separate.</Text><Btn text={(scripture.offlineLabels[scriptureEdition]||scriptureEdition)+' · Offline'} light icon="book" press={()=>setLibrary('editions')}/></>}
         {(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
           <Versions value={prefs.translation||'KJV'} disabled={busy} onSelect={translation=>setPrefs({...prefs,translation})}/></>}
         <Text style={s.bold}>Weekly goal</Text>
@@ -1186,7 +1186,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     </ScrollView></KeyboardAvoidingView>
   </SafeAreaView>;
   if(library&&deviceVisible)return <BibleReader key={a.userId} userId={a.userId} initial={library} display={display}
-    bookmarked={bookmarked} bookmark={bookmark} preferredEdition={scriptureEdition} onPreferredEditionChange={elevatedScripture?selectScriptureEdition:undefined} close={()=>{setLibrary(null);if(elevatedScripture)refreshScripture();}}/>;
+    bookmarked={bookmarked} bookmark={bookmark} api={a.api} offline={disconnected} preferredEdition={scriptureLocal||profile.scriptureEdition?scriptureEdition:undefined} onPreferredEditionChange={elevatedScripture?selectScriptureEdition:undefined} close={()=>{setLibrary(null);if(elevatedScripture)refreshScripture();}}/>;
   if(['reviewer','safeguarding','technical'].includes(page)){
     if(!deviceVisible)return <View style={{flex:1,backgroundColor:surface}}/>;
     if(!a.userId||!a.operations||!granted(page)||disconnected)return <SafeAreaView style={[s.grow,{backgroundColor:surface}]}>

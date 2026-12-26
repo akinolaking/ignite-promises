@@ -17,7 +17,7 @@ const routes={
   me:['GET PUT','Profile, membership, paged personal history or owner export'],
   entries:['POST DELETE','Save a reflection or clear the signed-in member’s journal'],
   live:['GET POST','Preview a room or submit a participant or host action'],
-  media:['GET','Resolve an approved reading, music or chapter'],
+  media:['GET','Resolve an approved reading, music, chapter or separately authorised online Scripture'],
   billing:['GET POST','Membership, checkout, restore or subscription management'],
   stripeWebhook:['POST','Receive a signed Stripe event using its original bytes'],
   paystackWebhook:['POST','Receive a signed Paystack event using its original bytes'],
@@ -37,7 +37,7 @@ const schemas={
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
-const query={notifications:{before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},today:{scope:{const:'public'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
+const query={notifications:{before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},today:{scope:{const:'public'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']},edition:{enum:['NKJV']},access:{enum:['1']},entitlement:{enum:['1']},passage:{type:'string',pattern:'^[A-Z0-9]{3}\\.[1-9]\\d{0,2}(?:\\.[1-9]\\d{0,2}(?:-[1-9]\\d{0,2})?)?$'}}};
 export function contract(){
   const paths={};
   for(const [path,name] of Object.entries(versions)){
@@ -69,6 +69,7 @@ export function contract(){
         op.responses[status]={...op.responses.default,description};
       }
       op.responses[429].headers={'Retry-After':{description:'Seconds until a transport rate bucket resets, when available',schema:{type:'integer',minimum:1}}};
+      if(name==='media')op.description='Theme resolution is public. Chapter, edition access, metadata-only staging entitlement and licensed online passages require an authenticated account; no permanent offline or sharing rights granted.';
       if(name==='billing')op.description='Use the server-defined plan. A checkout redirect does not grant access. Refresh account status after the verified provider callback.';
       if(hook){
         op.description='Verify the signature on the original request bytes. Provider event IDs deduplicate redelivery.';

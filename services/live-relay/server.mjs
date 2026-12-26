@@ -25,11 +25,11 @@ function phoneEncoder(){
   ],{stdio:['pipe','pipe','ignore'],env:{PATH:process.env.PATH||'/usr/bin:/bin'}});
 }
 
-function keyAuthorises(req,key,purpose,code,stream){
+function keyAuthorises(req,key,purpose,code,stream,environment){
   const auth=req.headers.authorization;
   if(!auth?.startsWith('Basic ')||auth.length>200)return 401;
   const raw=Buffer.from(auth.slice(6),'base64').toString();
-  return raw.startsWith('source:')&&verify(key,purpose,code,stream,raw.slice(7))?200:403;
+  return raw.startsWith('source:')&&verify(key,purpose,code,stream,raw.slice(7),Date.now(),environment)?200:403;
 }
 
 // Both sources feed the same bounded MP3 fan-out. Captured PCM passes only
@@ -50,7 +50,7 @@ export function createRelayServer({key,environment,capacity=300,fetcher=fetch,
     const response=await fetcher(endpoints[environment],{
       method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4000),
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({action:'relayProbe',code,stream,token:grant(key,'probe',code,stream)})
+      body:JSON.stringify({action:'relayProbe',code,stream,token:grant(key,'probe',code,stream,'-',Date.now(),environment)})
     });
     if(!response.ok)throw Error('Inactive');
     const {active,revoked}=await response.json();
@@ -81,7 +81,7 @@ export function createRelayServer({key,environment,capacity=300,fetcher=fetch,
     }
   }
   async function publish(req,res,code,stream) {
-    const auth=keyAuthorises(req,key,'publish',code,stream);
+    const auth=keyAuthorises(req,key,'publish',code,stream,environment);
     if(auth!==200)return reject(res,auth);
     if(stages.has(stream))return reject(res,409);
     if(req.headers['content-type']!=='audio/mpeg' || req.headers['content-encoding'])return reject(res,415);
@@ -172,7 +172,7 @@ export function createRelayServer({key,environment,capacity=300,fetcher=fetch,
     }
     if(req.method!=='GET')return reject(res,405);
     if(!query?.startsWith('ticket='))return reject(res,403);
-    const visitor=verify(key,'listen',code,stream,query.slice(7));
+    const visitor=verify(key,'listen',code,stream,query.slice(7),Date.now(),environment);
     if(!visitor)return reject(res,403);
     const stage=stages.get(stream);
     if(!stage?.available || stage.code!==code || Date.now()-stage.lastCheck>12000)return reject(res,404);
@@ -193,7 +193,7 @@ export function createRelayServer({key,environment,capacity=300,fetcher=fetch,
     const rejectUpgrade=status=>socket.end('HTTP/1.1 '+status+'\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     if(!match)return rejectUpgrade('404 Not Found');
     const [,code,stream]=match;
-    const auth=keyAuthorises(req,key,'phone',code,stream);
+    const auth=keyAuthorises(req,key,'phone',code,stream,environment);
     if(auth!==200)return rejectUpgrade(auth===401?'401 Unauthorized':'403 Forbidden');
     if(stages.has(stream))return rejectUpgrade('409 Conflict');
     if(phones.size>=phoneCapacity)return rejectUpgrade('503 Service Unavailable');

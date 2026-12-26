@@ -1,0 +1,2 @@
+# Preserve publisher-supplied licence notices exactly, including CRLF/BOM.
+modules/scripture/packs/*/source-notice.html -text whitespace=cr-at-eol
