@@ -22,7 +22,7 @@ type Clerk=Identity&{
 }
 type PublicWindow=Window&{Clerk?:Clerk;__internal_ClerkUICtor?:unknown}
 export type StaffContext={
- email:string;signOut:()=>Promise<void>
+ email:string;userId:string;signOut:()=>Promise<void>
  request:<T>(path:string,method?:'GET'|'POST'|'DELETE'|'PATCH',body?:unknown,signal?:AbortSignal)=>Promise<T>
 }
 function endpoint(path:string){
@@ -61,7 +61,7 @@ async function connect(){
 function workspace(client:Clerk,sessionId:string,email:string,userId:string,owner:AbortController):StaffContext{
  const current=()=>!owner.signal.aborted&&client.session?.id===sessionId&&client.user?.id===userId
  function valid(){if(!current())throw Object.assign(Error('Sign in again to continue.'),{status:401})}
- return {email,
+ return {email,userId,
    async signOut(){
     valid()
     await client.signOut({sessionId})
@@ -166,7 +166,7 @@ function StaffEmailLogin({client,signup=false}:{client:Clerk;signup?:boolean}){
  </div>
 }
 type State={client:Clerk;identity:Identity;owner:AbortController}
-export function StaffAccess({area,children}:{area:'console'|'cockpit'|'contributor';children:(ctx:StaffContext)=>React.ReactNode}){
+export function StaffAccess({area,children}:{area:'console'|'cockpit'|'contributor'|'ministry';children:(ctx:StaffContext)=>React.ReactNode}){
  const [state,setState]=useState<State|null>(null),[failure,setFailure]=useState(false),[retry,setRetry]=useState(0)
  useEffect(()=>{
   let active=true,unsubscribe:(()=>void)|undefined,owner:AbortController|undefined,last:string|undefined
@@ -191,8 +191,9 @@ export function StaffAccess({area,children}:{area:'console'|'cockpit'|'contribut
  const control=area!=='console',Icon=control?ShieldCheck:Radio
  return <main className="flex min-h-screen flex-col items-center bg-[#f7f8fd] px-3 py-12 text-center text-[#11162B]">
   <a href="https://mypromises.xyz/" className="inline-flex items-center gap-3 font-serif text-2xl"><img alt="" src="/icon.png" className="size-9 rounded-xl"/>Promises</a>
-  <div className="mx-auto mt-12 flex items-center gap-2 text-[#4148E8]"><Icon size={19}/><h1 className="text-xl">{area==='contributor'?'Contributor workspace':control?'Cockpit':'Live Console'}</h1></div>
+  <div className="mx-auto mt-12 flex items-center gap-2 text-[#4148E8]"><Icon size={19}/><h1 className="text-xl">{area==='ministry'?'Minister inbox':area==='contributor'?'Contributor workspace':control?'Cockpit':'Live Console'}</h1></div>
   <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600">{control?'Sign in with your assigned account. Staff access requires a verified email token or a recent Clerk second factor.':'Sign in to host and manage your live gatherings.'}</p>
-  {failure?<div role="alert" className="my-8 text-sm"><p>Sign-in couldn’t load. Check your connection.</p><button onClick={()=>setRetry(x=>x+1)} className="mt-4 rounded-full bg-indigo-600 px-6 py-3 text-white">Try again</button></div>:state?(control?<StaffEmailLogin client={state.client} signup={area==='contributor'}/>:<Login client={state.client}/>):<p className="mt-10 text-sm" role="status">Connecting…</p>}
+  {area==='console'&&<a href="/ministry" className="mt-4 text-sm text-[#343DD2] underline">Minister inbox</a>}
+   {failure?<div role="alert" className="my-8 text-sm"><p>Sign-in couldn’t load. Check your connection.</p><button onClick={()=>setRetry(x=>x+1)} className="mt-4 rounded-full bg-indigo-600 px-6 py-3 text-white">Try again</button></div>:state?(control?<StaffEmailLogin client={state.client} signup={area==='contributor'}/>:<Login client={state.client}/>):<p className="mt-10 text-sm" role="status">Connecting…</p>}
  </main>
 }
