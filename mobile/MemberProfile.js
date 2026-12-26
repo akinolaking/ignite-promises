@@ -123,12 +123,12 @@ function Overview({openTool,canCare,staff,profile,account,entries=[],edit,onSett
   </>;
 }
 
-function fields(profile) {
+function fields(profile,allowCountry=false) {
   return {
     name:profile.name||'',
     age:validAge(profile.age)?String(profile.age):'',
     gender:validGender(profile.gender)?profile.gender:'undisclosed',
-    ...(profileCountry?{country:profile.country??null}:{})
+    ...(allowCountry?{country:profile.country??null}:{})
   };
 }
 
@@ -157,7 +157,7 @@ function CountryPicker({value,update,disabled,failure}) {
     </Modal>
   </View>;
 }
-function ProfileFields({value,update,disabled,failure,showAge=true}) {
+function ProfileFields({value,update,disabled,failure,showAge=true,allowCountry=false}) {
   function field(key,label){
     const isName=key==='name';
     return <View style={!isName&&s.age}>
@@ -175,7 +175,7 @@ function ProfileFields({value,update,disabled,failure,showAge=true}) {
   return <>
     {field('name','First name')}
     {showAge&&field('age','Age')}
-    {profileCountry&&<CountryPicker value={value.country} update={update} disabled={disabled} failure={failure}/>}
+    {allowCountry&&<CountryPicker value={value.country} update={update} disabled={disabled} failure={failure}/>}
     <View accessibilityRole="radiogroup" accessibilityLabel="Gender" style={s.choices}>
       <Text style={s.label}>Gender</Text>
       {Object.entries(profileGenders).map(([key,text])=>{
@@ -236,7 +236,8 @@ function SetupSession({account,age,onSubmit,onOpenNotice,onBack,busy=false,error
   // Ask again in that case. A date of birth never crosses this boundary.
   const years=age??account.setupAge??account.profile?.age;
   const hasAge=validAge(years);
-  const [value,setValue]=useState(()=>fields({...account.profile,name:account.profile?.name||account.name,age:years}));
+  const allowCountry=profileCountry&&account.profileCountry===true;
+  const [value,setValue]=useState(()=>fields({...account.profile,name:account.profile?.name||account.name,age:years},allowCountry));
   const [accepted,setAccepted]=useState(false);
   const [failure,setFailure]=useState(null);
   const submitting=useRef(false);
@@ -248,7 +249,8 @@ function SetupSession({account,age,onSubmit,onOpenNotice,onBack,busy=false,error
     if(checked.error){setFailure(checked);return;}
     submitting.current=true;
     setFailure(null);
-    try{await onSubmit(checked.profile);}
+    const {country,...details}=checked.profile;
+    try{await onSubmit(allowCountry&&country!==(account.profile?.country??null)?{...details,country}:details);}
     catch{setFailure({error:'Couldn’t confirm your profile. Please try again.'});}
     finally{submitting.current=false;}
   }
@@ -256,7 +258,7 @@ function SetupSession({account,age,onSubmit,onOpenNotice,onBack,busy=false,error
     <Bar back={onBack||account.signOut} busy={disabled}/>
     <Text style={s.heading} accessibilityRole="header">Your profile</Text>
     <Text style={[s.small,s.question]}>What should we call you?</Text>
-    <ProfileFields value={value} update={update} disabled={disabled} failure={failure} showAge={!hasAge}/>
+    <ProfileFields value={value} update={update} disabled={disabled} failure={failure} showAge={!hasAge} allowCountry={allowCountry}/>
     <Agreement checked={accepted} toggle={()=>setAccepted(v=>!v)} open={onOpenNotice} disabled={disabled}/>
     {!!(failure?.error||error)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.problem}>
       {failure?.error||error}
@@ -273,8 +275,9 @@ export function SetupProfile(props){
 
 function ProfileSession(props) {
   const {profile,account,initialEdit=false,onSave,onClose,bottomNav}=props;
+  const allowCountry=profileCountry&&account.profileCountry===true;
   const [editing,setEditing]=useState(initialEdit);
-  const [draft,setDraft]=useState(()=>fields(profile));
+  const [draft,setDraft]=useState(()=>fields(profile,allowCountry));
   const [failure,setFailure]=useState(null);
   const [busy,setBusy]=useState(false);
   const [verified,setVerified]=useState(null);
@@ -284,7 +287,7 @@ function ProfileSession(props) {
   const back=()=>{
     if(pending.current)return;
     if(!editing||initialEdit)onClose();
-    else {setDraft(fields(current));setEditing(false);setFailure(null);}
+    else {setDraft(fields(current,allowCountry));setEditing(false);setFailure(null);}
   };
   useLayoutEffect(()=>{
     const listener=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});
@@ -294,7 +297,7 @@ function ProfileSession(props) {
     pending.current?.abort();
     pending.current=null;
   },[editable,account.userId]);
-  const edit=()=>{setDraft(fields(current));setFailure(null);setEditing(true);};
+  const edit=()=>{setDraft(fields(current,allowCountry));setFailure(null);setEditing(true);};
   function update(field,value){
     setDraft(old=>({...old,[field]:value}));
     setFailure(null);
@@ -310,7 +313,10 @@ function ProfileSession(props) {
     let confirmed;
     try {
       const api=(path,method,data)=>account.api(path,method,data,task.signal);
-      confirmed=await saveMemberProfile(checked.profile,api,active);
+      const {country,...details}=checked.profile;
+      // Country is optional; don't send an unchanged field to the provider,
+      // especially when the server has just disabled this independent gate.
+      confirmed=await saveMemberProfile(allowCountry&&country!==(current.country??null)?{...details,country}:details,api,active);
     } catch(err) {
       if(active())setFailure({error:err?.status===401?'Please sign in again to save your profile.':
         'We couldn’t verify your changes. Check your connection and try again.'});
@@ -329,7 +335,7 @@ function ProfileSession(props) {
   return <FormPage key="edit">
     <Bar busy={busy} back={back} title="Edit profile"/>
     <View style={s.editIdentity}><Avatar small name={draft.name}/></View>
-    <ProfileFields value={draft} update={update} disabled={!editable||busy} failure={failure}/>
+    <ProfileFields value={draft} update={update} disabled={!editable||busy} failure={failure} allowCountry={allowCountry}/>
     {(!editable||failure)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.problem}>
       {!editable?'Sign in and connect to save your profile.':failure.error}</Text>}
     <View style={s.bottom}>

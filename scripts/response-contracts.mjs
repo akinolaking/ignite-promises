@@ -32,7 +32,7 @@ export const journalContext=record({moodIds:{...list(text),minItems:1,maxItems:4
 export const entry=record({id:uuid,moodId:text,day,ref:text,reflection:text,context:nullable(journalContext),createdAt:timestamp,
   revision:{type:'string',pattern:'^[a-f0-9]{64}$'}},['context','revision']);
 const member=record({...access,sync:flag,journalLimit:count,profile,history:list(entry),nextBefore:nullable(day),
-  lockedCount:count,entryRevisions:flag},['proEnabled','proUntil','factorAge','entryRevisions']);
+  lockedCount:count,entryRevisions:flag,profileCountry:flag},['proEnabled','proUntil','factorAge','entryRevisions','profileCountry']);
 const room=record({code,title:text,moodId:nullable(text),admissionRequired:flag,scheduled:flag,
   restricted:flag,passUntil:timestamp,needsPass:flag,pendingApproval:flag,visitor:uuid,caption:text,hostLabel:text,
   startsAt:nullable(timestamp),expiresAt:timestamp,ended:flag,total:count,counts:{type:'object',additionalProperties:count},

@@ -1088,8 +1088,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             {scene===prefs.scene&&<Feather name="check-circle" color="white" size={22} style={{margin:7}}/>}</Pressable>)}</View>
         <DisplaySettings display={accessDraft} change={setAccessDraft}/>
         <Btn text={a.sync?'Save settings':'Apply for this session'} disabled={busy} press={()=>write(async current=>{
+          const settings=Object.fromEntries(Object.entries(prefs).filter(([key])=>key!=='country'));
           const data=journeyApi&&process.env.EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2==='true'?
-            Object.fromEntries(Object.entries(prefs).filter(([key,value])=>value!==profile[key])):prefs;
+            Object.fromEntries(Object.entries(settings).filter(([key,value])=>value!==profile[key])):settings;
           const next=await savePreferences(data,journeyApi);
           if(!current())return;
           setProfile({...profile,...next});changeDisplay(accessDraft);go('today');

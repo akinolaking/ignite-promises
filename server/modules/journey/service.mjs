@@ -82,13 +82,13 @@ export function confirmedEntry(body, moods, limit = 2000, count = text => text.l
   return entry;
 }
 
-export function journeyService({ store, hasDatabase, readings, journalLimit, characterCount, validCountry }) {
+export function journeyService({ store, hasDatabase, readings, journalLimit, characterCount, validCountry, profileCountry=false }) {
   return {
     async get({ userId, ...access }, { accessOnly, exporting, before, timeZone }) {
       if (accessOnly) return access;
       if (before !== null && !validDay(before)) bad('Invalid history cursor');
       const { first, today } = historyWindow(timeZone);
-      const view = { ...access, journalLimit: journalLimit(access.adFree) };
+      const view = { ...access, journalLimit: journalLimit(access.adFree),...(profileCountry?{profileCountry:true}:{}) };
       if (!hasDatabase()) return { ...view, sync: false, profile: {}, history: [], nextBefore: null, lockedCount: 0 };
       const limited = !exporting && access.adFree !== true;
       const data = await store.load(userId, {

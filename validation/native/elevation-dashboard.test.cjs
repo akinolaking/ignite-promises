@@ -72,7 +72,10 @@ test('optional country picker searches, stores canonical ISO code, and clears wi
    if(method==='PUT'){stored={...stored,...data.profile};return {profile:stored};}
    return {sync:true,profile:stored};
  };
- let tree;const render=extra=>React.createElement(MemberProfile,{account:{userId:'owner',sync:true,api},profile:stored,onSave:()=>{},onClose:()=>{},initialEdit:true,...extra});
+ let tree;const render=extra=>React.createElement(MemberProfile,{account:{userId:'owner',sync:true,api,profileCountry:true},profile:stored,onSave:()=>{},onClose:()=>{},initialEdit:true,...extra});
+ await act(async()=>{tree=create(render({account:{userId:'owner',sync:true,api,profileCountry:false}}));});
+ assert.ok(!tree.root.findAllByType('Pressable').some(n=>n.props.accessibilityLabel==='Country (optional)'));
+ await act(async()=>tree.unmount());
  await act(async()=>{tree=create(render({}));});
  t.after(()=>act(async()=>tree.unmount()));
  const tap=async value=>{
@@ -86,4 +89,22 @@ test('optional country picker searches, stores canonical ISO code, and clears wi
  await tap('Save changes');assert.equal(calls[0].data.profile.country,'GB');
  await tap('Edit profile');await tap('Country (optional)');await tap('Prefer not to say / clear');await tap('Save changes');
  assert.equal(calls.filter(c=>c.method==='PUT').at(-1).data.profile.country,null);
+});
+
+test('native country capability mismatch leaves normal settings writable and retains other approved routes',async t=>{
+ const patchCalls=[];let profile={name:'Ada',age:30,gender:'undisclosed',country:'NG'};
+ const env={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',
+  EXPO_PUBLIC_PROMISES_PROFILE_COUNTRY_V2:'true',EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2:'true'};
+ const app=await mount(t,{signedIn:true,environment:env,respond:({url,method,body})=>{
+   if(url==='/v1/me'){
+     if(method==='PUT'){patchCalls.push(body);assert.ok(!Object.hasOwn(body.profile,'country'));profile={...profile,...body.profile};return Response.json({profile});}
+     return Response.json({sync:true,access:'free',adFree:false,profile,history:[],journalLimit:140});
+   }
+   if(url==='/v1/operations')return Response.json({version:'v1',consent:{version:'v1'},ministers:[],requests:[]});
+   assert.fail(url);
+ }});
+ await app.tap('you');await app.tap('Account settings');await app.tap('Reading and display');
+ await app.tap('6 days');await app.tap('Save settings');
+ assert.equal(patchCalls.length,1);assert.equal(patchCalls[0].profile.goal,6);assert.equal(profile.country,'NG');
+ app.has('How are you feeling?');app.has('Explore faith');
 });
