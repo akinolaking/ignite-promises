@@ -114,3 +114,39 @@ export function journeyRepository(connect) {
     }
   };
 }
+
+export function spiritualRepository(connect){
+  return {
+    async load(userId){
+      const sql=await connect({userId});
+      const [row]=await sql`SELECT payload AS data,revision::text AS revision FROM public.promises_spiritual_state WHERE owner_id=${userId}`;
+      return row||{data:null,revision:'new'};
+    },
+    async save(userId,expectedRevision,data){
+      const sql=await connect({userId});
+      const payload=data===null?null:JSON.stringify(data);
+      // Atomic compare-and-set; repeated identical delivery acknowledges the
+      // prior successful write rather than replacing another device's data.
+      const [same]=await sql`SELECT payload AS data,revision::text AS revision FROM public.promises_spiritual_state
+        WHERE owner_id=${userId} AND payload IS NOT DISTINCT FROM ${payload}::jsonb`;
+      if(same)return same;
+      if(expectedRevision==='new'){
+        const [created]=await sql`INSERT INTO public.promises_spiritual_state(owner_id,payload)
+          VALUES(${userId},${payload}::jsonb) ON CONFLICT(owner_id) DO NOTHING RETURNING payload AS data,revision::text AS revision`;
+        return created||null;
+      }
+      const [row]=await sql`UPDATE public.promises_spiritual_state SET payload=${payload}::jsonb,revision=gen_random_uuid()
+        WHERE owner_id=${userId} AND revision=${expectedRevision}::uuid RETURNING payload AS data,revision::text AS revision`;
+      return row||null;
+    },
+    async revoke(userId){
+      const sql=await connect({userId});
+      // Revoke is an explicit user action; leave a non-sensitive revision
+      // marker rather than permitting an obsolete offline writer to recreate.
+      const [row]=await sql`INSERT INTO public.promises_spiritual_state(owner_id,payload)
+        VALUES(${userId},NULL) ON CONFLICT(owner_id) DO UPDATE SET payload=NULL,revision=gen_random_uuid()
+        RETURNING payload AS data,revision::text AS revision`;
+      return row;
+    }
+  };
+}

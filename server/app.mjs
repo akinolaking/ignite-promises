@@ -24,7 +24,7 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     if(!await proEnabled())return {userId:principal.userId,access:'included',adFree:true,billingEnabled:false,proEnabled:false};
     return {...await billing.access(principal),proEnabled:true};
   }
-  const journey=createJourney({connect,hasDatabase,authenticate,syncFirstName:env.PROMISES_PROFILE_NAME_SYNC_V2==='true'?identity.syncFirstName:undefined,syncCountry:env.PROMISES_PROFILE_COUNTRY_V2==='true'?identity.syncCountry:undefined});
+  const journey=createJourney({connect,hasDatabase,authenticate,env,requireConsent:userId=>requireTerms?operations.requireConsent(userId):undefined,syncFirstName:env.PROMISES_PROFILE_NAME_SYNC_V2==='true'?identity.syncFirstName:undefined,syncCountry:env.PROMISES_PROFILE_COUNTRY_V2==='true'?identity.syncCountry:undefined});
   const live=liveHandler({connect,env,authenticate:async (req,withBilling)=>{
     const principal=await authenticate(req.headers,withBilling);
     if(requireTerms&&(withBilling || req.body?.action==='create')) await operations.requireConsent(principal.userId);
@@ -34,7 +34,7 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
   // First-use acceptance is independent from optional participation in training.
   const requireTerms=env.VERCEL==='1'||readOnlyTest||env.PROMISES_REQUIRE_TERMS==='true'||(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin');
   const today=createToday({connect,authenticate,authenticateEditorial:identity.authenticateEditorial,env,requireConsent:requireTerms?operations.requireConsent:undefined});
-  const partners=createPartners({connect,authenticate,requireConsent:requireTerms?operations.requireConsent:undefined});
+  const partners=createPartners({connect,authenticate,env,requireConsent:requireTerms?operations.requireConsent:undefined});
   const protect=routes=>Object.fromEntries(Object.entries(routes).map(([name,run])=>[name,async(req,res)=>{
     if(requireTerms && ['POST','PUT'].includes(req.method) && name!=='stripeWebhook' && name!=='paystackWebhook'){
       try {
@@ -48,6 +48,6 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     }
     return run(req,res);
   }]));
-  return router([identity.routes,protect(journey.routes),{live},media.routes,protect(billing.routes),
+  return router([identity.routes,protect(journey.routes),journey.spiritual,{live},media.routes,protect(billing.routes),
     partners.routes,operations.routes,today,createNotifications({connect,authenticate,enabled:env.PROMISES_NOTIFICATIONS_V2==='true',requireConsent:requireTerms?operations.requireConsent:undefined}).routes],{env,connect,recordRequest:operations.recordRequest});
 }

@@ -19,7 +19,7 @@ function MenuItem({icon,label,onPress,disabled=false,exit=false}){
 }
 
 // The parent scrolls the whole sheet, including on narrow screens and at larger text sizes.
-export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry,onApplyMinistry,onHost,onCare,canCare,workspaces,disconnected=false}){
+export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry,onApplyMinistry,onHost,onCare,canCare,workspaces,disconnected=false,rhythmFlags={}}){
   const done=()=>go('profile');
   const roles=account.operations&&Array.isArray(workspaces)?workspaces:[];
   const ministry=roles.includes('ministry');
@@ -47,6 +47,10 @@ export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry
         <Glyph name="ChevronRight" size={21} color="#FFFFFF"/>
       </Pressable>
       {route('Bell','Activity and notifications','activity')}
+      {rhythmFlags.quiet&&route('Moon','Reminders & Focus','reminders')}
+      {rhythmFlags.rhythms&&route('CalendarDays','Spiritual rhythms','rhythms')}
+      {rhythmFlags.prayer&&route('BookHeart','Prayer journey','prayerJourney')}
+      {rhythmFlags.insights&&route('NotebookPen','Journey insights','journeyInsights')}
       {route('UserRoundPen','Manage account','profileEdit')}
       {account.proEnabled&&route('BookHeart','Plan and billing','plan')}
       {route('ShieldCheck','Privacy and AI','notices')}

@@ -237,7 +237,7 @@ function Shortcuts({go,busy,partner,staff,hasDraft}){
 
 export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
   onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,dailyPassage,
-  synced=true,today=localDay(),reading,devotional,notificationEnabled=false,notificationCount=null}) {
+  synced=true,today=localDay(),reading,devotional,notificationEnabled=false,notificationCount=null,spiritualLinks}) {
   const {width}=useWindowDimensions();
   const hour=new Date().getHours();
   const greeting=hour<12?'morning':hour<18?'afternoon':'evening';
@@ -290,6 +290,7 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
     </View>}
     <SoFar entry={saved} first={first} go={go} openEntry={inspect} busy={busy} synced={synced}
       reading={reading?.day===today?reading:null}/>
+    {spiritualLinks}
     {signedIn&&<Shortcuts go={go} busy={busy} partner={partner} staff={staff} hasDraft={hasDraft}/>}
     {miniPlayer}
   </View>;

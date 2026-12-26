@@ -108,8 +108,18 @@ const staffMfa=record({state:choice('verified','unavailable','unassigned','send'
 const notificationId={type:'string',pattern:'^[a-f0-9]{64}$'};
 const notificationInbox=record({items:list(record({id:notificationId,kind:choice('checkin','care','partnerShare','partnerCheck','partnerCall','partnerPrayer'),at:timestamp,read:flag,title:text,detail:text,destination:choice('journey','requests','partners')})),unread:count,next:nullable(notificationId)});
 const staffMembers=record({total:count,offset:count,users:list(record({id:text,name:text,email:nullable(text),verified:flag,banned:flag,locked:flag,selfPaused:flag,createdAt:count,lastSignInAt:nullable(count),protected:flag,country:nullable({type:'string',pattern:'^[A-Z]{2}$'}),nameSource:choice('profile')},['country','nameSource']))});
+const prayerShare=record({id:uuid,linkId:uuid,mine:flag,name:text,requestKey:nullable(text),text:{...text,maxLength:500},sharedAt:timestamp,expiresAt:timestamp});
+const prayerRecord=record({id:text,title:{...text,maxLength:100},body:{...text,maxLength:500},created:day,updated:day,
+  answered:nullable(day),testimony:{...text,maxLength:500},updates:{...list(record({day,text:{...text,maxLength:400}})),maxItems:8}});
+export const spiritualData=record({prayers:{...list(prayerRecord),maxItems:40},plans:{...list(record({
+  practice:choice('Scripture','Prayer','Reflection'),days:{...list({type:'integer',minimum:1,maximum:7}),minItems:1,maxItems:7},
+  time:{type:'string',pattern:'^(?:[01]\\d|2[0-3]):[0-5]\\d$'},remind:flag,paused:flag,snoozedUntil:nullable({type:'integer'})
+})),maxItems:3},activity:{...list(record({kind:choice('Scripture','Prayer','Reflection','Quiet time'),day})),maxItems:1464},insights:flag});
+const spiritualState=record({data:nullable(spiritualData),revision:either(uuid,{const:'new'})});
 const publicResponses={
   notifications:{GET:notificationInbox,POST:notificationInbox},
+  prayerShares:{GET:record({shares:{...list(prayerShare),maxItems:100}})},
+  spiritualState:{GET:spiritualState,POST:spiritualState,DELETE:spiritualState},
   staffMembers:{GET:staffMembers},
   staffMfa:{GET:staffMfa},
   today:{GET:todayFeed},todayEditorial:{GET:todayEditorial},
@@ -138,6 +148,8 @@ function add(route,names,schema,access,retry=roundtrip) {
     index[name]={schema,access,retry};
   }
 }
+add('prayerShares','share',record({shared:{const:true},id:uuid}),'Member submitting the explicitly reviewed text to a presently verified link.','Retry only the same approved text, link and local request key; refresh the current share state first.');
+add('prayerShares','revoke',record({revoked:{const:true}}),'Either participant of the verified link; safe removal is available despite a notice or flag change.');
 add('account','pause resume',nonempty('paused'),'Account owner. Resume requires a recent sign-in and fresh MFA when enabled.');
 add('account','deleteRequest',record({challenge:text,retry:flag}),'Account owner with fresh sign-in, resolved billing and completed staff handover.',
   'Request one new challenge when the old confirmation could not be used. Only the newest challenge is applicable.');

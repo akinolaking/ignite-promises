@@ -10,6 +10,7 @@ import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
 import {bookmarkKey,libraryKey,scriptureKey,withBookmark} from './bookmark.mjs';
 import {eraseScriptureLibrary} from './scriptureStorage.mjs';
+import {eraseSpiritualData} from './spiritualRhythms.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {DeviceSetup,useDeviceVisible} from './DeviceGate';
 import {ArrivalConsent} from './Arrival';
@@ -184,6 +185,7 @@ export function DeleteAccount({account}) {
         if(hasLibrary.some(Boolean))await eraseScriptureLibrary(id,{remove:k=>SecureStore.deleteItemAsync(k)});
         await Promise.all([key,libraryKey(id)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
       }
+      if(data?.identityPending||data?.deleted)await eraseSpiritualData(SecureStore,account.userId).catch(()=>{});
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');

@@ -81,7 +81,9 @@ async function request(path, method = 'GET', data, session, signal, operation) {
     || (path==='/api/cockpit'&&method==='POST'&&
         ((data?.action==='staffQueue'&&['technical','safeguarding'].includes(data.scope))
         || ['claimIncident','resolveIncident','claimAlert','promptHandover'].includes(data?.action)));
-  const operations = ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
+  const prayerShares=path==='/api/prayerShares'&&(method==='GET'&&data===undefined||method==='POST'&&['share','revoke'].includes(data?.action));
+  const spiritualState=path==='/api/spiritualState'&&(method==='DELETE'||method==='GET'&&data===undefined||method==='POST'&&typeof data?.expectedRevision==='string');
+  const operations = spiritualState || prayerShares || ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
   if (!anonymous && !chapter && !status && !operations && !devotional && !journey && !billing && !notifications &&
