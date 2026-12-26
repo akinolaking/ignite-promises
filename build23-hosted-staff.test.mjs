@@ -32,6 +32,8 @@ function authFixture({strategy='email_code',factor=0}={}){
   if(url.pathname==='/v1/client/sign_ins'){assert.equal(options.body.get('identifier'),email);return Response.json({response:{id:'sia_fixture',supported_first_factors:[{strategy:'email_code',email_address_id:'idn_fixture'}]}})}
   if(url.pathname.endsWith('/prepare_first_factor')){assert.equal(options.body.get('strategy'),'email_code');assert.equal(options.body.get('email_address_id'),'idn_fixture');return Response.json({response:{id:'sia_fixture'}})}
   if(url.pathname.endsWith('/attempt_first_factor')){assert.equal(options.body.get('code'),'424242');return Response.json({response:{status:'complete',created_session_id:session.id}})}
+  if(url.pathname.endsWith('/touch')){assert.equal(options.body.get('intent'),'select_session');return Response.json({response:{id:session.id}})}
+  if(url.pathname.endsWith('/tokens'))return Response.json({jwt:'x.'+Buffer.from(JSON.stringify({sub:id,sid:session.id,fva:[factor,-1],exp:Math.floor(Date.now()/1000)+60})).toString('base64url')+'.y'});
   assert.fail(url.pathname);
  };
  return {clerk,fetcher,called,session};
@@ -39,7 +41,7 @@ function authFixture({strategy='email_code',factor=0}={}){
 test('test email flow calls actual FAPI sequence contract and insists on verified client strategy/FVA',async()=>{
  const f=authFixture();
  assert.deepEqual(await signInClerkEmailCode({env,clerk:f.clerk,user,email,fetcher:f.fetcher}),f.session);
- assert.deepEqual(f.called,['/v1/dev_browser','/v1/client','/v1/client/sign_ins','/v1/client/sign_ins/sia_fixture/prepare_first_factor','/v1/client/sign_ins/sia_fixture/attempt_first_factor']);
+ assert.deepEqual(f.called,['/v1/dev_browser','/v1/client','/v1/client/sign_ins','/v1/client/sign_ins/sia_fixture/prepare_first_factor','/v1/client/sign_ins/sia_fixture/attempt_first_factor','/v1/client/sessions/sess_fixture/touch','/v1/client/sessions/sess_fixture/tokens']);
  const wrong=authFixture({strategy:'ticket'});await assert.rejects(signInClerkEmailCode({env,clerk:wrong.clerk,user,email,fetcher:wrong.fetcher}),/assertion failed/);
  const stale=authFixture({factor:-1});await assert.rejects(signInClerkEmailCode({env,clerk:stale.clerk,user,email,fetcher:stale.fetcher}),/assertion failed/);
  await assert.rejects(signInClerkEmailCode({env:{...env,CLERK_PUBLISHABLE_KEY:'pk_live_notallowed'},clerk:f.clerk,user,email,fetcher:f.fetcher}),/assertion failed/);

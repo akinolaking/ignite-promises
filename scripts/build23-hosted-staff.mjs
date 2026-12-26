@@ -38,34 +38,52 @@ export function staffQAEligible(env){
   return false;
  }catch{return false}
 }
-function verifiedFixture(u,email,role){
+function ownedFixture(u,email,role){
  const m=emailPattern.exec(email||'');
  return !!(m&&m[1]===role&&uuid.test(m[2])&&idPattern.test(u?.id||'')&&u.emailAddresses?.length===1&&
- u.emailAddresses[0].emailAddress===email&&u.emailAddresses[0].id===u.primaryEmailAddressId&&
- u.emailAddresses[0].verification?.status==='verified'&&u.privateMetadata?.promisesBuild23StaffFixture===role+':'+m[2]&&!u.twoFactorEnabled);
+ u.emailAddresses[0].emailAddress===email&&u.privateMetadata?.promisesBuild23StaffFixture===role+':'+m[2]);
 }
+function verifiedFixture(u,email,role){
+ return ownedFixture(u,email,role)&&u.emailAddresses[0].id===u.primaryEmailAddressId&&
+ u.emailAddresses[0].verification?.status==='verified'&&!u.twoFactorEnabled;
+}
+const sessionsWithFapiToken=new WeakMap();
+const httpCode=value=>Number.isInteger(value)&&value>=100&&value<=599?String(value):'unavailable';
 // Official development email code test flow: Clerk Docs "Test emails and
 // phones", "Testing", and Frontend API. A fresh FAPI client must complete
 // the email-code verification; Backend session creation is never accepted.
-export async function signInClerkEmailCode({env,clerk,user,email,fetcher=fetch}){
- ensure(!!clerkDevHost(env.CLERK_PUBLISHABLE_KEY)&&env.CLERK_SECRET_KEY.startsWith('sk_test_')&&verifiedFixture(user,email,emailPattern.exec(email)?.[1]));
+export async function signInClerkEmailCode({env,clerk,user,email,fetcher=fetch,diagnostic=()=>{}}){
+ const step=(label,condition)=>{diagnostic(label,condition?'passed':'failed');ensure(condition)};
+ async function bapi(label,work){
+  try{const x=await work();diagnostic(label,'passed');return x}
+  catch(error){diagnostic(label,'HTTP '+httpCode(error?.status));throw Error('Clerk development step failed')}
+ }
+ step('fixture binding',!!clerkDevHost(env.CLERK_PUBLISHABLE_KEY)&&env.CLERK_SECRET_KEY.startsWith('sk_test_')&&verifiedFixture(user,email,emailPattern.exec(email)?.[1]));
  const origin=clerkDevHost(env.CLERK_PUBLISHABLE_KEY);
- const testToken=(await clerk.testingTokens.createTestingToken())?.token;
- ensure(typeof testToken==='string'&&testToken.length>12);
+ let testToken=null,tokenAt=0;
+ async function refreshTestingToken(){
+  const result=await bapi('official testing token',()=>clerk.testingTokens.createTestingToken());
+  testToken=result?.token;tokenAt=Date.now();step('testing token present',typeof testToken==='string'&&testToken.length>12);
+ }
+ await refreshTestingToken();
  let devJwt=null;
  const cookies=new Map();
- async function fapi(path,method='GET',fields={}){
-  ensure(/^\/v1\/(?:dev_browser|client(?:\/sign_ins(?:\/sia_[A-Za-z0-9]+(?:\/(?:prepare_first_factor|attempt_first_factor))?)?)?)$/.test(path));
+ async function fapi(label,path,method='GET',fields={}){
+  ensure(/^\/v1\/(?:dev_browser|client(?:\/sign_ins(?:\/sia_[A-Za-z0-9]+(?:\/(?:prepare_first_factor|attempt_first_factor))?)?|\/sessions\/sess_[A-Za-z0-9]+\/(?:touch|tokens))?)$/.test(path));
+  if(Date.now()-tokenAt>45000)await refreshTestingToken();
   const url=new URL(path,origin);
   url.searchParams.set('__clerk_testing_token',testToken);
   url.searchParams.set('__clerk_api_version','2026-11-18');
+  url.searchParams.set('_clerk_js_version','6.50.4');
   if(devJwt)url.searchParams.set('__clerk_db_jwt',devJwt);
   let headers={origin:host,accept:'application/json'};
   if(cookies.size)headers.cookie=[...cookies].map(([k,v])=>k+'='+v).join('; ');
   let body;
   if(method==='POST'){headers['content-type']='application/x-www-form-urlencoded';body=new URLSearchParams(fields)}
-  const res=await fetcher(url,{method,headers,body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
-  ensure(res.ok);
+  let res;
+  try{res=await fetcher(url,{method,headers,body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)})}
+  catch{diagnostic(label,'transport unavailable');throw Error('Clerk development transport failed')}
+  diagnostic(label,'HTTP '+res.status);ensure(res.ok);
   const fresh=res.headers.get('Clerk-Db-Jwt');if(fresh)devJwt=fresh;
   for(const cookie of res.headers.getSetCookie?.()||[]){
    const pair=cookie.split(';',1)[0],idx=pair.indexOf('='),key=pair.slice(0,idx),value=pair.slice(idx+1);
@@ -75,24 +93,45 @@ export async function signInClerkEmailCode({env,clerk,user,email,fetcher=fetch})
   }
   return res.json();
  }
- const browser=await fapi('/v1/dev_browser','POST');
- devJwt=browser?.id||browser?.response?.id||devJwt;ensure(typeof devJwt==='string'&&devJwt.length>10);
- await fapi('/v1/client');
- const started=await fapi('/v1/client/sign_ins','POST',{identifier:email});
+ const browser=await fapi('dev browser creation','/v1/dev_browser','POST');
+ devJwt=browser?.id||browser?.response?.id||devJwt;step('dev browser bound',typeof devJwt==='string'&&devJwt.length>10);
+ await fapi('fresh Clerk client','/v1/client');
+ const started=await fapi('sign-in attempt','/v1/client/sign_ins','POST',{identifier:email});
  const attempt=started.response||started;
- ensure(/^sia_[A-Za-z0-9]+$/.test(attempt.id||''));
+ step('sign-in identifier accepted',/^sia_[A-Za-z0-9]+$/.test(attempt.id||''));
  const factor=attempt.supported_first_factors?.find(f=>f.strategy==='email_code'&&f.email_address_id===user.primaryEmailAddressId);
- ensure(factor?.email_address_id);
- await fapi('/v1/client/sign_ins/'+attempt.id+'/prepare_first_factor','POST',{strategy:'email_code',email_address_id:factor.email_address_id});
- const verified=await fapi('/v1/client/sign_ins/'+attempt.id+'/attempt_first_factor','POST',{strategy:'email_code',code:'424242'});
+ step('verified primary email-code strategy available',!!factor?.email_address_id);
+ await fapi('prepare test email code','/v1/client/sign_ins/'+attempt.id+'/prepare_first_factor','POST',{strategy:'email_code',email_address_id:factor.email_address_id});
+ const verified=await fapi('attempt test email code','/v1/client/sign_ins/'+attempt.id+'/attempt_first_factor','POST',{strategy:'email_code',code:'424242'});
  const result=verified.response||verified;
- ensure(result.status==='complete'&&/^sess_[A-Za-z0-9]+$/.test(result.created_session_id||''));
- const session=await clerk.sessions.getSession(result.created_session_id);
- ensure(session.userId===user.id&&session.clientId&&session.status==='active'&&!session.actor);
- const client=await clerk.clients.getClient(session.clientId);
- const {jwt}=await clerk.sessions.getToken(session.id,undefined,300);
- let claims;try{claims=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url').toString())}catch{}
- ensure(claims?.sub===user.id&&claims?.sid===session.id&&!claims.act&&Number.isInteger(emailCodeSessionAge(session,client,claims.fva?.[0])));
+ step('email-code sign-in completed',result.status==='complete'&&/^sess_[A-Za-z0-9]+$/.test(result.created_session_id||''));
+ // The Clerk JS SDK setActive() calls session.touch with select_session.
+ // Reproduce the documented session activation before reading the backend
+ // client's last active session. This is not another authentication method.
+ await fapi('activate verified session','/v1/client/sessions/'+result.created_session_id+'/touch','POST',{intent:'select_session'});
+ const session=await bapi('provider session readback',()=>clerk.sessions.getSession(result.created_session_id));
+ step('active non-actor session bound to fixture',session.userId===user.id&&!!session.clientId&&session.status==='active'&&!session.actor);
+ const client=await bapi('provider client readback',()=>clerk.clients.getClient(session.clientId));
+ step('single active email-code provider client',client?.lastAuthenticationStrategy==='email_code'&&client.sessions?.length===1&&client.lastActiveSessionId===session.id);
+ function claims(jwt){
+  try{return JSON.parse(Buffer.from(jwt.split('.')[1],'base64url').toString())}catch{return null}
+ }
+ function validJwt(jwt){const c=claims(jwt);return c?.sub===user.id&&c?.sid===session.id&&!c.act&&Number.isInteger(emailCodeSessionAge(session,client,c.fva?.[0]))}
+ // Prefer the fresh token minted through the authenticated Frontend Client
+ // used to perform the sign-in. Backend-minted JWTs are not evidence of a
+ // first factor unless the provider retained a matching fva claim.
+ let jwt=null;
+ async function mint(){
+  const minted=await fapi('verified client session token','/v1/client/sessions/'+session.id+'/tokens','POST',{});
+  jwt=minted?.jwt||minted?.response?.jwt;
+  step('verified client token has genuine first-factor age',typeof jwt==='string'&&validJwt(jwt));
+  return jwt;
+ }
+ await mint();
+ sessionsWithFapiToken.set(session,async()=>{
+  const expiry=claims(jwt)?.exp;
+  return typeof expiry==='number'&&expiry*1000>Date.now()+15000?jwt:mint();
+ });
  return session;
 }
 async function dependencies(env){
@@ -123,7 +162,8 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
   if(staff)headers['x-promises-staff-mfa']='1';
   if(f){
    ensure(f.session&&verifiedFixture(f.user,f.email,f.role));
-   const {jwt}=await clerk.sessions.getToken(f.session.id,undefined,300);
+   const mint=sessionsWithFapiToken.get(f.session);
+   const jwt=mint?await mint():(await clerk.sessions.getToken(f.session.id,undefined,300))?.jwt;
    ensure(typeof jwt==='string'&&jwt.split('.').length===3);headers.authorization='Bearer '+jwt;f.touched=true;
   }
   const response=await fetcher(host+path,{method,headers,redirect:'error',cache:'no-store',...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});
@@ -137,14 +177,13 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
  }
  async function create(role){
   const marker=randomUUID(),email='build23-staff-'+role+'-'+marker+'+clerk_test@example.com';
-  const user=await clerk.users.createUser({emailAddress:[email],firstName:'QA',lastName:'Fixture',skipPasswordRequirement:true,privateMetadata:{promisesBuild23StaffFixture:role+':'+marker}});
-  if(!verifiedFixture(user,email,role)){
-    if(idPattern.test(user?.id||'')&&user.privateMetadata?.promisesBuild23StaffFixture===role+':'+marker&&user.emailAddresses?.some(v=>v.emailAddress===email))await clerk.users.deleteUser(user.id).catch(()=>{});
-    throw Error('Fixture verification failed');
-  }
-  const f={user,email,role,session:null,touched:false};fixtures.push(f);return f;
+  let user;
+  try{user=await clerk.users.createUser({emailAddress:[email],firstName:'QA',lastName:'Fixture',skipPasswordRequirement:true,privateMetadata:{promisesBuild23StaffFixture:role+':'+marker}});log(labelPrefix+'create synthetic identity = passed')}
+  catch(error){log(labelPrefix+'create synthetic identity = HTTP '+httpCode(error?.status));throw Error('Synthetic fixture creation failed')}
+  ensure(ownedFixture(user,email,role));const f={user,email,role,session:null,touched:false};fixtures.push(f);
+  const verified=verifiedFixture(user,email,role);log(labelPrefix+'synthetic verified primary identity = '+(verified?'passed':'failed'));ensure(verified);return f;
  }
- async function session(f){f.session=await signIn({env,clerk,user:f.user,email:f.email,fetcher})}
+ async function session(f){f.session=await signIn({env,clerk,user:f.user,email:f.email,fetcher,diagnostic:(label,status)=>log(labelPrefix+label+' = '+status)})}
  async function init(f){
   await session(f);
   const terms=expect(await call(f,'/v1/operations'));
@@ -154,7 +193,7 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
   ensure(p.profile?.age===30);
  }
  async function cleanupUser(f){
-  ensure(verifiedFixture(f.user,f.email,f.role));
+  ensure(ownedFixture(f.user,f.email,f.role));
   if(f.touched||mode==='cleanup'||mode==='run'&&f.role==='admin'){
    const proof=randomBytes(32).toString('hex');
    ensure(['issued','retry'].includes(await privacy.request(f.user.id,proof)));
