@@ -25,13 +25,23 @@ export async function previewSQL() {
     SELECT promises_edge.promises_set_context('migration_probe','','');
     COMMIT;`;
 }
+// This is the existing isolated test project, not the public production site.
+// Merely pushing a branch cannot activate the migration; the testing project
+// must explicitly opt in. Never expand this gate to arbitrary previews.
+export function elevationMigrationEligible(env) {
+  return env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b' &&
+    env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app' &&
+    env.VERCEL_GIT_COMMIT_REF==='feature/promises-elevation-20261226' &&
+    env.VERCEL_ENV==='production' && env.PROMISES_ELEVATION_STAGE==='true';
+}
 export async function migrate(env=process.env) {
   const existing=env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin';
   const testing=env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b'&&
     env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app'&&
     env.VERCEL_GIT_COMMIT_REF==='feature/today-contributors-cockpit'&&env.VERCEL_ENV==='production';
-  if(!existing&&!testing)return;
-  if(testing&&(!env.CLERK_SECRET_KEY?.startsWith('sk_test_')||!env.CLERK_PUBLISHABLE_KEY?.startsWith('pk_test_')))throw Error('Verify sandbox identity binding');
+  const elevation=elevationMigrationEligible(env);
+  if(!existing&&!testing&&!elevation)return;
+  if((testing||elevation)&&(!env.CLERK_SECRET_KEY?.startsWith('sk_test_')||!env.CLERK_PUBLISHABLE_KEY?.startsWith('pk_test_')))throw Error('Verify sandbox identity binding');
   if (env.NEON_PROJECT_ID!=='rough-queen-87958143'||!env.DATABASE_URL) throw Error('Verify branch preview database binding');
   const url=env.DATABASE_URL_UNPOOLED||env.DATABASE_URL;
   if (!URL.parse(url)?.hostname.endsWith('.neon.tech')) throw Error('Preview Neon endpoint missing');

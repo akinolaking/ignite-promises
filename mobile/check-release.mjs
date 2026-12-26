@@ -10,6 +10,22 @@ const config = mobileConfig({
 if (['production','release-apk'].includes(profile) && !config.production) {
   throw new Error('Production builds require the production channel, https://api.mypromises.xyz and a live Clerk publishable key for clerk.mypromises.xyz.');
 }
-if (profile === 'device' && (channel !== 'testing' || !config.key?.startsWith('pk_test_') || !config.base)) {
+if (['device','elevation-device'].includes(profile) && (channel !== 'testing' || !config.key?.startsWith('pk_test_') || !config.base)) {
   throw new Error('Signed internal builds require the test API and a Clerk test publishable key from the Expo preview environment.');
+}
+
+// A candidate must never activate an unapproved set of features against live
+// identity/storage. The product owner signs off physical-device acceptance
+// before a production build can opt into any elevation flag.
+const elevationFlags = [
+  'DASHBOARD_V2','PROFILE_SYNC_V2','PROFILE_COUNTRY_V2','NOTIFICATIONS_V2',
+  'SCRIPTURE_V2','GATHERINGS_V2','QUIET_TIME_V2','PRAYER_JOURNEY_V2','RHYTHMS_V2','JOURNEY_INSIGHTS_V2'
+];
+if (['production','release-apk'].includes(profile) &&
+    elevationFlags.some(name => process.env['EXPO_PUBLIC_PROMISES_'+name] === 'true') &&
+    process.env.PROMISES_ELEVATION_RELEASE_APPROVED !== 'true') {
+  throw new Error('Elevation flags require explicit production release approval. Test the elevation-device candidate first.');
+}
+if (profile === 'elevation-device' && !elevationFlags.every(name => process.env['EXPO_PUBLIC_PROMISES_'+name] === 'true')) {
+  throw new Error('The elevation acceptance build must enable every non-AI feature flag.');
 }
