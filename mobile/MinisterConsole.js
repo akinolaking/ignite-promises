@@ -46,7 +46,7 @@ function dateLabel(value) {
   return value && Number.isFinite(date.getTime()) ? date.toLocaleString('en-GB') : '';
 }
 
-export function MinisterConsole({ account, backRef, onBack, onBusy, applicationOnly=false, hasInvitation=false, onAccessChange }) {
+export function MinisterConsole({ account, backRef, onBack, onBusy, applicationOnly=false, hasInvitation=false, onAccessChange, onNotices, onReauthenticate }) {
   const { api,userId,paused } = account;
   const [view,setView] = useState('inbox');
   const [data,setData] = useState(null);
@@ -146,7 +146,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
           setEntry('mfa');
           setStatus('Sign in again with two-step verification to continue.');
         }else if(error.code==='consent_required'){
-          setEntry('refresh');
+          setEntry(process.env.EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3==='true'?'consent':'refresh');
           setStatus('Review the terms and privacy notice under Privacy and AI before applying.');
         }else if(error.code==='staff_required'){
           accessChange.current?.();
@@ -274,7 +274,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
         'You can ask an administrator for a new invitation later.','Decline invitation',()=>send('declineInvite',{id:invitation.id}))}/>
     </>}
     {view==='inbox'&&!invitation&&applicationOnly&&!receipt&&entry&&<>
-      {entry==='mfa'?<Button label="Sign out" quiet disabled={busy} onPress={account.signOut}/>:
+      {entry==='mfa'?<Button label={process.env.EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3==='true'?'Sign out and sign in with email code':'Sign out'} quiet disabled={busy} onPress={process.env.EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3==='true'&&onReauthenticate?onReauthenticate:account.signOut}/>:entry==='consent'?<Button label="Review terms and privacy" disabled={busy} onPress={onNotices}/>:
         <Button label="Check again" disabled={busy} onPress={()=>run()}/>}
       <Button label="Back to account settings" quiet disabled={busy} onPress={back}/>
     </>}
@@ -329,7 +329,7 @@ export function MinisterConsole({ account, backRef, onBack, onBusy, applicationO
       <Button label="Back to reply" quiet disabled={busy} onPress={back}/>
     </>}
     {view==='application'&&<>
-      <Text accessibilityRole="header" style={s.title}>Ministry application</Text>
+      <Text accessibilityRole="header" style={s.title}>{process.env.EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3==='true'?'Apply to serve as a minister':'Ministry application'}</Text>
       {application?<>
         <Text style={s.label}>{application.name} · {application.ministry}</Text>
         <Text style={s.note}>{application.correction?

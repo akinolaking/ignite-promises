@@ -7,6 +7,8 @@ import { join } from 'node:path';
 
 const routes={
   feedback:['GET POST','Member product feedback and withdrawal'],feedbackStaff:['GET POST','Administrator feedback review and consented reply'],
+  prayerBoard:['GET POST','Private prayer intentions, scoped volunteer board and private decision backup'],
+  prayerBoardStaff:['GET POST','Verified-administrator prayer ministry moderation and follow-up assignment'],
   notifications:['GET POST','Account-scoped in-app notification inbox and read state'],
   prayerShares:['GET POST','Member-scoped, explicitly consented prayer snapshots and revocation'],
   spiritualState:['GET POST DELETE','Optional private spiritual backup, versioned sync and cloud revocation'],
@@ -40,7 +42,7 @@ const schemas={
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
-const query={feedback:{export:{const:'1'},attachment:{type:'string',format:'uuid'},offset:{type:'integer'}},feedbackStaff:{category:text,build:text,screen:text,status:text,offset:{type:'integer'}},notifications:{before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},faith:{scope:{const:'public'}},today:{scope:{enum:['public','votes']},after:{type:'string',format:'uuid'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']},edition:{enum:['NKJV']},access:{enum:['1']},entitlement:{enum:['1']},passage:{type:'string',pattern:'^[A-Z0-9]{3}\\.[1-9]\\d{0,2}(?:\\.[1-9]\\d{0,2}(?:-[1-9]\\d{0,2})?)?$'}}};
+const query={feedback:{export:{const:'1'},attachment:{type:'string',format:'uuid'},offset:{type:'integer'}},feedbackStaff:{category:text,build:text,screen:text,status:text,offset:{type:'integer'}},notifications:{board:{const:'1'},before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},faith:{scope:{const:'public'}},today:{scope:{enum:['public','votes']},after:{type:'string',format:'uuid'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']},edition:{enum:['NKJV']},access:{enum:['1']},entitlement:{enum:['1']},passage:{type:'string',pattern:'^[A-Z0-9]{3}\\.[1-9]\\d{0,2}(?:\\.[1-9]\\d{0,2}(?:-[1-9]\\d{0,2})?)?$'}}};
 export function contract(){
   const paths={};
   for(const [path,name] of Object.entries(versions)){

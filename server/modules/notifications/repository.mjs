@@ -1,6 +1,6 @@
 // Deliberately derive metadata from real source events; no private notes,
 // prayer text, feeling names, recipient IDs, arbitrary URLs or push tokens.
-export function notificationRepository(connect){
+export function notificationRepository(connect,boardEnabled=false){
   return {
     async list(owner) {
       const sql=await connect({userId:owner});
@@ -38,7 +38,10 @@ export function notificationRepository(connect){
       // when the same authenticated person also happens to be a staff member.
       // Never split the role setting and query across pooled connections.
       const [,rows]=await sql.transaction([ops,query]);
-      return rows;
+      if(!boardEnabled)return rows;
+      const board=await sql`SELECT e.id,'boardPrayer' AS kind,e.at,e.thread,(r.event_id IS NOT NULL) AS read
+        FROM public.promises_board_notification_events() e LEFT JOIN public.promises_notification_reads r ON r.owner_id=${owner} AND r.event_id=e.id`;
+      return [...rows,...board].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||b.id.localeCompare(a.id)).slice(0,500);
     },
     async read(owner,ids) {
       if(!ids.length)return;

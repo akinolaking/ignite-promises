@@ -8,6 +8,7 @@ import {createFeedback} from './modules/feedback/index.mjs';
 import { createNotifications } from './modules/notifications/index.mjs';
 import { createFaith } from './modules/faith/index.mjs';
 import { createToday } from './modules/today/index.mjs';
+import {prayerBoard} from './modules/prayerboard/index.mjs';
 import { createOperations } from './modules/operations/index.mjs';
 import { database, configured } from './shared/database.mjs';
 import { router } from './shared/http.mjs';
@@ -19,7 +20,7 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
   const identity=createIdentity(clerk,{readOnlyTest,connect,env,policy});
   const proEnabled=readProPolicy??(()=>operations.proEnabled());
   const billing=createBilling({connect,authenticate:identity.authenticate,env,fetcher,proEnabled});
-  const operations=createOperations({connect,authenticate:identity.authenticate,env,gateways:billing.gateways});
+  const operations=createOperations({connect,authenticate:identity.authenticate,authenticateApplicant:identity.authenticateApplicant,env,gateways:billing.gateways});
   async function authenticate(headers,withBilling=false) {
     const principal=await identity.authenticate(headers,withBilling);
     if(!withBilling)return principal;
@@ -52,5 +53,5 @@ export function createApp({connect=database, hasDatabase=configured, clerk, prov
     return run(req,res);
   }]));
   return router([identity.routes,protect(journey.routes),journey.spiritual,{live},media.routes,protect(billing.routes),
-    partners.routes,operations.routes,today,faith,createFeedback({connect,authenticate,authenticateEditorial:identity.authenticateEditorial,env,requireConsent:requireTerms?operations.requireConsent:undefined}).routes,createNotifications({connect,authenticate,enabled:env.PROMISES_NOTIFICATIONS_V2==='true',requireConsent:requireTerms?operations.requireConsent:undefined}).routes],{env,connect,recordRequest:operations.recordRequest});
+    partners.routes,operations.routes,today,faith,prayerBoard({connect,authenticate:identity.authenticate,requireConsent:requireTerms?operations.requireConsent:undefined,env}),createFeedback({connect,authenticate,authenticateEditorial:identity.authenticateEditorial,env,requireConsent:requireTerms?operations.requireConsent:undefined}).routes,createNotifications({connect,authenticate,enabled:env.PROMISES_NOTIFICATIONS_V2==='true',boardEnabled:env.PROMISES_PRAYER_BOARD_V3==='true',requireConsent:requireTerms?operations.requireConsent:undefined}).routes],{env,connect,recordRequest:operations.recordRequest});
 }

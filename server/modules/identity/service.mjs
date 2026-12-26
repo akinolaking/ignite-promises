@@ -193,6 +193,13 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
       if(!await verified.sessionActive?.())throw new Problem(401,'Sign in again.');
       return staffMfa.status(verified);
     },
+    async authenticateApplicant(credentials) {
+      const verified=await verify(credentials);
+      const principal=await accountAccess(verified,false,billingEnabled());
+      if(!await verified.sessionActive?.())throw new Problem(401,'Sign in again to continue.');
+      const age=await staffMfa?.applicantFactorAge(verified);
+      return Number.isInteger(age)?{...principal,applicationVerificationAge:age}:principal;
+    },
     async authenticateEditorial(credentials) {
       const verified=await verify(credentials);
       const principal=await accountAccess(verified,false,billingEnabled());

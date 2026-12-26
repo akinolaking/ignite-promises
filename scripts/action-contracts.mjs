@@ -4,6 +4,12 @@ import { actionResponse } from './response-contracts.mjs';
 // Required fields are listed first. A trailing ? denotes a conditional or optional field.
 const invitations={acceptInvite:'id induction',declineInvite:'id'};
 export const actions={
+  prayerBoard:{board:'',submit:'id intention category confirmed notify',revise:'id intention confirmed',withdraw:'id',close:'id',
+    answered:'id date testimony close',undo:'id',applyWarrior:'conduct safeguarding',withdrawWarrior:'',
+    reply:'id replyId prayer refs confirmed',reviseReply:'id prayer refs confirmed',finish:'id',link:'id linkId',report:'id reason',
+    decisionLoad:'',decisionSave:'date confirmed',decisionDelete:'',salvationFollowup:'id message window confirmed',withdrawFollowup:'id'},
+  prayerBoardStaff:{approveWarrior:'id checked',revokeWarrior:'id',approveRequest:'id checked',returnRequest:'id reason',pin:'id',unpin:'id',expire:'id',
+    approveReply:'id checked',returnReply:'id reason',declineReply:'id',resolveReport:'id',assignFollowup:'id recipient checked'},
   prayerShares:{share:'link requestKey text confirmed',revoke:'id'},
   staffMembers:{suspend:'id confirmation',restore:'id confirmation'},
   faith:{follow:'id',unfollow:'id',save:'id',unsave:'id'},
@@ -42,6 +48,8 @@ export const actions={
     accept:'id',close:'id',reply:'id reply',escalate:'id',returnCase:'id'}
 };
 const instructions={
+  prayerBoard:'Authenticated owner or approved adult volunteer. Anonymous intentions and prayers require human moderation. Never include contact details. An idempotent UUID identifies each submission. Private decisions are backed up only with explicit consent.',
+  prayerBoardStaff:'Verified administrator with recent factor. Moderation publishes only exact author-confirmed text; return changes for author approval. No direct access to member journals or private belief records.',
   prayerShares:'Member-only explicit sharing with a currently verified prayer partner for 24 hours. No private journal is submitted. Revocation remains available without renewed consent.',
   staffMembers:'Super administrator only. Recent verification required. Protected admin accounts cannot be suspended.',
   faith:'Only signed-in members save resources or follow contributors. Public reading does not require sign-in.',
@@ -60,6 +68,18 @@ const boolean=new Set('accepted privacy training evidence adult consent verified
 const integer=new Set(['confirmedAt','at','days']);
 const writeOnly=new Set(['token','pass','code','seat','challenge','confirmation','sdp']);
 function field(name,key){
+  if(name==='prayerBoard'||name==='prayerBoardStaff'){
+    if(['id','replyId'].includes(key))return {type:'string',format:'uuid'};
+    if(['confirmed','conduct','safeguarding','checked'].includes(key))return {const:true};
+    if(['notify','close'].includes(key))return {type:'boolean'};
+    if(key==='date')return {type:['string','null'],format:'date'};
+    if(key==='refs')return {type:'array',maxItems:5,uniqueItems:true,items:{type:'string',pattern:'^scripture:(WEB|BSB|LSV|FBV):[1-3A-Z]{3}:\\d{1,3}:\\d{1,3}:\\d{1,3}$'}};
+    if(key==='category')return {enum:['general','health','family','faith','work','gratitude']};
+    if(key==='window')return {enum:['Morning','Afternoon','Evening','Any']};
+    if(key==='linkId')return {type:'string',pattern:'^[-a-zA-Z0-9]{1,80}$'};
+    if(key==='recipient')return {type:'string',pattern:'^user_[a-zA-Z0-9_]{1,100}$'};
+    return {type:'string',maxLength:{intention:800,prayer:1600,reason:300,testimony:500,message:800}[key]||800};
+  }
   if(name==='prayerShares'){
     if(['id','link'].includes(key))return {type:'string',format:'uuid'};
     if(key==='requestKey')return {type:'string',pattern:'^[a-zA-Z0-9-]{1,80}$'};

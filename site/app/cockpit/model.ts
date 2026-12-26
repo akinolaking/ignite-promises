@@ -5,14 +5,14 @@ export const roles: Record<Role | Scope, string> = {
   reviewer:'Prayer reviewer',minister:'Minister',invited:'Invitation',independent:'Independent reviewer',
 }
 export const sections = {
-  today:'Today', members:'Members', feedback:'Feedback', overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
+  prayerBoard:'Prayer ministry',today:'Today', members:'Members', feedback:'Feedback', overview:'Overview', finance:'Payments and Pro', live:'Live sessions', health:'Service health', incidents:'Incidents',
   alerts:'Follow-ups', reviews:'Independent review', reports:'Prayer reports',
   resources:'Ministry resources', access:'Staff access', applications:'Applications',
   providers:'Content & services', audit:'Audit log', invitation:'Staff invitation',
 }
 export type Section = keyof typeof sections
 export const permissions:Record<Role, Section[]> = {
-  admin:['overview','today','members',...(process.env.NEXT_PUBLIC_PROMISES_FEEDBACK_V1==='true'?['feedback' as const]:[]),'live','health','incidents','alerts','reviews','resources','applications','access','providers','finance','audit'],
+  admin:['overview',...(process.env.NEXT_PUBLIC_PROMISES_PRAYER_BOARD_V3==='true'?['prayerBoard' as const]:[]),'today','members',...(process.env.NEXT_PUBLIC_PROMISES_FEEDBACK_V1==='true'?['feedback' as const]:[]),'live','health','incidents','alerts','reviews','resources','applications','access','providers','finance','audit'],
   technical:['health','incidents'], safeguarding:['alerts','reviews'], reviewer:['reports'],
   independent:['reviews'], invited:['invitation'],
 }

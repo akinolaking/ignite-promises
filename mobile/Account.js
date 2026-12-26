@@ -79,8 +79,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const faithPublic=method==='GET'&&path==='/api/faith?scope=public'&&data===undefined;
   const faith=path==='/api/faith'&&(method==='GET'&&data===undefined||method==='POST'&&['save','unsave','follow','unfollow'].includes(data?.action));
   const anonymous = faithPublic || devotionalPublic || media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
-  const notifications = (method==='GET'&&data===undefined&&/^\/api\/notifications(?:\?before=[a-f0-9]{64})?$/.test(path))||
-    (path==='/api/notifications'&&method==='POST'&&['read','unread','readAll'].includes(data?.action));
+  const notifications = (method==='GET'&&data===undefined&&/^\/api\/notifications(?:\?(?:board=1(?:&before=[a-f0-9]{64})?|before=[a-f0-9]{64}))?$/.test(path))||
+    ((path==='/api/notifications'||path==='/api/notifications?board=1')&&method==='POST'&&['read','unread','readAll'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
   const ministry = path === '/api/ministry' && (method === 'GET' || method === 'POST');
   const staff = ((path==='/api/reviews'||path==='/api/reviews?scope=staff')&&method==='GET'&&data===undefined)
@@ -91,7 +91,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const prayerShares=path==='/api/prayerShares'&&(method==='GET'&&data===undefined||method==='POST'&&['share','revoke'].includes(data?.action));
   const spiritualState=path==='/api/spiritualState'&&(method==='DELETE'||method==='GET'&&data===undefined||method==='POST'&&typeof data?.expectedRevision==='string');
   const feedback=(method==='GET'&&data===undefined&&/^\/api\/feedback\?(?:export=1(?:&offset=\d{1,5})?|offset=\d{1,5}|attachment=[a-f0-9-]{36})$/.test(path))||path==='/api/feedback'&&(method==='GET'&&data===undefined||method==='POST'&&['submit','withdraw'].includes(data?.action));
-  const operations = feedback || spiritualState || prayerShares || ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
+  const prayerBoard=path==='/api/prayerBoard'&&(method==='GET'&&data===undefined||method==='POST'&&['board','submit','revise','withdraw','close','answered','undo','applyWarrior','withdrawWarrior','reply','reviseReply','finish','link','report','decisionLoad','decisionSave','decisionDelete','salvationFollowup','withdrawFollowup'].includes(data?.action));
+  const operations = feedback || prayerBoard || spiritualState || prayerShares || ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
   if (!anonymous && !chapter && !licensedScripture && !status && !operations && !devotional && !faith && !journey && !billing && !notifications &&

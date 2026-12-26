@@ -1,6 +1,6 @@
 // The database obtains the owner from the same restricted transaction as Journey.
 // Neither procedure accepts a user ID, a table name or an unverified session claim.
-export function privacyRepository(connect) {
+export function privacyRepository(connect,boardEnabled=false) {
   return {
     async staffAudit(userId,event,subject=null){
       const sql=await connect({userId});
@@ -20,6 +20,7 @@ export function privacyRepository(connect) {
     },
     async endSharing(userId) {
       const sql=await connect({userId});
+      if(boardEnabled){const [board]=await sql`SELECT public.promises_board_pause() AS quiet`;if(board?.quiet!==true)return false;}
       const [result]=await sql`SELECT public.promises_partner_quiet(true) AS quiet`;
       return result?.quiet===true;
     },

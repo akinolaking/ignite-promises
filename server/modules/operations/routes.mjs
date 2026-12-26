@@ -1,7 +1,7 @@
 import { endpoint, readBody } from '../../shared/http.mjs';
 import { bad } from '../../shared/errors.mjs';
 
-export function operationsRoutes({authenticate,service}) {
+export function operationsRoutes({authenticate,authenticateApplicant,service}) {
   function handle(run,fields) {
     return endpoint(['GET','POST'],async req=>{
       if (req.params?.size) bad();
@@ -21,6 +21,11 @@ export function operationsRoutes({authenticate,service}) {
       'minister','message','reason','ref','prayer','model','adult','language','window','evidence']),
     cockpit:handle(service.cockpit,['reviewer','id','handle','reason','user','scope','name','ministry','verified',
       'checked','provider','enabled','status','category','priority','trace','resolution','outcome','days','induction','rights','accessible','application']),
-    ministry:handle(service.ministry,['id','reply','title','content','induction','proof','name','ministry','training','conduct'])
+    ministry:authenticateApplicant?endpoint(['GET','POST'],async req=>{
+      if(req.params?.size)bad();
+      const body=req.method==='POST'?readBody(req,['action','id','reply','title','content','induction','proof','name','ministry','training','conduct']):null;
+      const applicant=['application','apply','cancelApplication'].includes(body?.action);
+      return service.ministry(await (applicant?authenticateApplicant(req.headers):authenticate(req.headers,false)),body);
+    }):handle(service.ministry,['id','reply','title','content','induction','proof','name','ministry','training','conduct'])
   };
 }

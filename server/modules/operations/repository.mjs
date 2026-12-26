@@ -91,6 +91,11 @@ export function operationsRepository(connect) {
         FROM public.promises_assignments WHERE user_id=${ctx.userId} AND expires_at>now()`]);
       return row;
     },
+    async applicationEligible(ctx){
+      const sql=await connect({userId:ctx.userId});
+      const [row]=await sql`SELECT (profile->>'age') ~ '^([2-9][0-9]|1[89]|1[01][0-9]|120)$' AS adult FROM public.promises_profiles WHERE owner_id=${ctx.userId}`;
+      return row?.adult===true;
+    },
     async application(ctx,action,{id=null,name=null,ministry=null,proof=null}={}){
       const [,[row]]=await run(ctx,sql=>[
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${ctx.userId},3114))`,

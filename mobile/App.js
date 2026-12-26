@@ -47,6 +47,8 @@ import {ScriptureInvitation} from './ScriptureInvitation';
 import {DeviceGate,ProtectionSettings,useDeviceVisible} from './DeviceGate';
 import {MemberGate,MemberCentre,Notices,DeleteAccount} from './MemberCare';
 import {MinisterConsole} from './MinisterConsole';
+import {PrayerBoard,prayerBoardV3} from './PrayerBoard';
+import {FaithDecision,decisionV3} from './FaithDecision';
 import {CaseReview} from './CaseReview';
 import {Safeguarding} from './Safeguarding';
 import {TechnicalSupport} from './TechnicalSupport';
@@ -68,7 +70,7 @@ const moodArt=[
 ];
 const experienceV3=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
 const feedbackV1=process.env.EXPO_PUBLIC_PROMISES_FEEDBACK_V1==='true';
-const sectionNames={feedback:'Send feedback',quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+const sectionNames={decision:'Faith in Christ',prayerBoard:'Prayer support',feedback:'Send feedback',quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
@@ -289,6 +291,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [reader,setReader]=useState(profile.translation||'KJV');
   const [careSource,setCareSource]=useState('you');
   const [readingStep,setReadingStep]=useState('scripture'),[chooseCheckEdition,setChooseCheckEdition]=useState(false);
+  const [boardThread,setBoardThread]=useState(null);
   const [options,setOptions]=useState([]), [choices,setChoices]=useState([]), [media,setMedia]=useState(null);
   const [ownFeeling,setOwnFeeling]=useState(''), [edit,setEdit]=useState('');
   const [why,setWhy]=useState(false), [editionEdited,setEditionEdited]=useState(false);
@@ -319,6 +322,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const offlineOutsidePlan=!!offlineDraft&&(characterCount(offlineDraft.data.reflection||'')>limit||
     !visibleHistory([offlineDraft.data],a.adFree,today).length);
   const canCare=!!home;
+  useEffect(()=>{if(process.env.EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3!=='true'||!a.userId||!a.operations||disconnected)return;let valid=true;const key='promises.ministry.resume.'+a.userId;SecureStore.getItemAsync(key).then(async value=>{if(valid&&value==='yes'){await SecureStore.deleteItemAsync(key);if(valid)go('ministryApplication');}}).catch(()=>{});return()=>{valid=false;};},[a.userId,a.operations,disconnected]);
   const workspaces=Array.isArray(home?.workspaces)?home.workspaces:[];
   const granted=key=>workspaces.includes(key);
   const hasStaff=workspaces.some(scope=>['ministry','safeguarding','reviewer','technical'].includes(scope));
@@ -513,6 +517,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   },[invite,busy,a.paused]);
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
   function go(next,verse,returning=false){
+    if(next==='prayerBoard'){if(!prayerBoardV3)return;setBoardThread(typeof verse==='string'?verse:null);if(page!=='prayerBoard')parentPage.current.prayerBoard=page;}
+    if(next==='decision'){if(!decisionV3)return;if(page!=='decision')parentPage.current.decision=page;}
     const rhythmRoute={quietTime:'quiet',prayerJourney:'prayer',rhythms:'rhythms',journeyInsights:'insights'}[next];
     if(rhythmRoute&&!rhythmFlags[rhythmRoute])return;
     if(rhythmRoute&&parentPage.current[page]!==next)parentPage.current[next]=page;
@@ -894,11 +900,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           initialConsole={page==='host'} miniPlayer={miniPlayer} audioSource={page==='host'?hostSource.current:null} onBusy={setBusy}
           exitLabel={page==='host'?(hostSource.current?'Back to music':'Back to You'):'Back to '+tabLabels[liveFrom.current]}
           onExit={()=>{if(page==='live')setInputCode('');go(page==='host'?(hostSource.current?'player':'you'):liveFrom.current);}}
-          onCheck={()=>{clearCheckIn();go('check');}} onCare={canCare?()=>care(page):null}/>
+          onCheck={()=>{clearCheckIn();go('check');}} onCare={decisionV3?()=>go('decision'):canCare?()=>care(page):null}/>
       </>;
       case 'ministry':case 'ministryApplication':
         if(!a.operations||page==='ministry'&&!granted('ministry'))return <Text style={s.note}>Minister access is unavailable.</Text>;
-        return <MinisterConsole key={a.userId+page} account={a} backRef={ministryBack} onBusy={setBusy}
+        return <MinisterConsole key={a.userId+page} account={a} backRef={ministryBack} onBusy={setBusy} onNotices={()=>go('notices')} onReauthenticate={async()=>{if(a.userId)await SecureStore.setItemAsync('promises.ministry.resume.'+a.userId,'yes');await a.signOut();}}
           applicationOnly={page==='ministryApplication'} hasInvitation={home?.ministryInvitation===true}
           onAccessChange={refreshWorkspaces} onBack={()=>go(ministryOrigin.current)}/>;
       case 'staff':return <View style={{paddingTop:22,gap:14}}>
@@ -1077,7 +1083,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Btn text={listening?'Fewer songs':'More songs for this moment'} flat press={()=>setListening(!listening)}/>
         {listening&&<MoreSongs media={media} onOpen={openMusic}/>}
         {canCare&&!media.reopened&&media.confirmedAt>0&&<Btn text="Share with my prayer partner" light press={()=>go('partners')}/>}
-        {canCare&&<><Btn text="Give my life to Christ" flat press={()=>care('reading')}/>
+        {(canCare||decisionV3)&&<><Btn text="Give my life to Christ" flat press={()=>decisionV3?go('decision'):care('reading')}/>
           <Btn text="Report prayer" flat press={()=>go('report')}/></>}
         {experienceV3&&<Btn text="Make a card" flat press={()=>go('studio')}/>}
         {feedbackV1&&<Btn text="Send feedback" flat press={()=>go('feedback')}/>}
@@ -1139,14 +1145,16 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       case 'models':return <ModelPack/>;
       case 'reminders':return <><Reminders account={a} model={spiritual}/>{rhythmFlags.quiet&&<FocusSettings model={spiritual}/>}</>;
       case 'quietTime':return rhythmFlags.quiet?<QuietTime model={spiritual} passage={passage} onSettings={()=>go('reminders')} onDone={()=>go(parentPage.current.quietTime||'today')}/>:null;
-      case 'prayerJourney':return rhythmFlags.prayer?<PrayerJourney key={a.userId} model={spiritual} account={a} offline={disconnected} onPartners={()=>go('partners')}/>:null;
+      case 'decision':return decisionV3?<FaithDecision key={a.userId||'guest'} account={a} offline={disconnected} go={go} edition={scriptureEdition} model={spiritual} age={profile.age} onClose={back}/>:null;
+      case 'prayerBoard':return prayerBoardV3?<PrayerBoard key={a.userId||'guest'} account={a} offline={disconnected} model={spiritual} go={go} thread={boardThread} onPrivateCare={()=>care('prayerBoard')} openScripture={id=>go('boardScripture',id)}/>:null;
+      case 'prayerJourney':return rhythmFlags.prayer?<>{prayerBoardV3&&<Btn text="Request prayer support" light press={()=>go('prayerBoard')}/>}<PrayerJourney key={a.userId} model={spiritual} account={a} offline={disconnected} onPartners={()=>go('partners')}/></>:null;
       case 'rhythms':return rhythmFlags.rhythms?<SpiritualRhythms model={spiritual}/>:null;
       case 'journeyInsights':return rhythmFlags.insights?<JourneyInsights model={spiritual} entries={entries} today={today} openEntry={entry=>show(entry.moodId,entry)} onSavedVerses={()=>go('savedVerses')} loadSavedPassages={privateScripture?.savedPassageMetadata}/>:null;
       case 'protection':return <ProtectionSettings/>;
       case 'you':
         return <SettingsMenu workspaces={workspaces} rhythmFlags={rhythmFlags}
           onApplyMinistry={()=>{ministryOrigin.current='you';go('ministryApplication');}} go={go} account={a} profile={profile} busy={busy} disconnected={disconnected} canCare={canCare}
-          onCare={()=>care('you')} onSignOut={()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
+          onCare={()=>decisionV3?go('decision'):care('you')} decisionV3={decisionV3} prayerBoardV3={prayerBoardV3} onSignOut={()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
             {text:'Stay signed in',style:'cancel'},{text:'Sign out',style:'destructive',onPress:a.signOut}])}
           onPause={()=>Alert.alert('Pause your account?',
             'Your entries stay saved. All prayer partnerships end. Sign in again to resume. Sharing stays off.',[
@@ -1202,7 +1210,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {canCare?<><Btn text={a.adFree?'Prayer partner and Ghost Mode':'Prayer partners'} light press={()=>go('partners')}/>
           <Btn text="Your data choices" light press={()=>go('notices')}/>
           <Btn text="Your requests" light press={()=>go('requests')}/>
-          <Btn text="Give my life to Christ" flat press={()=>care('you')}/></>:<Notices account={a}/>}
+          <Btn text="Give my life to Christ" flat press={()=>decisionV3?go('decision'):care('you')}/></>:<Notices account={a}/>}
         </>}
         <Text accessibilityRole="header" style={s.section}>Storage and account</Text>
         <Btn text="Offline files" light icon="hard-drive" press={()=>go('models')}/>
@@ -1280,9 +1288,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
   if(page==='explore'&&process.env.EXPO_PUBLIC_PROMISES_FAITH_V3==='true'){
     const {FaithHub}=require('./FaithHub');
-    return <FaithHub key={a.userId||'guest'} account={a} offline={disconnected} model={spiritual} preferredEdition={scriptureEdition} go={go} onCare={canCare?()=>care('explore'):null} onReadBible={()=>setLibrary('search')} onPrayerSupport={process.env.EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3==='true'?()=>go('prayerBoard'):undefined}/>;
+    return <FaithHub key={a.userId||'guest'} account={a} offline={disconnected} model={spiritual} preferredEdition={scriptureEdition} go={go} onCare={canCare?()=>care('explore'):null} onReadBible={()=>setLibrary('search')} onDecision={decisionV3?()=>go('decision'):undefined} onPrayerSupport={prayerBoardV3?()=>go('prayerBoard'):undefined}/>;
   }
-  if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null}
+  if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null} onPrayerSupport={prayerBoardV3?()=>go('prayerBoard'):undefined} onDecision={decisionV3?()=>go('decision'):undefined}
     initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={page==='explore'?draftRef:passageDraft}
     moment={elevatedScripture?(page==='prayer'?passage:resolveNewScripture(defaultVerse)):page==='prayer'?currentPromise:null}
     onEdit={editingMoment?()=>continuePromise('editPrayer'):null}

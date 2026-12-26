@@ -11,6 +11,7 @@ import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
 import {bookmarkKey,libraryKey,scriptureKey,withBookmark} from './bookmark.mjs';
 import {eraseScriptureLibrary} from './scriptureStorage.mjs';
+import {eraseDecision} from './FaithDecision';
 import {eraseSpiritualData} from './spiritualRhythms.mjs';
 import {eraseUnifiedReminderPreferences} from './unified-reminders.mjs';
 import * as SecureStore from 'expo-secure-store';
@@ -188,7 +189,7 @@ export function DeleteAccount({account}) {
         if(hasLibrary.some(Boolean))await eraseScriptureLibrary(id,{remove:k=>SecureStore.deleteItemAsync(k)});
         await Promise.all([key,libraryKey(id)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
       }
-      if(data?.identityPending||data?.deleted){await eraseSpiritualData(SecureStore,account.userId).catch(()=>{});await eraseUnifiedReminderPreferences(SecureStore,account.userId).catch(()=>{});}
+      if(data?.identityPending||data?.deleted){await eraseSpiritualData(SecureStore,account.userId).catch(()=>{});await eraseDecision(SecureStore,account.userId).catch(()=>{});await eraseUnifiedReminderPreferences(SecureStore,account.userId).catch(()=>{});}
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');

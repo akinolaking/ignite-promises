@@ -17,7 +17,7 @@ export default function Notice({terms=false}:{terms?:boolean}){
     dangerouslySetInnerHTML={{__html:html.replace(/^\s*<h2>.*?<\/h2>/,name==='terms'||name==='privacy'?'':'$&')}}/>)}
   {terms?<section id="bible-translations" className="space-y-4 border-t border-slate-200 pt-6 pb-8">
    <h2 className="font-serif text-2xl">Bible translations</h2>
-   {bibleLicenseRows.map((row,i)=>typeof row==='string'?<p key={i} className="break-words">{row.split(/(https:\/\/[^\s]+)/g).map((part,j)=>part.startsWith('https://')?<a key={j} href={part} className="text-indigo-700 underline">{part}</a>:part)}</p>:<h3 key={i} className="font-serif text-xl">{row.heading}</h3>)}
+   {bibleLicenseRows.map((row:string|{heading:string},i:number)=>typeof row==='string'?<p key={i} className="break-words">{row.split(/(https:\/\/[^\s]+)/g).map((part,j)=>part.startsWith('https://')?<a key={j} href={part} className="text-indigo-700 underline">{part}</a>:part)}</p>:<h3 key={i} className="font-serif text-xl">{row.heading}</h3>)}
   </section>:<a href="/terms#bible-translations" className="block pb-8 text-indigo-700">Bible translations</a>}
   <a href="/" className="block border-t border-slate-200 pt-6 text-indigo-700">Back to Promises</a>
  </main>

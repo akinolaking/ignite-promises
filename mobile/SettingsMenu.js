@@ -19,7 +19,7 @@ function MenuItem({icon,label,onPress,disabled=false,exit=false}){
 }
 
 // The parent scrolls the whole sheet, including on narrow screens and at larger text sizes.
-export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry,onApplyMinistry,onHost,onCare,canCare,workspaces,disconnected=false,rhythmFlags={}}){
+export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry,onApplyMinistry,onHost,onCare,canCare,workspaces,disconnected=false,rhythmFlags={},decisionV3=false,prayerBoardV3=false}){
   const done=()=>go('profile');
   const roles=account.operations&&Array.isArray(workspaces)?workspaces:[];
   const ministry=roles.includes('ministry');
@@ -51,6 +51,8 @@ export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry
       {(rhythmFlags.quiet||process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true')&&route('Moon','Reminders & Focus','reminders')}
       {rhythmFlags.rhythms&&route('CalendarDays','Spiritual rhythms','rhythms')}
       {rhythmFlags.prayer&&route('BookHeart','Prayer journey','prayerJourney')}
+      {prayerBoardV3&&route('HeartHandshake','Prayer support','prayerBoard')}
+      {decisionV3&&!canCare&&<MenuItem icon="Heart" label="Give my life to Christ" onPress={onCare} disabled={busy}/>}
       {rhythmFlags.insights&&route('NotebookPen','Journey insights','journeyInsights')}
       {route('UserRoundPen','Manage account','profileEdit')}
       {account.proEnabled&&route('BookHeart','Plan and billing','plan')}
@@ -66,7 +68,7 @@ export function SettingsMenu({go,account,busy=false,onSignOut,onPause,onMinistry
       {ministry&&<MenuItem icon="Mail" label="Minister inbox" onPress={onMinistry} disabled={busy||disconnected}/>}
       {consoleAccess&&route('LayoutGrid','Mobile Console','staff',disconnected)}
       {account.operations&&!consoleAccess&&!!onApplyMinistry&&
-        <MenuItem icon="GraduationCap" label="Ministry application" onPress={onApplyMinistry} disabled={busy||disconnected}/>}
+        <MenuItem icon="GraduationCap" label={process.env.EXPO_PUBLIC_PROMISES_MINISTRY_APPLICATION_V3==='true'?'Apply to serve as a minister':'Ministry application'} onPress={onApplyMinistry} disabled={busy||disconnected}/>}
       {canCare&&<>
         {route('HeartHandshake',account.adFree?'Prayer partner and Ghost Mode':'Prayer partners','partners')}
         <MenuItem icon="Heart" label="Give my life to Christ" onPress={onCare} disabled={busy}/>

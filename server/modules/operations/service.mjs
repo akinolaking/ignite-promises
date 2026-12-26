@@ -144,7 +144,7 @@ export function operationsService(store,env,gateways) {
   }
   async function recordRequest({requestId,route,method,status,elapsedMs}={}){
     if(!Number.isInteger(status)||status<100||status>599||!Number.isFinite(elapsedMs)||elapsedMs<0)return false;
-    const accepted=['config','account','me','entries','operations','cockpit','ministry','reviews','faith','faithEditorial','partners','billing','stripeWebhook','paystackWebhook','live','media'];
+    const accepted=['config','account','me','entries','operations','cockpit','ministry','reviews','partners','billing','stripeWebhook','paystackWebhook','live','media','today','todayEditorial','staffMfa','staffMembers','notifications','prayerShares','spiritualState','prayerBoard','prayerBoardStaff','faith','faithEditorial','feedback','feedbackStaff'];
     await store.record({
       requestId:typeof requestId==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)?requestId:randomUUID(),
       route:accepted.includes(route)?route:'unknown',method:['GET','POST','PUT','DELETE'].includes(method)?method:'OTHER',
@@ -293,7 +293,9 @@ export function operationsService(store,env,gateways) {
     denied();
   }
   async function ministry(principal,body) {
-    requireMfa(principal,body?.action==='acceptInvite'?5:60);
+    const applying=['application','apply','cancelApplication'].includes(body?.action);
+    if(!(env.PROMISES_MINISTRY_APPLICATION_V3==='true'&&applying&&Number.isInteger(principal.applicationVerificationAge)&&principal.applicationVerificationAge>=0&&principal.applicationVerificationAge<60))
+      requireMfa(principal,body?.action==='acceptInvite'?5:60);
     const {userId}=principal;
     if(['application','apply','cancelApplication'].includes(body?.action)){
       const ctx=member(userId);
@@ -308,6 +310,7 @@ export function operationsService(store,env,gateways) {
         return {application:await store.application(ctx,body.action)||null};
       }
       allowed(body,['name','ministry','proof','conduct','training']);
+      if(env.PROMISES_MINISTRY_APPLICATION_V3==='true'&&!await store.applicationEligible(ctx))bad('Ministry service applications are available to adults with a completed profile.');
       const name=text(body.name,80),ministry=text(body.ministry,100);
       if(body.training!==true||body.conduct!==true||!['letter','directory'].includes(body.proof)
         ||/(?:https?:|www\.|[<>@]|\d(?:[\s()-]*\d){7})/i.test(name+' '+ministry))bad();

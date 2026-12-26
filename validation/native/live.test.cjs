@@ -484,6 +484,7 @@ test('gated native gathering shares an arbitrary licensed edition only after pri
   const fill=(app,label,value)=>act(async()=>app.root.findAllByType('TextInput').find(node=>node.props.accessibilityLabel===label).props.onChangeText(value));
   await fill(host,'Session name','Private Scripture gathering');
   await host.tap('Require pass and approval');
+  await host.tap('Find a Bible passage');
   await fill(host,'Search Bible passage or reference','John 3:16-18');
   await host.tap('Search Scripture');
   await host.tap('Choose John 3:16–18');
@@ -530,6 +531,7 @@ test('gated native gathering shares an arbitrary licensed edition only after pri
   await guest.tap('Present Scripture and QR code');
   assert.ok(guest.root.findAllByProps({accessibilityLabel:'Scan this code to join'}).length>0);
   await guest.tap('Close presentation');
+  await guest.tap('Find a Bible passage');
   await guest.tap('LSV · Literal');
   await fill(guest,'Search Bible passage or reference','Genesis 1:1');await guest.tap('Search Scripture');await guest.tap('Choose Genesis 1:1');
   await guest.tap('Share with everyone');

@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 export async function productionSQL(){
-  const files=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','feedback','faith','privacy'];
+  const files=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','feedback','faith','prayer-board','privacy'];
   const sources=await Promise.all(files.map(n=>readFile(new URL('../db/'+n+'.sql',import.meta.url),'utf8')));
   const combined=sources.join('\n').replace(/^(?:BEGIN|COMMIT);\s*$/gm,'');
   if(/DROP\s+(TABLE|SCHEMA|COLUMN)|TRUNCATE\s/i.test(combined))throw Error('Manual migration review required');

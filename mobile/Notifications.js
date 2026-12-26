@@ -8,7 +8,7 @@ const refined=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
 const empty=()=>({items:[],unread:null,next:null});
 function validated(result) {
   if(!result||!Array.isArray(result.items)||!Number.isInteger(result.unread)||result.unread<0||
-    result.items.some(row=>!['journey','requests','partners'].includes(row.destination)||!(/^[a-f0-9]{64}$/.test(row.id))||
+    result.items.some(row=>!['journey','requests','partners','prayerBoard'].includes(row.destination)||!(/^[a-f0-9]{64}$/.test(row.id))||
       typeof row.read!=='boolean'||typeof row.title!=='string'||typeof row.detail!=='string'||!Number.isFinite(Date.parse(row.at)))||
     (result.next!==null&&!/^[a-f0-9]{64}$/.test(result.next)))throw Error('Invalid notification response.');
   return result;
@@ -28,7 +28,8 @@ export function useNotifications({account,offline,page,revision}){
     active.current=task;
     setBusy(true);setError('');
     try{
-      const path='/api/notifications'+(before?'?before='+before:'');
+      const query=[...(process.env.EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3==='true'?['board=1']:[]),...(before?['before='+before]:[])].join('&');
+      const path='/api/notifications'+(query?'?'+query:'');
       const next=validated(await account.api(path,action?'POST':'GET',action?{action,...(id?{id}:{})}:undefined,task.controller.signal));
       if(active.current!==task||task.controller.signal.aborted)return false;
       const combined=before?{...next,items:[...latest.current.items,...next.items.filter(row=>!latest.current.items.some(old=>old.id===row.id))]}:next;
@@ -67,7 +68,7 @@ export function Notifications({inbox,offline,go}) {
   const [menu,setMenu]=useState(null);
   async function open(row){
     if(!row.read&&!await request({action:'read',id:row.id}))return;
-    go(row.destination);
+    go(row.destination,row.destination==='prayerBoard'?row.thread:undefined);
   }
   return <View style={s.page}>
     <View style={s.toolbar}>

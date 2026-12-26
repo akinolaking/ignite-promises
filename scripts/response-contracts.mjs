@@ -116,7 +116,7 @@ const faithFeed=record({items:list(record({id:uuid,title:text,body:text,metadata
 const faithEditorial=record({role:choice('admin','contributor'),items:list(record({id:uuid,title:text,body:text,metadata:faithMetadata,status:text,editorial:flag,mine:flag,featured:nullable(text),featureUntil:nullable(day),author:nullable(text)})),contributors:list(record({id:uuid,name:text,approved:flag}))});
 const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_email_code','clerk_mfa')},['factorAge','method']);
 const notificationId={type:'string',pattern:'^[a-f0-9]{64}$'};
-const notificationInbox=record({items:list(record({id:notificationId,kind:choice('checkin','care','partnerShare','partnerCheck','partnerCall','partnerPrayer'),at:timestamp,read:flag,title:text,detail:text,destination:choice('journey','requests','partners')})),unread:count,next:nullable(notificationId)});
+const notificationInbox=record({items:list(record({id:notificationId,kind:choice('checkin','care','partnerShare','partnerCheck','partnerCall','partnerPrayer','boardPrayer'),at:timestamp,read:flag,title:text,detail:text,destination:choice('journey','requests','partners','prayerBoard'),thread:uuid},['thread'])),unread:count,next:nullable(notificationId)});
 const staffMembers=record({total:count,offset:count,users:list(record({id:text,name:text,email:nullable(text),verified:flag,banned:flag,locked:flag,selfPaused:flag,createdAt:count,lastSignInAt:nullable(count),protected:flag,country:nullable({type:'string',pattern:'^[A-Z]{2}$'}),nameSource:choice('profile')},['country','nameSource']))});
 const prayerShare=record({id:uuid,linkId:uuid,mine:flag,name:text,requestKey:nullable(text),text:{...text,maxLength:500},sharedAt:timestamp,expiresAt:timestamp});
 const prayerRecord=record({id:text,title:{...text,maxLength:100},body:{...text,maxLength:500},created:day,updated:day,
@@ -128,7 +128,18 @@ export const spiritualData=record({prayers:{...list(prayerRecord),maxItems:40},p
 const spiritualState=record({data:nullable(spiritualData),revision:either(uuid,{const:'new'})});
 const feedbackItem=record({id:uuid,category:choice('improvement','issue','general'),message:nullable(text),replyAllowed:flag,status:choice('new','acknowledged','planned','resolved','closed','withdrawn'),reply:nullable(text),createdAt:timestamp,updatedAt:timestamp,hadScreenshot:flag});
 const feedbackStaffItem=record({...feedbackItem.properties,build:nullable(text),platform:nullable(text),screen:nullable(text),priority:choice('low','normal','high'),assigned:flag,screenshot:nullable(text),screenshotType:nullable(text),incidentId:nullable(uuid)});
+const boardAck=record({saved:{const:true},id:uuid},['id']);
+const boardRef=list(text);
+const boardReply=record({id:uuid,prayer:text,refs:boardRef,deliveredAt:timestamp,finishedAt:nullable(timestamp),linkedId:nullable(text),reported:flag});
+const boardRequest=record({id:uuid,intention:text,category:text,status:text,correction:nullable(text),notify:flag,createdAt:timestamp,expiresAt:timestamp,answered:nullable(day),testimony:nullable(text),replies:list(boardReply)});
+const boardHome=record({requests:list(boardRequest),warrior:nullable(record({id:uuid,status:text,expiresAt:timestamp})),canRespond:flag});
+const boardList=record({board:list(record({id:uuid,category:text,intention:text,expiresAt:timestamp,pinned:flag})),replies:list(record({id:uuid,request:uuid,prayer:text,refs:boardRef,status:text,correction:nullable(text)}))});
+const boardQueue=record({requests:list(record({id:uuid,intention:text,category:text,status:text,correction:nullable(text),approvedText:nullable(text),pinned:flag,expiresAt:timestamp})),
+ replies:list(record({id:uuid,request:uuid,intention:nullable(text),prayer:text,refs:boardRef,status:text,report:nullable(text),reportResolved:flag})),
+ warriors:list(record({id:uuid,status:text,createdAt:timestamp,expiresAt:timestamp})),followups:list(record({id:uuid,message:text,window:text,createdAt:timestamp})),ministers:list(record({id:text,name:text,ministry:text}))});
+const decisionState=record({milestone:nullable(record({date:nullable(day),recorded:{const:true}})),followups:list(record({id:uuid,status:text,window:text,createdAt:timestamp,caseStatus:nullable(text)}))});
 const publicResponses={
+  prayerBoard:{GET:boardHome},prayerBoardStaff:{GET:boardQueue},
  feedback:{GET:either(record({items:list(record({...feedbackItem.properties,build:nullable(text),platform:nullable(text),screen:nullable(text)},['build','platform','screen'])),next:nullable(count)}),record({screenshot:text,type:choice('image/png','image/jpeg')})),POST:record({item:feedbackItem})},
  feedbackStaff:{GET:record({items:list(feedbackStaffItem),next:nullable(count)}),POST:either(record({item:feedbackStaffItem}),record({removed:count}))},
   notifications:{GET:notificationInbox,POST:notificationInbox},
@@ -254,6 +265,10 @@ add('faith','follow unfollow save unsave',faithFeed,'Signed-in members may bookm
 add('faithEditorial','grant revoke draft submit publish reject retire feature',faithEditorial,'Recent verified editorial session; publication and access changes require an administrator.');
 add('todayEditorial','claim submit',todayEditorial,'Verified invitee or assigned contributor with fresh MFA.');
 add('todayEditorial','invite publish retire revoke revise',todayEditorial,'Super administrator with fresh MFA and editorial review.');
+add('prayerBoard','board',boardList,'Approved adult volunteer; sanitized approved intentions only.');
+add('prayerBoard','decisionLoad',decisionState,'Private owner only.');
+add('prayerBoard','submit revise withdraw close answered undo applyWarrior withdrawWarrior reply reviseReply finish link report decisionSave decisionDelete salvationFollowup withdrawFollowup',boardAck,'Authenticated owner or approved role, exact item permission and human moderation.');
+add('prayerBoardStaff','approveWarrior revokeWarrior approveRequest returnRequest pin unpin expire approveReply returnReply declineReply resolveReport assignFollowup',boardAck,'Verified administrator; current recent factor and exact scope.');
 export function actionResponse(route,name){
   const response=actions[route]?.[name];
   if(!response)throw Error('Missing response contract '+route+'/'+name);

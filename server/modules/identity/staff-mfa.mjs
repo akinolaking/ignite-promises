@@ -32,6 +32,15 @@ export function createStaffMfa(store,env){
  }
  return {
   factorAge,
+  // A fresh verified email-code session is sufficient only for submitting
+  // an unprivileged ministry application. It never creates a staff factor.
+  async applicantFactorAge(account){
+   if(env.PROMISES_MINISTRY_APPLICATION_V3!=='true'||env.PROMISES_STAFF_EMAIL_SIGNIN!=='true'||!account.sessionId||!await account.sessionActive?.()||
+     !primaryEmail(account)||account.user.twoFactorEnabled||account.user.emailAddresses.length!==1||
+     !Number.isInteger(account.firstFactorAge)||account.firstFactorAge<0||account.firstFactorAge>=60)return;
+   const age=await account.emailCodeSessionAge?.();
+   if(Number.isInteger(age)&&age>=0&&age<60)return Math.max(age,account.firstFactorAge);
+  },
   async status(account){
     if(!account.sessionId||!await account.sessionActive?.())throw new Problem(401,'Sign in again.');
     if(Number.isInteger(account.factorAge)&&account.factorAge>=0&&account.factorAge<=60)return {state:'verified',factorAge:account.factorAge,method:'clerk_mfa'};

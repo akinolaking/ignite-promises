@@ -5,7 +5,7 @@ import {Client, neonConfig} from '@neondatabase/serverless';
 // A distinct role and schema for the one integrated preview. Nothing is
 // copied from pre-existing tables. No preview SQL executes on production.
 export async function previewSQL() {
-  const names=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','feedback','faith','privacy'];
+  const names=['schema','live','production','journal','billing','live-audio','operations','partners','transport','today','staff-mfa','notifications','feedback','faith','prayer-board','privacy'];
   const scripts=await Promise.all(names.map(n=>readFile(new URL('../db/'+n+'.sql', import.meta.url),'utf8')));
   const sql=scripts.join('\n').replace(/^(BEGIN|COMMIT);\s*$/gm,'')
     .replace(/\bpublic\b/g,'promises_edge')
@@ -61,6 +61,10 @@ export async function migrate(env=process.env) {
     console.log('Preview schema ready. Restricted role verified.');
     if(elevation&&env.PROMISES_ELEVATION_PROVIDER_CHECK==='true')await (await import('./elevation-provider-check.mjs')).checkProviders(env);
     if(elevation&&env.PROMISES_ELEVATION_RELAY_CHECK==='true')await (await import('./elevation-relay-check.mjs')).checkRelayHosted(env);
+    if(build23&&env.PROMISES_BUILD23_HOSTED_QA==='true'){
+      const result=await (await import('./build23-hosted-check.mjs')).checkBuild23Hosted(env);
+      if(result.status==='not-armed')throw Error('Build23 QA configuration invalid');
+    }
   }catch(e){
     console.error('Preview migration stopped', /^[A-Z0-9]{5}$/.test(e.code)?e.code:'transport',Number(e.position)||0);
     throw Error('Preview storage verification failed');

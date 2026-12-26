@@ -16,3 +16,13 @@ test('only opt-in recent signed first factor and active pinned verified staff id
  assert.equal((await createStaffMfa({},{}).status(account)).state,'unavailable');
  assert.equal((await createStaffMfa({},{}).status({...account,factorAge:0})).method,'clerk_mfa');
 });
+
+test('verified fresh ordinary applicant email session cannot become a staff factor',async()=>{
+ const fixture={...account,userId:'user_Applicant'};
+ const svc=createStaffMfa({eligible:async()=>false},{...env,PROMISES_MINISTRY_APPLICATION_V3:'true'});
+ assert.equal(await svc.applicantFactorAge(fixture),0);
+ assert.equal(await svc.factorAge(fixture),undefined);
+ assert.equal((await svc.status(fixture)).state,'unassigned');
+ for(const invalid of [{...fixture,firstFactorAge:60},{...fixture,sessionActive:async()=>false},{...fixture,emailCodeSessionAge:async()=>undefined},{...fixture,user:{...fixture.user,twoFactorEnabled:true}}])assert.equal(await svc.applicantFactorAge(invalid),undefined);
+ assert.equal(await createStaffMfa({},env).applicantFactorAge(fixture),undefined);
+});
