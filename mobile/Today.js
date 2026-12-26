@@ -40,9 +40,9 @@ function Choices({onQuickCheck,go,busy}) {
   </View>;
 }
 
-function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact}) {
+function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact,dailyPassage}) {
   const foreground=compact?link:white;
-  const displayed=selected||promise;
+  const displayed=selected||dailyPassage||promise;
   return <View style={[s.promise,compact&&s.compactPromise]}>
     <View style={s.row}>
       <Glyph name="BookOpen" size={19} color={foreground}/>
@@ -57,7 +57,7 @@ function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact
       accessibilityLabel="Read & pray" accessibilityHint={displayed.ref+' · '+displayed.verse} style={p=>[s.verse,compact&&s.compactRead,pressed(p)]}>
       <Text style={[s.verseText,compact&&s.compactVerse]}>{displayed.verse}</Text>
       <View style={s.readRow}>
-        <Text style={[s.small,compact?s.blue:s.white]}>{displayed.ref}</Text>
+        <Text style={[s.small,compact?s.blue:s.white]}>{displayed.ref}{(dailyPassage||displayed.scriptureEdition)&&displayed.version?' · '+displayed.version:''}</Text>
         <View style={s.row}><Text style={[s.body,compact?s.blue:s.white]}>Read &amp; pray</Text>
           <Glyph name="ArrowRight" color={foreground}/></View>
       </View>
@@ -235,7 +235,7 @@ function Shortcuts({go,busy,partner,staff,hasDraft}){
 }
 
 export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,name='',entries=[],go,open,openEntry,live=false,miniPlayer,showScore=true,busy=false,
-  onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,
+  onQuickCheck,onEditProfile,onGoLive,promise:selected,bookmarked,onBookmark,onReadPromise,before,lockedCount,dailyPassage,
   synced=true,today=localDay(),reading,devotional}) {
   const {width}=useWindowDimensions();
   const hour=new Date().getHours();
@@ -245,7 +245,7 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
   const first=firstJourneyEligible(entries,today,lockedCount,before);
   const read=onReadPromise||(()=>open?open(promise.id):go('psalm'));
   const inspect=openEntry||(entry=>open?open(entry.moodId,entry):go('journey'));
-  const verse=<DailyPromise selected={selected} compact={showScore} onReadPromise={selected&&saved?()=>inspect(saved):read}
+  const verse=<DailyPromise selected={selected} dailyPassage={dailyPassage} compact={showScore} onReadPromise={selected&&saved?()=>inspect(saved):read}
     onBookmark={onBookmark} bookmarked={bookmarked} busy={busy}/>;
   return <View style={s.page}>
     <View style={s.welcome}>

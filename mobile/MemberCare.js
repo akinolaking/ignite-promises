@@ -8,7 +8,8 @@ import {randomUUID} from 'expo-crypto';
 import Feather from './ScreenIcon';
 import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
-import {bookmarkKey,libraryKey,withBookmark} from './bookmark.mjs';
+import {bookmarkKey,libraryKey,scriptureKey,withBookmark} from './bookmark.mjs';
+import {eraseScriptureLibrary} from './scriptureStorage.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {DeviceSetup,useDeviceVisible} from './DeviceGate';
 import {ArrivalConsent} from './Arrival';
@@ -174,7 +175,15 @@ export function DeleteAccount({account}) {
       }
       cancel();
       const key=bookmarkKey(account.userId);
-      if(key&&(data?.identityPending||data?.deleted))await Promise.all([key,libraryKey(account.userId)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
+      if(key&&(data?.identityPending||data?.deleted)){
+        const id=account.userId;
+        // Remove any elevated library, including partial encrypted writes,
+        // regardless of whether the feature is currently enabled.
+        const elevated=scriptureKey(id);
+        const hasLibrary=await Promise.all([elevated,elevated+'.pending',elevated+'.previous'].map(k=>SecureStore.getItemAsync(k).catch(()=>null)));
+        if(hasLibrary.some(Boolean))await eraseScriptureLibrary(id,{remove:k=>SecureStore.deleteItemAsync(k)});
+        await Promise.all([key,libraryKey(id)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
+      }
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');

@@ -89,13 +89,14 @@ async function openBible(passage) {
   catch{Alert.alert('Couldn’t open Bible.com.', 'Try again when you’re connected.');}
 }
 async function shareVerse(passage) {
-  try{await Share.share({message:passage.verse+'\n'+passage.ref+' · '+passage.version+'\n'+passage.bibleUrl});}
+  try{await Share.share({message:passage.verse+'\n'+passage.ref+' · '+passage.version+'\n'+(passage.scriptureEdition?passage.attribution+'\n':'')+passage.bibleUrl});}
   catch{Alert.alert('Couldn’t open sharing.');}
 }
 
 function Verses({passage,api,offline,large,contrast}) {
   const [title,focus]=passage.ref.split(':');
-  const excerpt=passage.ref===defaultPassage.ref&&passage.version==='WEB'
+  const elevated=process.env.EXPO_PUBLIC_PROMISES_SCRIPTURE_V2==='true'&&!!passage.scriptureEdition;
+  const excerpt=!elevated&&passage.ref===defaultPassage.ref&&passage.version==='WEB'
     ?[passage.verse,...invitation.slice(1)]:[passage.verse];
   const [chapter,setChapter]=useState(null);
   const [pending,setPending]=useState(false);
@@ -114,14 +115,15 @@ function Verses({passage,api,offline,large,contrast}) {
     active.current=task;
     setPending(true);setFailed(false);
     try{
-      const result=await readChapter(passage,'WEB',offline||!api?null:path=>api(path,'GET',undefined,task.signal));
+      const result=elevated?require('./scriptureMoment.mjs').localEditionChapter(passage):await readChapter(passage,'WEB',offline||!api?null:path=>api(path,'GET',undefined,task.signal));
+      if(elevated){if(!result?.rows?.length){setFailed(true);return;}setChapter({verses:result.rows,attribution:result.attribution});return;}
       if(task.signal.aborted)return;
       const verses=result?.text.split(/\r?\n\r?\n/);
       // Never present a truncated response as a complete chapter.
       if(!verses||verses.length!==lengths[passage.chapter]||verses.some((text,i)=>!text.startsWith((i+1)+' ')||!text.slice(text.indexOf(' ')+1).trim())){
         setFailed(true);return;
       }
-      setChapter({verses:verses.map(line=>line.slice(line.indexOf(' ')+1)),attribution:result.attribution});
+      setChapter({verses:verses.map((line,i)=>[i+1,line.slice(line.indexOf(' ')+1)]),attribution:result.attribution});
     }catch{
       if(!task.signal.aborted)setFailed(true);
     }finally{
@@ -132,19 +134,20 @@ function Verses({passage,api,offline,large,contrast}) {
   return <>
     <View style={s.title}>
       <Text accessibilityRole="header" style={[s.heading,contrast&&s.dark]}>{title}</Text>
-      <Text style={[s.link,contrast&&s.dark]}>{'World English Bible   ·   '+(full?'WEB':passage.version)}</Text>
+      <Text style={[s.link,contrast&&s.dark]}>{(elevated?passage.editionName:'World English Bible')+'   ·   '+(full&&!elevated?'WEB':passage.version)}</Text>
     </View>
-    {(full?full.verses:excerpt).map((verse,i)=><View key={i} style={[s.row,i===(full?Number(focus)-1:0)&&s.highlight]}>
-      <Text style={[s.number,contrast&&s.dark]}>{full?i+1:i+Number(focus)}</Text>
-      <Text selectable style={[s.verse,large&&s.large,contrast&&s.dark]}>{verse}</Text>
+    {(full?full.verses:excerpt.map((verse,i)=>[i+Number(focus),verse])).map(([number,verse])=><View key={number} style={[s.row,number===Number(focus)&&s.highlight]}>
+      <Text style={[s.number,contrast&&s.dark]}>{number}</Text>
+      <Text selectable style={[s.verse,large&&s.large,contrast&&s.dark]}>{verse||'Not printed in this edition.'}</Text>
     </View>)}
     <Text style={[s.note,s.center]}>{full?full.attribution:passage.attribution}</Text>
     {canRead&&<Pressable accessibilityRole="button" disabled={pending} accessibilityState={{disabled:pending,busy:pending}}
       style={s.action} onPress={read}>
-      <Text style={s.link}>{pending?'Opening…':full?'Close chapter':'Read chapter · WEB'}</Text>
+      <Text style={s.link}>{pending?'Opening…':full?'Close chapter':'Read chapter · '+(elevated?passage.version:'WEB')}</Text>
     </Pressable>}
     {canRead&&failed&&<Text accessibilityRole="alert" style={[s.note,s.center]}>Couldn’t open this chapter. Try again or continue in Bible.com.</Text>}
-    {offline&&<Text style={[s.note,s.center]}>Reconnect to continue in Bible.com.</Text>}
+    {passage.scriptureUnavailable&&<Text accessibilityRole="alert" style={[s.note,s.center]}>{passage.scriptureUnavailable}</Text>}
+    {offline&&<Text style={[s.note,s.center]}>{elevated?'Reconnect to open the translation source website.':'Reconnect to continue in Bible.com.'}</Text>}
     <Pressable accessibilityRole="button" onPress={()=>shareVerse(passage)} style={s.action}>
       <Feather name="share" size={18} color={blue}/><Text style={s.link}>{'Share '+passage.ref}</Text>
     </Pressable>
@@ -161,7 +164,7 @@ export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottom
     {miniPlayer||(onListen&&<PlayerLink passage={passage} onListen={onListen}/>)}
     <Pressable accessibilityRole="link" style={[s.action,s.primary,offline&&s.offline]} onPress={()=>openBible(passage)}
       disabled={offline} accessibilityState={{disabled:offline}}>
-      <Text style={[s.body,s.center,offline?s.muted:s.light]}>Continue in Bible.com</Text>
+      <Text style={[s.body,s.center,offline?s.muted:s.light]}>{passage.scriptureEdition?'Open translation source website':'Continue in Bible.com'}</Text>
     </Pressable>
     <Pressable accessibilityRole="button" style={s.action} onPress={()=>setPraying(true)}>
       <Text style={s.link}>Pray with this verse</Text>
@@ -173,7 +176,7 @@ export function ScriptureInvitation({browse,moment:passage=defaultPassage,bottom
       <Header title="Scripture" onBack={onBack} large={large} changeSize={changeSize}/>
       <ScrollView style={s.grow} contentContainerStyle={s.content}>
         {browse&&<Pressable accessibilityRole="button" onPress={browse} style={[s.action,{backgroundColor:pale,marginHorizontal:20,marginBottom:18}]}><Text style={s.link}>Browse the Bible</Text></Pressable>}
-        <Verses key={passage.ref} passage={passage} api={api} offline={offline} large={large} contrast={display.contrast}/>
+        <Verses key={passage.ref+':'+passage.version} passage={passage} api={api} offline={offline} large={large} contrast={display.contrast}/>
         {compact&&footer}
       </ScrollView>
       {!compact&&footer}

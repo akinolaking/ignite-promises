@@ -37,7 +37,7 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
     if (id.endsWith('.m4a'))return 123;
-    if (['./BibleReader','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (['./BibleReader','./BibleReaderV2','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
@@ -49,7 +49,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
   const stateListeners = new Set(), networkListeners=new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [],backHandlers=new Set();
-  const deckEvents=[],liveAudio=[], authLaunches=[],shares=[];
+  const deckEvents=[],liveAudio=[], authLaunches=[],shares=[],clipboard=[];
   const calls = [];
   const failures = [];
   let speechLoads = 0, alertActions=[];
@@ -67,6 +67,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
     Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
     Platform: { OS: platform, Version: apiLevel },
     Share:{share:async value=>{shares.push(value);return {action:'dismissedAction'};}},
+    Clipboard:{setString:value=>clipboard.push(value)},
     Alert: {
       alert(title, message, buttons) {
         alerts.push({ title, message });
@@ -265,7 +266,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
     await act(async()=>{await action.onPress?.();});
   }
   const field=()=>tree.root.findByType('TextInput').props.value;
-  return { root:tree.root,deckEvents,back,field,tap, input, has, authLaunches, shares, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { root:tree.root,deckEvents,back,field,tap, input, has, authLaunches, shares, clipboard, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount, loadScreen };

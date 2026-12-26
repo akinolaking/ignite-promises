@@ -464,7 +464,8 @@ async function openReading(id,day=iso(),from='today',savedRef,restoreScreen){
   if(work!==job)return;
   job=null;
   media={...item,...prayer,moodIds,ownFeeling:saved?context?.ownFeeling||'':ownFeeling.trim(),
-    edition:context?.translation||profile.translation, reopened:!!saved, confirmedAt:saved?null:Date.now()};
+    edition:context?.translation||profile.translation, reopened:!!saved, confirmedAt:saved?null:Date.now(),
+    ...(context?.scriptureEdition?{savedScriptureEdition:context.scriptureEdition,savedScriptureRevision:context.scriptureRevision}:{})};
   if(context?.prayer)Object.assign(media,{prayer:context.prayer,prayerSource:context.source});
   if(!restoreScreen)return reading();
   // The history traversal has already selected this entry. After fetching the
@@ -515,7 +516,7 @@ function reading(){
   const names=feelingNames({context:media},id=>match(id)?.label);
   render('reading',`<section class="reading">${art(scene)}${bar('Your Promise',media.reopened?'returnToHistory':'backToCheck')}
     <div class="verse"><small>${esc(names)}</small><h1>${esc(media.verse)}</h1>
-    ${outside(media.bibleUrl,esc(media.ref)+' · '+esc(media.version),'verseRef')}</div>
+    ${outside(media.bibleUrl,esc(media.ref)+' · '+esc(media.version),'verseRef')}${media.savedScriptureEdition&&media.savedScriptureEdition!==media.version?'<p class="credit">Saved in '+esc(media.savedScriptureEdition)+'. This web reading displays '+esc(media.version)+'; open the mobile app for your saved edition.</p>':''}</div>
     ${button('studio','Make a card','white')}</section>
     <section class="readingDetails"><div class="reader-picker">
       ${translationSelect('reader-translation',media.edition)}<span data-reader-link aria-live="polite">${readerLink(media.edition)}</span>

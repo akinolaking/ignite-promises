@@ -1,4 +1,4 @@
-const stages = new Set(['spotify.oauth', 'spotify.search', 'spotify.track', 'youversion.passage']);
+const stages = new Set(['spotify.oauth', 'spotify.search', 'spotify.track', 'youversion.passage', 'youversion.bible']);
 
 export async function request(stage, url, options) {
   if (!stages.has(stage)) throw new TypeError('Unknown media provider stage');
