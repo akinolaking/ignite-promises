@@ -12,10 +12,10 @@ Started 2026-12-26 UTC. User requested implementation of all non-AI phases, GitH
 
 | Stream | Branch | Status | Handover |
 |---|---|---|---|
-| P0A dashboard + first name + country + notification bell | feature/promises-elevation-dashboard-20261226 | In progress | docs/elevation/dashboard.md |
-| P1 Scripture and reader | feature/promises-elevation-scripture-20261226 | In progress | docs/elevation/scripture.md |
-| P2 Gatherings parity (non-AI) | feature/promises-elevation-gatherings-20261226 | In progress | docs/elevation/gatherings.md |
-| P3 Quiet Time, prayer, rhythms + non-AI Journey insight | feature/promises-elevation-rhythms-20261226 | In progress | docs/elevation/rhythms.md |
+| P0A dashboard + first name + country + notification bell | feature/promises-elevation-dashboard-20261226 | Implemented; automated pass; staging/physical pending | docs/elevation/dashboard.md |
+| P1 Scripture and reader | feature/promises-elevation-scripture-20261226 | Implemented; automated pass; publisher/physical gates | docs/elevation/scripture.md |
+| P2 Gatherings parity (non-AI) | feature/promises-elevation-gatherings-20261226 | Implemented; local relay pass; deployed relay/physical gates | docs/elevation/gatherings.md |
+| P3 Quiet Time, prayer, rhythms + non-AI Journey insight | feature/promises-elevation-rhythms-20261226 | Implemented; automated pass; native build/physical pending | docs/elevation/rhythms.md |
 | AI emotional classification and AI moderation | Deferred by owner | Excluded | Future approved scope only |
 
 ## Mandatory gate / evidence criteria
@@ -63,3 +63,12 @@ For every progress entry: date, phase, source commit and branch, implemented vs 
 - Full integrated regression before final isolated relay follow-up: `node --test --test-concurrency=4 *.test.mjs mobile/*.test.mjs validation/native/*.test.cjs` 692 passed / 1 opt-in artifact test skipped / 0 failed. Earlier integrated Android Metro export passed (20 MB unminified JS including four source packs). Final rerun follows relay integration.
 - Added non-secret feature flags exclusively on existing isolated testing Vercel project. No production service changes and no credential values inspected or written. Do not enable YouVersion display approval or live relay flags until real entitlement/infrastructure approved. Staging deployment pending exact integrated verification.
 - Public authoritative DNS lookup for configured production media host returned NXDOMAIN; HTTPS health is not 204. No persistent authorized relay host/isolated DNS provisioning found. Separate staging host support has been implemented and verified locally by Gatherings workstream. Real deployed audio remains an infrastructure release gate, not an unimplemented mixer.
+
+## Candidate build and regression gate — 00:45 UTC
+
+- Exact code candidate: `d34ee54534c1e261c357f69a65cb4ef47c0b3e89` (integrated code tree confirmed by GitHub connector). Final isolated relay workstream: `225d38c3848e1f3ff26023fbaadcbba63b5de15a`.
+- Final integrated regression: `node --test --test-concurrency=4 *.test.mjs mobile/*.test.mjs validation/native/*.test.cjs` = **696 total, 695 pass, 0 fail, 1 skipped** (opt-in prior APK artifact). Final actual restricted database/PGlite suite: `node --test --test-concurrency=2 validation/db-protection/*.test.mjs` = **34/34 pass**. Combined total 729 pass, no failures, one skip. Tests cover old flags-off flows and all approved flags enabled together; local relay uses real FFmpeg and signed loopback traffic.
+- Site: `npx --no-install tsc --noEmit` and `npm run build` in site passed. Next static generation 9/9, including Console and Cockpit. Android Metro export with candidate flags passed (20 MB unminified JS); not a native Gradle compile or device test.
+- Expo Android candidate queued (signed internal testing profile `elevation-device`, never auto-submit): build `86cc31b3-52c2-4b44-a615-9b10f461eef8`, exact source `d34ee54534c1e261c357f69a65cb4ef47c0b3e89`. See [Expo build](https://expo.dev/accounts/promises-app/projects/promises/builds/86cc31b3-52c2-4b44-a615-9b10f461eef8). Pending final build and artifact verification; do not install until candidate and isolated API are verified.
+- Vercel isolated testing project deployment queued: `dpl_28ogrBHmiiri5YJJMCA2eD2LsU5Y`, exact same source, public API alias target `https://ignite-promises-testing.vercel.app`. No public production deployment/configuration or Build 21 download modification. Stage feature flags configured alone, separate relay mode `test` but **no** relay signing key/phone enablement, and no NKJV publisher display approval enabled.
+- Next: verify candidate status and signing identity, stage migrations/HTTP/authenticated flows, development Clerk profile and metadata-only entitlement check, then provide physical acceptance checklist. Figma direct comparison blocked by Starter rate limit; relay hostname unprovisioned; full offline NKJV remains license-blocked. Do not claim these have passed.
