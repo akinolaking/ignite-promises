@@ -4,8 +4,8 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 export const blue='#4148E8', ink='#11162B', grey='#60677D', mist='#F1F3F9';
 
-export function Action({ label, onPress, subtle=false, disabled=false }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+export function Action({ label, accessibilityLabel, onPress, subtle=false, disabled=false }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress}
     style={({ pressed })=>[styles.action, subtle && styles.subtle, {opacity:disabled ? .45 : pressed ? .72 : 1}]}>
     <Text style={[styles.bold, {color:subtle ? blue : 'white'}]}>{label}</Text>
   </Pressable>;

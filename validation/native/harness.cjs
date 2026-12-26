@@ -37,7 +37,7 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
     if (id.endsWith('.m4a'))return 123;
-    if (['./BibleReader','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (['./BibleReader','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./GatheringPassagePicker','./StudioV2','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
@@ -101,7 +101,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
     react: React,
     'expo-notifications':{getAllScheduledNotificationsAsync:async()=>[],getPermissionsAsync:async()=>({status:'undetermined'})},
     'react-native': rn,
-    expo: { isRunningInExpoGo: () => !configured },
+    expo: { isRunningInExpoGo: () => !configured,requireOptionalNativeModule:()=>null },
     '@clerk/expo': {
       useSignIn:()=>({}), useSignUp:()=>({}),
       useClerk:()=>({client:{signIn:{},signUp:{}},session:signedIn?session:null}),

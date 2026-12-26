@@ -37,7 +37,7 @@ function quality(metrics) {
   return JSON.stringify(metrics);
 }
 
-function command(body, moods) {
+function command(body, permittedPassage) {
   const only = (...keys) => {
     if (Object.keys(body).some(key => key !== 'action' && !keys.includes(key))) bad();
   };
@@ -53,7 +53,7 @@ function command(body, moods) {
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title || title.length > 80 || /[\p{Cc}\p{Cf}<>]/u.test(title)) bad('Enter a short session title.');
     const moodId = body.moodId ?? null;
-    if (moodId !== null && !moods.some(m => m.id === moodId)) bad('Choose a known theme.');
+    if (moodId !== null && !permittedPassage(moodId)) bad('Choose a known theme.');
     return { action, title, moodId, startsAt, passHash, hostLabel, requestId: keyFor(body.requestId ?? randomUUID()) };
   }
   const code = codeFor(body.code);
@@ -104,12 +104,14 @@ async function createRoom(store, input) {
   throw new Problem(503, 'Could not create a code. Try again.');
 }
 
-function summary(row, owner, grant) {
+function summary(row, owner, grant,gatheringPassage) {
   if (!row) throw new Problem(404, 'Session not found. Check the code.');
   if (owner && !row.owns) throw new Problem(403, 'Only the host can manage this session.');
   const visible = !row.ended && (owner || grant?.admitted);
+  const passage=visible&&gatheringPassage(row.moodId);
   return {
     code: row.code, title: row.ended ? '' : row.passUntil && !visible?'Private gathering':row.title, moodId: visible ? row.moodId : null,
+    ...(passage?{passage}:{}),
     ...(!row.ended ? {
       admissionRequired:true, scheduled:!!row.scheduled,
       ...(row.passUntil?{restricted:true,...(owner?{passUntil:new Date(row.passUntil).toISOString()}:{}),
@@ -127,7 +129,7 @@ function summary(row, owner, grant) {
 }
 
 const moderation = new Set(['approveGuest','rotatePass','cue','delegate', 'revokeRole', 'acceptRole', 'roleInfo', 'removeListener', 'removeGuest', 'lock', 'unlock', 'haltAudio', 'delegateEnd']);
-async function manage(body, authenticate, repository,moods) {
+async function manage(body, authenticate, repository,permittedPassage,gatheringPassage) {
   const action=body.action, code=codeFor(body.code);
   const fields=new Set(['action','code']);
   if (action==='delegate' || action==='acceptRole') fields.add('token');
@@ -147,7 +149,7 @@ async function manage(body, authenticate, repository,moods) {
   let hashed=fields.has('token') ? createHash('sha256').update('delegate/'+code+'/'+keyFor(body.token)).digest('hex') : null;
   if(action==='rotatePass')hashed=passDigest(body.pass);
   if(action==='cue'){
-    if(body.moodId!==null&&!moods.some(m=>m.id===body.moodId))bad('Choose a known theme.');
+    if(body.moodId!==null&&!permittedPassage(body.moodId))bad('Choose a known theme.');
     hashed=JSON.stringify({moodId:body.moodId,caption:cleanLabel(body.caption,240)});
   }
   const listener=fields.has('listener') && (action!=='delegate'||body.listener!==undefined) ? uuid(body.listener) : null;
@@ -157,7 +159,7 @@ async function manage(body, authenticate, repository,moods) {
   const result=await store.moderate({action,hashed,mayEnd:body.mayEnd,listener,seat});
   if (result.error==='ended') throw new Problem(410,'This session has ended.');
   if (result.error) throw new Problem(403,'Access denied or invitation expired.');
-  return result;
+  return action==='cue'&&gatheringPassage(body.moodId)?{...result,passage:gatheringPassage(body.moodId)}:result;
 }
 
 const broadcasterActions = new Set(['broadcast', 'audience', 'stopAudio', 'offer']);
@@ -240,7 +242,8 @@ async function audioSignal(body, authenticate, repository) {
   return result;
 }
 
-export function liveService({ repository, moods, relay }) {
+export function liveService({ repository, moods, relay, gatheringPassage=()=>null,gatheringsV2=false }) {
+  const permittedPassage=id=>moods.some(m=>m.id===id)||(gatheringsV2&&!!gatheringPassage(id));
   async function external(body, authenticate) {
     const {action}=body;
     const code=codeFor(body.code);
@@ -286,7 +289,7 @@ export function liveService({ repository, moods, relay }) {
     const row=await store.summary(code, !!owner || !!grant?.admitted);
     const stream=grant?.relay;
     if(grant)delete grant.relay;
-    const room = summary(row, owner, grant);
+    const room = summary(row, owner, grant,gatheringPassage);
     if (!room.ended && owner && (relay || row.relayActive)) {
       room.relayAvailable=!!relay && row.guestLimit===null;
       room.phoneRelayAvailable=!!relay?.phonePublisher && row.guestLimit===null;
@@ -305,7 +308,7 @@ export function liveService({ repository, moods, relay }) {
     },
     async change(body, authenticate) {
       if (['openRelay','closeRelay','relayProbe'].includes(body.action)) return external(body,authenticate);
-      if (moderation.has(body.action)) return manage(body, authenticate, repository,moods);
+      if (moderation.has(body.action)) return manage(body, authenticate, repository,permittedPassage,gatheringPassage);
       if (broadcasterActions.has(body.action) || listenerActions.has(body.action)) {
         return audioSignal(body, authenticate, repository);
       }
@@ -316,7 +319,7 @@ export function liveService({ repository, moods, relay }) {
         const store=await repository({userId});
         return {rooms:await store.rooms()};
       }
-      const input = command(body, moods);
+      const input = command(body, permittedPassage);
       if (guestActions.has(input.action)) return execute(input, null);
       const { userId, adFree } = await authenticate();
       if (input.action==='create') input.limit = adFree === true ? null : 5;

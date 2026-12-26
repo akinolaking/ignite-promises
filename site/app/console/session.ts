@@ -5,6 +5,7 @@ export type Recent = {
   endedAt?:string;released?:number;played?:number;
 };
 export type Room = Recent & {
+  passage?:{id:string;ref:string;verse:string;version:string;edition:string;attribution:string};
   hostLabel?:string; scheduled?:boolean; ended?:boolean; moodId?:string|null; caption?:string;
   locked?:boolean; passUntil?:string; guestLimit?:number|null; relayActive?:boolean;
   relayAvailable?:boolean; total:number; counts:Record<string,number>;
