@@ -32,9 +32,19 @@ export function mediaService({ readings, localMedia, providers, report, policy, 
       if(result?.edition!=='NKJV'||typeof result.available!=='boolean')throw new Problem(404,'Edition check unavailable');
       return {edition:'NKJV',available:result.available};
     },
+    async onlineAccess(edition,principal){
+      if(!principal?.userId)throw new Problem(401,'Sign in to check Scripture availability');
+      if(edition!=='NKJV')bad('Choose an edition');
+      const unavailable={edition:'NKJV',available:false,onlineOnly:true};
+      if(principal.proEnabled!==false||typeof providers.approvedOnlineEdition!=='function')return unavailable;
+      if(policy){let allowed;try{allowed=await policy();}catch{}if(allowed?.scripture!==true)return unavailable;}
+      const result=await providers.approvedOnlineEdition(edition);
+      if(result?.edition!=='NKJV'||typeof result.available!=='boolean')throw new Problem(503,'Edition access could not be determined');
+      return {edition:'NKJV',available:result.available,onlineOnly:true};
+    },
     async online(edition,reference,principal){
       if(!principal?.userId)throw new Problem(401,'Sign in to read Scripture');
-      if(edition!=='NKJV'||typeof reference!=='string'||reference.length>12||!(/^[A-Z0-9]{3}\.[1-9]\d{0,2}\.[1-9]\d{0,2}$/).test(reference))bad('Choose an edition and verse reference');
+      if(edition!=='NKJV'||typeof reference!=='string'||reference.length>18||!(/^[A-Z0-9]{3}\.[1-9]\d{0,2}(?:\.[1-9]\d{0,2}(?:-[1-9]\d{0,2})?)?$/).test(reference))bad('Choose an edition and verse reference');
       // This endpoint is intended exclusively for the approved free app.
       if(principal.proEnabled!==false||typeof providers.licensedPassage!=='function')throw new Problem(404,'Edition unavailable');
       if(policy){let allowed;try{allowed=await policy();}catch{}if(allowed?.scripture!==true)throw new Problem(404,'Edition unavailable');}

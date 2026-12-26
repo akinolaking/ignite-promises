@@ -2,9 +2,9 @@ import { readings, localMedia, chapterText } from '../../../modules/recommendati
 import { mediaService } from './service.mjs';
 import { mediaRoutes } from './routes.mjs';
 import { track } from './providers/spotify.mjs';
-import { passage, licensedPassage, entitlementStatus } from './providers/youversion.mjs';
+import { passage, licensedPassage, entitlementStatus, approvedOnlineEdition } from './providers/youversion.mjs';
 
-export function createMedia(providers = { track, passage, licensedPassage, entitlementStatus }, { authenticate, policy } = {}) {
+export function createMedia(providers = { track, passage, licensedPassage, entitlementStatus, approvedOnlineEdition }, { authenticate, policy } = {}) {
   // The event contains only fixed outcome labels. Never pass requests,
   // catalogue data, provider responses or caught exceptions to the logger.
   const report = (youversion, spotify) => {

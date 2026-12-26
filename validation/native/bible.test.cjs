@@ -72,3 +72,26 @@ test('gated default edition settings apply to new recommendation and full chapte
   await app.tap('Check in');await app.tap('Type it out');await app.input('I am very worried');await app.tap('Find my feeling');await app.tap('Worried');await app.tap('See my Promise');
   app.has('Psalm 46:1 · FBV');await app.tap('Read chapter · FBV');app.has('CC BY-SA 4.0');
 });
+
+test('NKJV remains unavailable until the gated approved online capability is returned; no protected body is persisted or shared',async t=>{
+  const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+  let approved=false;
+  const onlineRespond=request=>{
+    if(request.url==='/v1/media?edition=NKJV&access=1')return Response.json({edition:'NKJV',available:approved,onlineOnly:true});
+    if(request.url.startsWith('/v1/media?edition=NKJV&passage=')){
+      assert.ok(approved);
+      const id=new URL('https://promises.invalid'+request.url).searchParams.get('passage');
+      return Response.json({id,reference:id==='JHN.3'?'John 3':'John 3:16',version:'NKJV',verse:'Synthetic approved display-only NKJV fixture',attribution:'Synthetic publisher notice · YouVersion',offline:false,shareAllowed:false,presentationAllowed:false});
+    }
+    return respond(request);
+  };
+  const app=await mount(t,{signedIn:true,respond:onlineRespond,environment,platform:'android'});
+  await app.tap('Saved verses');await app.tap('BSB · Offline');app.has('not currently available to this app');assert.doesNotMatch(app.screen(),/Make NKJV online reader default|Open NKJV online/);
+  await app.back();await app.back();approved=true;await app.tap('Saved verses');await app.tap('BSB · Offline');app.has('Make NKJV online reader default');await app.tap('Make NKJV online reader default');
+  app.has('New King James Version');await app.tap('John');await app.tap('3');app.has('Synthetic approved display-only NKJV fixture');app.has('Synthetic publisher notice');
+  assert.doesNotMatch(app.screen(),/Share passage|Copy passage|Private note|Highlight/);
+  assert.doesNotMatch(JSON.stringify([...app.stored]),/Synthetic approved display-only NKJV fixture/);
+  await app.tap('Search');await app.input('John 3:16');await app.tap('Open reference');app.has('John 3:16');
+  await app.setOnline(false);app.has('offline Bible');assert.doesNotMatch(app.screen(),/Synthetic approved display-only NKJV fixture/);
+  assert.equal(app.shares.length,0);
+});
