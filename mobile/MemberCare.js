@@ -17,6 +17,7 @@ import {eraseUnifiedReminderPreferences} from './unified-reminders.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {DeviceSetup,useDeviceVisible} from './DeviceGate';
 import {ArrivalConsent} from './Arrival';
+import {gatheringPassage} from '../modules/scripture/gathering.mjs';
 
 const path='/api/operations';
 const labels={terms:'Terms and conditions',privacy:'Privacy and data use',ai:'AI notice',providers:'Third-party services',bible:'Bible translations'};
@@ -117,7 +118,7 @@ function NoticeSheet({section,close,children}) {
         <Pressable accessibilityRole="button" accessibilityLabel={related?'Back to '+labels[section]:'Close notice'}
           onPress={back} style={s.noticeBack}>
           <Feather name={related?'chevron-left':'x'} size={20} color={iris}/>
-          <Text style={c.link}>{related?'Back':'Close'}</Text>
+          {process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4!=='true'&&<Text style={c.link}>{related?'Back':'Close'}</Text>}
         </Pressable>
       </View>
       <ScrollView style={related?s.hidden:s.flex} contentContainerStyle={s.noticeInner}
@@ -442,12 +443,15 @@ function MessageHistory({row}) {
   </>;
 }
 
-function RequestProgress({row}) {
+function requestStage(row) {
   const states={open:'Awaiting review',accepted:'Waiting for a reply',responded:'Reply received',
     closed:'Closed',flagged:'Under review',resolved:'Review complete',withdrawn:'Withdrawn'};
-  const stage=row.stopped?(row.reviewed?'Review complete':'Awaiting independent review'):
+  return row.stopped?(row.reviewed?'Review complete':'Awaiting independent review'):
     row.appealed&&row.status!=='resolved'?'Awaiting independent review':
     row.status==='open'&&row.kind==='care'?'Waiting for a reply':Object.hasOwn(states,row.status)?states[row.status]:'Status unavailable';
+}
+function RequestProgress({row}) {
+  const stage=requestStage(row);
   const title=row.kind==='care'?'Pastoral care':'Prayer report';
   const when=Date.parse(row.createdAt);
   return <>
@@ -466,7 +470,7 @@ function RequestProgress({row}) {
   </>;
 }
 
-export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMode}) {
+export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMode,cohesive=false,onPrayerSupport,onPrivatePrayers,initialRequestId,navigationRef,preferredEdition='BSB'}) {
   const [minister,setMinister]=useState('');
   const [reason,setReason]=useState('');
   const [message,setMessage]=useState('');
@@ -484,16 +488,34 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
   const [preferences,setPreferences]=useState(false);
   const [hidden,setHidden]=useState(AppState.currentState==='background');
   const [notice,setNotice]=useState('');
+  const restored=cohesive&&mode==='requests'&&navigationRef?.current&&navigationRef.current.owner===account.userId?navigationRef.current:null;
+  const [requestId,setRequestId]=useState(restored?restored.requestId:initialRequestId||null),[requestFilter,setRequestFilter]=useState(restored?.filter||'all'),[requestLimit,setRequestLimit]=useState(restored?.limit||12),[ack,setAck]=useState(null);
+  useEffect(()=>{if(cohesive&&mode==='requests'&&navigationRef)navigationRef.current={owner:account.userId,requestId,filter:requestFilter,limit:requestLimit};},[cohesive,mode,navigationRef,account.userId,requestId,requestFilter,requestLimit]);
   const inFlight=useRef(null);
   const ministers=(home.ministers||[]).filter(m=>follow?m.key===follow.recipientKey:m.key!==reroute?.recipientKey);
   const selected=ministers.find(m=>m.key===minister);
   const reviewing=preview&&!!selected;
   const editMessage=useCallback(()=>{setConsent(false);setPreview(false);},[]);
+  function leaveLocal(){
+    if(busy||inFlight.current)return;
+    if(reviewing)return editMessage();
+    if(concern){changeRecipient();return;}
+    if(reroute||follow||mode==='care'&&adult!==null){
+      const leave=()=>changeRecipient();
+      if(message.trim())Alert.alert('Discard this unsent message?','Your earlier request stays unchanged.',[{text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:leave}]);
+      else leave();
+      return;
+    }
+    if(ack){setAck(null);return;}
+    if(requestId){setRequestId(null);return;}
+  }
   useEffect(()=>{
     if(!guard)return;
-    guard.current={busy,dirty:!!message.trim(),backToEditor:reviewing?editMessage:null};
-    return ()=>{guard.current=null;};
-  },[guard,busy,message,reviewing,editMessage]);
+    const local=reviewing?editMessage:cohesive&&(concern||reroute||follow||mode==='care'&&adult!==null||ack||mode==='requests'&&requestId)?leaveLocal:null;
+    const value={busy,dirty:!!message.trim()||mode==='report'&&!!reason,backToEditor:local};
+    guard.current=value;
+    return ()=>{if(guard.current===value)guard.current=null;};
+  });
   function changeRecipient(row=null){
     setReroute(row);setMinister('');setMessage('');setConsent(false);pending.current=null;
     setAdult(null);setPreview(false);setConcern(null);setEvidence(false);setReason('');setFollow(null);
@@ -533,11 +555,13 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
               {...row,mayAppeal:false,appealed:true,status:'flagged',outcome:null})}));
         }
         if(action.action==='withdraw'){
-          setNotice('Request withdrawn.');
+          setNotice('Request withdrawn.');if(cohesive)setRequestId(null);
         }else{
           changeRecipient();
           const title=report?'Report received':action.action==='concern'?'Contact stopped':action.action==='appeal'?'Second review requested':'Request received';
-          Alert.alert(title,'Reference '+result.id+'. Check Your requests for updates.');
+          if(cohesive&&!report&&['care','followup','reroute'].includes(action.action)){
+            if(mode==='requests')setRequestId(result.id);else setAck({id:result.id,title});
+          }else Alert.alert(title,'Reference '+result.id+'. Check Your requests for updates.');
         }
       }
       const updated=await account.api(path,'GET',undefined,controller.signal);
@@ -552,7 +576,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
       if(inFlight.current===controller)inFlight.current=null;
       if(active.current&&!controller.signal.aborted){
         setBusy(false);
-        if(saved&&mode!=='requests'){if(guard)guard.current=null;onBack();}
+        if(saved&&mode!=='requests'&&(!cohesive||report)){if(guard)guard.current=null;onBack();}
       }
     }
   }
@@ -567,6 +591,14 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     return request({...draft,requestId:pending.current.id});
   }
   if(hidden)return <Text style={c.muted}>Private</Text>;
+  if(cohesive&&ack)return <>
+    <View style={c.ackIcon}><SvgXml xml={receipt} width={90} height={64}/></View>
+    <Text accessibilityRole="header" style={c.title}>{ack.title}</Text>
+    <Text style={c.body}>Your message was sent. You can check for replies in Your requests.</Text>
+    <Text selectable style={c.muted}>Reference {ack.id}</Text>
+    {!!notice&&<Text accessibilityRole="alert" style={c.stage}>{notice}</Text>}
+    <Action label="View my requests" onPress={()=>onMode('requests',ack.id)}/>
+  </>;
   if(mode==='notices')return <Terms account={account} version={home.version} previous={home.consent}
     onSuccess={consent=>{setHome({...home,consent});onBack();}}/>;
   if(concern)return <>
@@ -581,6 +613,23 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     <Action danger label="Stop contact and report" disabled={busy||!consent||!reason} onPress={()=>request({action:'concern',id:concern.id,reason,evidence,consent})}/>
     <Action plain label="Cancel" disabled={busy} onPress={()=>changeRecipient()}/>
   </>;
+  const selectedRequest=home.requests?.find(row=>row.id===requestId);
+  const filteredRequests=(home.requests||[]).filter(row=>requestFilter==='all'||(requestFilter==='active'?!['closed','resolved','withdrawn'].includes(row.status)&&!row.stopped:['closed','resolved','withdrawn'].includes(row.status)||row.stopped));
+  if(cohesive&&mode==='requests'&&!reroute&&!follow&&!requestId)return <>
+    <View style={c.row}><Text accessibilityRole="header" style={[c.title,s.flex]}>Your requests</Text><Pressable accessibilityLabel="Refresh requests" accessibilityRole="button" disabled={busy} onPress={()=>request()} style={c.refresh}>{busy?<ActivityIndicator color={iris}/>:<Feather name="refresh-cw" size={21} color={iris}/>}</Pressable></View>
+    {!!notice&&<Text accessibilityRole="alert" style={c.stage}>{notice}</Text>}
+    <View style={c.wrap}>{[['all','All'],['active','Active'],['closed','Closed']].map(([key,label])=><Pressable key={key} accessibilityRole="button" accessibilityState={{selected:requestFilter===key}} style={[c.option,requestFilter===key&&c.chosen]} onPress={()=>{setRequestFilter(key);setRequestLimit(12);}}><Text style={c.muted}>{label}</Text></Pressable>)}</View>
+    {!filteredRequests.length&&<Text style={c.muted}>No {requestFilter==='all'?'':requestFilter+' '}requests.</Text>}
+    {filteredRequests.slice(0,requestLimit).map(row=><Pressable key={row.id} accessibilityRole="button" accessibilityLabel={'Open '+(row.kind==='care'?'pastoral care':'prayer report')+' request, '+requestStage(row)+', '+row.id} onPress={()=>setRequestId(row.id)} style={[c.row,c.listRow]}><View style={[s.flex,{gap:3}]}><Text style={c.body}>{row.kind==='care'?'Pastoral care':'Prayer report'}</Text><Text style={c.stage}>{requestStage(row)}</Text><Text style={c.muted}>{row.minister||'Review team'}{Number.isFinite(Date.parse(row.createdAt))?' · '+new Date(row.createdAt).toLocaleDateString():''}</Text></View><Feather name="chevron-right" size={22} color={iris}/></Pressable>)}
+    {filteredRequests.length>requestLimit&&<Action label="Show more requests" plain onPress={()=>setRequestLimit(n=>n+12)}/>}
+    <Action label="Ask for prayer" onPress={()=>onMode('care')}/>
+  </>;
+  if(cohesive&&mode==='requests'&&!reroute&&!follow&&!selectedRequest)return <>
+    <Text accessibilityRole="header" style={c.title}>Your request</Text>
+    <Text style={c.body}>This request is not available on this phone. Refresh to check for updates.</Text>
+    {!!notice&&<Text accessibilityRole="alert" style={c.stage}>{notice}</Text>}
+    <Action label="Refresh requests" plain disabled={busy} onPress={()=>request()}/>
+  </>;
   if(mode==='requests'&&!reroute&&!follow)return <>
     <View style={c.row}>
       <Text accessibilityRole="header" style={[c.title,s.flex]}>Your requests</Text>
@@ -591,7 +640,7 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     </View>
     {!!notice&&<Text accessibilityRole="alert" style={c.stage}>{notice}</Text>}
     {!home.requests?.length&&<Text style={s.note}>Your care requests and prayer reports will appear here.</Text>}
-    {home.requests?.map(row=><View key={row.id} style={c.request}>
+    {(cohesive?[selectedRequest]:home.requests||[]).map(row=><View key={row.id} style={c.request}>
       {row.stopped&&<SvgXml xml={shield} width={48} height={54}/>}
       {row.kind==='report'&&row.status==='open'&&<SvgXml xml={receipt} width={97} height={68}/>}
       <RequestProgress row={row}/>
@@ -609,13 +658,14 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
       <Action label="Withdraw" plain danger disabled={busy} onPress={()=>Alert.alert('Withdraw this request?',
         row.kind==='report'?'This removes your prayer report.':'This removes messages, replies and any linked concern.',[{text:'Keep'}, {text:'Withdraw',style:'destructive',onPress:()=>request({action:'withdraw',id:row.id})}])}/>
     </View>)}
-    <Action label="Ask for prayer" onPress={()=>onMode('care')}/>
-    {process.env.EXPO_PUBLIC_PROMISES_FAITH_V3==='true'&&<Action label="Explore faith" plain onPress={()=>onMode('explore')}/>}
-    {process.env.EXPO_PUBLIC_PROMISES_FAITH_V3!=='true'&&!!home.resources?.length&&<Text accessibilityRole="header" style={c.section}>Reviewed resources</Text>}
-    {process.env.EXPO_PUBLIC_PROMISES_FAITH_V3!=='true'&&home.resources?.map(item=><View style={s.panel} key={item.id}>
+    {!cohesive&&<Action label="Ask for prayer" onPress={()=>onMode('care')}/>}
+    {!cohesive&&process.env.EXPO_PUBLIC_PROMISES_FAITH_V3==='true'&&<Action label="Explore faith" plain onPress={()=>onMode('explore')}/>}
+    {!cohesive&&process.env.EXPO_PUBLIC_PROMISES_FAITH_V3!=='true'&&!!home.resources?.length&&<Text accessibilityRole="header" style={c.section}>Reviewed resources</Text>}
+    {!cohesive&&process.env.EXPO_PUBLIC_PROMISES_FAITH_V3!=='true'&&home.resources?.map(item=><View style={s.panel} key={item.id}>
       <Text style={c.section}>{item.title}</Text><Text style={s.body} selectable>{item.content}</Text>
     </View>)}
   </>;
+  if(report&&!media?.ref)return <Text style={c.body}>Open the prayer you want to report first.</Text>;
   if(report)return <>
     <Text accessibilityRole="header" style={c.title}>What concerned you?</Text>
     <View accessibilityRole="radiogroup">{Object.entries(reasons).map(([id,label])=><Choice key={id} label={label} selected={reason===id}
@@ -654,6 +704,21 @@ export function MemberCentre({guard,account,home,setHome,onBack,mode,media,onMod
     <Check checked={consent} disabled={busy} toggle={()=>setConsent(!consent)}
       label={'Send this message and selected preferences to '+selected.name+' at '+selected.ministry+'.'}/>
     <Action label={follow?'Send reply':reroute?'Withdraw and send new request':'Send request'} disabled={!ready||busy} onPress={submit}/>
+  </>;
+  const verse=gatheringPassage('scripture:'+preferredEdition+':PSA:46:1:1')||gatheringPassage('scripture:BSB:PSA:46:1:1');
+  if(cohesive&&!reroute&&!follow&&adult===null)return <>
+    {verse&&<View style={c.verseCard}><Text selectable style={c.verse}>{verse.verse}</Text><Text style={c.link}>{verse.ref} · {verse.edition}</Text></View>}
+    <Text accessibilityRole="header" style={c.title}>You can pray here.</Text>
+    <Text style={c.body}>Jesus, I put my trust in you. Guide my steps and teach me to follow you. Amen.</Text>
+    <View style={c.links}>
+      {[['users','Pray with a partner','partners'],['mail','Your requests','requests'],...(onPrayerSupport?[['heart','Anonymous prayer support','prayerBoard']]:[]),...(onPrivatePrayers?[['book-open','My private prayers','prayerJourney']]:[]),...(media?.prayer?[['flag','Report a prayer','report']]:[])].map(([icon,label,next])=><Pressable key={next} accessibilityRole="button" style={c.row} onPress={()=>next==='prayerBoard'?onPrayerSupport():next==='prayerJourney'?onPrivatePrayers():onMode(next)}><Feather name={icon} color={iris} size={21}/><Text style={[c.body,s.flex]}>{label}</Text><Feather name="chevron-right" color={iris} size={22}/></Pressable>)}
+    </View>
+    {ministers.length?<><Text style={c.section}>Ask a minister for prayer</Text><Text style={c.muted}>Private messages are for people aged 18 and over.</Text><Action label="I’m 18 or older" onPress={()=>setAdult(true)}/><Action label="I’m younger or unsure" plain onPress={()=>setAdult(false)}/></>:<Text style={c.body}>No minister is available right now. You can return here later.</Text>}
+  </>;
+  if(cohesive&&!reroute&&!follow&&adult===false)return <>
+    <Text accessibilityRole="header" style={c.title}>You can still pray here.</Text>
+    <Text style={c.body}>Keep praying and reading here. Ask a parent, carer or trusted adult to help you reach a safeguarding lead.</Text>
+    <Action label="Explore faith" onPress={()=>onMode('explore')}/>
   </>;
   return <>
     {!reroute&&!follow&&adult!==true&&<View style={c.landscape} accessible={false}>
@@ -722,6 +787,7 @@ const s=StyleSheet.create({
 });
 
 const c=StyleSheet.create({
+  ackIcon:{alignSelf:'center',marginVertical:20},listRow:{borderBottomWidth:1,borderColor:'#E2E4EE',paddingVertical:13},verseCard:{backgroundColor:'#E9EBFE',padding:18,borderRadius:20,gap:13},verse:{fontFamily:'Newsreader',fontSize:24,lineHeight:31,color:'#11162B'},
   landscape:{aspectRatio:402/208,marginHorizontal:-20,marginTop:-14},
   title:{fontFamily:sansFamily,fontSize:21,lineHeight:29,color:'#11162B'},
   section:{fontFamily:sansFamily,fontSize:17,lineHeight:24,color:'#11162B',marginTop:12},

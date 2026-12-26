@@ -24,7 +24,7 @@ import {firstJourneyEligible} from './recap.mjs';
 import {dailyVerse,defaultVerse,savedMoment} from './moment.mjs';
 import {clearHomeWidgets,widgetDestination,updateMusicWidget,updateReminderWidget} from './HomeWidgets';
 import {Reminders,reconcileReminder,observeReminders,listenForReminders,unifiedFlag} from './Reminders';
-import {rhythmFlags,useSpiritualRhythms,reconcileSpiritualSignIn,useOptionalFocus,SpiritualLinks,FocusSettings,QuietTime,PrayerJourney,SpiritualRhythms,JourneyInsights,SpiritualSyncSettings} from './SpiritualRhythms';
+import {rhythmFlags,useSpiritualRhythms,reconcileSpiritualSignIn,useOptionalFocus,SpiritualLinks,FocusSettings,QuietTime,PrayerJourney,SpiritualRhythms,JourneyInsights,SpiritualSyncSettings,JourneyPrivacySettings} from './SpiritualRhythms';
 import {SettingsMenu} from './SettingsMenu';
 import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
@@ -41,7 +41,8 @@ import {MiniPlayer,WorshipPlayer} from './WorshipPlayer';
 import {Activity} from './AccountHome';
 import {Feedback} from './Feedback';
 import {Notifications,useNotifications} from './Notifications';
-import {Explore} from './Explore';
+import {Explore,Wallpaper} from './Explore';
+import {SplashFrame} from './Splash';
 import {BibleReader} from './BibleReader';
 import {ScriptureInvitation} from './ScriptureInvitation';
 import {useOnlinePassage} from './OnlineScripture';
@@ -70,6 +71,7 @@ const moodArt=[
   {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
 ];
 const experienceV3=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
+const refinementV4=experienceV3&&process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 const feedbackV1=process.env.EXPO_PUBLIC_PROMISES_FEEDBACK_V1==='true';
 const sectionNames={decision:'Faith in Christ',prayerBoard:'Prayer support',feedback:'Send feedback',quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true'?'Journey highlights':'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',notifications:'Notifications',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
@@ -176,8 +178,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const openRoute=useRef(null);
   openRoute.current=route=>{
     if(!route||a.paused||a.expired||a.unverified||busy)return;
-    if(route==='player')return openMusic(selected);
-    if(['reminders','prayer','check','browseBible','rhythms','note'].includes(route))go(route);
+    const dispatch=()=>{if(route==='player')return openMusic(selected);if(['reminders','prayer','check','browseBible','rhythms','note'].includes(route))go(route);};
+    if(refinementV4){
+      const guard=[prayerJourneyGuard.current,boardGuard.current,decisionGuard.current,faithGuard.current,careGuard.current].find(g=>g?.busy||g?.dirty);
+      if(guard?.busy)return Alert.alert('Please wait','Finish the current action before opening another screen.');
+      if(guard?.dirty)return guard.confirmLeave?guard.confirmLeave(dispatch):Alert.alert('Leave your current screen?', 'Your unsaved changes will be discarded.',[{text:'Keep writing',style:'cancel'},{text:'Open',style:'destructive',onPress:dispatch}]);
+    }
+    dispatch();
   };
   useEffect(()=>{
     let active=true;
@@ -189,6 +196,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   },[]);
   const scroll=useRef(null),prayerY=useRef(0);
   const playerQueue=useRef(null),journeyBack=useRef(null);
+  const boardBack=useRef(null),decisionBack=useRef(null),prayerJourneyBack=useRef(null),journeyInsightsBack=useRef(null),devotionalBack=useRef(null);
+  const boardGuard=useRef(null),decisionGuard=useRef(null),faithGuard=useRef(null),prayerJourneyGuard=useRef(null);
+  const [prayerJourneyBusy,setPrayerJourneyBusy]=useState(false),[boardBusy,setBoardBusy]=useState(false),[decisionBusy,setDecisionBusy]=useState(false),[faithBusy,setFaithBusy]=useState(false);
+  const prayerJourneyState=useRef(null),journeyInsightsState=useRef(null),faithHubState=useRef(null),boardState=useRef(null),careState=useRef(null),prayerJourneyScroll=useRef(0);
   const parentPage=useRef({models:'you',notices:'you',profileEdit:'today',offlineDraft:'journey',plan:'you'});
   const dailyDraftRef=useRef(null),playerBibleOrigin=useRef('today');
   const playerBack=useRef(null),playerFrom=useRef('today'),psalmFrom=useRef('today'),draftRef=useRef(null);
@@ -222,7 +233,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const {width,fontScale}=useWindowDimensions();
   const narrow=width/fontScale<315;
   const largeTabs=width/fontScale<310;
-  const [editing,setEditing]=useState(false);
+  const [editing,setEditing]=useState(false),[prayerOptions,setPrayerOptions]=useState(false);
   const liveBack=useRef(null),studioBack=useRef(null),liveFrom=useRef(initialRoute.from||'today'),careGuard=useRef(null);
   const ministryBack=useRef(null),staffBack=useRef(null),ministryOrigin=useRef('you');
   const checkFrom=useRef('today'),typeFrom=useRef('check'),voiceFrom=useRef('check');
@@ -292,7 +303,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const [reader,setReader]=useState(profile.translation||'KJV');
   const [careSource,setCareSource]=useState('you');
   const [readingStep,setReadingStep]=useState('scripture'),[chooseCheckEdition,setChooseCheckEdition]=useState(false);
-  const [boardThread,setBoardThread]=useState(null);
+  const [boardThread,setBoardThread]=useState(null),[requestThread,setRequestThread]=useState(null);
   const [options,setOptions]=useState([]), [choices,setChoices]=useState([]), [media,setMedia]=useState(null);
   const [ownFeeling,setOwnFeeling]=useState(''), [edit,setEdit]=useState('');
   const [why,setWhy]=useState(false), [editionEdited,setEditionEdited]=useState(false);
@@ -503,20 +514,20 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     return ()=>controller.abort();
   },[a.adFree,a.proEnabled]);
   useEffect(()=>{
-    if(!invite||busy||a.paused)return;
+    if(!invite||busy||a.paused||refinementV4&&(prayerJourneyBusy||boardBusy||decisionBusy||faithBusy||[prayerJourneyGuard.current,boardGuard.current,decisionGuard.current,faithGuard.current,careGuard.current].some(g=>g?.busy)))return;
     const accept=()=>{
       clearCheckIn();
       setPrefs(profile);setAccessDraft(display);
       setLive(null);setInputCode(invite);go('live');
     };
     const edits=editing||((page==='you'||page==='settings')&&prefsChanged)||draft||choices.length||ownFeeling||media?.edited||editionEdited||
-      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty||page==='ministry'||page==='ministryApplication';
+      (page==='reflection'&&note!==(saved?.reflection||''))||careGuard.current?.dirty||page==='ministry'||page==='ministryApplication'||refinementV4&&[prayerJourneyGuard.current,boardGuard.current,decisionGuard.current,faithGuard.current].some(g=>g?.dirty);
     if(['today','journey','listen'].includes(page)&&!live)accept();
     else Alert.alert('Open this session?', 'You have an invite for '+invite+'.'+(edits?' Opening it discards unsaved changes.':''), [
       {text:'Stay here',style:'cancel'},{text:'Open',onPress:accept}
     ]);
     clearInvite();
-  },[invite,busy,a.paused]);
+  },[invite,busy,a.paused,prayerJourneyBusy,boardBusy,decisionBusy,faithBusy]);
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
   function go(next,verse,returning=false,parentReturn=false){
     const rememberParent=route=>{
@@ -529,11 +540,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       }
       parentPage.current[route]=page;
     };
-    if(next==='prayerBoard'){if(!prayerBoardV3)return;setBoardThread(typeof verse==='string'?verse:null);rememberParent('prayerBoard');}
+    if(refinementV4&&['care','partners','requests','report','explore','prayerWallpaper'].includes(next))rememberParent(next);
+    if(next==='prayerBoard'){if(!prayerBoardV3)return;if(!parentReturn){setBoardThread(typeof verse==='string'?verse:null);if(refinementV4)boardState.current=null;}rememberParent('prayerBoard');}
+    if(refinementV4){setPrayerOptions(false);if(next==='requests'&&!parentReturn){setRequestThread(typeof verse==='string'?verse:null);careState.current=null;}}
     if(next==='decision'){if(!decisionV3)return;rememberParent('decision');}
     const rhythmRoute={quietTime:'quiet',prayerJourney:'prayer',rhythms:'rhythms',journeyInsights:'insights'}[next];
     if(rhythmRoute&&!rhythmFlags[rhythmRoute])return;
     if(rhythmRoute)rememberParent(next);
+    if(refinementV4&&next==='prayerJourney'&&typeof verse==='string'&&verse)prayerJourneyState.current={owner:a.userId,selected:verse,tab:'mine',filter:'all',page:0};
     if(next==='savedVerses'||next==='browseBible')return setLibrary(next==='savedVerses'?'saved':'books');
     if(elevatedScripture&&next==='myDefaultBible')return setLibrary('editions');
     if(elevatedScripture&&next==='bibleLegal')return setLibrary('legal');
@@ -595,7 +609,31 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(busy)return;
     if(editing)return closeEditor();
     if(['history','journey'].includes(page)&&journeyBack.current)return journeyBack.current();
-    if(page==='devotional')return go(devotionalFrom.current);
+    if(page==='devotional'){if(refinementV4&&devotionalBack.current?.())return;return go(devotionalFrom.current,undefined,false,true);}
+    if(refinementV4){
+      if(prayerOptions){setPrayerOptions(false);return;}
+      if(page==='prayerBoard'&&boardBack.current?.())return;
+      if(page==='decision'&&decisionBack.current?.())return;
+      if(page==='prayerJourney'){
+        if(prayerJourneyBack.current?.())return;
+        prayerJourneyState.current=null;prayerJourneyScroll.current=0;
+      }
+      if(page==='journeyInsights'){
+        if(journeyInsightsBack.current?.())return;
+        journeyInsightsState.current=null;
+      }
+      if(['care','requests','report','notices'].includes(page)){
+        if(careGuard.current?.busy)return;
+        if(careGuard.current?.backToEditor){const handled=careGuard.current.backToEditor();if(handled!==false)return;}
+        if(careGuard.current?.dirty){
+          Alert.alert('Discard this message?', 'Your message hasn’t been sent.',[
+            {text:'Keep writing',style:'cancel'},
+            {text:'Discard',style:'destructive',onPress:()=>{careGuard.current=null;back();}}
+          ]);return;
+        }
+      }
+      if(page==='explore')faithHubState.current=null;
+    }
     if(page==='history')return go('journey');
     if(page==='profile')return go('today');
     if(Object.hasOwn(parentPage.current,page))return go(parentPage.current[page],undefined,false,true);
@@ -629,7 +667,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       ]);return;
     }
     if(experienceV3&&page==='reading'&&readingStep==='prayer'){setReadingStep('scripture');scroll.current?.scrollTo({y:0,animated:false});return;}
-    if(page==='reading'&&media.reopened&&(media.edited||editionEdited)){
+    if(page==='reading'&&media&&(media.reopened||refinementV4)&&(media.edited||editionEdited)){
       Alert.alert('Discard changes?', 'You haven’t saved these changes yet.',[
         {text:'Keep editing',style:'cancel'},
         {text:'Discard',style:'destructive',onPress:()=>{setMedia(null);setEditionEdited(false);go(previous.current);}}
@@ -648,7 +686,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!deviceVisible)return true;
-      if(['today','reviewer','profile','profileEdit','prayer','explore','note'].includes(page))return false;
+      if(['today','reviewer','profile','profileEdit','prayer','explore','note','prayerWallpaper'].includes(page))return false;
       back();return true;
     });
     return ()=>sub.remove();
@@ -896,6 +934,48 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   }
   const sharedToday={entries,today,busy,go,onQuickCheck:quickCheck,openEntry:entry=>show(entry.moodId,entry),
     bookmarked:dailyBookmarked,dailyPassage:elevatedScripture?dailyPassage:undefined,onReadPromise:()=>go('psalm',dailyVerse)};
+  function prayerMenu(){
+    if(!prayerOptions||!media||!deviceVisible)return null;
+    const action=(text,press,icon)=> <Pressable key={text} accessibilityRole="button" style={s.optionRow} onPress={()=>{setPrayerOptions(false);press();}}><Feather name={icon||'chevron-right'} size={19} color={blue}/><Text style={[s.bold,s.grow]}>{text}</Text></Pressable>;
+    return <Modal visible transparent animationType="none" onRequestClose={()=>setPrayerOptions(false)}>
+      <View style={s.overlay}><Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={()=>setPrayerOptions(false)}/>
+      <SafeAreaView edges={['left','right','bottom']} style={s.sheet} accessibilityViewIsModal onAccessibilityEscape={()=>setPrayerOptions(false)}>
+        <View style={s.sheetHead}><Text accessibilityRole="header" style={[s.bold,s.grow]}>{readingStep==='prayer'?'Prayer options':'Promise options'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close options" style={s.fg} onPress={()=>setPrayerOptions(false)}><Feather name="x" size={21} color={ink}/></Pressable></View>
+        <ScrollView contentContainerStyle={s.sheetContent} keyboardShouldPersistTaps="handled">
+          {readingStep==='prayer'&&action('Another prayer',()=>renewPrayer(),'refresh-cw')}
+          {readingStep==='prayer'&&!!media.prayerTopic&&action('Pray about the feeling alone',()=>renewPrayer(true),'heart')}
+          {action('Music for this moment',()=>openMusic(forMoment(media)[0].key),'music')}
+          {action('Open music queue',()=>go('listen'),'headphones')}
+          {forMoment(media).slice(1,4).map(track=>action('Listen to '+track.title,()=>openMusic(track.key),'music'))}
+          {canCare&&!media.reopened&&media.confirmedAt>0&&action('Share with my prayer partner',()=>go('partners'),'users')}
+          {canCare&&action('Report prayer',()=>go('report'),'flag')}
+          {(canCare||decisionV3)&&action('Give my life to Christ',()=>decisionV3?go('decision'):care('reading'),'heart')}
+          {action('Make a card',()=>go('studio'),'image')}
+          {feedbackV1&&action('Send feedback',()=>go('feedback'),'message-circle')}
+          {offlineEnabled&&!disconnected&&action('Keep as offline draft',()=>save(true,true,true),'download')}
+        </ScrollView>
+      </SafeAreaView></View>
+    </Modal>;
+  }
+  function prayerEditor(){
+    if(!editing||!deviceVisible)return null;
+    return <Modal visible animationType="none" onRequestClose={closeEditor}>
+      <SafeAreaView style={[s.grow,{backgroundColor:surface}]} accessibilityViewIsModal>
+        <View style={s.topbar}><Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.fg} onPress={closeEditor}><Feather name="arrow-left" size={22} color={ink}/></Pressable><Text style={[s.navTitle,s.grow]}>Edit prayer</Text></View>
+        <KeyboardAvoidingView style={s.grow} behavior={Platform.OS==='ios'?'padding':undefined}>
+          <ScrollView contentContainerStyle={s.main} keyboardShouldPersistTaps="handled">
+            <Text style={{color:blue,fontFamily:sansFamily}}>{media.ref}</Text>
+            <TextInput style={[s.input,s.prayerInput]} autoFocus value={edit} multiline textAlignVertical="top" onChangeText={setEdit} accessibilityLabel="Edit this prayer" maxLength={700} autoCorrect={false} spellCheck={false}/>
+            <Text style={s.note}>Your edits stay with this check-in.</Text>
+            <Pressable accessibilityRole="button" style={s.optionRow} onPress={()=>setEdit('')}><Feather name="edit" size={17} color={blue}/><Text style={{color:blue}}>Pray in my own words</Text></Pressable>
+            <Pressable accessibilityRole="button" style={s.optionRow} onPress={closeEditor}><Text style={{color:blue}}>Keep the original</Text></Pressable>
+            <Text style={s.note}>{edit.length} / 700</Text>
+            <Btn text="Use my words" disabled={!edit.trim()||edit.length>700} press={()=>{if(needsSupport(edit))return support();changePrayer({prayer:edit.trim(),prayerSource:'Your own words'});setEditing(false);}}/>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>;
+  }
   function content(){
     switch(page){
       case 'today':return <Today {...profile} {...sharedToday} partner={canCare} staff={hasStaff&&!disconnected}
@@ -937,11 +1017,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Text style={[s.note,{marginTop:20}]}>Staff access needs two-step verification. Role changes are managed on the web.</Text>
         </>:<Text style={s.note}>Reconnect and sign in to check your access.</Text>}
       </View>;
-      case 'partners':return <Partners account={a} media={parentPage.current.partners==='reading'?media:null} onSkip={()=>go(parentPage.current.partners||'you')}/>;
+      case 'partners':return <Partners account={a} media={parentPage.current.partners==='reading'?media:null} onSkip={()=>go(parentPage.current.partners||'you',undefined,false,true)}/>;
       case 'notices':case 'requests':case 'care':case 'report':
         return <>{!canCare?<><Notices account={a}/>{page!=='notices'&&<Text style={s.note}>Reconnect to your account to check support requests.</Text>}</>:<MemberCentre guard={careGuard} key={page} mode={page} account={a} home={home} setHome={setHome} media={media}
-          onMode={mode=>mode==='care'?care('requests'):go(mode)} onBack={back}/>}
-          {page==='notices'&&unifiedFlag&&<SpiritualSyncSettings model={spiritual}/>}</>;
+          cohesive={refinementV4} navigationRef={refinementV4?careState:undefined} initialRequestId={requestThread} preferredEdition={scriptureEdition} onPrayerSupport={prayerBoardV3?()=>go('prayerBoard'):undefined} onPrivatePrayers={rhythmFlags.prayer?()=>go('prayerJourney'):undefined}
+          onMode={(mode,id)=>mode==='care'?care(refinementV4?page:'requests'):go(mode,id)} onBack={back}/>}
+          {page==='notices'&&unifiedFlag&&<SpiritualSyncSettings model={spiritual}/>}
+          {page==='notices'&&refinementV4&&rhythmFlags.insights&&<JourneyPrivacySettings model={spiritual}/>}</>;
       case 'check':return <Feelings choices={choices} choose={choose} go={go} show={show} busy={busy}
         entries={entries} day={today} choosePrimary={choosePrimary} ownFeeling={ownFeeling} onSupport={canCare?()=>care('check'):()=>go('support')}/>;
       case 'type':return <>
@@ -997,9 +1079,27 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         <Btn text="Check in manually" flat press={()=>{resetSelection();go('check');}}/>
       </>;
       case 'loading':return <ActivityIndicator accessibilityLabel="Opening your Promise" color={blue} size="large"/>;
-      case 'reading':return experienceV3&&readingStep==='scripture'?<>
-        <View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>
-        <Text style={s.note}>Scripture · 1 of 3</Text>
+      case 'reading':return refinementV4&&readingStep==='prayer'?<>
+        <View style={s.promiseCard}>
+          <Text style={s.promiseMeta}>Today’s promise</Text>
+          <Text selectable style={[s.promiseQuote,display.large&&{fontSize:26,lineHeight:37}]}>{media.verse}</Text>
+          <Text style={s.promiseMeta}>{media.ref} · {media.version}</Text>
+        </View>
+        <View style={s.prayerBody}>
+          <Text style={[s.note,{textAlign:'center',color:blue}]}>{media.prayerSource==='Your own words'?'My prayer':'A prayer for this moment'}</Text>
+          <Text selectable accessibilityLiveRegion="polite" style={[s.prayerText,display.large&&s.largeVerse,display.contrast&&s.black]}>{media.prayer}</Text>
+          {!/\bamen[.!]?\s*$/i.test(media.prayer||'')&&<Text style={s.amen}>Amen.</Text>}
+        </View>
+        <View style={s.prayerSecondary}>
+          <Pressable accessibilityRole="button" style={s.prayerSmall} onPress={()=>go('reflection')}><Feather name="edit-3" size={17} color={blue}/><Text style={s.smallBlue}>{saved?.reflection?'Read note':'Write a note'}</Text></Pressable>
+          <Pressable accessibilityRole="button" style={s.prayerSmall} onPress={()=>go('prayerWallpaper')}><Feather name="image" size={17} color={blue}/><Text style={s.smallBlue}>Wallpaper</Text></Pressable>
+        </View>
+        {hearing&&miniPlayer}
+        <Pressable accessibilityRole="button" style={s.finishPrayer} onPress={()=>go('reflection')} disabled={busy}><Text style={[s.bold,{color:'white',textAlign:'center'}]}>Finish prayer</Text></Pressable>
+        {prayerEditor()}{prayerMenu()}
+      </>:experienceV3&&readingStep==='scripture'?<>
+         {refinementV4?<View style={s.promiseFeeling}><Feather name="heart" size={32} color={blue}/><Text style={[s.bold,{textAlign:'center',color:blue}]}>{feelingNames({context:media},moodName)}</Text></View>:<View style={{marginHorizontal:-20,aspectRatio:402/200}}><SvgXml width="100%" height="100%" xml={morning}/></View>}
+        {!refinementV4&&<Text style={s.note}>Scripture · 1 of 3</Text>}
         <Heading>{media.ref}</Heading>
         <Text style={s.note}>{onlineReading?'NKJV':media.version}</Text>
         <Text selectable={!onlineReading} style={[s.verse,display.large&&s.largeVerse,display.contrast&&s.black]}>{onlineReading?.text||media.verse}</Text>
@@ -1017,7 +1117,12 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {why&&<Text style={s.note}>{readingReason(media)}</Text>}
         {!!onlineReading&&<Text style={s.note}>{onlineReading.attribution}</Text>}
         {!!onlineReading&&<Text style={s.note}>Your Journey will save the {media.version} offline edition.</Text>}
-        <Btn text="Continue to prayer" press={()=>{setReadingStep('prayer');scroll.current?.scrollTo({y:0,animated:!display.still});}}/>
+        {refinementV4?<><View style={s.prayerSecondary}>
+          <Pressable accessibilityRole="button" style={s.prayerSmall} onPress={()=>{setReadingStep('prayer');scroll.current?.scrollTo({y:0,animated:!display.still});}}><Feather name="heart" size={18} color={blue}/><Text style={s.smallBlue}>Pray</Text></Pressable>
+          <Pressable accessibilityRole="button" style={s.prayerSmall} onPress={()=>go('reflection')}><Feather name="edit-3" size={18} color={blue}/><Text style={s.smallBlue}>Reflect</Text></Pressable>
+        </View>{hearing&&miniPlayer}
+        <Btn text={media.reopened&&!media.edited&&!editionEdited?'View in Journey':offlineEnabled&&disconnected?'Keep offline draft':media.reopened?'Save changes':saved?'Replace today’s Promise':'Save to Journey'} press={()=>media.reopened&&!media.edited&&!editionEdited?go('journey'):save(true,false,true)} disabled={busy}/>{prayerMenu()}</>:
+        <Btn text="Continue to prayer" press={()=>{setReadingStep('prayer');scroll.current?.scrollTo({y:0,animated:!display.still});}}/>}
       </>:<>
         {!experienceV3&&<><View style={{marginHorizontal:-20,aspectRatio:402/259}}>
           <SvgXml width="100%" height="100%" xml={morning}/>
@@ -1101,13 +1206,13 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {experienceV3&&<Btn text="Make a card" flat press={()=>go('studio')}/>}
         {feedbackV1&&<Btn text="Send feedback" flat press={()=>go('feedback')}/>}
       </>;
-      case 'reflection':return <>{experienceV3&&<Text style={s.note}>Reflection · 3 of 3</Text>}<View style={s.paper}>
+      case 'reflection':return <>{experienceV3&&!refinementV4&&<Text style={s.note}>Reflection · 3 of 3</Text>}<View style={s.paper}>
         <View style={s.spread}><Text style={s.bold}>{dayLabel(day||today)}</Text><Feather name="book-open" color={blue} size={20}/></View>
         <Text style={[s.note,{color:blue}]}>{media.ref}</Text>
         <TextInput value={note} onChangeText={setNote} style={[s.paperInput,display.large&&s.largeText,display.contrast&&s.black]} placeholder="What stands out?" placeholderTextColor={grey} multiline textAlignVertical="top"
           editable={!busy&&!protectedEntry} autoCorrect={false} spellCheck={false} accessibilityLabel="Reflection"/>
         <View style={{flexDirection:'row',alignItems:'center',gap:6}}><Feather name="lock" color={grey} size={15}/><Text style={s.note}>Only you</Text></View></View>
-        {experienceV3&&<Btn text="Skip reflection" flat disabled={busy} press={()=>save(true,false,true)}/>}
+        {experienceV3&&!refinementV4&&<Btn text="Skip reflection" flat disabled={busy} press={()=>save(true,false,true)}/>}
         {protectedEntry?<Text style={s.note}>{experienceV3?'Your longer reflection is preserved.':'This longer reflection is preserved. Editing it requires Pro.'}</Text>:<>
           <Text accessibilityLiveRegion="polite" style={[s.note,(noteCount>limit||note.length>32000)&&s.warning]}>
             {noteCount} / {limit} characters
@@ -1118,9 +1223,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>
           {offlineEnabled&&!disconnected&&<Btn text="Keep as offline draft" flat press={()=>save(true,true)}
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
-        </>}</>;
+        </>}{refinementV4&&<Btn text="Skip reflection and save" flat disabled={busy} press={()=>save(true,false,true)}/>}</>;
       case 'journey':case 'history':{
-        const related=a.userId?<SpiritualLinks where="journey" go={go} busy={busy}/>:null;
+        const related=a.userId?<SpiritualLinks cohesive={refinementV4} where="journey" go={go} busy={busy}/>:null;
         return <>
         {!experienceV3&&related}
         {(todayFeed||experienceV3)&&<SavedToday feed={todayFeed} open={openDevotional} filter={journalFilter} setFilter={setJournalFilter} refined={experienceV3}/>}
@@ -1165,11 +1270,11 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
       case 'models':return <ModelPack/>;
       case 'reminders':return <><Reminders account={a} model={spiritual}/>{rhythmFlags.quiet&&<FocusSettings model={spiritual}/>}</>;
       case 'quietTime':return rhythmFlags.quiet?<QuietTime model={spiritual} passage={passage} onSettings={()=>go('reminders')} onDone={()=>go(parentPage.current.quietTime||'today')}/>:null;
-      case 'decision':return decisionV3?<FaithDecision key={a.userId||'guest'} account={a} offline={disconnected} go={go} edition={scriptureEdition} model={spiritual} age={profile.age} onClose={back}/>:null;
-      case 'prayerBoard':return prayerBoardV3?<PrayerBoard key={a.userId||'guest'} account={a} offline={disconnected} model={spiritual} go={go} thread={boardThread} onPrivateCare={()=>care('prayerBoard')} openScripture={id=>go('boardScripture',id)}/>:null;
-      case 'prayerJourney':return rhythmFlags.prayer?<>{prayerBoardV3&&<Btn text="Request prayer support" light press={()=>go('prayerBoard')}/>}<PrayerJourney key={a.userId} model={spiritual} account={a} offline={disconnected} onPartners={()=>go('partners')}/></>:null;
+      case 'decision':return decisionV3?<FaithDecision key={a.userId||'guest'} cohesive={refinementV4} backRef={refinementV4?decisionBack:undefined} guardRef={refinementV4?decisionGuard:undefined} onBusy={refinementV4?setDecisionBusy:undefined} account={a} offline={disconnected} go={go} edition={scriptureEdition} model={spiritual} age={profile.age} onClose={back}/>:null;
+      case 'prayerBoard':return prayerBoardV3?<PrayerBoard key={a.userId||'guest'} cohesive={refinementV4} backRef={refinementV4?boardBack:undefined} navigationRef={refinementV4?boardState:undefined} guardRef={refinementV4?boardGuard:undefined} onBusy={refinementV4?setBoardBusy:undefined} account={a} offline={disconnected} model={spiritual} go={go} thread={boardThread} onPrivateCare={()=>care('prayerBoard')} openScripture={id=>go('boardScripture',id)}/>:null;
+      case 'prayerJourney':return rhythmFlags.prayer?<>{prayerBoardV3&&!refinementV4&&<Btn text="Request prayer support" light press={()=>go('prayerBoard')}/>}<PrayerJourney key={a.userId} cohesive={refinementV4} backRef={refinementV4?prayerJourneyBack:undefined} guardRef={refinementV4?prayerJourneyGuard:undefined} onBusy={refinementV4?setPrayerJourneyBusy:undefined} navigationRef={refinementV4?prayerJourneyState:undefined} scrollRef={scroll} scrollOffsetRef={prayerJourneyScroll} model={spiritual} account={a} offline={disconnected} onPrayerSupport={refinementV4&&prayerBoardV3?()=>go('prayerBoard'):undefined} onPartners={()=>go('partners')}/></>:null;
       case 'rhythms':return rhythmFlags.rhythms?<SpiritualRhythms model={spiritual}/>:null;
-      case 'journeyInsights':return rhythmFlags.insights?<JourneyInsights model={spiritual} entries={entries} today={today} openEntry={entry=>show(entry.moodId,entry)} onSavedVerses={()=>go('savedVerses')} loadSavedPassages={privateScripture?.savedPassageMetadata}/>:null;
+      case 'journeyInsights':return rhythmFlags.insights?<JourneyInsights cohesive={refinementV4} backRef={refinementV4?journeyInsightsBack:undefined} navigationRef={refinementV4?journeyInsightsState:undefined} partialHistory={!!before||disconnected||locked>0} historyCursor={before} loadHistory={older} offline={disconnected} onPrivacy={refinementV4?()=>go('notices'):undefined} model={spiritual} entries={entries} today={today} openEntry={entry=>show(entry.moodId,entry)} onSavedVerses={()=>go('savedVerses')} loadSavedPassages={privateScripture?.savedPassageMetadata}/>:null;
       case 'protection':return <ProtectionSettings/>;
       case 'you':
         return <SettingsMenu workspaces={workspaces} rhythmFlags={rhythmFlags}
@@ -1181,10 +1286,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
               {text:'Cancel',style:'cancel'},{text:'Pause',style:'destructive',onPress:()=>changePause(true)}])} onHost={()=>chooseTab('host')}
           onMinistry={()=>{ministryOrigin.current='you';chooseTab('ministry');}}/>;
       case 'storage':case 'settings':return <>
-        {page!=='storage'&&<Heading>{profile.name||'Your space'}</Heading>}
-        {!!a.userId&&page==='settings'&&<ProtectionSettings/>}
+        {page!=='storage'&&!refinementV4&&<Heading>{profile.name||'Your space'}</Heading>}
+        {!!a.userId&&page==='settings'&&!refinementV4&&<ProtectionSettings/>}
         {!!a.error&&<Text style={s.note}>{a.error}</Text>}
-        {a.sync&&a.entryRevisions&&<>
+        {a.sync&&a.entryRevisions&&(!refinementV4||page==='storage')&&<>
           <View style={s.spread}><Text style={[s.bold,s.grow]}>Keep drafts offline</Text>
             <Switch accessibilityLabel="Keep drafts offline" value={keepOffline} onValueChange={changeOfflineDrafts}
               disabled={busy} trackColor={{true:blue}}/></View>
@@ -1192,10 +1297,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
           {offlineDraft&&<Btn text="Review offline draft" light press={()=>chooseTab('offlineDraft')} disabled={busy}/>}
         </>}
         {page!=='storage'&&<>
-        <Text accessibilityRole="header" style={s.section}>Personal settings</Text>
+        {!refinementV4&&<><Text accessibilityRole="header" style={s.section}>Personal settings</Text>
         <Text style={s.bold}>Your first name</Text>
         <TextInput style={[s.input,{minHeight:54}]} editable={!busy} accessibilityLabel="First name" maxLength={80} value={prefs.name}
-          onChangeText={name=>setPrefs({...prefs,name})}/>
+          onChangeText={name=>setPrefs({...prefs,name})}/></>}
         {elevatedScripture&&<><Text style={s.bold}>My default Bible</Text><Btn text={(scripture.offlineLabels[scriptureEdition]||scriptureEdition)+' · Offline'} light icon="book" press={()=>go('myDefaultBible')}/></>}
         {!elevatedScripture&&(!journeyApi||hasNewAPI)&&<><Text style={s.bold}>Bible.com translation</Text>
           <Versions value={prefs.translation||'KJV'} disabled={busy} onSelect={translation=>setPrefs({...prefs,translation})}/></>}
@@ -1224,15 +1329,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             Object.fromEntries(Object.entries(settings).filter(([key,value])=>value!==profile[key])):settings;
           const next=await savePreferences(data,journeyApi);
           if(!current())return;
-          setProfile({...profile,...next});changeDisplay(accessDraft);go('today');
+          setProfile({...profile,...next});changeDisplay(accessDraft);go(refinementV4?'you':'today');
         })}/>
-        <Text accessibilityRole="header" style={s.section}>Support and privacy</Text>
+        {!refinementV4&&<><Text accessibilityRole="header" style={s.section}>Support and privacy</Text>
         {canCare?<><Btn text={a.adFree?'Prayer partner and Ghost Mode':'Prayer partners'} light press={()=>go('partners')}/>
           <Btn text="Your data choices" light press={()=>go('notices')}/>
           <Btn text="Your requests" light press={()=>go('requests')}/>
-          <Btn text="Give my life to Christ" flat press={()=>decisionV3?go('decision'):care('you')}/></>:<Notices account={a}/>}
+          <Btn text="Give my life to Christ" flat press={()=>decisionV3?go('decision'):care('you')}/></>:<Notices account={a}/>}</>}
         </>}
-        <Text accessibilityRole="header" style={s.section}>Storage and account</Text>
+        {(!refinementV4||page==='storage')&&<><Text accessibilityRole="header" style={s.section}>Storage and account</Text>
         <Btn text="Offline files" light icon="hard-drive" press={()=>go('models')}/>
         {journeyApi&&hasNewAPI&&<Btn text="Export Journey" icon="download" light disabled={busy}
           press={()=>Alert.alert('Export all saved days?', 'Your profile and every reflection, including older days, will be in a JSON file. Choose a safe destination.',[
@@ -1244,7 +1349,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             {text:'Cancel',style:'cancel'},{text:'Pause',style:'destructive',onPress:()=>changePause(true)}
           ])}/>}
         {!!a.userId&&<DeleteAccount account={a}/>}
-        {!!a.userId&&<Btn text="Sign out" flat press={()=>a.signOut()} disabled={busy}/>}
+        {!!a.userId&&<Btn text="Sign out" flat press={()=>a.signOut()} disabled={busy}/>}</>}
       </>;
     }
   }
@@ -1264,7 +1369,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     if(!deviceVisible)return <View style={{flex:1,backgroundColor:surface}}/>;
     if(!a.userId||!a.operations||!granted(page)||disconnected)return <SafeAreaView style={[s.grow,{backgroundColor:surface}]}>
       <View style={s.main}><Text style={s.note}>Staff access is unavailable. Reconnect and sign in again.</Text>
-      <Btn text="Back to You" press={()=>go('you')}/></View>
+      {refinementV4?<Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.fg} onPress={()=>go('you')}><Feather name="arrow-left" size={22} color={ink}/></Pressable>:<Btn text="Back to You" press={()=>go('you')}/>}</View>
     </SafeAreaView>;
     const Workspace={reviewer:CaseReview,safeguarding:Safeguarding,technical:TechnicalSupport}[page];
     return <Workspace key={a.userId} account={a} onBack={()=>go('staff')} backRef={staffBack}/>;
@@ -1286,10 +1391,10 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     return <SafeAreaView style={{flex:1,backgroundColor:'white',padding:24,justifyContent:'center'}}>
       <Text accessibilityRole="header" style={s.note}>{todayError?'Couldn’t load Today. Check your connection.':todayFeed?'Today’s reading is not available yet.':'Loading Today…'}</Text>
       <Btn text="Refresh Today" press={()=>setTodayRetry(v=>v+1)}/>
-      <Btn text="Close Today" flat press={()=>go(devotionalFrom.current)}/>
+      {refinementV4?<Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.fg} onPress={()=>go(devotionalFrom.current,undefined,false,true)}><Feather name="arrow-left" size={22} color={ink}/></Pressable>:<Btn text="Close Today" flat press={()=>go(devotionalFrom.current)}/>}
     </SafeAreaView>;
   }
-  if(page==='devotional'&&todayFeed)return <SafeAreaView style={{flex:1,backgroundColor:'white'}}><StatusBar style="dark"/><DevotionalReader feed={todayFeed} snapshot={devotionalSnapshot}
+  if(page==='devotional'&&todayFeed)return <SafeAreaView style={{flex:1,backgroundColor:'white'}}><StatusBar style="dark"/><DevotionalReader backRef={refinementV4?devotionalBack:undefined} feed={todayFeed} snapshot={devotionalSnapshot}
     signedIn={!!a.userId} onClose={()=>go(devotionalFrom.current)} onAction={devotionalAction} onSignIn={()=>go('you')} onReadBible={reference=>go('readBible',{ref:reference})}/></SafeAreaView>;
   if((page==='profile'||page==='profileEdit')&&a.userId)return <MemberProfile key={page}
     profile={profile} account={a} entries={entries} initialEdit={page==='profileEdit'} bottomNav={bottomNav}
@@ -1308,8 +1413,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     miniPlayer={hearing?miniPlayer:null} visible={deviceVisible}/>;
   if(page==='explore'&&process.env.EXPO_PUBLIC_PROMISES_FAITH_V3==='true'){
     const {FaithHub}=require('./FaithHub');
-    return <FaithHub key={a.userId||'guest'} account={a} offline={disconnected} model={spiritual} preferredEdition={scriptureEdition} go={go} onCare={canCare?()=>care('explore'):null} onReadBible={()=>setLibrary('search')} onDecision={decisionV3?()=>go('decision'):undefined} onPrayerSupport={prayerBoardV3?()=>go('prayerBoard'):undefined}/>;
+    return <FaithHub key={a.userId||'guest'} cohesive={refinementV4} stateRef={refinementV4?faithHubState:undefined} guardRef={refinementV4?faithGuard:undefined} onBusy={refinementV4?setFaithBusy:undefined} onBack={back} account={a} offline={disconnected} model={spiritual} preferredEdition={scriptureEdition} go={go} onCare={canCare?()=>care('explore'):null} onReadBible={p=>p?.id&&refinementV4?go('boardScripture',p.id):setLibrary('search')} onDecision={decisionV3?()=>go('decision'):undefined} onPrayerSupport={prayerBoardV3?()=>go('prayerBoard'):undefined}/>;
   }
+  if(refinementV4&&page==='prayerWallpaper')return <SafeAreaView style={[s.grow,{backgroundColor:surface}]}><ScrollView contentContainerStyle={s.main}><Wallpaper back={back}/></ScrollView></SafeAreaView>;
   if(['explore','prayer','note'].includes(page))return <Explore go={next=>go(page==='prayer'&&next==='today'?prayerFrom.current:next,page==='explore'?defaultVerse:null)} onCare={canCare?()=>care('explore'):null} onPrayerSupport={prayerBoardV3?()=>go('prayerBoard'):undefined} onDecision={decisionV3?()=>go('decision'):undefined}
     initialPrayer={page==='prayer'} initialNote={page==='note'} draftRef={page==='explore'?draftRef:passageDraft}
     moment={elevatedScripture?(page==='prayer'?passage:resolveNewScripture(defaultVerse)):page==='prayer'?currentPromise:null}
@@ -1329,13 +1435,15 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             style={({pressed})=>[s.fg,dark&&{backgroundColor:'#FFFFFF22'},pressed&&s.pressed]} onPress={back}>
             <Feather name="arrow-left" size={22} color={dark?'white':ink}/>
           </Pressable>
-          <Text style={[s.navTitle,s.grow,dark&&s.white]}>{sectionNames[page]}</Text>
+          <Text style={[s.navTitle,s.grow,dark&&s.white]}>{refinementV4&&page==='reading'&&readingStep==='prayer'?'Prayer':sectionNames[page]}</Text>
+          {refinementV4&&page==='reading'&&readingStep==='prayer'&&!busy&&<Pressable accessibilityRole="button" accessibilityLabel="Edit prayer" style={s.fg} onPress={()=>{setEdit(media.prayer);setEditing(true);}}><Feather name="edit-3" size={21} color={blue}/></Pressable>}
+          {refinementV4&&page==='reading'&&!busy&&<Pressable accessibilityRole="button" accessibilityLabel={readingStep==='prayer'?'Prayer options':'Promise options'} style={s.fg} onPress={()=>setPrayerOptions(true)}><Feather name="more-horizontal" size={22} color={blue}/></Pressable>}
           {page==='reading'&&!busy&&!experienceV3&&<Pressable accessibilityLabel="Make a card" accessibilityRole="button" style={s.fg} onPress={()=>go('studio')}>
             <Feather name="image" size={20} color={blue}/>
           </Pressable>}
           {busy&&<ActivityIndicator accessibilityLabel="Working"  color={blue}/>}
         </View>}
-        <ScrollView key={page} ref={scroll} style={[s.grow,page==='reflection'&&{backgroundColor:mist}]} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'?s.today:page==='reading'?{paddingTop:0}:null]}>
+        <ScrollView key={page} ref={scroll} onScroll={refinementV4&&page==='prayerJourney'?e=>{prayerJourneyScroll.current=e.nativeEvent.contentOffset.y;}:undefined} scrollEventThrottle={refinementV4&&page==='prayerJourney'?16:undefined} style={[s.grow,page==='reflection'&&{backgroundColor:mist}]} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.main,page==='today'?s.today:page==='reading'?{paddingTop:0}:null]}>
           {content()}
           {!!saveError&&<><Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>
             <Btn text="Refresh saved Journey" light press={reloadJourney} disabled={busy}/></>}
@@ -1407,7 +1515,7 @@ function Start({account,returnPage,initialLinkRead}) {
       });
     return ()=>{active=false;sub.remove();};
   },[account.production,initialRoute.code,initialRoute.at,initialLinkRead]);
-  if(busy)return <View style={s.loading}><ActivityIndicator color={blue}/></View>;
+  if(busy)return refinementV4?<SplashFrame/>:<View style={s.loading}><ActivityIndicator color={blue}/></View>;
   if(!account.userId)return <Arrival onSignInShown={()=>SecureStore.setItemAsync(firstOpen,'done').catch(()=>{})} initialPage={welcome?undefined:'login'} account={account}
     destination={invite?{page:'live',code:invite,from:'today'}:undefined} returnPage={returnPage}/>;
   return <DeviceGate userId={account.userId} onSignOut={account.signOut}><MemberGate account={account}>{(home,setHome,profile)=><Screen key={account.userId} account={profile?{...account,profile}:account} home={home} setHome={setHome}
@@ -1440,6 +1548,7 @@ function Connecting({retry}){
     const timer=setTimeout(()=>setWaiting(true),25000);
     return ()=>clearTimeout(timer);
   },[]);
+  if(refinementV4&&!waiting)return <SplashFrame title="Welcome to Promises." label="Connecting to Promises"/>;
   return <View style={[s.loading,{padding:24}]}>
     <Text accessibilityRole="header" style={s.h}>Welcome to Promises.</Text>
     {waiting?<><Text style={[s.text,{textAlign:'center'}]}>We’re having trouble connecting. Check your connection and try again.</Text>
@@ -1448,6 +1557,20 @@ function Connecting({retry}){
   </View>;
 }
 const s=StyleSheet.create({
+  promiseCard:{backgroundColor:'#4141DA',borderRadius:24,padding:22,gap:20},
+  promiseMeta:{color:'#F1F1FF',fontFamily:sansFamily,fontSize:13,lineHeight:19},
+  promiseQuote:{color:'white',fontFamily:'Newsreader',fontSize:23,lineHeight:33},
+  promiseFeeling:{backgroundColor:'#EEF0FF',borderRadius:22,padding:20,minHeight:112,alignItems:'center',justifyContent:'center',gap:10},
+  prayerBody:{flexGrow:1,justifyContent:'center',paddingVertical:18,gap:22},
+  prayerText:{fontFamily:'Newsreader',fontSize:26,lineHeight:38,color:ink,textAlign:'center'},
+  amen:{fontFamily:'Newsreader',fontSize:23,lineHeight:32,color:'#386A5D',textAlign:'center'},
+  prayerSecondary:{flexDirection:'row',flexWrap:'wrap',gap:10},
+  prayerSmall:{flexGrow:1,flexBasis:110,minHeight:48,borderWidth:1,borderColor:'#E2E4EE',borderRadius:13,flexDirection:'row',alignItems:'center',justifyContent:'center',padding:10,gap:8},
+  smallBlue:{color:blue,fontFamily:sansFamily,fontSize:14,flexShrink:1},
+  finishPrayer:{backgroundColor:ink,padding:15,borderRadius:16,minHeight:53,justifyContent:'center',alignItems:'center',marginTop:6},
+  prayerInput:{minHeight:180,fontSize:18,lineHeight:28,backgroundColor:'white',borderColor:'#E2E4EE'},
+  optionRow:{minHeight:48,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:12,borderBottomColor:'#E2E4EE',borderBottomWidth:1},
+
   sample:{padding:20,borderRadius:18,backgroundColor:mist,gap:12},
   contrastShade:{...StyleSheet.absoluteFill,backgroundColor:'#030A22DB'},
   black:{color:'#050816'},largeText:{fontSize:22,lineHeight:34},largeVerse:{fontSize:35,lineHeight:48},

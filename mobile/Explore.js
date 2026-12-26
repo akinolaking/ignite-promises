@@ -55,7 +55,7 @@ function Illustration({xml,w,h}) {
   </View>;
 }
 
-function Wallpaper({back}) {
+export function Wallpaper({back}) {
   const {width,fontScale}=useWindowDimensions();
   const size=Math.min(168,(width-66)/2);
   const [theme,setTheme]=useState('');

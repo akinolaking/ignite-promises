@@ -1,6 +1,6 @@
 import {sansFamily} from './typography';
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Linking,Platform,Pressable,StyleSheet,Text,TextInput,View,Modal,ScrollView,Switch} from 'react-native';
+import {Alert,AppState,Linking,Platform,Pressable,StyleSheet,Text,TextInput,View,Modal,ScrollView,Switch} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import {Glyph} from './Glyph';
@@ -9,6 +9,7 @@ import {spiritualVault,putRhythm,recordPractice} from './spiritualRhythms.mjs';
 import {localDay} from './historyCalendar.mjs';
 import {unifiedReminderService,unifiedKinds,defaultPlan,nextReminder,unifiedNotification} from './unified-reminders.mjs';
 const unified=unifiedReminderService({notifications:Notifications,store:SecureStore,platform:Platform.OS,loadOldPlans:async userId=>(await spiritualVault(SecureStore,userId)?.load())?.plans||[]});
+const revised=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 export const unifiedFlag=process.env.EXPO_PUBLIC_PROMISES_UNIFIED_REMINDERS_V3==='true';
 export const clearUnifiedReminderAccount=id=>unified.clearAccount(id);
 export const mergeUnifiedGoals=(id,plans)=>unifiedFlag?unified.mergeGoals(id,plans):Promise.resolve();
@@ -254,13 +255,17 @@ export function UnifiedReminderRows({userId,model,practiceOnly=false}){
  const liveSnapshot=useUnifiedReminders(userId),snapshot=model?.reminderSnapshot||liveSnapshot,[editing,setEditing]=useState(null),[draft,setDraft]=useState(null),[picker,setPicker]=useState(false),[busy,setBusy]=useState(false);
  const rows=unifiedKinds.filter(kind=>!practiceOnly||kind!=='Check-in');
  const selected=kind=>snapshot.plans.find(p=>p.kind===kind)||defaultPlan(kind);
- const edit=kind=>{setDraft({...selected(kind)});setEditing(kind);setPicker(false);};
+ const baseline=useRef(null),saveLock=useRef(false);
+ const edit=kind=>{const value={...selected(kind)};baseline.current=JSON.stringify(value);setDraft(value);setEditing(kind);setPicker(false);};
+ const dismiss=()=>{if(busy||saveLock.current)return;setEditing(null);setDraft(null);setPicker(false);};
+ const cancel=()=>{if(busy||saveLock.current)return;if(revised&&draft&&JSON.stringify(draft)!==baseline.current){Alert.alert('Discard reminder changes?','Your saved reminder will stay the same.',[{text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:dismiss}]);}else dismiss();};
  async function save(patch=draft){
-   if(busy||!editing||!patch.days.length)return;
-   setBusy(true);
-   const status=await unified.update(userId,editing,patch,patch.enabled);
-   if(model?.data&&editing!=='Check-in')await model.change(prev=>putRhythm(prev,editing,{days:patch.days,time:patch.time,remind:false,paused:false,snoozedUntil:null}));
-   setBusy(false);if(['on','off','denied','partial'].includes(status))setEditing(null);
+   if(busy||saveLock.current||!editing||!patch.days.length)return;
+   saveLock.current=true;setBusy(true);
+   try{const status=await unified.update(userId,editing,patch,patch.enabled);
+     if(model?.data&&editing!=='Check-in')await model.change(prev=>putRhythm(prev,editing,{days:patch.days,time:patch.time,remind:false,paused:false,snoozedUntil:null}));
+     if(['on','off','denied','partial'].includes(status)){setEditing(null);setDraft(null);setPicker(false);}
+   }finally{saveLock.current=false;setBusy(false);}
  }
  const next=snapshot.plans.filter(p=>rows.includes(p.kind)&&snapshot.activeKinds?.includes(p.kind)).map(p=>nextReminder(p)).filter(n=>n!=null).sort((a,b)=>a-b)[0];
  return <View style={u.stack}>
@@ -268,21 +273,21 @@ export function UnifiedReminderRows({userId,model,practiceOnly=false}){
    {next&&['on','partial'].includes(snapshot.status)?<Text style={u.note}>Next reminder · {new Date(next).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})}</Text>:null}
    {rows.map(kind=>{const plan=selected(kind),done=!!model?.data?.activity.some(a=>a.kind===kind&&a.day===localDay());
      return <View key={kind} style={u.row}>
-       <Pressable accessibilityRole="button" accessibilityLabel={'Edit '+kind+' reminder'} style={u.grow} onPress={()=>edit(kind)} disabled={snapshot.status==='loading'}>
-        <Text style={u.body}>{kind}</Text><Text style={u.note}>{plan.enabled?(plan.paused?'Paused · ':'')+dayLabel(plan.days)+' · '+formatTime(plan.time):'Not set'}</Text>
+       <Pressable accessibilityRole="button" accessibilityLabel={'Edit '+kind+' reminder'} style={revised?[u.grow,u.rowContent]:u.grow} onPress={()=>edit(kind)} disabled={snapshot.status==='loading'}>
+        {revised&&<View style={u.rowIcon}><Glyph name={kind==='Prayer'?'BookHeart':kind==='Scripture'?'BookOpen':kind==='Reflection'?'NotebookPen':'CalendarDays'} size={19}/></View>}<View style={u.grow}><Text style={u.body}>{kind}</Text><Text style={u.note}>{plan.enabled?(plan.paused?'Paused · ':'')+dayLabel(plan.days)+' · '+formatTime(plan.time):'Not set'}</Text></View>{revised&&<Glyph name="ChevronRight" size={17} color={ink}/>}
        </Pressable>
        {practiceOnly&&<Pressable accessibilityRole="button" accessibilityLabel={done?'Recorded '+kind:'Record '+kind+' today'} accessibilityState={{disabled:done}} disabled={done} onPress={()=>model.change(prev=>recordPractice(prev,kind,localDay()))}><Text style={u.link}>{done?'Recorded':'Record'}</Text></Pressable>}
-       <Pressable accessibilityRole="button" accessibilityLabel={'Manage '+kind} onPress={()=>edit(kind)}><Glyph name="ChevronRight" size={20} color={ink}/></Pressable>
+       {!revised&&<Pressable accessibilityRole="button" accessibilityLabel={'Manage '+kind} onPress={()=>edit(kind)}><Glyph name="ChevronRight" size={20} color={ink}/></Pressable>}
      </View>;
    })}
    {snapshot.conflicts.map(c=><View key={c.kind} style={u.warning}><Text style={u.body}>{c.kind} reminder needs review</Text>
     <Text style={u.note}>Keeping {formatTime(c.selected.time)}. Your previous rhythm was {formatTime(c.alternative.time)} · {dayLabel(c.alternative.days)}.</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={'Review '+c.kind+' times'} onPress={()=>{setEditing(c.kind);setDraft({...c.alternative});}}><Text style={u.link}>Review times</Text></Pressable></View>)}
+    <Pressable accessibilityRole="button" accessibilityLabel={'Review '+c.kind+' times'} onPress={()=>{baseline.current=JSON.stringify(selected(c.kind));setEditing(c.kind);setDraft({...c.alternative});setPicker(false);}}><Text style={u.link}>Review times</Text></Pressable></View>)}
    {['denied','partial'].includes(snapshot.status)&&<Pressable onPress={()=>Linking.openSettings()} accessibilityRole="button"><Text style={u.link}>Allow notifications in phone settings</Text></Pressable>}
    {snapshot.status==='error'&&<Pressable onPress={()=>unified.reconcile(userId)} accessibilityRole="button"><Text style={u.link}>Reminder changes need confirmation. Retry</Text></Pressable>}
-   <Modal visible={!!editing} transparent animationType="slide" onRequestClose={()=>!busy&&setEditing(null)}>
+   <Modal visible={!!editing} transparent animationType="slide" onRequestClose={cancel}>
     <View style={u.backdrop}><View style={u.sheet}><ScrollView contentContainerStyle={u.stack}>
-     <Text accessibilityRole="header" style={u.title}>{editing}</Text>
+     {revised?<View style={u.modalHeading}><Text accessibilityRole="header" style={[u.title,u.grow]}>{editing}</Text><Pressable accessibilityRole="button" accessibilityLabel="Cancel" disabled={busy} onPress={cancel} style={u.close}><Glyph name="X" size={21} color={ink}/></Pressable></View>:<Text accessibilityRole="header" style={u.title}>{editing}</Text>}
      {draft&&<>
       <View style={u.row}><Text style={[u.body,u.grow]}>Reminder</Text><Switch accessibilityLabel="Enable reminder" value={draft.enabled} onValueChange={enabled=>setDraft({...draft,enabled,paused:false,snoozedUntil:null})}/></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Choose reminder time" onPress={()=>setPicker(true)} style={u.row}><Text style={[u.body,u.grow]}>Time</Text><Text style={u.link}>{formatTime(draft.time)}</Text></Pressable>
@@ -292,12 +297,13 @@ export function UnifiedReminderRows({userId,model,practiceOnly=false}){
        {!draft.paused&&<Pressable accessibilityRole="button" onPress={()=>setDraft({...draft,snoozedUntil:Date.now()+3600000})}><Text style={u.link}>{draft.snoozedUntil>Date.now()?'Snoozed for one hour':'Snooze one hour'}</Text></Pressable>}</>}
       <Pressable accessibilityRole="button" accessibilityLabel="Save reminder" disabled={busy||!draft.days.length} onPress={()=>save()} style={[u.save,(busy||!draft.days.length)&&{opacity:.5}]}><Text style={u.white}>Save</Text></Pressable>
      </>}
-     <Pressable accessibilityRole="button" disabled={busy} onPress={()=>setEditing(null)}><Text style={u.link}>Cancel</Text></Pressable>
+     {!revised&&<Pressable accessibilityRole="button" disabled={busy} onPress={cancel}><Text style={u.link}>Cancel</Text></Pressable>}
     </ScrollView></View></View>
    </Modal>
  </View>;
 }
 const u=StyleSheet.create({
+ rowContent:{flexDirection:'row',alignItems:'center',gap:10,minHeight:44},rowIcon:{width:36,height:36,borderRadius:10,backgroundColor:'#F1F3F9',alignItems:'center',justifyContent:'center'},modalHeading:{flexDirection:'row',alignItems:'center',gap:10},close:{width:44,height:44,justifyContent:'center',alignItems:'center'},
  stack:{gap:12},title:{fontFamily:sansFamily,fontSize:22,color:ink},body:{fontFamily:sansFamily,fontSize:16,color:ink},note:{fontFamily:sansFamily,fontSize:14,color:soft,lineHeight:20},
  row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:13,paddingHorizontal:5,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE0EB',minHeight:64},
  grow:{flex:1},link:{fontFamily:sansFamily,fontSize:15,color:link,paddingVertical:10},warning:{padding:12,borderRadius:15,backgroundColor:'#F1F3F9'},

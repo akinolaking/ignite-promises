@@ -85,7 +85,7 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   for(const name of ['schema','live','production','live-audio'])await db.exec(readFileSync(path.resolve(__dirname,'../../db',name+'.sql'),'utf8'));
   const env={PROMISES_GATHERINGS_V2:'true',LIVE_RELAY_KEY:'a'.repeat(64),LIVE_PHONE_RELAY_ENABLED:'true'};
   const config={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',
-    EXPO_PUBLIC_PROMISES_GATHERINGS_V2:'true',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true'};
+    EXPO_PUBLIC_PROMISES_GATHERINGS_V2:'true',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true',EXPO_PUBLIC_PROMISES_REFINEMENT_V4:'true'};
   const hostAPI=backend(db,{adFree:true,env,allowErrors:true});
   const helperAPI=backend(db,{userId:'helper',env,allowErrors:true});
   const capture={permission:async()=>({granted:true}),started:0,stopped:0};
@@ -101,18 +101,22 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   assert.ok(pass);host.has('Evening prayer');host.has('You · Host');host.has('Mic off');
   assert.equal(capture.started,0);assert.ok(!host.calls.some(call=>call.body?.action==='openRelay'));
   absent(host,pass);absent(host,'Prepare external encoder');absent(host,'Check microphone privately');
-  await host.tap('Audio settings');await host.tap('Check microphone privately');
+  await host.tap('Audio');await host.tap('Audio settings');await host.tap('Check microphone privately');
   assert.equal(capture.started,1);assert.ok(!host.calls.some(call=>call.body?.action==='openRelay'));
-  await host.tap('Stop private check');assert.ok(capture.stopped>=1);
+  await host.tap('People');assert.equal(capture.stopped,0);await host.tap('Close people');
+  await host.tap('Hide audio');assert.equal(capture.stopped,0);
+  await host.tap('Audio');await host.tap('Stop private check');assert.ok(capture.stopped>=1);
   await host.tap('Hide audio settings');
   await host.tap('Music · Still waters');
   host.has('Play Still waters');await host.tap('Play Still waters');assert.ok(host.deckEvents.includes('play'));
   await host.tap('Pause music');host.has('Share music');
   await host.tap('Hide music selection');
   await host.tap('I have permission to broadcast this audio');
-  await host.tap('More controls');host.has('Prepare external encoder');host.has('Invite a co-host');
+  await host.tap('Invite');host.has('Private gathering');absent(host,'Prepare external encoder');
   await host.tap('Show private pass');host.has(pass);
   await host.tap('Hide pass');absent(host,pass);
+  await host.tap('Show private pass');host.has(pass);await host.tap('Close invite');absent(host,pass);
+  await host.tap('More controls');host.has('Prepare external encoder');absent(host,'Invite a co-host');
   await host.tap('Prepare external encoder');host.has('Encoder ready');
   await host.tap('Show encoder password');assert.match(host.screen(),/-\.\d+\.[\w-]{43}/);
   await host.tap('Close more controls');assert.doesNotMatch(host.screen(),/-\.\d+\.[\w-]{43}/);
@@ -123,7 +127,7 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   absent(guest,'More controls');absent(guest,'Prepare external encoder');
   await guest.input(pass);await guest.tap('Request entry');
   guest.has('Waiting for the host');
-  await host.tap('More controls');await host.tap('Refresh guest list');
+  await host.tap('People');await host.tap('Refresh guest list');
   const admit=host.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(label=>label.children.join('').startsWith('Admit guest')));
   assert.ok(admit);await act(async()=>admit.props.onPress());
   await guest.setAppState('background');await guest.setAppState('active');
@@ -143,17 +147,17 @@ test('compact host, ordinary listener and co-host keep distinct real room permis
   assert.ok(invitation);absent(host,invitation);
   await guest.tap('Room options');await guest.tap('Co-host access');
   await fill(guest,'Co-host invitation code',invitation);await guest.tap('Accept and enter');
-  guest.has('Co-host active');guest.has('Scripture');
+  guest.has('Co-host active');guest.has('Share Scripture');
   absent(guest,'End session for everyone');absent(guest,'Enable microphone');absent(guest,'Prepare external encoder');
-  await guest.tap('Scripture');await fill(guest,'Public caption or prayer','Pray together');
+  await guest.tap('Share Scripture');await fill(guest,'Public caption or prayer','Pray together');
   await guest.tap('Share with everyone');guest.has('Pray together');
   assert.ok(guest.calls.some(call=>call.body?.action==='cue'&&call.body.caption==='Pray together'));
   await guest.tap('Close scripture');
-  await guest.tap('More controls');guest.has('Stop audio for everyone');
+  await guest.tap('People');guest.has('Stop audio for everyone');
   await guest.tap('Stop audio for everyone');assert.ok(guest.calls.some(call=>call.body?.action==='haltAudio'));
   await host.tap('Refresh guest list');await host.tap('Revoke co-host access');
   await guest.tap('Refresh guest list');absent(guest,'Co-host active');absent(guest,'Stop audio for everyone');
-  await host.tap('Close more controls');await host.tap('End session');host.has('This session has ended');
+  await host.tap('Close people');await host.tap('End session');host.has('This session has ended');
   assert.deepEqual(host.links,[]);assert.deepEqual(guest.links,[]);
 });
 
@@ -163,11 +167,11 @@ test('compact member keeps one admitted audio player through Scripture and room 
  const room={code:'AB1234',title:'Prayers together',moodId:'sad',counts:{},total:0,ended:false,admissionRequired:true};
  const ticket=signing.issue('listen',room.code,stream,visitor,Date.now());
  const playback='https://media-testing.mypromises.xyz/v1/'+room.code+'/'+stream+'.mp3?ticket='+ticket;
- const config={EXPO_PUBLIC_API_URL:'https://ignite-promises-testing.vercel.app',EXPO_PUBLIC_BUILD_CHANNEL:'testing',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true',EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'true'};
+ const config={EXPO_PUBLIC_API_URL:'https://ignite-promises-testing.vercel.app',EXPO_PUBLIC_BUILD_CHANNEL:'testing',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true',EXPO_PUBLIC_PROMISES_REFINEMENT_V4:'true',EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'true'};
  const guest=await mount(t,{signedIn:true,environment:config,respond:async req=>{
    const account=memberRead(req);if(account)return account;
    if(req.method==='GET')return Response.json(room);
-   if(req.body.action==='depart'||req.body.action==='quality')return Response.json({ok:true,code:room.code});
+   if(['depart','quality','report'].includes(req.body.action))return Response.json({ok:true,code:room.code});
    assert.equal(req.body.action,'join');assert.equal(req.body.code,room.code);assert.equal(req.headers.authorization,undefined);
    return Response.json({...room,admitted:true,playback,relayResume:true});
  }});
@@ -176,7 +180,14 @@ test('compact member keeps one admitted audio player through Scripture and room 
  await guest.tap('Listen to worship audio');assert.deepEqual(guest.liveAudio,[{play:playback}]);
  await guest.tap('Scripture');guest.has('Psalm 147');
  await guest.tap('Return to the room');assert.deepEqual(guest.liveAudio,[{play:playback}]);
- await guest.tap('Room options');guest.has('Report session');await guest.tap('Close room options');
+ await guest.tap('Audio output');guest.has('Your phone’s audio output');await guest.tap('Close audio output');
+ await guest.tap('Room options');guest.has('Choose a theme to share');await guest.tap('Close room options');
+ guest.has('Report');await guest.tap('Report session');await guest.chooseAlert('Audio problem');
+ assert.equal(guest.calls.filter(x=>x.body?.action==='report').length,0);
+ await guest.chooseAlert('Cancel');assert.equal(guest.calls.filter(x=>x.body?.action==='report').length,0);
+ await guest.tap('Report session');await guest.chooseAlert('Audio problem');await guest.chooseAlert('Send report');
+ const reports=guest.calls.filter(x=>x.body?.action==='report');assert.equal(reports.length,1);assert.equal(reports[0].body.reason,'sound');
+ assert.deepEqual(guest.liveAudio,[{play:playback}]);
  assert.deepEqual(guest.liveAudio,[{play:playback}]);
  await guest.tap('Leave session');
  assert.deepEqual(guest.liveAudio,[{play:playback},{release:playback}]);assert.ok(guest.calls.some(x=>x.body?.action==='depart'));
@@ -185,7 +196,7 @@ test('compact member keeps one admitted audio player through Scripture and room 
 test('compact setup retains scheduling and optional host name without showing advanced fields by default',async t=>{
  const start=new Date(Date.now()+2*86400000);start.setHours(18,30,0,0);
  const date=[start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-');
- const config={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true'};
+ const config={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3:'true',EXPO_PUBLIC_PROMISES_REFINEMENT_V4:'true'};
  const room={code:'AB1234',title:'Sunday worship',scheduled:true,startsAt:start.toISOString(),hostLabel:'Ada',admissionRequired:true,total:0,counts:{}};
  let created;
  const host=await mount(t,{signedIn:true,environment:config,respond:async req=>{

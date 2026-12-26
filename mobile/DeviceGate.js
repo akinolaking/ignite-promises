@@ -8,6 +8,7 @@ import {Glyph} from './Glyph';
 import {createProtection,initialGate,lockIntervals} from './deviceGate.mjs';
 
 const blue='#4148E8',link='#343DD2',ink='#11162B',grey='#60677D',mist='#F1F3F9';
+const refined=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 const Context=createContext(null);
 export const useDeviceVisible=()=>useContext(Context)?.visible??true;
 const oldAndroid=Platform.OS==='android'&&Platform.Version<30;
@@ -169,7 +170,7 @@ function Curtain({onSignOut}){
         if(current===gate.current)error('Couldn’t sign out. Your screen stays locked.');
       }}]);
   };
-  return <SafeAreaView testID="privacy-curtain" style={s.curtain} accessibilityViewIsModal>
+  return <SafeAreaView testID="privacy-curtain" style={refined?[s.curtain,s.privateTint]:s.curtain} accessibilityViewIsModal>
     {!state.active||state.phase==='loading'?
       <View style={s.middle}>
         <Text style={s.wordmark}>Promises</Text>
@@ -182,10 +183,12 @@ function Curtain({onSignOut}){
           </Action>
           {!!onSignOut&&<Action plain onPress={signOut}>Sign in another way</Action>}
         </>}>
-        <View style={s.unlock}>
-          <Glyph name={failed?'LockKeyhole':'Fingerprint'} size={54} strokeWidth={1.4} color={blue}/>
+        <View style={[s.unlock,refined&&s.unlockRefined]}>
+          <View style={refined?s.lockBadge:null} accessible={false}>
+            <Glyph name={failed?'LockKeyhole':'Fingerprint'} size={54} strokeWidth={1.4} color={blue}/>
+          </View>
           <Text style={[s.title,s.unlockTitle]} accessibilityRole="header">
-            {failed?'Check app lock':state.phase==='open'?'Confirm app lock':'Welcome back'}
+            {failed?'Check app lock':state.phase==='open'?'Confirm app lock':refined?'Promises is locked':'Welcome back'}
           </Text>
           {!(exitError||state.message||failed)&&<Text style={s.unlockNote}>
             {oldAndroid?'Use your fingerprint or face to open Promises.':'Use your PIN, fingerprint or face\nto open Promises.'}
@@ -204,11 +207,14 @@ export function ProtectionSettings(){
   const enabled=state.minutes!==null;
   const confirm=minutes=>gate.current?.confirm(minutes);
   return <View style={s.panel}>
-    <View style={s.row}>
+    {refined?<View style={s.lockIntro}>
+      <View style={s.lockBadge} accessible={false}><Glyph name="LockKeyhole" size={44} strokeWidth={1.6} color={blue}/></View>
+      <Text style={s.heading} accessibilityRole="header">{enabled?'Protection is on':'Protection is off'}</Text>
+    </View>:<View style={s.row}>
       <Feather name="lock" size={22} color={blue}/>
       <Text style={s.heading} accessibilityRole="header">App lock</Text>
       <Text style={[s.note,{marginLeft:'auto'}]}>{enabled?'On':'Off'}</Text>
-    </View>
+    </View>}
     <Text style={s.note}>{oldAndroid?'Unlock Promises with your fingerprint or face on supported phones.':
       'Use your phone’s screen lock to open Promises.'}</Text>
     <Text style={s.note}>{Platform.OS==='android'?
@@ -238,7 +244,9 @@ export function ProtectionSettings(){
 }
 const s=StyleSheet.create({
   full:{flex:1},hidden:{display:'none'},
-  curtain:{flex:1,backgroundColor:'#FFFFFF'},
+  curtain:{flex:1,backgroundColor:'#FFFFFF'},privateTint:{backgroundColor:'#F4F5FF'},
+  lockBadge:{width:96,height:96,borderRadius:28,backgroundColor:'#E8EBFF',alignItems:'center',justifyContent:'center'},
+  lockIntro:{alignItems:'center',gap:14,paddingVertical:18},unlockRefined:{marginTop:14},
   device:{flexGrow:1,paddingHorizontal:26,paddingTop:18,paddingBottom:27,width:'100%',maxWidth:560,alignSelf:'center'},
   compact:{paddingTop:10,paddingBottom:14},
   bar:{minHeight:44,justifyContent:'center',paddingHorizontal:44},

@@ -4,7 +4,7 @@ import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from
 import {Glyph} from './Glyph';
 import {moods} from '../modules/recommendations/index.mjs';
 import {MoodFace, moodName} from './Feelings';
-import {dayLabel, localDay, monthName} from './historyCalendar.mjs';
+import {dayLabel, localDay, monthName, shiftDay} from './historyCalendar.mjs';
 import {dashboardSummary, entryTime, firstJourneyEligible, weekEnding} from './recap.mjs';
 
 export {MoodFace};
@@ -15,6 +15,7 @@ const promise=moods.find(item=>item.ref==='Psalm 56:3');
 const barColors=[white,'#D7DDFF','#B5C2FF'];
 const pressed=({pressed})=>pressed&&s.pressed;
 const elevated=process.env.EXPO_PUBLIC_PROMISES_DASHBOARD_V2==='true';
+const refined=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 
 function Section({title,action,label,press,busy}) {
   return <View style={s.section}>
@@ -66,7 +67,7 @@ function DailyPromise({onReadPromise,bookmarked,onBookmark,busy,selected,compact
   </View>;
 }
 
-function Week({summary}) {
+function Week({summary,partial=false}) {
   const {width,fontScale}=useWindowDimensions();
   const narrow=(width-67)/fontScale<255;
   const first=summary.feelings[0];
@@ -74,7 +75,7 @@ function Week({summary}) {
     <View style={s.weekTitle} accessibilityLiveRegion="polite">
       {first?<><Text style={s.emphasis}>{moodName(first.moodId)}</Text>
         <Text style={[s.small,s.white]}>{summary.count===1?'·  One check-in':'on '+first.count+' of '+summary.count+' check-in days'}</Text>
-      </>:<Text style={[s.body,s.white]}>No check-ins in the last 7 days.</Text>}
+      </>:<Text style={[s.body,s.white]}>{partial?'No check-ins in available history.':'No check-ins in the last 7 days.'}</Text>}
     </View>
     <View style={s.weekDays}>
       {summary.days.map(({day,weekday,moodId})=><View key={day} style={s.weekDay} accessible
@@ -87,12 +88,12 @@ function Week({summary}) {
   </>;
 }
 
-function Month({summary}) {
+function Month({summary,partial=false}) {
   const {width,fontScale}=useWindowDimensions();
   const compact=(width-88)/fontScale<226||summary.feelings.some(item=>moodName(item.moodId).length>11);
   if(!summary.count)return <View style={s.emptyMonth}>
     <Text style={s.total}>Your last 30 days</Text>
-    <Text style={[s.small,s.white]}>Check in to see which feelings come up most often.</Text>
+    <Text style={[s.small,s.white]}>{partial?'Older history is not loaded yet.':'Check in to see which feelings come up most often.'}</Text>
   </View>;
   return <View accessibilityLiveRegion="polite">
     <Text style={s.total}>{summary.count+(summary.count===1?' day':' days')+' checked in'}</Text>
@@ -107,13 +108,17 @@ function Month({summary}) {
 }
 
 const ranges=['week','month'];
-function RecapCard({entries,today,go,busy,first}) {
+const localDayOfPeriod=(today,days)=>shiftDay(today,1-days);
+function RecapCard({entries,today,go,busy,first,before,lockedCount}) {
   const {width}=useWindowDimensions();
   const pager=useRef(null);
   const [index,setIndex]=useState(0);
   const [pageWidth,setPageWidth]=useState(Math.min(width-40,512)-48);
   const summaries=useMemo(()=>ranges.map(range=>dashboardSummary(entries,range,today)),[entries,today]);
   const hasEntries=summaries[index].count>0;
+  // The pagination cursor is the oldest loaded day. Only claim a whole
+  // period if all days in the interval are within the loaded extent.
+  const partial=refined&&((!!before&&before>localDayOfPeriod(today,index===0?7:30))||!!lockedCount);
   const historyPage=first?'history':'journey';
   function syncPage({nativeEvent:{contentOffset,layoutMeasurement}}) {
     const selected=contentOffset.x>=(layoutMeasurement.width||pageWidth)/2?1:0;
@@ -145,17 +150,18 @@ function RecapCard({entries,today,go,busy,first}) {
       onScrollEndDrag={syncPage} onMomentumScrollEnd={syncPage}>
       {summaries.map((summary,i)=><View key={ranges[i]} style={{width:pageWidth}}
         accessibilityElementsHidden={index!==i} importantForAccessibility={index===i?'auto':'no-hide-descendants'}>
-        {i===0?<Week summary={summary}/>:<Month summary={summary}/>}
+        {i===0?<Week summary={summary} partial={partial&&index===i}/>:<Month summary={summary} partial={partial&&index===i}/>}
       </View>)}
     </ScrollView>
+    {partial&&<Text style={[s.small,s.white]}>From available history · More in Journey</Text>}
     <View style={s.recapFooter}>
       <View style={s.dots} accessible={false}>
         {ranges.map((key,i)=><View key={key} style={[s.dot,index===i&&s.activeDot]}/>)}
       </View>
-      <Pressable onPress={()=>go(hasEntries?historyPage:'check')} disabled={busy}
-        accessibilityRole="button" accessibilityLabel={hasEntries?'View feeling history':'Start a check-in'}
+      <Pressable onPress={()=>go(hasEntries||partial?historyPage:'check')} disabled={busy}
+        accessibilityRole="button" accessibilityLabel={hasEntries||partial?'View feeling history':'Start a check-in'}
         style={p=>[s.linkAction,pressed(p)]}>
-        <Text style={[s.small,s.white]}>{hasEntries?'View history':'Start a check-in'}</Text>
+        <Text style={[s.small,s.white]}>{hasEntries||partial?'View history':'Start a check-in'}</Text>
         <Glyph name="ArrowRight" size={17} color={white}/>
       </Pressable>
     </View>
@@ -267,7 +273,7 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
         <View style={s.edit}><Glyph name="Pencil" size={10} strokeWidth={2} color={white}/></View>
       </Pressable>
     </View>
-    {devotional}
+    {!refined&&devotional}
     {elevated?<View style={s.feelingFold}>
       <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
       <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
@@ -275,7 +281,7 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
       <Section title="How are you feeling?" action="Check in" press={()=>go('check')} busy={busy}/>
       <Choices go={go} onQuickCheck={onQuickCheck} busy={busy}/>
     </>}
-    {showScore?<RecapCard today={today} entries={entries} go={go} busy={busy} first={first}/>:verse}
+    {showScore?<RecapCard today={today} entries={entries} go={go} busy={busy} first={first} before={before} lockedCount={lockedCount}/>:verse}
     <Activities go={go} live={live} onGoLive={onGoLive} busy={busy}/>
     {showScore&&verse}
     {selected&&bookmarked&&<View style={s.savedVerse}>
@@ -290,6 +296,7 @@ export function Today({partner=false,staff=false,hasDraft=false,signedIn=false,n
     </View>}
     <SoFar entry={saved} first={first} go={go} openEntry={inspect} busy={busy} synced={synced}
       reading={reading?.day===today?reading:null}/>
+    {refined&&devotional}
     {spiritualLinks}
     {signedIn&&<Shortcuts go={go} busy={busy} partner={partner} staff={staff} hasDraft={hasDraft}/>}
     {miniPlayer}

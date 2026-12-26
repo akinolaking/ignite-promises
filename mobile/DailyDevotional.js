@@ -4,6 +4,7 @@ import {SvgXml} from 'react-native-svg';
 import {morning} from './readingArt.mjs';
 import {Glyph} from './Glyph';
 import {sansFamily} from './typography';
+const refined=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 const ink='#11162B',blue='#4148E8',link='#343DD2',muted='#60677D',mist='#F0F2FF';
 const dateLabel=(day,weekday='short')=>new Date(day+'T12:00:00Z').toLocaleDateString('en-GB',{weekday,day:'numeric',month:'short',timeZone:'UTC'});
 const weekday=day=>dateLabel(day).split(' ')[0];
@@ -11,6 +12,19 @@ function Avatar({name,avatar}){const [failed,setFailed]=useState(false);return a
 function Author({card}){return <View style={s.row}><Avatar name={card.contributor} avatar={card.avatar}/><View style={s.flex}><Text style={s.bold}>{card.contributor}</Text><Text style={s.small}>{card.ministry}</Text></View></View>}
 export function TodayCard({feed,open,error}){
   const card=feed?.slots?.find(x=>x.day===feed.today)?.card;
+  const {width,fontScale}=useWindowDimensions();
+  const narrow=(width-40)/fontScale<320;
+  if(refined)return <View style={s.homeRefined}>
+    <View style={[s.row,s.wrap]}><Text style={s.heading}>Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
+    <Pressable accessibilityRole="button" accessibilityLabel={card?'Read Today, '+card.title:'Open Today'} onPress={open} style={[s.hero,s.heroCompact,narrow&&s.heroCompactNarrow]}>
+      <View style={[s.smallArt,narrow&&s.smallArtNarrow]}><SvgXml xml={morning} width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/></View>
+      <View style={[s.flex,s.heroCompactCopy]}><Text style={s.eyebrow}>{card?.topic||'TODAY'}</Text><Text style={s.title}>{card?.title||(error?'Couldn’t load Today':'A new word each day')}</Text>
+        <Text style={s.small}>{card?.reference||(error?'Tap to retry.':'Open today’s reading.')}</Text>
+        {!!card&&<Author card={card}/>}<View style={s.row}><Text style={[s.eyebrow,s.flex]}>{error?'TRY AGAIN':'READ TODAY'}</Text><Glyph name="ArrowRight" size={18}/></View>
+      </View>
+    </Pressable>
+    {!!feed&&<View style={s.progress}>{feed.slots.map(x=><View key={x.day} style={[s.bar,x.card&&s.barReady,x.day===feed.today&&s.barCurrent]}/>)}</View>}
+  </View>;
   return <View style={[s.home,process.env.EXPO_PUBLIC_PROMISES_DASHBOARD_V2==='true'&&{marginBottom:0}]}>
     <View style={s.row}><Text style={s.heading}>Today</Text><Text style={s.eyebrow}>DAILY DEVOTIONAL</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={card?'Read Today, '+card.title:'Open Today'} onPress={open} style={s.hero}>
@@ -50,14 +64,22 @@ function Thumb({direction,selected,onPress,disabled}){
     <SvgXml xml={thumb.replace('currentColor',color)} width={21} height={21}/>
   </Pressable>;
 }
-export function DevotionalReader({feed,snapshot,onClose,onAction,signedIn,onSignIn,onReadBible}){
+export function DevotionalReader({feed,snapshot,onClose,onAction,signedIn,onSignIn,onReadBible,backRef}){
   const [day,setDay]=useState(snapshot?.day||feed.today),[step,setStep]=useState(0),[directory,setDirectory]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const scroll=useRef(null),inFlight=useRef(false);const {width,fontScale}=useWindowDimensions();const card=snapshot||feed.slots.find(x=>x.day===day)?.card;
-  const slots=feed.slots.filter(x=>!!x.card);const dayIndex=slots.findIndex(x=>x.day===day);
+  const slots=feed.slots.filter(x=>!!x.card&&(!refined||!x.locked));const dayIndex=slots.findIndex(x=>x.day===day);
   const saved=feed.saved?.some(x=>x.id===card?.id),following=feed.followed?.includes(card?.contributorId);
   const vote=signedIn?feed.votes?.find(v=>v.id===card?.id)?.direction:null;
   useEffect(()=>{setStep(0);setNotice('');scroll.current?.scrollTo({y:0,animated:false})},[day]);
-  function panel(i){setStep(i);setNotice('');scroll.current?.scrollTo({y:0,animated:false})}
+  function panel(i){if(refined&&inFlight.current)return;setStep(i);setNotice('');scroll.current?.scrollTo({y:0,animated:false})}
+  function localBack(){
+    if(refined&&inFlight.current)return true;
+    if(refined&&directory){setDirectory(false);return true;}
+    if(refined&&step>0){panel(step-1);return true;}
+    return false;
+  }
+  useEffect(()=>{if(!backRef||!refined)return;backRef.current=localBack;return()=>{backRef.current=null;};},[backRef,directory,step,busy]);
+  function close(){if(!localBack())onClose();}
   async function act(action,id){
     if(!signedIn){onSignIn();return}
     if(inFlight.current)return;
@@ -70,30 +92,31 @@ export function DevotionalReader({feed,snapshot,onClose,onAction,signedIn,onSign
   }
   const feedback=direction=>act(vote===direction?'clearVote':direction==='up'?'voteUp':'voteDown',card.id);
   return <View style={s.reader}>
-    <View style={[s.row,s.header]}><Pressable accessibilityRole="button" accessibilityLabel="Close Today" onPress={onClose} style={s.icon}><Glyph name="ArrowLeft" size={23} color={ink}/></Pressable><Text style={[s.heading,s.flex]}>{snapshot?'From Today':'Today'}</Text><Text style={s.small}>{dateLabel(day)}</Text></View>
-    {!snapshot&&<ScrollView horizontal showsHorizontalScrollIndicator={width/fontScale<340} style={s.dayScroll} contentContainerStyle={[s.days,{minWidth:width}]}>{feed.slots.map(x=><Pressable key={x.day} accessibilityRole="button" accessibilityLabel={dateLabel(x.day,'long')+(x.locked?', not released':'')} disabled={!x.card||busy} accessibilityState={{disabled:!x.card||busy,selected:x.day===day}} onPress={()=>setDay(x.day)} style={[s.day,x.day===day&&s.dayActive,!x.card&&{opacity:.4}]}><Text style={[s.small,x.day===day&&{color:'white'}]}>{weekday(x.day)}</Text><Text style={[s.bold,x.day===day&&{color:'white'}]}>{Number(x.day.slice(-2))}</Text></Pressable>)}</ScrollView>}
+    <View style={[s.row,s.header]}><Pressable accessibilityRole="button" accessibilityLabel={refined?'Back':'Close Today'} onPress={close} disabled={refined&&busy} style={s.icon}><Glyph name="ArrowLeft" size={23} color={ink}/></Pressable><Text style={[s.heading,s.flex]}>{snapshot?'From Today':'Today'}</Text><Text style={s.small}>{dateLabel(day)}</Text></View>
+    {!snapshot&&<ScrollView horizontal showsHorizontalScrollIndicator={width/fontScale<340} style={s.dayScroll} contentContainerStyle={[s.days,{minWidth:width}]}>{feed.slots.map(x=><Pressable key={x.day} accessibilityRole="button" accessibilityLabel={dateLabel(x.day,'long')+(x.locked?', not released':'')} disabled={!x.card||busy||refined&&x.locked} accessibilityState={{disabled:!x.card||busy||refined&&x.locked,selected:x.day===day}} onPress={()=>setDay(x.day)} style={[s.day,x.day===day&&s.dayActive,(!x.card||refined&&x.locked)&&{opacity:.4}]}><Text style={[s.small,x.day===day&&{color:'white'}]}>{weekday(x.day)}</Text><Text style={[s.bold,x.day===day&&{color:'white'}]}>{Number(x.day.slice(-2))}</Text></Pressable>)}</ScrollView>}
+    {refined&&!snapshot&&width/fontScale<340&&<Text style={[s.small,{paddingHorizontal:16,paddingTop:3}]}>Swipe for earlier days</Text>}
     {card?<><View accessibilityRole="tablist" style={s.tabs}>{['Reflection','Scripture','Prayer'].map((label,i)=><Pressable accessibilityRole="tab" accessibilityState={{selected:i===step}} key={label} onPress={()=>panel(i)} style={[s.tab,i===step&&s.activeTab]}><Text style={[s.bold,i===step&&{color:blue}]}>{label}</Text></Pressable>)}</View>
       <ScrollView ref={scroll} key={day} style={s.flex} contentContainerStyle={s.slide}>
         {step===0&&<>
-          <View style={s.storyArt}><SvgXml xml={morning} width="100%" height="100%"/></View>
-          <Text style={s.eyebrow}>{card.topic} · {card.series}</Text><Text accessibilityRole="header" style={s.storyTitle}>{card.title}</Text>
+          <View style={[s.storyArt,refined&&width/fontScale<285&&s.narrowStoryArt]}><SvgXml xml={morning} width="100%" height="100%"/></View>
+          <Text style={s.eyebrow}>{card.topic} · {card.series}</Text><Text accessibilityRole="header" style={[s.storyTitle,refined&&width/fontScale<285&&s.narrowStoryTitle]}>{card.title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={'Read full Scripture, '+card.reference} onPress={()=>panel(1)} style={s.scriptureLink}>
             <View style={s.flex}><Text style={s.reference}>{card.reference}</Text><Text style={s.small}>Read full Scripture</Text></View><Glyph name="ArrowRight" size={20} color={link}/>
           </Pressable>
           <Text style={s.body} selectable>{card.reflection||card.excerpt}</Text>
           <Author card={card}/>{!!card.sourceSpeaker&&<Text style={s.small}>{card.sourceSpeaker.includes('(speaker unconfirmed)')?'Based on teaching from '+card.sourceSpeaker.replace(' (speaker unconfirmed)',''):'Based on teaching by '+card.sourceSpeaker} · Promises Editorial</Text>}
-          <Action secondary label={following?'Subscribed':'Subscribe to contributor'} disabled={busy} press={()=>act(following?'unfollow':'follow',card.contributorId)}/>
-          <Pressable accessibilityRole="button" onPress={()=>setDirectory(true)}><Text style={s.centerLink}>Browse contributors</Text></Pressable>
+          {refined?<View style={[s.row,s.wrap]}><Pressable accessibilityRole="button" accessibilityLabel={following?'Subscribed':'Subscribe to contributor'} disabled={busy} onPress={()=>act(following?'unfollow':'follow',card.contributorId)} style={s.inlineLink}><Text style={s.link}>{following?'Subscribed':'Subscribe to contributor'}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setDirectory(true)} style={s.inlineLink}><Text style={s.link}>Browse contributors</Text></Pressable></View>:<><Action secondary label={following?'Subscribed':'Subscribe to contributor'} disabled={busy} press={()=>act(following?'unfollow':'follow',card.contributorId)}/>
+          <Pressable accessibilityRole="button" onPress={()=>setDirectory(true)}><Text style={s.centerLink}>Browse contributors</Text></Pressable></>}
           <Action label="Continue to Scripture" press={()=>panel(1)}/>
         </>}
         {step===1&&<>
-          <Text accessibilityRole="header" style={s.storyTitle}>{card.reference}</Text>
+          <Text accessibilityRole="header" style={[s.storyTitle,refined&&width/fontScale<285&&s.narrowStoryTitle]}>{card.reference}</Text>
           <Text style={s.verse} selectable>{card.scripture}</Text>
           {!!onReadBible&&<Action secondary label="Read in my Bible" press={()=>onReadBible(card.reference)}/>}
           <Action label="Continue to prayer" press={()=>panel(2)}/>
         </>}
         {step===2&&<>
-          <Text style={s.eyebrow}>LET US PRAY</Text><Text accessibilityRole="header" style={s.storyTitle}>Take this into your day</Text><Text style={s.verse} selectable>{card.prayer}</Text>
+          <Text style={s.eyebrow}>LET US PRAY</Text><Text accessibilityRole="header" style={[s.storyTitle,refined&&width/fontScale<285&&s.narrowStoryTitle]}>Take this into your day</Text><Text style={s.verse} selectable>{card.prayer}</Text>
           <Author card={card}/>
           <Action label={saved?'Remove from Journey':'Save to Journey'} disabled={busy} press={()=>act(saved?'unsave':'save',card.id)}/>
           {signedIn&&process.env.EXPO_PUBLIC_PROMISES_TODAY_V2==='true'&&Array.isArray(feed.votes)&&<View style={s.feedback}><Text style={s.small}>Was this helpful?</Text><View style={s.thumbRow}>
@@ -106,10 +129,11 @@ export function DevotionalReader({feed,snapshot,onClose,onAction,signedIn,onSign
       </ScrollView>
       {!snapshot&&<View style={[s.row,s.footer]}><Action secondary disabled={dayIndex<=0||busy} label="Previous day" press={()=>setDay(slots[dayIndex-1].day)}/><Action secondary disabled={dayIndex>=slots.length-1||busy} label="Next day" press={()=>setDay(slots[dayIndex+1].day)}/></View>}
       <Modal visible={directory} transparent animationType="slide" onRequestClose={()=>setDirectory(false)}><View style={s.modal}><View style={[s.sheet,{maxHeight:'85%'}]}><Text style={s.heading}>Contributors</Text><ScrollView>{feed.contributors?.map(p=><View key={p.id} style={[s.row,{paddingVertical:12}]}><Avatar name={p.name} avatar={p.avatar}/><View style={s.flex}><Text style={s.bold}>{p.name}</Text><Text style={s.small}>{p.ministry}</Text></View><Action secondary disabled={busy} label={feed.followed?.includes(p.id)?'Subscribed':'Subscribe'} press={()=>act(feed.followed?.includes(p.id)?'unfollow':'follow',p.id)}/></View>)}</ScrollView><Action label="Close" press={()=>setDirectory(false)}/></View></View></Modal>
-    </>:<View style={s.slide}><Text style={s.heading}>Today is not available yet.</Text><Action label="Back" press={onClose}/></View>}
+    </>:<View style={s.slide}><Text style={s.heading}>Today is not available yet.</Text>{!refined&&<Action label="Back" press={onClose}/>}</View>}
   </View>;
 }
 const s=StyleSheet.create({
+  narrowStoryArt:{height:100},narrowStoryTitle:{fontSize:30,lineHeight:36},wrap:{flexWrap:'wrap'},homeRefined:{gap:10},heroCompact:{flexDirection:'row',gap:0},heroCompactNarrow:{flexDirection:'column'},smallArt:{width:'30%',minWidth:92,maxWidth:126,minHeight:160,overflow:'hidden'},smallArtNarrow:{width:'100%',maxWidth:'100%',minHeight:0,height:78},heroCompactCopy:{padding:14,gap:7},inlineLink:{minHeight:44,justifyContent:'center',paddingVertical:6},
   journalTop:{gap:14,marginTop:8,marginBottom:6},journalTitle:{fontFamily:'Newsreader',fontSize:34,lineHeight:41,color:ink,minWidth:0},
   journalCount:{fontFamily:sansFamily,fontSize:12,color:muted,backgroundColor:'#F1F3F9',paddingVertical:7,paddingHorizontal:10,borderRadius:14,flexShrink:1},
   journalSegments:{flexDirection:'row',gap:3,padding:4,borderRadius:16,backgroundColor:'#F1F3F9'},journalTab:{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',padding:9,borderRadius:12},journalTabSelected:{backgroundColor:'white'},

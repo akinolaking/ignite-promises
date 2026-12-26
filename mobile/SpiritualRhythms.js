@@ -5,9 +5,9 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {sansFamily} from './typography';
 import {Glyph} from './Glyph';
-import {moodName} from './Feelings';
+import {moodName,MoodMark,MoodPair} from './Feelings';
 import {legacySavedPassageMetadata,normalizeSavedPassages} from './journey-bookmarks.mjs';
-import {localDay} from './historyCalendar.mjs';
+import {localDay,dayLabel,shiftDay,validDay} from './historyCalendar.mjs';
 import {quietMinutes,focusContexts,rhythmPractices,spiritualVault,newLocalId,addPrayer,changePrayer,removePrayer,
   putRhythm,recordPractice,quietPhase,journeyInsights,emptyRhythms} from './spiritualRhythms.mjs';
 import {spiritualSync,sharedPayload,syncStatus} from './spiritual-sync.mjs';
@@ -22,6 +22,7 @@ export const rhythmFlags={
   insights:process.env.EXPO_PUBLIC_PROMISES_JOURNEY_INSIGHTS_V2==='true',
   sync:process.env.EXPO_PUBLIC_PROMISES_SPIRITUAL_SYNC_V2==='true'
 };
+const revised=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 const bridge=Platform.OS==='android'?requireOptionalNativeModule?.('PromisesFocus'):null;
 const focus=focusController(bridge,Platform.OS);
 const reminders=rhythmReminderService({notifications:Notifications,store:SecureStore,platform:Platform.OS});
@@ -186,25 +187,39 @@ function nextDashboardPractice(plans,now=Date.now()){
  }
  return candidates.sort((a,b)=>a.at-b.at)[0]||null;
 }
-export function SpiritualLinks({go,where='today',busy=false,model}){
+export function SpiritualLinks({go,where='today',busy=false,model,cohesive=false}){
  const refined=process.env.EXPO_PUBLIC_PROMISES_EXPERIENCE_V3==='true';
  const {width,fontScale}=useWindowDimensions();
- const upcoming=nextDashboardPractice(model?.reminderPlans||model?.data?.plans);
+ const dashboardPlans=model?.reminderPlans||model?.data?.plans;
+ const scheduledPlans=revised&&unifiedFlag?dashboardPlans?.filter(p=>p.kind!=='Check-in'&&model?.reminderSnapshot?.activeKinds?.includes(p.kind)):dashboardPlans;
+ const upcoming=nextDashboardPractice(scheduledPlans);
  if(refined&&where==='today'&&(rhythmFlags.quiet||rhythmFlags.rhythms))return <View style={s.stack}>
-  <Heading>Make room for God</Heading>
-  {rhythmFlags.quiet&&<Pressable accessibilityRole="button" accessibilityLabel="Start Quiet Time" disabled={busy} onPress={()=>go('quietTime')} style={[s.elevationCard,{backgroundColor:'#E8EBFF'}]}>
+  <Heading>{revised?'Make space for God':'Make room for God'}</Heading>
+  {rhythmFlags.quiet&&<Pressable accessibilityRole="button" accessibilityLabel="Start Quiet Time" disabled={busy} onPress={()=>go('quietTime')} style={[s.elevationCard,revised&&s.elevationCompact,{backgroundColor:'#E8EBFF'}]}>
    <View style={[s.elevationIcon,{backgroundColor:'#D6DBFF'}]}><Glyph name="Moon" size={28} color={blue}/></View>
-   <View style={s.grow}><Text style={s.heading}>Quiet Time</Text><Note>5–15 min · Scripture and prayer</Note><View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>Start</Text><Glyph name="ArrowRight" size={15}/></View></View>
+   <View style={s.grow}><Text style={revised?s.elevationTitle:s.heading}>Quiet Time</Text><Note>5–15 min · Scripture and prayer</Note>{!revised&&<View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>Start</Text><Glyph name="ArrowRight" size={15}/></View>}</View>
+   {revised&&<Glyph name="ArrowRight" size={18}/>}
   </Pressable>}
-  {rhythmFlags.rhythms&&<Pressable accessibilityRole="button" accessibilityLabel="Manage your spiritual rhythm" disabled={busy} onPress={()=>go('rhythms')} style={[s.elevationCard,{backgroundColor:'#F4F6FA'}]}>
+  {rhythmFlags.rhythms&&<Pressable accessibilityRole="button" accessibilityLabel="Manage your spiritual rhythm" disabled={busy} onPress={()=>go('rhythms')} style={[s.elevationCard,revised&&s.elevationCompact,{backgroundColor:'#F4F6FA'}]}>
    <View style={s.elevationIcon}><Glyph name="CalendarDays" size={26} color={blue}/></View>
-   <View style={s.grow}><Text style={s.heading}>Your spiritual rhythm</Text><Note>{upcoming?upcoming.kind+' · '+new Date(upcoming.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'Set your rhythm'}</Note>{upcoming&&['partial','denied','error'].includes(model?.reminderSnapshot?.status)&&<Note>Reminder needs attention</Note>}<View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>{upcoming?'Manage':'Set your rhythm'}</Text><Glyph name="ArrowRight" size={15}/></View></View>
+   <View style={s.grow}><Text style={revised?s.elevationTitle:s.heading}>Your spiritual rhythm</Text><Note>{upcoming?upcoming.kind+' · '+(revised?new Date(upcoming.at).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):new Date(upcoming.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})):'Set your rhythm'}</Note>{['partial','denied','error'].includes(model?.reminderSnapshot?.status)&&(revised||upcoming)&&<Note>Reminder needs attention</Note>}{!revised&&<View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={s.elevationAction}>{upcoming?'Manage':'Set your rhythm'}</Text><Glyph name="ArrowRight" size={15}/></View>}</View>
+   {revised&&<Glyph name="ChevronRight" size={18}/>}
   </Pressable>}
  </View>;
 
  if(refined&&where==='journey'){
   const items=[rhythmFlags.prayer&&['Prayer journey','prayerJourney','BookHeart','#E8EBFF'],rhythmFlags.insights&&['Journey highlights','journeyInsights','NotebookPen','#ECF3F0']].filter(Boolean);
   if(!items.length)return null;
+  if(cohesive)return <View style={s.journeyMore}>
+    <Text accessibilityRole="header" style={s.subheading}>More for your journey</Text>
+    <View style={s.groupedRows}>
+      {items.map(([label,route,icon,colour],i)=><Pressable key={route} accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}}
+        style={({pressed})=>[s.groupedRow,i>0&&s.groupedDivider,pressed&&{opacity:.7}]} onPress={()=>go(route)}>
+        <View style={[s.journeyRelatedIcon,{backgroundColor:colour}]}><Glyph name={icon} size={19} color={blue}/></View>
+        <Text style={[s.body,s.grow]}>{label}</Text><Glyph name="ChevronRight" size={17} color={soft}/>
+      </Pressable>)}
+    </View>
+  </View>;
   return <View style={s.journeyRelated}><Text accessibilityRole="header" style={s.heading}>More for your journey</Text>
     <View style={[s.journeyRelatedRow,(width/fontScale<335||items.length===1)&&{flexDirection:'column'}]}>
       {items.map(([label,route,icon,colour])=><Pressable key={route} accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} style={({pressed})=>[s.journeyRelatedCard,pressed&&{opacity:.7}]} onPress={()=>go(route)}>
@@ -284,12 +299,13 @@ export function QuietTime({model,passage,onSettings,onDone}){
   }
   const time=progress&&!progress.done?Math.floor(progress.sessionRemaining/60)+':'+String(progress.sessionRemaining%60).padStart(2,'0'):'';
   return <View style={s.stack}>
-    <Heading>Make room for God</Heading>
-    {!progress?<><Note>{unifiedFlag?'Scripture · Silence · Reflection · Prayer':'Scripture, silence, reflection and prayer at your own pace. There is no score or streak.'}</Note>
-      <View style={s.wrap}>{quietMinutes.map(min=><Pressable key={min} accessibilityRole="radio" accessibilityLabel={min+' minutes'} accessibilityState={{checked:min===duration}} onPress={()=>setDuration(min)} style={[s.chip,min===duration&&s.selected]}><Text style={s.body}>{min} min</Text></Pressable>)}</View>
+    {(!revised||!progress)&&<Heading>{revised?'A moment with God':'Make room for God'}</Heading>}
+    {!progress?<>{revised&&<View style={s.quietIntro}><View style={s.quietIcon}><Glyph name="Moon" size={38} color={blue}/></View><Text style={s.quietPrompt}>Slow down and be present.</Text></View>}<Note>{unifiedFlag?'Scripture · Silence · Reflection · Prayer':'Scripture, silence, reflection and prayer at your own pace. There is no score or streak.'}</Note>
+      <View accessibilityLabel="Quiet Time duration" style={[s.wrap,revised&&s.durationChoices]}>{quietMinutes.map(min=><Pressable key={min} accessibilityRole="radio" accessibilityLabel={min+' minutes'} accessibilityState={{checked:min===duration}} onPress={()=>setDuration(min)} style={[s.chip,revised&&s.durationChip,min===duration&&s.selected]}><Text style={s.body}>{min} min</Text></Pressable>)}</View>
       <Action label={unifiedFlag?"Start":"Begin Quiet Time"} onPress={begin}/>{unifiedFlag?<Pressable accessibilityRole="button" accessibilityLabel="Focus settings" onPress={onSettings}><Text style={s.link}>Focus settings</Text></Pressable>:<Action light label="Focus settings" onPress={onSettings}/>}
     </>:<>
-      <View style={s.panel}>
+      <View style={[s.panel,revised&&s.quietSession]}>
+        {revised&&<View style={s.quietSteps} accessibilityLabel={progress.done?'Session completed':'Step '+(progress.step+1)+' of 4'}>{prompts.map(([label],i)=><View key={label} style={[s.quietStep,(progress.done||i<=progress.step)&&s.quietStepActive]}/>)}</View>}
         <Text style={s.timer} accessibilityLabel={progress.done?'Finished':time+' remaining'}>{progress.done?'Completed':time}</Text>
         <Heading>{progress.done?'Take this peace with you':prompts[progress.step][0]}</Heading>
         {!progress.done&&<Note>{prompts[progress.step][1]}</Note>}
@@ -346,14 +362,38 @@ function Field({label,value,change,limit=500,multiline=false}){
     autoCorrect={false} spellCheck={false} textAlignVertical={multiline?'top':'center'}/></View>;
 }
 const eligibleLinks=data=>(data?.consentRequired||data?.quiet?[]:data?.links||[]).filter(x=>x.linkId&&!x.pending&&!x.unverified&&!x.ghost&&x.name);
-export function PrayerJourney({model,account,offline,onPartners}){
-  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[selected,select]=useState(null);
+export function PrayerJourney({model,account,offline,onPartners,onPrayerSupport,cohesive=false,backRef,guardRef,onBusy,navigationRef,scrollRef,scrollOffsetRef}){
+  // Only account-scoped UI navigation is remembered across a child route.
+  // No request bodies, share text, testimony or other private draft content is stored here.
+  const resumed=cohesive&&navigationRef?.current?.owner===account.userId?navigationRef.current:null;
+  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[selected,select]=useState(resumed?.selected||null);
+  const [tab,setTab]=useState(resumed?.tab||'mine'),[page,setPage]=useState(resumed?.page||0);
+  const [query,setQuery]=useState(resumed?.query||''),[searching,setSearching]=useState(!!resumed?.searching);
+  const [form,setForm]=useState(null),[options,setOptions]=useState(false);
+  const listOffset=useRef(resumed?.offset||0),pendingScroll=useRef(resumed?resumed.selected?0:resumed.offset||0:null);
+  const mounted=useRef(true),approvalEpoch=useRef(0),currentShare=useRef(null);
+  const [scrollTick,refreshScroll]=useState(0);
+  const scrollTo=y=>{pendingScroll.current=y;refreshScroll(n=>n+1);};
+  useEffect(()=>{
+    if(pendingScroll.current!=null&&scrollRef?.current){
+      scrollRef.current.scrollTo?.({y:pendingScroll.current,animated:false});pendingScroll.current=null;
+    }
+  },[scrollTick,selected,form,tab,options,page,model.data]);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;approvalEpoch.current++;if(guardRef)guardRef.current=null;onBusy?.(false);};},[account.userId,guardRef,onBusy]);
+  const rememberList=()=>{
+    if(scrollOffsetRef&&typeof scrollOffsetRef.current==='number')listOffset.current=scrollOffsetRef.current;
+    // Cross-route entry may unmount synchronously before another render.
+    if(cohesive&&navigationRef?.current?.owner===account.userId)navigationRef.current.offset=listOffset.current;
+  };
+
   const [comment,setComment]=useState(''),[testimony,setTestimony]=useState(''),[editing,setEditing]=useState(false);
-  const [filter,setFilter]=useState('open'),[sharing,setSharing]=useState(false),[shareText,setShareText]=useState('');
+  const [filter,setFilter]=useState(resumed?.filter||'open'),[sharing,setSharing]=useState(false),[shareText,setShareText]=useState('');
   const [links,setLinks]=useState([]),[shares,setShares]=useState([]),[recipient,setRecipient]=useState('');
   const [sharedError,setSharedError]=useState(''),[busy,setBusy]=useState(false),[sharedVisible,setSharedVisible]=useState(false);
   const generation=useRef(0),saving=useRef(false),abort=useRef(null);
   const prayer=model.data?.prayers.find(p=>p.id===selected);
+  currentShare.current={owner:activeAccount(account),offline,selected,recipient,links,sharedVisible,text:shareText};
+  if(cohesive&&navigationRef)navigationRef.current={owner:account.userId,selected,tab,page,filter,query,searching,offset:listOffset.current};
   async function loadShares(){
     if(offline||!activeAccount(account))return false;
     const rev=++generation.current;
@@ -377,25 +417,81 @@ export function PrayerJourney({model,account,offline,onPartners}){
     if(!offline){void loadShares();}
     const listener=AppState.addEventListener('change',state=>{
       if(state==='active'&&!offline)void loadShares();
-      else{generation.current++;abort.current?.abort();setSharedVisible(false);setShares([]);setLinks([]);}
+      else{generation.current++;approvalEpoch.current++;abort.current?.abort();setSharedVisible(false);setShares([]);setLinks([]);}
     });
     const timer=setInterval(()=>{if(AppState.currentState==='active'&&!offline)void loadShares();},20000);
-    return ()=>{generation.current++;abort.current?.abort();listener.remove();clearInterval(timer);};
+    return ()=>{generation.current++;approvalEpoch.current++;abort.current?.abort();listener.remove();clearInterval(timer);};
   },[account.userId,offline]);
   const run=async task=>{
-    if(saving.current)return false;
-    saving.current=true;setBusy(true);
+    if(!mounted.current||saving.current)return false;
+    saving.current=true;
+    if(guardRef?.current)guardRef.current.busy=true;
+    setBusy(true);onBusy?.(true);
     try{return await task();}
-    finally{saving.current=false;setBusy(false);}
+    finally{
+      saving.current=false;
+      if(guardRef?.current)guardRef.current.busy=false;
+      if(mounted.current){setBusy(false);onBusy?.(false);}
+    }
   };
-  const reset=()=>{select(null);setTitle('');setBody('');setComment('');setTestimony('');setEditing(false);setSharing(false);setShareText('');setRecipient('');};
-  const open=p=>{reset();select(p.id);setTestimony(p.testimony||'');};
+  const reset=()=>{select(null);setTitle('');setBody('');setComment('');setTestimony('');setEditing(false);setSharing(false);setShareText('');setRecipient('');setForm(null);setOptions(false);};
+  const open=p=>{if(cohesive){rememberList();scrollTo(0);}reset();select(p.id);setTestimony(p.testimony||'');};
   async function saveNew(){
-    if(await run(()=>model.change(prev=>addPrayer(prev,newLocalId(),title,body,localDay())))){reset();setFilter('open');}
+    if(await run(()=>model.change(prev=>addPrayer(prev,newLocalId(),title,body,localDay())))){
+      reset();setFilter('open');if(cohesive){setPage(0);setQuery('');setSearching(false);scrollTo(0);}
+    }
   }
   async function saveChange(change){
-    if(await run(()=>model.change(prev=>changePrayer(prev,selected,change,localDay())))){setComment('');setEditing(false);}
+    if(await run(()=>model.change(prev=>changePrayer(prev,selected,change,localDay())))){
+      setComment('');setEditing(false);
+      if(cohesive){setForm(null);scrollTo(0);}
+      return true;
+    }
+    return false;
   }
+  const enterForm=next=>{
+    if(next==='create'){rememberList();setTitle('');setBody('');}
+    if(next==='edit'){setTitle(prayer.title);setBody(prayer.body||'');}
+    if(next==='update')setComment('');
+    if(next==='answer'||next==='testimony')setTestimony(prayer.testimony||'');
+    if(next==='share'){setShareText(prayer.title);setRecipient('');}
+    setOptions(false);setForm(next);scrollTo(0);
+  };
+  const formDirty=()=>form==='create'?!!(title.trim()||body.trim()):form==='edit'?title!==prayer?.title||body!==(prayer?.body||''):
+    form==='update'?!!comment.trim():form==='answer'||form==='testimony'?testimony!==(prayer?.testimony||''):form==='share'?shareText!==prayer?.title||!!recipient:false;
+  const leaveForm=(after)=>{
+    if(busy)return true;
+    const leave=()=>{
+      setForm(null);setTitle('');setBody('');setComment('');setTestimony(prayer?.testimony||'');setShareText('');setRecipient('');
+      scrollTo(form==='create'?listOffset.current:0);after?.();
+    };
+    if(formDirty())Alert.alert('Discard these changes?','Your saved prayer will stay as it is.',[
+      {text:'Keep writing',style:'cancel'},{text:'Discard',style:'destructive',onPress:leave}
+    ]);else leave();
+    return true;
+  };
+  // External links/reminder opens must honor the same local edit guard.
+  // No actual private draft contents are exposed through this reference.
+  if(cohesive&&guardRef)guardRef.current={
+    busy:saving.current||busy,dirty:!!form&&formDirty(),
+    confirmLeave:after=>form?leaveForm(after):(after?.(),true)
+  };
+  function localBack(){
+    if(!cohesive)return false;
+    if(busy)return true;
+    if(form)return leaveForm();
+    if(options){setOptions(false);scrollTo(prayer?0:listOffset.current);return true;}
+    if(prayer||selected){reset();scrollTo(listOffset.current);return true;}
+    if(tab!=='mine'){setTab('mine');setPage(0);scrollTo(0);return true;}
+    if(searching){setSearching(false);setQuery('');setPage(0);scrollTo(0);return true;}
+    return false;
+  }
+  useEffect(()=>{
+    if(!backRef||!cohesive)return;
+    backRef.current=localBack;
+    return ()=>{if(backRef.current===localBack)backRef.current=null;};
+  });
+
   async function revoke(id){
     try{
       const result=await account.api('/api/prayerShares','POST',{action:'revoke',id});
@@ -411,26 +507,151 @@ export function PrayerJourney({model,account,offline,onPartners}){
       if(!offline&&sharedVisible){
         for(const item of shares.filter(x=>x.mine&&x.requestKey===selected))await revoke(item.id);
       }
-      if(await model.change(prev=>removePrayer(prev,selected)))reset();
+      if(await model.change(prev=>removePrayer(prev,selected))){reset();if(cohesive)scrollTo(listOffset.current);}
     });
   }
   function confirmShare(){
     const target=links.find(l=>l.linkId===recipient);
     if(!target||!shareText.trim()||!prayer)return;
     const message=shareText.trim();
-    const id=prayer.id;
+    const id=prayer.id,owner=activeAccount(account),epoch=approvalEpoch.current;
     Alert.alert('Share this prayer request?', 'Only the text below will be visible to '+target.name+' for 24 hours. Updates, testimony and private notes are not included in this shared snapshot.\n\n'+message,[
       {text:'Keep private',style:'cancel'},
       {text:'Share for 24 hours',onPress:()=>run(async()=>{
+        const current=currentShare.current;
+        if(!mounted.current||AppState.currentState!=='active'||epoch!==approvalEpoch.current||
+          !owner||current?.owner!==owner||current.offline||!current.sharedVisible||current.selected!==id||
+          current.recipient!==target.linkId||current.text.trim()!==message||!current.links.some(l=>l.linkId===target.linkId&&l.name===target.name)){
+          setSharedError('Sharing approval expired. Review the request and recipient again.');return false;
+        }
         try{
           const result=await account.api('/api/prayerShares','POST',{action:'share',link:target.linkId,requestKey:id,text:message,confirmed:true});
           if(result?.shared!==true)throw Error();
-          setSharing(false);setShareText('');await loadShares();
+          setSharing(false);setShareText('');if(cohesive){setForm(null);setRecipient('');scrollTo(0);}await loadShares();
         }catch{setSharedError('Couldn’t share. Confirm your prayer partner and try again.');}
       })}
     ]);
   }
   if(!model.data)return <Loading model={model}/>;
+  if(cohesive){
+    const prayerItems=model.data.prayers.filter(p=>(filter==='all'||(filter==='answered'?!!p.answered:!p.answered))&&
+      (!query.trim()||(p.title+' '+p.body).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+    const sharedItems=shares.filter(x=>tab==='outgoing'?x.mine:!x.mine);
+    const items=tab==='mine'?prayerItems:sharedVisible?sharedItems:[];
+    const perPage=8,lastPage=Math.max(0,Math.ceil(items.length/perPage)-1),shownPage=Math.min(page,lastPage);
+    const visibleItems=items.slice(shownPage*perPage,(shownPage+1)*perPage);
+    const error=<>{!!sharedError&&<Text accessibilityRole="alert" style={s.problem}>{sharedError}</Text>}
+      {!!model.problem&&<Text accessibilityRole="alert" style={s.problem}>{model.problem}</Text>}</>;
+    const deleteRequest=()=>Alert.alert('Delete this prayer?','This removes the private request. Active shared copies can be revoked from Shared by you, or expire after 24 hours.',[
+      {text:'Keep',style:'cancel'},{text:'Delete',style:'destructive',onPress:deleteSelected}
+    ]);
+    const exportPrayers=()=>Alert.alert('Export private prayers?','This includes private requests, updates and testimonies. Choose a trusted destination.',[
+      {text:'Keep private',style:'cancel'},{text:'Continue',onPress:()=>{if(mounted.current&&AppState.currentState==='active')void Share.share({message:JSON.stringify(model.data.prayers,null,2)});}}
+    ]);
+    const clearPrayers=()=>Alert.alert('Clear private spiritual data?','This removes local prayer requests, testimony, focus preferences, rhythm plans, and practice history. Shared snapshots are separate and can be revoked from Shared by you.',[
+      {text:'Keep',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>run(()=>model.clear())}
+    ]);
+    const choice=(label,icon,onPress,disabled=false)=> <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{disabled}}
+      style={({pressed})=>[s.detailRow,{opacity:disabled?.45:pressed?.7:1}]} onPress={onPress}>
+      <Glyph name={icon} size={19} color={blue}/><Text style={[s.body,s.grow]}>{label}</Text><Glyph name="ChevronRight" size={16} color={soft}/>
+    </Pressable>;
+    const privacy=<View style={s.compactLabel}><Glyph name="LockKeyhole" size={15} color={soft}/><Note>Private · Only you can see this</Note></View>;
+    if(form==='create'||(form&&prayer))return <View style={s.stack}>
+      <Heading>{({create:'New private prayer',edit:'Edit prayer',update:'Add an update',answer:'Answered prayer',testimony:'Your testimony',share:'Share a prayer'})[form]}</Heading>
+      {form!=='share'&&privacy}
+      {['create','edit'].includes(form)&&<>
+        <Field label="Prayer request title" value={title} change={setTitle} limit={100}/>
+        <Field label={form==='create'?'Private request (optional)':'Private request'} value={body} change={setBody} multiline/>
+        <Action label={form==='create'?'Save private prayer':'Save request changes'} disabled={busy||!title.trim()||(form==='create'&&model.data.prayers.length>=40)}
+          onPress={form==='create'?saveNew:()=>saveChange({title,body})}/>
+      </>}
+      {form==='update'&&<><Field label="Private prayer update" value={comment} change={setComment} multiline limit={400}/>
+        <Action label="Save prayer update" disabled={busy||!comment.trim()||prayer.updates.length>=8} onPress={()=>saveChange({update:comment})}/></>}
+      {['answer','testimony'].includes(form)&&<>
+        <Field label="Private testimony (optional)" value={testimony} change={setTestimony} multiline/>
+        <Action label={form==='answer'?'Mark prayer answered':'Save testimony'} disabled={busy}
+          onPress={()=>saveChange(form==='answer'?{answered:true,testimony}:{testimony})}/>
+      </>}
+      {form==='share'&&<>
+        <Field label="Only this text will be shared" value={shareText} change={setShareText} multiline/>
+        <Note>Visible to your chosen, confirmed prayer partner for 24 hours. Your journal, updates and testimony stay private.</Note>
+        {links.length&&sharedVisible?<View style={s.groupedRows}>{links.map(link=><Pressable key={link.linkId} accessibilityRole="radio" accessibilityState={{checked:recipient===link.linkId}}
+          accessibilityLabel={'Share with '+link.name} style={s.detailRow} onPress={()=>setRecipient(link.linkId)}>
+          <Text style={[s.body,s.grow]}>{link.name}</Text>{recipient===link.linkId&&<Glyph name="CircleCheck" color={blue} size={24}/>}
+        </Pressable>)}</View>:choice('Manage prayer partners','UserRound',()=>leaveForm(onPartners))}
+        <Action label="Review sharing consent" disabled={!recipient||!shareText.trim()||busy||offline||!sharedVisible} onPress={confirmShare}/>
+      </>}
+      {error}
+    </View>;
+    if(options)return <View style={s.stack}><Heading>{prayer?'Prayer options':'Prayer journey settings'}</Heading>
+      {prayer?<View style={s.groupedRows}>
+        {prayer.answered&&choice('Reopen prayer request','ArrowLeft',()=>{setOptions(false);void saveChange({answered:false});},busy)}
+        {choice('Delete request','X',deleteRequest,busy)}
+      </View>:<>
+        {!unifiedFlag&&<SpiritualSyncSettings model={model}/>}
+        <View style={s.groupedRows}>
+          {choice('Export private prayers','Share2',exportPrayers,busy)}
+          {choice('Clear private spiritual data on this phone','X',clearPrayers,busy)}
+        </View>
+        {choice('Manage prayer partners','UserRound',onPartners)}
+      </>}{error}
+    </View>;
+    if(prayer)return <View style={s.stack}>
+      <View style={s.row}><View style={s.grow}><Heading>{prayer.title}</Heading><Note>{prayer.answered?'Answered '+dayLabel(prayer.answered):'Open · '+dayLabel(prayer.created)}</Note></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Prayer options" onPress={()=>{setOptions(true);scrollTo(0);}} style={s.iconButton}><Glyph name="Ellipsis" size={22}/></Pressable></View>
+      {privacy}
+      {!!prayer.body&&<Text style={s.prayerBody} selectable>{prayer.body}</Text>}
+      {!!prayer.testimony&&<View style={s.noteCard}><Text style={s.subheading}>Testimony</Text><Text selectable style={s.body}>{prayer.testimony}</Text></View>}
+      <View style={s.groupedRows}>
+        {choice('Edit request','PenLine',()=>enterForm('edit'),busy)}
+        {prayer.updates.length<8&&choice('Add prayer update','Plus',()=>enterForm('update'),busy)}
+        {choice('Share with prayer partner','Share2',()=>enterForm('share'),offline||busy||!sharedVisible)}
+        {prayer.answered&&choice('Edit testimony','NotebookPen',()=>enterForm('testimony'),busy)}
+      </View>
+      {!prayer.answered&&<Action label="Mark prayer answered" disabled={busy} onPress={()=>enterForm('answer')}/>}
+      {!!prayer.updates.length&&<View style={s.stack}><Text accessibilityRole="header" style={s.subheading}>Updates</Text>
+        {prayer.updates.map((item,i)=><View key={i} style={s.updateRow}><Note>{dayLabel(item.day)}</Note><Text selectable style={s.body}>{item.text}</Text></View>)}
+      </View>}
+      {sharedVisible&&shares.filter(x=>x.mine&&x.requestKey===prayer.id).map(item=><View style={s.noteCard} key={item.id}><Note>Shared with {item.name} until {new Date(item.expiresAt).toLocaleString()}</Note>
+        {choice('Revoke sharing with '+item.name,'X',()=>run(()=>revoke(item.id)),busy||offline)}</View>)}
+      {error}
+    </View>;
+    const changeTab=next=>{setTab(next);setPage(0);setSearching(false);setQuery('');scrollTo(0);};
+    return <View style={s.stack}>
+      <View style={s.row}><View style={s.grow}><Heading>Your prayers</Heading><Note>{tab==='mine'?'Private requests and testimony':tab==='outgoing'?'Shared by you':'From confirmed prayer partners'}</Note></View>
+        {tab==='mine'&&<Pressable accessibilityRole="button" accessibilityLabel="New private prayer" disabled={busy||model.data.prayers.length>=40} accessibilityState={{disabled:busy||model.data.prayers.length>=40}}
+          onPress={()=>enterForm('create')} style={[s.iconButton,s.accentIconButton,(busy||model.data.prayers.length>=40)&&{opacity:.45}]}><Glyph name="Plus" color="#FFF" size={23}/></Pressable>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Prayer journey settings" disabled={busy} onPress={()=>{rememberList();setOptions(true);scrollTo(0);}} style={s.iconButton}><Glyph name="Ellipsis" size={22}/></Pressable></View>
+      <View style={s.wrap} accessibilityRole="tablist">{[['mine','Private'],['outgoing','Shared by you'],['incoming','From partners']].map(([id,label])=><Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:tab===id}} style={[s.chip,tab===id&&s.selected]} onPress={()=>changeTab(id)}><Text style={s.body}>{label}</Text></Pressable>)}</View>
+      {tab==='mine'&&<>
+        <View style={s.wrap}>{['open','answered','all'].map(id=><Pressable key={id} accessibilityRole="radio" accessibilityLabel={id+' prayers'}
+          accessibilityState={{checked:filter===id}} style={[s.chip,filter===id&&s.selected]} onPress={()=>{setFilter(id);setPage(0);}}><Text style={s.body}>{id[0].toUpperCase()+id.slice(1)}</Text></Pressable>)}</View>
+        {model.data.prayers.length>=40&&<Note>40 saved prayers. Delete one to add another.</Note>}
+        {!!model.data.prayers.length&&(searching?<TextInput accessibilityLabel="Search private prayers" placeholder="Search private prayers" placeholderTextColor={soft} value={query} onChangeText={value=>{setQuery(value);setPage(0);}} maxLength={120} style={s.input} autoCorrect={false} spellCheck={false}/>
+          :<Pressable style={s.searchAction} accessibilityRole="button" accessibilityLabel="Search private prayers" onPress={()=>setSearching(true)}>
+            <Text style={s.link}>Search prayers</Text><Glyph name="ChevronRight" size={16}/></Pressable>)}
+      </>}
+      {tab!=='mine'&&!sharedVisible&&<Note>{offline?'Reconnect to view shared prayers.':'Shared prayers are not yet available.'}</Note>}
+      {tab==='mine'&&!items.length&&<View style={s.emptyPrayer}><Glyph name="BookHeart" color={blue} size={34}/><Text style={s.subheading}>{query.trim()?'No matching prayers':filter==='answered'?'No answered prayers yet':filter==='open'?'No open prayers yet':'No private prayers yet'}</Text>
+        <Note>{query.trim()?'Try a different search.':filter==='answered'?'Answered prayers appear here.':'You can write a prayer or request support.'}</Note></View>}
+      {tab!=='mine'&&sharedVisible&&!items.length&&<Note>{tab==='outgoing'?'No active shared requests.':'No shared requests right now.'}</Note>}
+      {!!visibleItems.length&&<View style={s.groupedRows}>{visibleItems.map((p,i)=>tab==='mine'?<Pressable key={p.id}
+        accessibilityRole="button" accessibilityLabel={'Open prayer '+p.title} onPress={()=>open(p)} style={({pressed})=>[s.listRow,i>0&&s.groupedDivider,pressed&&{opacity:.7}]}>
+        <View style={s.grow}><Text style={s.rowTitle}>{p.title}</Text><Note>{p.answered?'Answered '+dayLabel(p.answered):'Updated '+dayLabel(p.updated)}</Note>
+          {!!p.body&&<Text numberOfLines={2} style={s.note}>{p.body}</Text>}</View>
+        <Glyph color={p.answered?'#277566':soft} name={p.answered?'CircleCheck':'ChevronRight'} size={20}/>
+      </Pressable>:<View key={p.id} style={[s.sharedRow,i>0&&s.groupedDivider]}>
+        <Text style={s.rowTitle}>{p.name}</Text><Text selectable style={s.body}>{p.text}</Text><Note>Visible until {new Date(p.expiresAt).toLocaleString()}</Note>
+        {choice(p.mine?'Revoke sharing with '+p.name:'Dismiss shared prayer','X',()=>run(()=>revoke(p.id)),busy||offline)}
+      </View>)}</View>}
+      {lastPage>0&&<View style={s.row}><Pressable accessibilityRole="button" accessibilityLabel="Previous prayer page" accessibilityState={{disabled:shownPage===0}} disabled={shownPage===0} onPress={()=>{setPage(shownPage-1);scrollTo(0);}} style={s.iconButton}><Glyph name="ChevronLeft" color={shownPage===0?soft:blue}/></Pressable>
+        <Note>Page {shownPage+1} of {lastPage+1}</Note><Pressable accessibilityRole="button" accessibilityLabel="Next prayer page" disabled={shownPage===lastPage} accessibilityState={{disabled:shownPage===lastPage}} onPress={()=>{setPage(shownPage+1);scrollTo(0);}} style={s.iconButton}>
+          <Glyph name="ChevronRight" color={shownPage===lastPage?soft:blue}/></Pressable></View>}
+      {tab==='mine'&&onPrayerSupport&&choice('Request prayer support','MessageCircleHeart',()=>{rememberList();onPrayerSupport();},busy)}
+      {tab!=='mine'&&<>{choice('Manage prayer partners','UserRound',()=>{rememberList();onPartners();},busy)}{!offline&&<Action light label="Refresh shared requests" disabled={busy} onPress={loadShares}/>}</>}
+      {error}
+    </View>;
+  }
   return <View style={s.stack}>
     <Heading>Prayer journey</Heading>
     <Note>Your requests, updates and testimonies are private by default. Optional account backup is separate from sharing. You choose what, if anything, a confirmed prayer partner can see.</Note>
@@ -536,7 +757,7 @@ function RhythmEditor({practice,plan,model}){
 }
 export function SpiritualRhythms({model}){
   if(!model.data)return <Loading model={model}/>;
-  if(unifiedFlag)return <View style={s.stack}><Heading>Your spiritual rhythm</Heading><UnifiedReminderRows userId={model.userId} model={model} practiceOnly/></View>;
+  if(unifiedFlag)return <View style={s.stack}>{!revised&&<Heading>Your spiritual rhythm</Heading>}<UnifiedReminderRows userId={model.userId} model={model} practiceOnly/></View>;
   return <View style={s.stack}><Heading>A rhythm that fits your life</Heading>
     <Note>Make space for Scripture, prayer or reflection. Choose only what serves you. No obligation to complete a streak.</Note>
     {!unifiedFlag&&<SpiritualSyncSettings model={model}/>}
@@ -546,8 +767,53 @@ export function SpiritualRhythms({model}){
     {!!model.problem&&<Text accessibilityRole="alert" style={s.problem}>{model.problem}</Text>}
   </View>;
 }
-export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loadSavedPassages=legacySavedPassageMetadata}){
-  const [period,setPeriod]=useState(7),[savedPassages,setSavedPassages]=useState(null),[savedError,setSavedError]=useState(false);
+export function JourneyPrivacySettings({model}){
+  const owner=useRef(model.userId),active=useRef(true),current=useRef(model.userId);current.current=model.userId;
+  useEffect(()=>{active.current=true;owner.current=model.userId;return ()=>{active.current=false;};},[model.userId]);
+  const guard=()=>{const id=owner.current;return ()=>active.current&&!!id&&current.current===id&&AppState.currentState==='active';};
+  if(!model.data)return <Loading model={model}/>;
+  return <View style={s.stack}>
+    <Text accessibilityRole="header" style={s.subheading}>Journey highlights</Text>
+    <Note>See summaries of the moments you save. No scores or predictions.</Note>
+    <Toggle label="Show private Journey insights" value={model.data.insights} change={value=>model.change(prev=>({...prev,insights:value}))}/>
+    <View style={s.groupedRows}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Export private activity" style={s.detailRow} onPress={()=>exportJourneyActivity(model,guard())}>
+        <Glyph name="Share2" size={18}/><Text style={[s.body,s.grow]}>Export private activity</Text><Glyph name="ChevronRight" size={17} color={soft}/>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Clear practice history" style={[s.detailRow,s.groupedDivider]} onPress={()=>clearPracticeHistory(model,guard())}>
+        <Glyph name="X" size={18} color="#A22E44"/><Text style={[s.body,s.grow,{color:'#A22E44'}]}>Clear practice history</Text><Glyph name="ChevronRight" size={17} color={soft}/>
+      </Pressable>
+    </View>
+    {!!model.problem&&<Text accessibilityRole="alert" style={s.problem}>{model.problem}</Text>}
+  </View>;
+}
+function exportJourneyActivity(model,current=()=>true){
+  Alert.alert('Export private activity?', 'The exported file text includes your prayers and testimonies. Only continue if you trust the destination.',[
+    {text:'Keep private',style:'cancel'},{text:'Continue',onPress:()=>{if(current())void Share.share({message:JSON.stringify({prayers:model.data.prayers,plans:model.data.plans,activity:model.data.activity},null,2)});}}
+  ]);
+}
+function clearPracticeHistory(model,current=()=>true){
+  Alert.alert('Clear practice history?','Your prayer requests, saved check-ins and plans remain.',[{text:'Keep',style:'cancel'},
+    {text:'Clear',style:'destructive',onPress:()=>{if(current())void model.change(prev=>({...prev,activity:[]}));}}]);
+}
+export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loadSavedPassages=legacySavedPassageMetadata,cohesive=false,backRef,navigationRef,onPrivacy,partialHistory=false,historyCursor,loadHistory,offline=false}){
+  const resumed=cohesive&&navigationRef?.current?.owner===model.userId?navigationRef.current:null;
+  const [period,setPeriod]=useState(resumed?.period===30?30:7),[savedPassages,setSavedPassages]=useState(null),[savedError,setSavedError]=useState(false);
+  const [view,setView]=useState(resumed?.view||'summary'),[loadingHistory,setLoadingHistory]=useState(false),[historyFailure,setHistoryFailure]=useState(false);
+  const viewing=useRef(true);
+  useEffect(()=>{viewing.current=true;return ()=>{viewing.current=false;};},[model.userId]);
+  if(cohesive&&navigationRef)navigationRef.current={owner:model.userId,period,view};
+  useEffect(()=>{
+    if(!cohesive||!backRef)return;
+    const localBack=()=>{
+      if(loadingHistory)return true;
+      if(view==='summary')return false;
+      setView('summary');return true;
+    };
+    backRef.current=localBack;
+    return ()=>{if(backRef.current===localBack)backRef.current=null;};
+  });
+
   useEffect(()=>{
     let active=true;
     setSavedPassages(null);setSavedError(false);
@@ -560,6 +826,72 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
 
   if(!model.data)return <Loading model={model}/>;
   const summary=journeyInsights(entries,model.data,today,period);
+  if(cohesive){
+    const preferences=()=>onPrivacy?onPrivacy():setView('settings');
+    const from=shiftDay(today,-(period-1));
+    const inPeriod=entries.filter(e=>validDay(e.day)&&e.day>=from&&e.day<=today).slice().sort((a,b)=>b.day.localeCompare(a.day));
+    // An unloaded cursor older than this range does not make this range partial.
+    // A cached/offline view or other unknown coverage is always labelled partial.
+    const partial=!!(offline||typeof historyCursor==='string'&&historyCursor>from||partialHistory&&(!historyCursor||typeof historyCursor!=='string'));
+    const duration=<View style={s.wrap}>{[7,30].map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:period===n}}
+      accessibilityLabel={'Past '+n+' days'} disabled={loadingHistory} style={[s.chip,period===n&&s.selected]} onPress={()=>{setPeriod(n);setHistoryFailure(false);}}>
+      <Text style={s.body}>{n} days</Text></Pressable>)}</View>;
+    const cover=<><Text style={s.note}>{dayLabel(from)} – {dayLabel(today)}</Text>
+      {partial&&<Note>Recent history only · Older days may not be loaded.</Note>}
+      {partial&&loadHistory&&!offline&&<Action light label={loadingHistory?'Loading earlier days…':'Load remaining days'} disabled={loadingHistory}
+        onPress={async()=>{if(loadingHistory)return;setLoadingHistory(true);setHistoryFailure(false);try{if(!await loadHistory(from)&&viewing.current)setHistoryFailure(true);}
+          catch{if(viewing.current)setHistoryFailure(true);}finally{if(viewing.current)setLoadingHistory(false);}}}/>}
+      {historyFailure&&<Text accessibilityRole="alert" style={s.problem}>Couldn’t load earlier days. Try again when connected.</Text>}</>;
+    if(view==='settings')return <JourneyPrivacySettings model={model}/>;
+    if(!summary)return <View style={s.stack}><View style={s.emptyPrayer}><Glyph name="NotebookPen" size={38} color={blue}/><Heading>Your saved moments</Heading>
+      <Note>Choose whether to see your private Journey highlights.</Note>
+      <Action label="Review Journey privacy settings" onPress={preferences}/>
+    </View></View>;
+    if(view==='days')return <View style={s.stack}>
+      <Heading>Saved days</Heading>{duration}{cover}
+      {inPeriod.length?<View style={s.groupedRows}>{inPeriod.map((entry,i)=><Pressable key={entry.day+'|'+i} accessibilityRole="button" accessibilityLabel={'Revisit saved day '+dayLabel(entry.day)}
+        onPress={()=>openEntry(entry)} style={[s.listRow,i>0&&s.groupedDivider]}>
+        <MoodMark id={entry.moodId} size={32}/><View style={s.grow}><Text style={s.rowTitle}>{dayLabel(entry.day)}</Text>
+          <Note>{moodName(entry.moodId)} · {entry.ref}{entry.reflection?' · Reflection':''}</Note></View><Glyph name="ChevronRight" color={soft}/>
+      </Pressable>)}</View>:<Note>{partial?'No loaded check-ins in this period.':'No saved check-ins in this period.'}</Note>}
+    </View>;
+    return <View style={s.stack}>
+      <View style={s.row}><Text accessibilityRole="header" style={[s.heading,s.grow]}>Your saved moments</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Journey preferences" onPress={preferences} style={s.iconButton}><Glyph name="Settings" size={21}/></Pressable></View>
+      {duration}{cover}
+      <View style={s.highlightHero}>{!!summary.feelings.length&&<MoodPair size={62} ids={summary.feelings.slice(0,3).map(item=>item.moodId)}/>}
+        {!summary.feelings.length&&<Glyph name="BookHeart" size={38} color={blue}/>}
+        <Text style={s.highlightCount}>{summary.checkins}</Text><Text style={[s.body,s.center]}>{partial?'Loaded check-in days':summary.checkins===1?'Day you checked in':'Days you checked in'}</Text>
+        <View style={s.metricRow}>
+          <View style={s.metric}><Glyph name="NotebookPen" size={20}/><Text style={s.metricNumber}>{summary.reflections}</Text><Note>Reflections</Note></View>
+          <View style={s.metric}><Glyph name="CircleCheck" color="#277566" size={20}/><Text style={s.metricNumber}>{summary.answered}</Text><Note>Answered prayers</Note></View>
+        </View>
+      </View>
+      {!!summary.feelings.length&&<View style={s.stack}><Text accessibilityRole="header" style={s.subheading}>Feelings you saved</Text>
+        <View style={s.moodGrid}>{summary.feelings.map(item=><Pressable key={item.moodId} accessibilityRole="button" accessibilityLabel={'Revisit saved '+moodName(item.moodId)+' moments'}
+          onPress={()=>{const entry=inPeriod.find(e=>(e.context?.moodIds?.length?e.context.moodIds:[e.moodId]).includes(item.moodId));if(entry)openEntry(entry);}} style={s.moodTile}>
+          <MoodMark id={item.moodId} size={30}/><View style={s.grow}><Text style={s.rowTitle}>{moodName(item.moodId)}</Text><Note>{item.count} {item.count===1?'day':'days'}</Note></View>
+        </Pressable>)}</View>
+      </View>}
+      {summary.practices.some(item=>item.count>0)&&<View style={s.stack}><Text accessibilityRole="header" style={s.subheading}>Your practices</Text>
+        <View style={s.groupedRows}>{summary.practices.filter(item=>item.count>0).map((item,i)=><View key={item.kind} style={[s.detailRow,i>0&&s.groupedDivider]}>
+          <Text style={[s.body,s.grow]}>{item.kind}</Text><Note>{item.count} {item.count===1?'day':'days'}</Note></View>)}</View>
+      </View>}
+      {!!inPeriod.length&&<Action label="See saved days" light onPress={()=>setView('days')}/>}
+      {!!summary.passages.length&&<View style={s.stack}><Text accessibilityRole="header" style={s.subheading}>Scripture you returned to</Text>
+        <View style={s.groupedRows}>{summary.passages.map((passage,i)=><Pressable key={passage.ref+'|'+passage.edition} accessibilityRole="button" accessibilityLabel={'Revisit '+passage.ref}
+          onPress={()=>{const entry=inPeriod.find(e=>e.ref===passage.ref&&(e.context?.scriptureEdition||e.version||e.context?.version||'')===passage.edition);if(entry)openEntry(entry);}}
+          style={[s.detailRow,i>0&&s.groupedDivider]}><Glyph name="BookOpen" size={19}/><View style={s.grow}><Text style={s.rowTitle}>{passage.ref}</Text>
+            <Note>{passage.edition?passage.edition+' · ':''}{passage.count} saved {passage.count===1?'moment':'moments'}</Note></View><Glyph name="ChevronRight" size={18}/></Pressable>)}</View></View>}
+      <View style={s.stack}><Text accessibilityRole="header" style={s.subheading}>Bible bookmarks</Text>
+        <Note>All-time · Not included in this period</Note>
+        {savedPassages?.userId===model.userId?<View style={s.groupedRows}>{savedPassages.items.slice(0,3).map((item,i)=><View style={[s.detailRow,i>0&&s.groupedDivider]} key={item.ref+'|'+item.edition}><Glyph name="Bookmark" color={blue} size={18}/><Text style={[s.body,s.grow]}>{item.ref} · {item.edition}</Text></View>)}
+          {!savedPassages.items.length&&<View style={s.detailRow}><Note>No saved Bible verses yet.</Note></View>}</View>:<Note>{savedError?'Saved passages could not be opened.':'Opening saved passages…'}</Note>}
+        {!!onSavedVerses&&<Action label="Open saved Bible verses" light onPress={onSavedVerses}/>}
+      </View>
+      {!!model.problem&&<Text accessibilityRole="alert" style={s.problem}>{model.problem}</Text>}
+    </View>;
+  }
   function exportLocal(){
     Alert.alert('Export private activity?', 'The exported file text includes your prayers and testimonies. Only continue if you trust the destination.',[
       {text:'Keep private',style:'cancel'},{text:'Continue',onPress:()=>Share.share({message:JSON.stringify({prayers:model.data.prayers,plans:model.data.plans,activity:model.data.activity},null,2)})}
@@ -604,7 +936,26 @@ export function JourneyInsights({model,entries,today,openEntry,onSavedVerses,loa
 }
 const ink='#11162B',blue='#4148E8',soft='#60677D',pale='#F1F3F9';
 const s=StyleSheet.create({
+  journeyMore:{marginTop:8,marginBottom:6,gap:8},subheading:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:ink,fontWeight:'600'},
+  groupedRows:{borderRadius:16,borderWidth:1,borderColor:'#E2E6F1',backgroundColor:'#FFF',overflow:'hidden'},
+  groupedRow:{minHeight:56,flexDirection:'row',alignItems:'center',paddingHorizontal:12,paddingVertical:10,gap:12},
+  groupedDivider:{borderTopWidth:1,borderColor:'#E8EBF1'},detailRow:{minHeight:50,flexDirection:'row',alignItems:'center',paddingHorizontal:12,paddingVertical:11,gap:10},
+  listRow:{minHeight:76,flexDirection:'row',alignItems:'center',paddingHorizontal:13,paddingVertical:13,gap:11},
+  sharedRow:{paddingHorizontal:13,paddingVertical:12,gap:7},rowTitle:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:ink,fontWeight:'600'},
+  iconButton:{width:44,minHeight:44,borderRadius:22,backgroundColor:pale,alignItems:'center',justifyContent:'center'},accentIconButton:{backgroundColor:blue},
+  emptyPrayer:{borderRadius:20,backgroundColor:pale,padding:20,alignItems:'flex-start',gap:10},
+  compactLabel:{flexDirection:'row',alignItems:'center',gap:7},searchAction:{minHeight:44,alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:5},
+  prayerBody:{fontFamily:sansFamily,fontSize:20,lineHeight:31,color:ink,paddingVertical:12},
+  noteCard:{padding:14,borderRadius:16,backgroundColor:'#F4F6FA',gap:6},updateRow:{borderLeftWidth:2,borderColor:'#D5DAF5',paddingLeft:15,paddingVertical:7,gap:4},
+  highlightHero:{borderRadius:25,backgroundColor:'#EEF0FF',paddingVertical:23,paddingHorizontal:17,alignItems:'center',gap:8},
+  highlightCount:{fontFamily:sansFamily,fontSize:38,lineHeight:45,color:blue,fontVariant:['tabular-nums'],fontWeight:'600'},
+  metricRow:{alignSelf:'stretch',flexDirection:'row',flexWrap:'wrap',gap:9,paddingTop:15},metric:{flexGrow:1,flexBasis:'42%',minWidth:108,backgroundColor:'#FFF',borderRadius:16,padding:13,gap:5},
+  metricNumber:{fontFamily:sansFamily,fontSize:24,lineHeight:30,color:ink,fontVariant:['tabular-nums']},
+  moodGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},moodTile:{flexGrow:1,flexBasis:'46%',minWidth:128,minHeight:62,flexDirection:'row',alignItems:'center',gap:8,borderRadius:14,borderWidth:1,borderColor:'#E2E6F1',padding:10},
+  center:{textAlign:'center'},
  journeyRelated:{gap:12,marginTop:12,marginBottom:4},journeyRelatedRow:{flexDirection:'row',gap:10,alignItems:'stretch'},journeyRelatedCard:{flex:1,minHeight:64,flexDirection:'row',alignItems:'center',gap:9,paddingVertical:12,paddingHorizontal:10,borderRadius:16,backgroundColor:'#F4F6FA'},journeyRelatedIcon:{width:36,height:36,alignItems:'center',justifyContent:'center',borderRadius:12},
+  elevationCompact:{minHeight:84,padding:14,borderRadius:18},elevationTitle:{fontFamily:sansFamily,fontSize:17,lineHeight:24,color:ink,fontWeight:'600'},
+  quietIntro:{alignItems:'center',gap:12,paddingVertical:25,backgroundColor:'#F3F4FF',borderRadius:22},quietIcon:{width:70,height:70,borderRadius:35,backgroundColor:'#E1E6FA',alignItems:'center',justifyContent:'center'},quietPrompt:{fontFamily:'Newsreader',fontSize:25,lineHeight:33,color:ink,textAlign:'center',paddingHorizontal:12},durationChoices:{gap:10},durationChip:{flexGrow:1,alignItems:'center'},quietSession:{backgroundColor:'#F3F4FF',paddingVertical:23},quietSteps:{flexDirection:'row',gap:6,marginBottom:7},quietStep:{flex:1,height:4,borderRadius:2,backgroundColor:'#D8DDF2'},quietStepActive:{backgroundColor:blue},
   elevationCard:{flexDirection:'row',alignItems:'center',gap:12,borderRadius:22,padding:16,minHeight:110},elevationIcon:{width:50,height:50,borderRadius:18,backgroundColor:'#E8EBFF',alignItems:'center',justifyContent:'center'},elevationAction:{fontFamily:sansFamily,color:blue,fontSize:14,lineHeight:21,marginTop:7},
   link:{fontFamily:sansFamily,fontSize:15,color:blue,paddingVertical:10},stack:{gap:14},panel:{gap:13,padding:16,borderRadius:20,backgroundColor:pale},
   row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:48},grow:{flex:1},

@@ -34,6 +34,7 @@ export const styles=StyleSheet.create({
 });
 
 export const liveRoomV3=process.env.EXPO_PUBLIC_PROMISES_LIVE_ROOM_V3==='true';
+export const refinementV4=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 export function RoomSheet({shown,title,close,children}){
   if(!shown)return null;
   return <Modal visible transparent animationType="slide" onRequestClose={close}>
@@ -70,7 +71,7 @@ export const roomLayout=StyleSheet.create({
   sheet:{maxHeight:'88%',borderTopLeftRadius:28,borderTopRightRadius:28,backgroundColor:'white',paddingHorizontal:20,paddingTop:18,flexShrink:1},
   sheetHeader:{flexDirection:'row',gap:10,alignItems:'center',marginBottom:14},
   icon:{height:46,width:46,borderRadius:23,backgroundColor:mist,alignItems:'center',justifyContent:'center',flexShrink:0},
-  tile:{minHeight:66,flexDirection:'row',gap:12,alignItems:'center',borderRadius:18,padding:10,backgroundColor:'#F7F8FC'},
+  tile:{minHeight:refinementV4?58:66,flexDirection:'row',gap:12,alignItems:'center',borderRadius:18,padding:10,backgroundColor:'#F7F8FC'},
   tileActive:{backgroundColor:'#E8F1FF'},
   stage:{backgroundColor:'#F3F5FB',borderRadius:24,padding:18,gap:14},
   people:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:12},

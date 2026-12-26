@@ -3,8 +3,9 @@ import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInpu
 import { randomUUID } from 'expo-crypto';
 import {nativeRelayTarget,relayMount} from '../modules/live/index.mjs';
 import { moods } from '../modules/recommendations/index.mjs';
-import { Action, grey, styles, RoomTile, RoomPerson, RoomSheet, roomLayout } from './LiveControls';
+import { Action, grey, styles, refinementV4, RoomTile, RoomPerson, RoomSheet, roomLayout } from './LiveControls';
 import {StudioV2} from './StudioV2';
+import {useDeviceVisible} from './DeviceGate';
 import { PhoneBroadcast } from './PhoneBroadcast';
 import {GatheringPassagePicker,gatheringsV2} from './GatheringPassagePicker';
 import { RoomMusic,stopRoomMusic } from './RoomMusic';
@@ -98,6 +99,7 @@ function confirm(title,details,label,action){
 const roster = items => Array.isArray(items)?items.filter(id=>typeof id==='string'&&uuid.test(id)):[];
 
 export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwnerAccess,close,presentation,compact=false,inviteOptions}) {
+  const visible=useDeviceVisible();
   const [role,setRole]=useState(null),[message,notify]=useState(''),[busy,pending]=useState(false);
   const [input,setInput]=useState(''),[recipient,selectRecipient]=useState(null);
   const [mayCue,setMayCue]=useState(false),[mayEnd,setMayEnd]=useState(false);
@@ -106,7 +108,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   const taskRef=useRef(null), commandRef=useRef(null), confirmedRole=useRef(false);
   const [phone,setPhone]=useState('idle'),[phoneStop,setPhoneStop]=useState(0);
   const phoneMode=useRef('idle');
-  const [music,setMusic]=useState('idle'),[monitor,setMonitor]=useState(false),[mic,setMic]=useState(null),[more,setMore]=useState(false),[cueShown,setCueShown]=useState(false);
+  const [music,setMusic]=useState('idle'),[monitor,setMonitor]=useState(false),[mic,setMic]=useState(null),[more,setMore]=useState(false),[peopleShown,setPeopleShown]=useState(false),[inviteShown,setInviteShown]=useState(false),[cueShown,setCueShown]=useState(false),[audioShown,setAudioShown]=useState(false);
   const code=room.code;
   const {api}=account;
   const relayTarget=nativeRelayTarget(account.base,process.env.EXPO_PUBLIC_BUILD_CHANNEL);
@@ -132,7 +134,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   function loseAccess(quiet=false){
     confirmedRole.current=false;setRole(null);setCohost(null);setEncoder(null);
     setInput('');setPassVisible(false);setShowSecrets(false);selectRecipient(null);
-    setMayCue(false);setMayEnd(false);setLicensed(false);
+    setMayCue(false);setMayEnd(false);setLicensed(false);setMore(false);setPeopleShown(false);setInviteShown(false);setCueShown(false);setAudioShown(false);
     if(host){
       if(keys.current.access?.code===code)keys.current.access=null;
       onOwnerAccess(false);
@@ -200,7 +202,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
         cancelActive();pending(false);
         setRole(null);selectRecipient(null);setMayCue(false);setMayEnd(false);setLicensed(false);
         if(host)confirmedRole.current=false;
-        setCohost(null);setEncoder(null);setInput('');setPassVisible(false);setShowSecrets(false);
+        setCohost(null);setEncoder(null);setInput('');setPassVisible(false);setShowSecrets(false);setMore(false);setPeopleShown(false);setInviteShown(false);setCueShown(false);setAudioShown(false);
       }else if(host||confirmedRole.current)void act('roleInfo',{},true);
     });
     if(!host&&!role?.accepted)return ()=>sub.remove();
@@ -233,6 +235,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   const canShareMusic=phoneAvailable&&account.adFree===true&&!!account.userId;
   const knownPass=keys.current.access?.code===code&&Date.parse(room.passUntil)>Date.now();
   function closeMore(){setPassVisible(false);setShowSecrets(false);setMore(false);}
+  function closeInvite(){setPassVisible(false);setInviteShown(false);}
   const status=roomMicStatus({scheduled:room.scheduled,phone,studio:hasStudio,mic});
   const roomHeader=<>
     <Text accessibilityRole="header" style={styles.title}>{host?'Manage gathering':'Co-host access'}</Text>
@@ -246,7 +249,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
     <Action label={host?'Refresh guest list':'Refresh co-host controls'} onPress={()=>act('roleInfo')} disabled={busy} subtle/>
     {!!message&&<Text style={styles.note} accessibilityLiveRegion="polite">{message}</Text>}
   </>;
-  const details=<>
+  const privateAccess=<>
     {ownControls&&room.restricted&&<>
       <Text style={styles.bold}>Private gathering</Text>
       {knownPass&&<Action label={passVisible?'Hide pass':'Show private pass'} onPress={()=>setPassVisible(!passVisible)} subtle/>}
@@ -254,10 +257,16 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       <Text style={styles.note}>Send the pass separately. It expires at {new Date(room.passUntil).toLocaleString()}.</Text>
       <Action disabled={busy} label="Replace access pass" subtle onPress={()=>confirm('Replace the pass?','This cancels current requests. Admitted guests can stay.','Replace',()=>act('rotatePass',{pass:newPass()}))}/>
     </>}
+  </>;
+  const diagnostics=<>
     {canManage&&role&&<>
       <Text accessibilityLiveRegion="polite" style={styles.note}>{role.quality?.present??guests.length} present{gatheringsV2&&Number.isFinite(room.guestLimit)?' of '+room.guestLimit:''} · {role.waiting||0} waiting</Text>
       {role.quality&&<Text style={styles.note}>Audio · {role.quality.started||0} playback starts · {role.quality.stalls||0} pauses reported</Text>}
       {gatheringsV2&&role.quality&&<Text style={styles.note}>{[[role.quality.withinFive,' started within five seconds'],[role.quality.waitingAudio,' waiting for audio'],[Number.isFinite(role.quality.stalled)?Math.round(role.quality.stalled/100)/10:NaN,'s stalled'],[role.quality.loss,' lost packets'],[role.quality.reconnects,' reconnections'],[Number.isFinite(role.quality.heard)?Math.round(role.quality.heard/1000):NaN,'s playback reported']].filter(([value])=>Number.isFinite(value)).map(([value,label])=>value+label).join(' · ')||'Detailed audio metrics not yet reported'}. Packet loss and reconnects are reported only by clients that measure them.</Text>}
+    </>}
+  </>;
+  const peopleControls=<>
+    {canManage&&role&&<>
       {host&&<Action disabled={busy} label={role.locked?'Reopen to guests':'Lock new admissions'} onPress={()=>act(role.locked?'unlock':'lock')} subtle/>}
       {host&&requests.length>0&&<Text style={styles.note}>Check each guest’s number before letting them in.</Text>}
       {host&&requests.map(visitor=><View key={visitor} style={styles.section}>
@@ -275,6 +284,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
     </>}
     {gatheringsV2&&!host&&canManage&&presentation}
   </>;
+  const details=<>{privateAccess}{diagnostics}{peopleControls}</>;
   const cohostDetails=<>
     {ownControls&&<>
       <Text accessibilityRole="header" style={styles.bold}>Invite a co-host</Text>
@@ -340,7 +350,7 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
   </>;
   const mayCueNow=ownControls||role?.mayCue&&canManage;
   if(!compact)return <View style={styles.section}>{roomHeader}{details}{mayCueNow&&<Cue room={room} submit={act} busy={busy} account={account}/>} {cohostDetails}{audio}{encoderControls}</View>;
-  return <View style={styles.section}>
+  if(!refinementV4)return <View style={styles.section}>
     {!host&&!canManage?roomHeader:<>
       {!host&&<Action subtle label="Close co-host controls" disabled={busy} onPress={close}/>}
       <View style={roomLayout.stage}>
@@ -359,12 +369,52 @@ export function ConsoleDesk({account,room,host,seat,keys,setSession,onBusy,onOwn
       {!role&&<Action label="Refresh access" subtle disabled={busy} onPress={()=>act('roleInfo')}/>}
       {!host&&role?.mayEnd&&<Action label="End session for everyone" subtle disabled={busy} onPress={()=>confirm('End session?','Everyone will leave this session.','End session',()=>act('delegateEnd'))}/>}
     </>}
-    <RoomSheet shown={more&&canManage} title="More controls" close={closeMore}>
+    <RoomSheet shown={visible&&more&&canManage} title="More controls" close={closeMore}>
       <Action label="Refresh guest list" subtle disabled={busy} onPress={()=>act('roleInfo')}/>
       {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
       {inviteOptions}{details}{cohostDetails}{encoderControls}
     </RoomSheet>
-    <RoomSheet shown={cueShown&&mayCueNow} title="Scripture" close={()=>setCueShown(false)}>
+    <RoomSheet shown={visible&&cueShown&&mayCueNow} title="Scripture" close={()=>setCueShown(false)}>
+      <Cue compact room={room} submit={act} busy={busy} account={account}/>
+      {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
+    </RoomSheet>
+  </View>;
+  return <View style={styles.section}>
+    {!host&&!canManage?roomHeader:<>
+      {!host&&<Action subtle label="Close co-host controls" disabled={busy} onPress={close}/>}
+      <View style={roomLayout.stage}>
+        <Text style={roomLayout.label}>{host?roomAudioLabel(room,{phone,music}):'Co-host active'}</Text>
+        <View style={roomLayout.people}>
+          <RoomPerson name={host?'You · Host':'You · Co-host'} status={host?status.label:'Mic off'} mic active={host&&status.active}/>
+          {guests.slice(0,5).map(id=><RoomPerson key={id} name={'Guest '+id.slice(0,6)} status="Listener"/>)}
+        </View>
+        {role&&<Text style={styles.note} accessibilityLiveRegion="polite">{role.quality?.present??guests.length} present{Number.isFinite(room.guestLimit)?' of '+room.guestLimit:''}{role.waiting?' · '+role.waiting+' waiting':''}</Text>}
+        {!role&&<Text style={styles.note}>Checking host access…</Text>}
+      </View>
+      {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
+      {!!mayCueNow&&<RoomTile title="Share Scripture" detail={room.passage?.ref||moods.find(m=>m.id===room.moodId)?.ref||'Share a passage'} icon="BookOpen" disabled={busy} onPress={()=>setCueShown(true)}/>}
+      {canManage&&<RoomTile title="People" detail={role?.waiting?role.waiting+' waiting for entry':'Guests and co-host'} icon="UserRound" disabled={busy} onPress={()=>setPeopleShown(true)}/>}
+      {ownControls&&<RoomTile title="Invite" detail={room.restricted?'Invite and private pass':'Link and QR code'} icon="Share2" disabled={busy} onPress={()=>setInviteShown(true)}/>}
+      {ownControls&&<RoomTile title={audioShown?'Hide audio':'Audio'} detail={roomAudioLabel(room,{phone,music})+' · '+status.label} icon="AudioLines" disabled={busy} onPress={()=>setAudioShown(value=>!value)}/>}
+      {/* Keep the audio components mounted. Collapsing the visual panel must not release a publisher, a microphone or a private audio deck. */}
+      {host&&<View style={!audioShown&&{display:'none'}} pointerEvents={audioShown?'auto':'none'} accessibilityElementsHidden={!audioShown} importantForAccessibility={audioShown?'auto':'no-hide-descendants'}>{audio}</View>}
+      {canManage&&<RoomTile title="More controls" detail={host?'Audio diagnostics and encoder':'Audio diagnostics'} icon="Ellipsis" disabled={busy} onPress={()=>setMore(true)}/>}
+      {!role&&<Action label="Refresh access" subtle disabled={busy} onPress={()=>act('roleInfo')}/>}
+    </>}
+    <RoomSheet shown={visible&&more&&canManage} title="More controls" close={closeMore}>
+      <Action label="Refresh guest list" subtle disabled={busy} onPress={()=>act('roleInfo')}/>
+      {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
+      {diagnostics}{encoderControls}
+    </RoomSheet>
+    <RoomSheet shown={visible&&peopleShown&&canManage} title="People" close={()=>setPeopleShown(false)}>
+      <Action label="Refresh guest list" subtle disabled={busy} onPress={()=>act('roleInfo')}/>
+      {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
+      {peopleControls}{cohostDetails}
+    </RoomSheet>
+    <RoomSheet shown={visible&&inviteShown&&ownControls} title="Invite" close={closeInvite}>
+      {inviteOptions}{privateAccess}
+    </RoomSheet>
+    <RoomSheet shown={visible&&cueShown&&mayCueNow} title="Scripture" close={()=>setCueShown(false)}>
       <Cue compact room={room} submit={act} busy={busy} account={account}/>
       {!!message&&<Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
     </RoomSheet>

@@ -6,7 +6,7 @@ const {loadScreen}=require('./harness.cjs');
 const {policyKey,createProtection}=require('../../mobile/deviceGate.mjs');
 
 const stored=minutes=>JSON.stringify({v:1,minutes});
-async function setup(t,{os='android',version=34,store=new Map(),initial='alice',read,write,level=3,brokenShield=false,firstTime=false}={}){
+async function setup(t,{os='android',version=34,store=new Map(),initial='alice',read,write,level=3,brokenShield=false,firstTime=false,refined=false}={}){
   const subscriptions=new Set(),back=new Set(),events=[],requests=[],results=[],alerts=[];
   const appState={currentState:'active',addEventListener:(name,fn)=>{
     assert.equal(name,'change');subscriptions.add(fn);return {remove:()=>subscriptions.delete(fn)};
@@ -36,7 +36,7 @@ async function setup(t,{os='android',version=34,store=new Map(),initial='alice',
       authenticateAsync:async options=>{requests.push(options);return results.shift()??{success:true};},
       cancelAuthenticate:async()=>events.push('cancel')
     }
-  });
+  },undefined,refined?{EXPO_PUBLIC_PROMISES_REFINEMENT_V4:'true'}:{});
   let serial=0,tree;
   function Content({owner}){
     const visible=useDeviceVisible();
@@ -313,4 +313,20 @@ test('an interrupted device setup never enables the lock for a different user',a
   assert.deepEqual(ui.completed,['bob']);
   assert.equal(ui.store.get(policyKey('bob')),stored(1));
   assert.equal(ui.store.has(policyKey('alice')),false);
+});
+
+
+test('refined app-lock presentation preserves prompted unlock and private curtain across backgrounding',async t=>{
+  const ui=await setup(t,{refined:true});
+  assert.match(ui.screen(),/Protection is off/);
+  await ui.tap('Turn on app lock');assert.match(ui.screen(),/Protection is on/);
+  assert.equal(ui.store.get(policyKey('alice')),stored(1));
+  await ui.tap('At once');
+  await ui.change('background');ui.masked();
+  await ui.change('active');ui.masked();assert.match(ui.screen(),/Promises is locked/);
+  ui.results.push({success:false,error:'user_cancel'});
+  await ui.tap('Unlock Promises');ui.masked();
+  await ui.tap('Try again');assert.equal(ui.curtain(),undefined);
+  assert.match(ui.screen(),/alice draft 1/);
+  await ui.tap('Turn off app lock');assert.equal(ui.store.get(policyKey('alice')),stored(null));
 });

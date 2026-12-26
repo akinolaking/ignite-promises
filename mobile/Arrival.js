@@ -11,6 +11,7 @@ import MaterialIcons from './ScreenIcon';
 import {SvgXml} from 'react-native-svg';
 import {authIssue, canAuthenticate, registrationAge, startEntryAuth} from './arrivalRoute.mjs';
 import {googleMark} from './googleMark.mjs';
+import {SplashPattern} from './Splash';
 
 const blue='#4148E8', ink='#11162B', soft='#60677D', pale='#F1F3F9', rule='#DCE0EB', link='#343DD2';
 const action = ({pressed}) => pressed && {opacity:0.72};
@@ -36,6 +37,7 @@ function Header({title='Promises', back, disabled=false}) {
 }
 
 const backgrounds = [blue, '#FFFFFF', ink];
+const refined=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 
 function Introduction({step, change, signIn}) {
   const {width, fontScale} = useWindowDimensions();
@@ -78,9 +80,9 @@ function Introduction({step, change, signIn}) {
       </View>
     </View>
     <View style={[s.row,s.introBottom,fontScale>1.5&&s.wrap]}>
-      <Pressable accessibilityRole="button" onPress={prev} style={state=>[s.row,s.back,action(state)]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={step?'Back':'Sign in'} onPress={prev} style={state=>[s.row,s.back,action(state)]}>
         {step>0&&<Glyph name="ArrowLeft" size={22} color={foreground}/>}
-        <Text style={[s.text,{color:foreground}]}>{step?'Back':'Sign in'}</Text>
+        {(!step||!refined)&&<Text style={[s.text,{color:foreground}]}>{step?'Back':'Sign in'}</Text>}
       </Pressable>
       <Pressable accessibilityRole="button" onPress={next}
         style={state=>[s.row,s.advance,{backgroundColor:foreground},action(state)]}>
@@ -413,6 +415,7 @@ function EntryFrame({step=3,children}) {
   const backgroundColor=intro?backgrounds[step]:'#FFFFFF';
   return <SafeAreaView style={[s.flex,{backgroundColor}]}>
     <StatusBar style={step===0||step===2?'light':'dark'}/>
+    {intro&&refined&&<SplashPattern light={step===1}/>}
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
       <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
         <View style={[s.content,intro&&s.intro]}>{children}</View>
@@ -477,7 +480,7 @@ const s = StyleSheet.create({
   skip:{minHeight:44,minWidth:60,alignItems:'flex-end',justifyContent:'center'},
   introText:{flexGrow:1,minHeight:210,justifyContent:'center',paddingTop:24,paddingBottom:58},
   introBottom:{justifyContent:'space-between',flexWrap:'wrap',gap:10},
-  back:{minHeight:48,gap:9},
+  back:{minHeight:48,minWidth:48,gap:9,justifyContent:'center'},
   advance:{borderRadius:28,gap:16,minHeight:56,minWidth:142,justifyContent:'center',paddingHorizontal:17,
     elevation:3,shadowColor:ink,shadowOpacity:.12,shadowOffset:{width:0,height:4},shadowRadius:9},
   or:{minHeight:60,gap:18},

@@ -15,6 +15,7 @@ const errors = {
 };
 const size = bytes => (bytes/1_000_000).toFixed(1)+' MB';
 const pin = prayerPackRelease;
+const refined=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 const fileSystem = () => require('expo-file-system');
 
 function modelFiles(release) {
@@ -29,7 +30,8 @@ function storage() {
     const {installed:voice,partial:voicePart}=voiceFiles(fileSystem());
     const {partial,installed}=pin?modelFiles(pin):{};
     return {
-      voice:voice.exists||voicePart.exists,
+      voice:voice.exists||voicePart.exists, voiceInstalled:voice.exists,
+      voicePartial:voicePart.exists, voiceBytes:voice.exists?voice.size:voicePart.exists?voicePart.size:0,
       bytes:installed?.exists?installed.size:partial?.exists?partial.size:0,
       stored:!!installed?.exists,partial:!!partial?.exists
     };
@@ -131,6 +133,7 @@ export function ModelPack() {
     <View style={s.panel}>
       <Text style={s.label} accessibilityRole="header">English voice check-ins</Text>
       <Text style={s.body}>English voice files download over Wi-Fi (32 MB). Your recording stays on this phone.</Text>
+      {refined&&<Text style={s.status} accessibilityLiveRegion="polite">{status.unavailable?'Storage unavailable':status.voiceInstalled?'Saved on this phone':status.voicePartial?'Download incomplete':'Not downloaded'}{Number.isFinite(status.voiceBytes)&&status.voiceBytes>0?' · '+size(status.voiceBytes):''}</Text>}
       {status.voice&&!running&&<Action quiet press={()=>remove(true)}>Remove voice files</Action>}
     </View>
   </>;
@@ -140,6 +143,7 @@ const s=StyleSheet.create({
   panel:{padding:18,gap:14,borderRadius:20,backgroundColor:'#F3F6FC'},
   label:{fontFamily:sansFamily,fontSize:16,lineHeight:22,color:'#121A34'},
   body:{fontFamily:sansFamily,fontSize:16,lineHeight:24,color:'#374665',flexShrink:1},
+  status:{fontFamily:sansFamily,fontSize:14,lineHeight:21,color:'#60677D'},
   row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12},
   btn:{minHeight:48,borderRadius:26,backgroundColor:'#3343CA',alignItems:'center',justifyContent:'center',padding:12},
   white:{color:'white'},quiet:{backgroundColor:'white'}

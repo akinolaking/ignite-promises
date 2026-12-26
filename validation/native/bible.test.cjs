@@ -46,8 +46,13 @@ test('Bible tab browses by book and chapter even with Pro limits enabled',async 
   await app.tap('Previous chapter');app.has('Genesis 1');assert.equal(app.calls.length,1);
 });
 
-test('gated offline BSB reader selects an actual edition, saves and marks verses, shares attributed text and reopens privately',async t=>{
-  const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+// Exercise the complete same behavioral contracts with the refinement both
+// disabled and enabled; title/visual changes cannot weaken functional assertions.
+for(const refinement of [false,true]){
+const suffix=refinement?' (Build24 refinement)': '';
+const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true',EXPO_PUBLIC_PROMISES_REFINEMENT_V4:String(refinement)};
+test('gated offline BSB reader selects an actual edition, saves and marks verses, shares attributed text and reopens privately'+suffix,async t=>{
+
   const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
   await app.tap('Saved verses');app.has('Berean Standard Bible');app.has('Select a verse');
   await app.tap('Search');await app.input('John 3:16');await app.tap('Find verses');await app.tap('John 3:16 · BSB');
@@ -62,8 +67,8 @@ test('gated offline BSB reader selects an actual edition, saves and marks verses
   await app.back();await app.changeIdentity('different');await app.tap('Saved verses');assert.doesNotMatch(app.screen(),/Private test reflection/);
 });
 
-test('gated default edition settings apply to new recommendation and full chapter without relabelling the authored devotional',async t=>{
-  const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+test('gated default edition settings apply to new recommendation and full chapter without relabelling the authored devotional'+suffix,async t=>{
+
   const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
   app.has('Psalm 56:3 · BSB');
   await app.tap('Saved verses');await app.tap('BSB · Offline');await app.tap('Free Bible Version');await app.back();await app.back();
@@ -73,8 +78,8 @@ test('gated default edition settings apply to new recommendation and full chapte
   app.has('Psalm 46:1 · FBV');await app.tap('Read chapter · FBV');app.has('Psalm 46');
 });
 
-test('NKJV remains unavailable until the gated approved online capability is returned; no protected body is persisted or shared',async t=>{
-  const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+test('NKJV remains unavailable until the gated approved online capability is returned; no protected body is persisted or shared'+suffix,async t=>{
+
   let approved=false;
   const onlineRespond=request=>{
     if(request.url==='/v1/media?edition=NKJV&access=1')return Response.json({edition:'NKJV',available:approved,onlineOnly:true});
@@ -97,8 +102,8 @@ test('NKJV remains unavailable until the gated approved online capability is ret
   assert.equal(app.shares.length,0);
 });
 
-test('account settings has My default Bible and Legal, and explicit offline preference survives the reader reopening',async t=>{
- const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+test('account settings has My default Bible and Legal, and explicit offline preference survives the reader reopening'+suffix,async t=>{
+
  const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
  await app.tap('You');await app.tap('Account settings');await app.tap('My default Bible');
  app.has('Available offline');app.has('Berean Standard Bible (BSB)');app.has('Literal Standard Version (LSV)');app.has('Free Bible Version (FBV)');app.has('World English Bible Updated (WEB)');
@@ -110,8 +115,8 @@ test('account settings has My default Bible and Legal, and explicit offline pref
  await app.tap('Back');app.has('Scripture');
 });
 
-test('all four installed Bibles can be switched and read after connection loss without provider or download requests',async t=>{
- const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+test('all four installed Bibles can be switched and read after connection loss without provider or download requests'+suffix,async t=>{
+
  const app=await mount(t,{signedIn:true,respond,environment,platform:'android'});
  await app.setOnline(false);
  const seen=app.calls.length;
@@ -130,8 +135,8 @@ test('all four installed Bibles can be switched and read after connection loss w
  assert.equal(app.calls.length,seen);
 });
 
-test('elevated Bible browse is local, filters Testament/books and keeps responsive chapters and recent references at narrow large text',async t=>{
- const environment={EXPO_PUBLIC_API_URL:'https://promises.invalid',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'true'};
+test('elevated Bible browse is local, filters Testament/books and keeps responsive chapters and recent references at narrow large text'+suffix,async t=>{
+
  const app=await mount(t,{signedIn:true,respond,environment,platform:'android',width:320,height:550,fontScale:1.6});
  await app.setOnline(false);
  const requests=app.calls.length;
@@ -158,3 +163,4 @@ test('elevated Bible browse is local, filters Testament/books and keeps responsi
  await app.tap('150');app.has('Psalms 150');await app.tap('Next chapter');app.has('Proverbs 1');
  assert.equal(app.calls.length,requests,'book filters, chapter selection and reading all remain local');
 });
+}

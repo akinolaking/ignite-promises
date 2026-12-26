@@ -12,6 +12,7 @@ import {dashboardSummary} from './recap.mjs';
 
 const ink='#11162B', blue='#4148E8', link='#343DD2', soft='#60677D', pale='#F1F3F9', white='#FFFFFF';
 const profileCountry=process.env.EXPO_PUBLIC_PROMISES_PROFILE_COUNTRY_V2==='true';
+const refined=process.env.EXPO_PUBLIC_PROMISES_REFINEMENT_V4==='true';
 const pressed=({pressed})=>pressed && s.pressed;
 
 function Action({children, onPress, disabled=false}) {
@@ -31,7 +32,7 @@ function Round({name,label,onPress,disabled=false}) {
 
 function Bar({back,busy,title,onSettings}) {
   return <View style={s.row}>
-    <Round name="ChevronLeft" label={onSettings?'Close profile':'Back'} onPress={back} disabled={busy}/>
+    <Round name="ChevronLeft" label={onSettings&&!refined?'Close profile':'Back'} onPress={back} disabled={busy}/>
     <Text accessibilityRole="header" style={[title?s.barTitle:s.wordmark,s.center,s.flex]}>{title||'Promises'}</Text>
     {onSettings?<Round name="Settings" label="Account settings" onPress={onSettings}/>:<View style={s.spacer}/>}
   </View>;
@@ -111,7 +112,7 @@ function Overview({openTool,canCare,staff,profile,account,entries=[],edit,onSett
       <Row icon="Smartphone" label="Downloads" onPress={()=>openTool('models')}/>
       <Row icon="Bell" label="Recent activity" onPress={()=>openTool('activity')}/>
       {account.proEnabled&&<Row icon="BookHeart" label="Plan and billing" onPress={()=>openTool('plan')}/>}
-      <Row icon="CircleHelp" label="Help and support" onPress={()=>openTool('requests')}/>
+      <Row icon="CircleHelp" label={refined?'My care requests':'Help and support'} onPress={()=>openTool('requests')}/>
     </>}
     <Row icon="LockKeyhole"  label="Use screen lock" toggle={lock.enabled} onPress={lock.toggle} disabled={!lock.available}/>
     {!!lock.message&&<Text accessibilityLiveRegion="polite" style={s.detail}>{lock.message}</Text>}
@@ -143,7 +144,7 @@ function CountryPicker({value,update,disabled,failure}) {
       <Text style={[s.choice,s.flex]}>{countryName(value)||'Choose a country'}</Text>
       <Glyph name="ChevronRight" size={19} color={soft}/>
     </Pressable>
-    <Modal visible={open} animationType="slide" onRequestClose={()=>setOpen(false)}>
+    {open&&<Modal visible animationType="slide" onRequestClose={()=>setOpen(false)}>
       <SafeAreaView style={[s.page,{paddingHorizontal:22}]}>
         <Bar back={()=>setOpen(false)} title="Country"/>
         <TextInput autoFocus accessibilityLabel="Search countries" placeholder="Search countries" value={query} onChangeText={setQuery} style={[s.input,{flex:0,minHeight:50,borderBottomWidth:1,borderColor:pale}]}/>
@@ -154,7 +155,7 @@ function CountryPicker({value,update,disabled,failure}) {
             <Text style={[s.choice,s.flex]}>{label}</Text>{value===code&&<Glyph name="Check" size={20} color={link}/>}
           </Pressable>}/>
       </SafeAreaView>
-    </Modal>
+    </Modal>}
   </View>;
 }
 function ProfileFields({value,update,disabled,failure,showAge=true,allowCountry=false}) {
@@ -283,16 +284,29 @@ function ProfileSession(props) {
   const [verified,setVerified]=useState(null);
   const current=verified||profile;
   const pending=useRef(null);
+  const alive=useRef(true);
+  useLayoutEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
   const editable=!!account.userId&&account.sync===true&&!account.paused&&!account.expired&&!!account.api;
-  const back=()=>{
-    if(pending.current)return;
+  const leave=()=>{
+    if(!alive.current)return;
     if(!editing||initialEdit)onClose();
     else {setDraft(fields(current,allowCountry));setEditing(false);setFailure(null);}
+  };
+  const dirty=editing&&JSON.stringify(draft)!==JSON.stringify(fields(current,allowCountry));
+  const back=()=>{
+    if(pending.current)return;
+    if(refined&&dirty){
+      Alert.alert('Discard profile changes?','Your saved profile will stay as it is.',[
+        {text:'Keep editing',style:'cancel'},
+        {text:'Discard',style:'destructive',onPress:leave}
+      ]);return;
+    }
+    leave();
   };
   useLayoutEffect(()=>{
     const listener=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});
     return ()=>listener.remove();
-  },[editing,current,initialEdit,onClose]);
+  },[editing,current,initialEdit,onClose,dirty]);
   useLayoutEffect(()=>()=>{
     pending.current?.abort();
     pending.current=null;
