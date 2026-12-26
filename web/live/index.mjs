@@ -31,6 +31,7 @@ async function participant(code, signal, command) {
 export function liveSession({app,render,bar,button,icon,esc,art,api,notice,account,signIn,check}) {
   // Session tokens are scoped to this tab and cleared on sign-out or pagehide.
   const audio = worshipAudio({app,api,button});
+  let relayRenewRetries=0,relayRenewPending=null,relayUsed=new Set();
   const consolePage=window.location.pathname.endsWith('/Console.html')||(window.location.hostname==='console.mypromises.xyz'&&window.location.pathname==='/');
   const personal=['console.mypromises.xyz','cockpit.mypromises.xyz','app.mypromises.xyz'].includes(window.location.hostname)
     ?'https://app.mypromises.xyz/':'./Promises.html';
@@ -223,6 +224,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   }
   let relayStats,outputChanged;
   function stopPlayer(){
+    relayRenewPending=null;
     if(outputChanged)navigator.mediaDevices?.removeEventListener?.('devicechange',outputChanged);
     relayStats?.close();relayStats=null;outputChanged=null;
     const player=app.querySelector('[data-broadcast-player]');
@@ -457,6 +459,12 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       const cueChanged=room.caption!==data.caption||room.moodId!==data.moodId;
       const previousTheme=currentTheme();
       room=data;
+      if(relayRenewPending&&room.admitted&&!document.hidden){
+        const pending=relayRenewPending;
+        if(room.code===pending.code&&room.relayResume===true&&room.playback&&!relayUsed.has(room.playback)){
+          relayRenewRetries++;playRelay(true);
+        }else if(++pending.polls>=3)relayRenewPending=null;
+      }
       refreshAdmissions();
       if(cueChanged)updateCues();
       const suggestion=app.querySelector('[data-live-suggestion]');
@@ -481,6 +489,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
   document.addEventListener('visibilitychange',()=>{
     if(!inRoom())return;
     if(document.hidden){
+      if(room?.relayResume===true)stopPlayer();
       if(!task?.mutation)pause();
     }else {clearTimeout(timer);poll();}
   });
@@ -714,16 +723,26 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
     }
     return '';
   }
-  function playRelay(){
+  function playRelay(renewing=false){
     const player=app.querySelector('[data-broadcast-player]');
     if(!player || !room?.admitted || !relayMount(room.playback,room.code,'listen',browserRelayTarget(window.location.hostname)))return;
     audio.stop();stopPlayer();
+    if(!renewing){relayRenewRetries=0;relayUsed=new Set();}
+    relayUsed.add(room.playback);
     const result=app.querySelector('[data-broadcast-result]');
     relayStats=playbackMonitor(player,room.code,visitor(room.code).token,Date.now());
     outputChanged=()=>{player.pause();result.textContent='Output changed. Check your headphones before resuming.';};
     navigator.mediaDevices?.addEventListener?.('devicechange',outputChanged);
     result.textContent='Connecting…';
-    const retry=()=>{relayStats?.close();result.textContent='Waiting for the encoder. Tap Listen to try again.';};
+    const issuedPlayback=room.playback;
+    const retry=()=>{
+      if(!player.hasAttribute('src')||player.src!==issuedPlayback)return;
+      const previous=player.src,code=room?.code;
+      const canRenew=window.location.hostname==='ignite-promises-testing.vercel.app'&&room?.relayResume===true&&room.admitted&&!document.hidden&&relayRenewRetries<3;
+      stopPlayer();
+      result.textContent=canRenew?'Waiting for a fresh audio ticket…':'Waiting for the encoder. Tap Listen to try again.';
+      if(canRenew)relayRenewPending={previous,code,polls:0};
+    };
     player.onplaying=()=>{result.textContent='Connected to worship audio.';};
     player.onerror=player.onended=retry;
     player.hidden=false;
@@ -897,7 +916,7 @@ export function liveSession({app,render,bar,button,icon,esc,art,api,notice,accou
       liveRole:()=>moderate('roleInfo'),liveAccept:()=>moderate('acceptRole'),
       liveRemove:id=>moderate('removeListener',id),liveHalt:()=>moderate('haltAudio'),
       liveDelegateEnd:()=>moderate('delegateEnd'),
-      liveRelayStart:()=>relay(true),liveRelayStop:()=>relay(false),liveRelayListen:playRelay,liveCopyDevice:copyDevice,
+      liveRelayStart:()=>relay(true),liveRelayStop:()=>relay(false),liveRelayListen:()=>playRelay(),liveCopyDevice:copyDevice,
       liveReport:report,liveLock:()=>moderate('lock'),liveUnlock:()=>moderate('unlock'),
       liveRemoveGuest:id=>moderate('removeGuest',id),
       ...audio.actions(()=>room?.code,host,()=>visitor(room.code).token,stopPlayer),

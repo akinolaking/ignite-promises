@@ -25,3 +25,11 @@ test('production cannot opt into elevation flags accidentally; current release r
   assert.equal(invoke(p,{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey,EXPO_PUBLIC_PROMISES_DASHBOARD_V2:'true',PROMISES_ELEVATION_RELEASE_APPROVED:'true'}).status,0);
  }
 });
+
+test('isolated Vercel relay candidate requires test identity, all elevation features and explicit reconnect flag',()=>{
+ assert.equal(build['elevation-relay-device'].extends,'elevation-device');
+ assert.equal(invoke('elevation-relay-device',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:testKey}).status,0);
+ assert.equal(invoke('elevation-relay-device',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:testKey,EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'false'}).status,1);
+ assert.equal(invoke('elevation-relay-device',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey}).status,1);
+ assert.equal(invoke('release-apk',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey,EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'true'}).status,1);
+});

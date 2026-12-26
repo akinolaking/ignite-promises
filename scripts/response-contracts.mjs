@@ -39,9 +39,9 @@ const room=record({code,title:text,moodId:nullable(text),admissionRequired:flag,
   restricted:flag,passUntil:timestamp,needsPass:flag,pendingApproval:flag,visitor:uuid,caption:text,hostLabel:text,
   startsAt:nullable(timestamp),expiresAt:timestamp,ended:flag,total:count,counts:{type:'object',additionalProperties:count},
   guestLimit:nullable(count),locked:flag,admitted:flag,waiting:flag,position:count,relayAvailable:flag,
-  relayActive:flag,phoneRelayAvailable:flag,playback:url,passage:presentedPassage},
+  relayActive:flag,phoneRelayAvailable:flag,relayResume:flag,playback:url,passage:presentedPassage},
   ['admissionRequired','scheduled','restricted','passUntil','needsPass','pendingApproval','visitor','caption','hostLabel',
-    'startsAt','guestLimit','locked','admitted','waiting','position','playback','relayAvailable','relayActive','phoneRelayAvailable','passage']);
+    'startsAt','guestLimit','locked','admitted','waiting','position','playback','relayAvailable','relayActive','phoneRelayAvailable','relayResume','passage']);
 const gatherings=nonempty('rooms',list(record({code,title:text,startsAt:nullable(timestamp),endedAt:nullable(timestamp),
   expiresAt:timestamp,restricted:flag,released:count,played:count},['released','played'])));
 const liveQuality=record({present:count,started:count,withinFive:count,reconnects:count,loss:count,stalls:count,stalled:count,heard:count,waitingAudio:count});
@@ -196,6 +196,7 @@ add('live','listen',either(connected,nonempty('audioWaiting',count)),listener,'R
 add('live','answer connected leaveAudio',acknowledgement,listener,'Reuse the same stream, listener and admission token. Refresh or leave if the seat expired.');
 add('live','openRelay',relay,'Live owner with Pro and explicit broadcast rights. Phone publishing additionally needs its deployment flag.',
   'Refresh after timeout. Opening creates a new publisher grant. Phone mode rejects another active publisher. Never retry an encoder replacement automatically.');
+add('live','renewRelay',relay,'Verified owner of the exact current isolated phone stream, explicit rights and enabled Vercel reconnect gate.');
 add('live','closeRelay',stoppedRelay,host,'Repeat only a targeted close with the original stream UUID. A stale targeted close returns cleared:false; the legacy close is not a safe blind retry.');
 add('live','relayProbe',record({active:{const:true},revoked:list(uuid)}),'Self-hosted relay with a short-lived probe capability.',
   'Mint a new short-lived probe for each attempt. Stop fan-out when an active grant cannot be confirmed.');

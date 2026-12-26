@@ -278,6 +278,9 @@ BEGIN
     ) THEN RETURN '{"error":"busy"}'; END IF;
     UPDATE public.promises_live_sessions SET relay_stream=stream, guest_limit=NULL,
       relay_phone_until=CASE WHEN op='openPhoneRelay' THEN clock_timestamp()+interval '20 seconds' END WHERE code=room;
+  ELSIF op='renewPhoneRelay' THEN
+    IF stream IS NULL OR stream IS DISTINCT FROM stage.relay_stream OR stage.relay_phone_until IS NULL OR stage.relay_phone_until<=clock_timestamp() THEN RETURN '{"error":"forbidden"}'; END IF;
+    UPDATE public.promises_live_sessions SET relay_phone_until=clock_timestamp()+interval '20 seconds' WHERE code=room AND relay_stream=stream;
   ELSIF op='closeRelay' THEN
     UPDATE public.promises_live_sessions SET relay_stream=NULL,relay_phone_until=NULL WHERE code=room
       AND (stream IS NULL OR stream=relay_stream);

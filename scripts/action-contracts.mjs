@@ -23,7 +23,7 @@ export const actions={
     removeListener:'code listener seat?',removeGuest:'code listener seat?',lock:'code',unlock:'code',haltAudio:'code seat?',
     delegateEnd:'code seat?',cue:'code moodId caption? seat?',broadcast:'code stream',audience:'code stream',stopAudio:'code stream',
     offer:'code stream listener sdp',listen:'code token stream? listener? queue?',answer:'code token stream listener sdp',
-    leaveAudio:'code token stream listener',connected:'code token stream listener',openRelay:'code licensed mode?',closeRelay:'code stream?',
+    leaveAudio:'code token stream listener',connected:'code token stream listener',openRelay:'code licensed mode?',renewRelay:'code stream licensed',closeRelay:'code stream?',
     relayProbe:'code stream token'
   },
   operations:{

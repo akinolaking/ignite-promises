@@ -49,7 +49,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
   const stateListeners = new Set(), networkListeners=new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
   const alerts = [],backHandlers=new Set();
-  const deckEvents=[],liveAudio=[], authLaunches=[],shares=[],clipboard=[];
+  const deckEvents=[],liveAudio=[], audioStatusListeners=new Set(), authLaunches=[],shares=[],clipboard=[];
   const calls = [];
   const failures = [];
   let speechLoads = 0, alertActions=[];
@@ -162,7 +162,11 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
         React.useEffect(()=>()=>{liveAudio.push({release:url});},[url]);
         return player;
       },
-      useAudioPlayerStatus(){return {playing:true};}
+      useAudioPlayerStatus(player){
+        const [status,setStatus]=React.useState({playing:true});
+        React.useEffect(()=>{const update=next=>setStatus(next);audioStatusListeners.add(update);return ()=>audioStatusListeners.delete(update);},[player]);
+        return status;
+      }
     },
     'expo-secure-store':{getItemAsync:async k=>stored.get(k),setItemAsync:async(k,v)=>stored.set(k,v),deleteItemAsync:async k=>{stored.delete(k);}},
     'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
@@ -266,7 +270,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
     await act(async()=>{await action.onPress?.();});
   }
   const field=()=>tree.root.findByType('TextInput').props.value;
-  return { root:tree.root,deckEvents,back,field,tap, input, has, authLaunches, shares, clipboard, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
+  return { interruptAudio:()=>act(async()=>{for(const update of audioStatusListeners)update({playing:false,didJustFinish:true});}), root:tree.root,deckEvents,back,field,tap, input, has, authLaunches, shares, clipboard, screen, setAppState, setOnline, calls, alerts, changeIdentity, chooseAlert, liveAudio, speechLoads: () => speechLoads, links, stored, disabled, link, hold };
 }
 
 module.exports = { mount, loadScreen };

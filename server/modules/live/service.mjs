@@ -250,10 +250,12 @@ export function liveService({ repository, moods, relay, gatheringPassage=()=>nul
     const probe=action==='relayProbe';
     const open=action==='openRelay';
     const phone=open&&body.mode==='phone';
-    const fields=['action','code',...(probe?['stream','token']:open?['licensed','mode']:['stream'])];
+    const renew=action==='renewRelay';
+    const fields=['action','code',...(probe?['stream','token']:open?['licensed','mode']:renew?['stream','licensed']:['stream'])];
     if (Object.keys(body).some(k=>!fields.includes(k)) ||
-        (open && (body.licensed!==true || Object.hasOwn(body,'mode')&&!phone))) bad();
+        (open && (body.licensed!==true || Object.hasOwn(body,'mode')&&!phone))||renew&&(body.licensed!==true||!body.stream)) bad();
     if (!relay && action!=='closeRelay') throw new Problem(503, 'The device relay is unavailable.');
+    if(renew&&!relay?.renewPhone)throw new Problem(403,'Relay renewal unavailable.');
     if(phone&&!relay.phonePublisher)throw new Problem(503,'The phone microphone relay is unavailable.');
     const stream=open?randomUUID():probe||Object.hasOwn(body,'stream')?uuid(body.stream):null;
     let userId=null;
@@ -263,14 +265,14 @@ export function liveService({ repository, moods, relay, gatheringPassage=()=>nul
       const principal=await authenticate();
       userId=principal?.userId;
       if(!userId)throw new Problem(401,'Sign in to manage a broadcast.');
-      if(open && principal.adFree!==true)throw new Problem(403,'A Pro subscription is required.');
+      if((open||renew) && principal.adFree!==true)throw new Problem(403,'A Pro subscription is required.');
     }
     const store=await repository({roomCode:code,userId});
-    const result=await store.relay(phone?'openPhoneRelay':action,stream);
+    const result=await store.relay(phone?'openPhoneRelay':renew?'renewPhoneRelay':action,stream);
     if(result.error==='ended')throw new Problem(410,'The room is unavailable.');
     if(result.error==='busy')throw new Problem(409,'This session is already broadcasting.','relay_busy');
     if(result.error)throw new Problem(403,'Access denied.');
-    return open?(phone?relay.phonePublisher:relay.publisher)(code,stream):result;
+    return renew?relay.phonePublisher(code,stream):open?(phone?relay.phonePublisher:relay.publisher)(code,stream):result;
   }
 
   async function execute(input, owner) {
@@ -297,6 +299,7 @@ export function liveService({ repository, moods, relay, gatheringPassage=()=>nul
     }
     if(!room.ended && grant?.admitted && stream && row.relayActive && relay) {
       room.playback=relay.listener(code,stream,grant.visitor);
+      if(relay.renewPhone)room.relayResume=true;
     }
     if (input.action === 'share' && room.ended) throw new Problem(410, 'This session has ended.');
     return room;
@@ -307,7 +310,7 @@ export function liveService({ repository, moods, relay, gatheringPassage=()=>nul
       return execute({ action: 'view', code: codeFor(code) }, null);
     },
     async change(body, authenticate) {
-      if (['openRelay','closeRelay','relayProbe'].includes(body.action)) return external(body,authenticate);
+      if (['openRelay','closeRelay','relayProbe','renewRelay'].includes(body.action)) return external(body,authenticate);
       if (moderation.has(body.action)) return manage(body, authenticate, repository,permittedPassage,gatheringPassage);
       if (broadcasterActions.has(body.action) || listenerActions.has(body.action)) {
         return audioSignal(body, authenticate, repository);

@@ -16,9 +16,9 @@ const clerk={
   unmountPricingTable(node){this.removed=node;},
   openUserProfile(){this.managed=true;}
 };
-async function openApp(t,{signed=false,hash='',consoleRoot=false}={}){
+async function openApp(t,{signed=false,hash='',consoleRoot=false,testing=false}={}){
   const fixture=consoleRoot?readFileSync(new URL('./Console.html',import.meta.url),'utf8'):html;
-  const {window}=new JSDOM(fixture,{url:(consoleRoot?'https://console.mypromises.xyz/':origin+'/Promises.html')+hash,pretendToBeVisual:true});
+  const {window}=new JSDOM(fixture,{url:(consoleRoot?'https://console.mypromises.xyz/':(testing?'https://ignite-promises-testing.vercel.app':origin)+'/Promises.html')+hash,pretendToBeVisual:true});
   const { document } = window;
   if(!hash)window.localStorage.setItem('promises.intro','1');
   const app=document.querySelector('#app');
@@ -40,6 +40,7 @@ async function openApp(t,{signed=false,hash='',consoleRoot=false}={}){
       assert.equal(url.origin,'https://api.mypromises.xyz');
       url.pathname=url.pathname.replace(/^\/v1\//,'/api/');
     }
+    if(testing)url.pathname=url.pathname.replace(/^\/v1\//,'/api/');
     if(url.pathname==='/api/config')return Response.json({
       clerkPublishableKey:signed?'pk_test_'+btoa('example.clerk.accounts.dev$'):null
     });
@@ -533,4 +534,46 @@ test('a slow host roster read cannot overwrite an admission or trigger overlappi
   await wait(0);
   assert.equal(find('[data-act=liveAdmit]'),null);
   assert.equal(find('[data-admission-count]').textContent,'1 present · 0 awaiting approval');
+});
+
+test('testing legacy web guest interruption uses fresh signed admission, never replays the old ticket, stops on hidden/revoked/ended',async t=>{
+  const {signer}=await import('./services/live-relay-vercel/protocol.mjs');
+  const {randomUUID}=await import('node:crypto');
+  const visitor=randomUUID(),stream=randomUUID(),signing=signer('a'.repeat(64),'test');
+  let clock=Date.now(), mode='open';
+  function fresh(){
+    clock+=1000;const ticket=signing.issue('listen',room.code,stream,visitor,clock);
+    assert.equal(signing.verify('listen',room.code,stream,ticket,clock),visitor);
+    return 'https://media-testing.mypromises.xyz/v1/'+room.code+'/'+stream+'.mp3?ticket='+ticket;
+  }
+  let playback=fresh(); const first=playback;
+  const {mock,window,find,click,submit,calls,app}=await openApp(t,{hash:'#live='+room.code,testing:true});
+  const plays=[];
+  t.mock.method(window.HTMLMediaElement.prototype,'play',function(){plays.push(this.src);return Promise.resolve();});
+  t.mock.method(window.HTMLMediaElement.prototype,'pause',()=>{});
+  t.mock.method(window.HTMLMediaElement.prototype,'load',()=>{});
+  let hidden=false;
+  Object.defineProperty(window.document,'hidden',{configurable:true,get:()=>hidden});
+  const visibility=async()=>{window.document.dispatchEvent(new window.Event('visibilitychange'));await wait(0);};
+  mock.live=body=>{
+    if(body?.action==='quality'||body?.action==='depart')return Response.json({ok:true,code:room.code});
+    if(!body)return Response.json({...room,admissionRequired:true});
+    assert.equal(body.action,'join');
+    if(mode==='revoked')return Response.json({error:'revoked'},{status:403});
+    if(mode==='ended')return Response.json({...room,ended:true});
+    return Response.json({...room,admissionRequired:true,admitted:true,playback,relayResume:true});
+  };
+  await submit();await click('liveRelayListen');assert.deepEqual(plays,[first]);
+  const interrupt=()=>find('[data-broadcast-player]').dispatchEvent(new window.Event('ended'));
+  interrupt();assert.equal(find('[data-broadcast-player]').hasAttribute('src'),false);
+  await visibility();assert.deepEqual(plays,[first]);
+  playback=fresh();const second=playback;await visibility();assert.deepEqual(plays,[first,second]);
+  assert.equal(new Set(calls.filter(x=>x.data?.action==='join').map(x=>x.data.token)).size,1);
+  interrupt();hidden=true;await visibility();playback=fresh();hidden=false;await visibility();
+  assert.deepEqual(plays,[first,second]);
+  await click('liveRelayListen');const third=playback;interrupt();mode='revoked';playback=fresh();await visibility();
+  assert.match(app.textContent,/You no longer have access/);assert.deepEqual(plays,[first,second,third]);
+  mode='open';find('#live-code').value=room.code;await submit();await click('liveRelayListen');
+  const fourth=playback;interrupt();mode='ended';playback=fresh();await visibility();
+  assert.equal(app.dataset.screen,'live-ended');assert.deepEqual(plays,[first,second,third,fourth]);
 });
