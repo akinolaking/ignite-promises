@@ -33,3 +33,16 @@ test('isolated Vercel relay candidate requires test identity, all elevation feat
  assert.equal(invoke('elevation-relay-device',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey}).status,1);
  assert.equal(invoke('release-apk',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey,EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'true'}).status,1);
 });
+
+test('production elevation APK cannot be built with test identity, missing approval or incomplete flags',()=>{
+ const release=build['elevation-release-apk'];
+ assert.equal(release.extends,'release-apk');
+ assert.equal(release.autoIncrement,false);
+ assert.equal(JSON.parse(readFileSync(new URL('./app.json',import.meta.url))).expo.android.versionCode,22);
+ assert.equal(invoke('elevation-release-apk',{EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey}).status,1);
+ const approved={EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:prodKey,PROMISES_ELEVATION_RELEASE_APPROVED:'true'};
+ assert.equal(invoke('elevation-release-apk',approved).status,0);
+ assert.equal(invoke('elevation-release-apk',{...approved,EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:testKey}).status,1);
+ assert.equal(invoke('elevation-release-apk',{...approved,EXPO_PUBLIC_PROMISES_VERCEL_RELAY_PRODUCTION:'false'}).status,1);
+ assert.equal(invoke('elevation-release-apk',{...approved,EXPO_PUBLIC_PROMISES_SCRIPTURE_V2:'false'}).status,1);
+});
