@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Keyboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useDeviceVisible} from './DeviceGate';
-import {moods} from '../modules/recommendations/catalogue.mjs';
+import {moods} from '../modules/recommendations/index.mjs';
 import {Action,blue,grey,ink,mist,styles} from './LiveControls';
 
 export const gatheringsV2=process.env.EXPO_PUBLIC_PROMISES_GATHERINGS_V2==='true';

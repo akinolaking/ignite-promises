@@ -147,3 +147,32 @@ test('84-card production-shaped content revision: idempotent, rejects mismatched
  assert.equal((await db.query('SELECT card_id FROM promises_edge.promises_today_deliveries')).rows[0].card_id,first);
  assert.deepEqual((await db.query('SELECT snapshot FROM promises_edge.promises_today_saves')).rows[0].snapshot,rows[0].original);
 });
+
+test('staff recovery inventory executes exact populated restricted preview SQL, aliases invite_id and excludes unrelated identities',async t=>{
+ const {db,connect}=await fixture(t);
+ const {createRecoveryInventory}=await import('../../scripts/build23-hosted-staff.mjs');
+ const mk=(role,suffix,userId)=>{
+  const marker='00000000-0000-4000-8000-00000000000'+suffix,email='b23-'+role+'-'+marker+'+clerk_test@example.com';
+  return {email,role,user:{id:userId,emailAddresses:[{id:'idn_fixture'+suffix,emailAddress:email,verification:{status:'verified'}}],primaryEmailAddressId:'idn_fixture'+suffix,privateMetadata:{promisesBuild23StaffFixture:role+':'+marker},twoFactorEnabled:false}};
+ };
+ const a=mk('admin','1','user_Admin'),c=mk('contributor','2','user_Contributor'),r=mk('minister','3','user_Minister'),o=mk('contributor','4','user_Unrelated');
+ const contributor='00000000-0000-4000-8000-000000000011',other='00000000-0000-4000-8000-000000000012',orphan='00000000-0000-4000-8000-000000000013',series='00000000-0000-4000-8000-000000000014',assignment='00000000-0000-4000-8000-000000000015';
+ await db.query("INSERT INTO promises_edge.promises_today_contributors(id,name,ministry,active) VALUES($1,'Synthetic fixture','Synthetic QA',true),($2,'Unrelated','Other',true),($3,'QA Contributor 00000000-0000-4000-8000-000000000013','Synthetic QA',false)",[contributor,other,orphan]);
+ const orphanEmail='b23-contributor-00000000-0000-4000-8000-000000000013+clerk_test@example.com';
+ await db.query('INSERT INTO promises_edge.promises_today_access(id,email,owner_id) VALUES($1,$2,$3),($4,$5,$6),($7,$8,NULL)',[contributor,c.email,c.user.id,other,o.email,o.user.id,orphan,orphanEmail]);
+ await db.query("INSERT INTO promises_edge.promises_today_series(id,contributor_id,title,status,start_date,is_default) VALUES($1,$2,'Synthetic fixture series','published',$3,false)",[series,contributor,calendar.friday(calendar.londonDay())]);
+ await db.query('INSERT INTO promises_edge.promises_faith_author_grants(contributor_id) VALUES($1),($2)',[contributor,other]);
+ await db.query("INSERT INTO promises_edge.promises_assignments(user_id,invite_id,scope,display_name,ministry,verified,safeguarding_checked,approved_by) VALUES($1,$2,'minister','Fixture','Synthetic church',true,true,$3)",[r.user.id,assignment,a.user.id]);
+ const inventory=createRecoveryInventory(connect),diagnostics=[];
+ const log=(label,status)=>diagnostics.push({label,status});
+ assert.deepEqual(await inventory.contributorInventory(a,c,log),{contributors:[{id:contributor,ownerId:c.user.id,active:true,granted:true,series:[series]}],assignments:[]});
+ assert.deepEqual(await inventory.contributorInventory(a,r,log),{contributors:[],assignments:[{id:assignment}]});
+ assert.deepEqual(await inventory.orphanInvites(a,log),[{id:orphan,email:orphanEmail}]);
+ assert.ok(diagnostics.every(x=>x.status==='passed'));
+ await assert.rejects(inventory.contributorInventory(a,{...c,user:{...c.user,privateMetadata:{}}},log),/assertion failed/);
+ assert.equal(diagnostics.at(-1).status,'failed');
+ // No new SELECT grant: a non-admin runtime scope may not inspect others.
+ const sql=connect({userId:r.user.id});
+ const [rows]=await sql.transaction([sql`SELECT id FROM public.promises_today_access WHERE id=${contributor}::uuid`]);
+ assert.deepEqual(rows,[]);
+});

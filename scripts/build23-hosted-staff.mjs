@@ -134,42 +134,54 @@ export async function signInClerkEmailCode({env,clerk,user,email,fetcher=fetch,d
  });
  return session;
 }
-async function dependencies(env){
- const [{createClerkClient},{neon},{scopedNeon},{privacyRepository}]=await Promise.all([import('@clerk/backend'),import('@neondatabase/serverless'),import('../db/scoped-neon.mjs'),import('../server/modules/identity/repository.mjs')]);
- const raw=neon(env.DATABASE_URL),connect=async ctx=>scopedNeon(raw,ctx,env),clerk=createClerkClient({secretKey:env.CLERK_SECRET_KEY,publishableKey:env.CLERK_PUBLISHABLE_KEY});
- const sql=await connect({userId:'build23_staff_qa_probe'});
- const [binding]=await sql`SELECT current_schema() AS schema,current_user AS role`;
- ensure(binding?.schema==='promises_edge'&&binding?.role==='promises_edge_app');
+const safeSqlState=error=>{
+ const state=error?.code||error?.sourceError?.code;
+ return typeof state==='string'&&/^[0-9A-Z]{5}$/.test(state)?state:'unavailable';
+};
+export function createRecoveryInventory(connect){
  // Existing runtime admin policies only, exact fixture email/user keys.
  // A caller cannot inventory an arbitrary account or list private content.
- async function contributorInventory(admin,fixture){
-  ensure(verifiedFixture(admin.user,admin.email,'admin')&&ownedFixture(fixture.user,fixture.email,fixture.role));
+ async function contributorInventory(admin,fixture,diagnostic=()=>{}){
+  const owned=verifiedFixture(admin.user,admin.email,'admin')&&ownedFixture(fixture.user,fixture.email,fixture.role);
+  diagnostic('recovery scoped SQL identity binding',owned?'passed':'failed');ensure(owned);
   const q=await connect({userId:admin.user.id});
-  const [,,contributors,assignments]=await q.transaction([
+  let contributors,assignments;
+  try{[,,contributors,assignments]=await q.transaction([
    q`SELECT set_config('app.today_role','admin',true)`,q`SELECT set_config('app.ops_role','admin',true)`,
    q`SELECT a.id,a.owner_id AS "ownerId",c.active,
     EXISTS(SELECT 1 FROM public.promises_faith_author_grants g WHERE g.contributor_id=a.id) AS granted,
     (SELECT coalesce(jsonb_agg(s.id),'[]'::jsonb) FROM public.promises_today_series s WHERE s.contributor_id=a.id AND s.status='published') AS series
     FROM public.promises_today_access a JOIN public.promises_today_contributors c USING(id) WHERE a.email=${fixture.email}`,
-   q`SELECT id FROM public.promises_assignments WHERE user_id=${fixture.user.id}`
-  ]);
-  ensure(contributors.every(c=>c.ownerId===null||c.ownerId===fixture.user.id));
+   q`SELECT invite_id AS id FROM public.promises_assignments WHERE user_id=${fixture.user.id}`
+  ]);diagnostic('recovery scoped contributor and assignment SQL','passed')}
+  catch(error){diagnostic('recovery scoped contributor and assignment SQL','SQLSTATE '+safeSqlState(error));throw Error('Recovery inventory failed')}
+  const scoped=contributors.every(c=>c.ownerId===null||c.ownerId===fixture.user.id);
+  diagnostic('recovery contributor ownership',scoped?'passed':'failed');ensure(scoped);
   return {contributors,assignments};
  }
  // The old harness could delete Clerk identity before revoking an unused
  // invitation. The only eligible orphan is a pending reserved example.com
  // address with the exact generated fixture UUID format and exact synthetic
  // profile name and ministry. Never query or mutate any claimed profile.
- async function orphanInvites(admin){
+ async function orphanInvites(admin,diagnostic=()=>{}){
   ensure(verifiedFixture(admin.user,admin.email,'admin'));
   const q=await connect({userId:admin.user.id});
-  const [,rows]=await q.transaction([q`SELECT set_config('app.today_role','admin',true)`,
+  let rows;try{[,rows]=await q.transaction([q`SELECT set_config('app.today_role','admin',true)`,
     q`SELECT a.id,a.email FROM public.promises_today_access a JOIN public.promises_today_contributors c USING(id)
     WHERE a.owner_id IS NULL AND NOT c.active AND c.ministry='Synthetic QA'
     AND c.name ~ '^QA Contributor [0-9a-f-]{36}$'
-    AND a.email ~ '^b23-contributor-[0-9a-f-]{36}[+]clerk_test@example[.]com$' LIMIT 50`]);
+    AND a.email ~ '^b23-contributor-[0-9a-f-]{36}[+]clerk_test@example[.]com$' LIMIT 50`]);diagnostic('recovery scoped orphan invitation SQL','passed')}catch(error){diagnostic('recovery scoped orphan invitation SQL','SQLSTATE '+safeSqlState(error));throw Error('Orphan inventory failed')}
   return rows;
  }
+ return {contributorInventory,orphanInvites};
+}
+async function dependencies(env){
+ const [{createClerkClient},{neon},{scopedNeon},{privacyRepository}]=await Promise.all([import('@clerk/backend'),import('@neondatabase/serverless'),import('../db/scoped-neon.mjs'),import('../server/modules/identity/repository.mjs')]);
+ const raw=neon(env.DATABASE_URL),connect=async ctx=>scopedNeon(raw,ctx,env),clerk=createClerkClient({secretKey:env.CLERK_SECRET_KEY,publishableKey:env.CLERK_PUBLISHABLE_KEY});
+ const sql=await connect({userId:'build23_staff_qa_probe'});
+ const [binding]=await sql`SELECT current_schema() AS schema,current_user AS role`;
+ ensure(binding?.schema==='promises_edge'&&binding?.role==='promises_edge_app');
+ const {contributorInventory,orphanInvites}=createRecoveryInventory(connect);
  return {clerk,privacy:privacyRepository(connect),contributorInventory,orphanInvites};
 }
 const paths=/^\/v1\/(?:config|staffMfa|operations|me|feedback(?:Staff)?|prayerBoard(?:Staff)?|notifications|ministry|cockpit|faith(?:Editorial)?|today(?:Editorial)?)(?:\?scope=(?:public|votes))?$/;
@@ -265,7 +277,7 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
   log(labelPrefix+'Clerk identity deletion '+f.role+' = passed');
  }
  async function revokeOwnedContent(A,f){
-  const data=await contributorInventory(A,f);
+  const data=await contributorInventory(A,f,(label,status)=>log(labelPrefix+label+' = '+status));
   for(const c of data.contributors){
    ensure(uuid.test(c.id)&&Array.isArray(c.series)&&c.series.every(id=>uuid.test(id)));
    for(const id of c.series)expect(await staff(A,'/v1/todayEditorial','retire',{id}));
@@ -292,8 +304,11 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
   for(const id of ids){
    let f;
    try{
-    const user=await clerk.users.getUser(id),email=user.emailAddresses?.[0]?.emailAddress,role=emailPattern.exec(email||'')?.[1];
-    ensure(ownedFixture(user,email,role));f={user,email,role,session:null,touched:true};
+    let user;
+    try{user=await clerk.users.getUser(id);log(labelPrefix+'recovery exact Clerk fixture lookup = passed')}
+    catch(error){log(labelPrefix+'recovery exact Clerk fixture lookup = HTTP '+httpCode(error?.status));throw error}
+    const email=user.emailAddresses?.[0]?.emailAddress,role=emailPattern.exec(email||'')?.[1];
+    const owned=ownedFixture(user,email,role);log(labelPrefix+'recovery exact fixture marker = '+(owned?'passed':'failed'));ensure(owned);f={user,email,role,session:null,touched:true};
     await revokeOwnedContent(A,f);await cleanupUser(f);
    }catch(error){
     if(error?.status===404&&!f)continue;
@@ -304,7 +319,7 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
   // The previous implementation could leave unused, inactive fixture
   // invitations after removing their test identity. Both profile and exact
   // reserved email must match; verify the Clerk account no longer exists.
-  for(const invite of await orphanInvites(A)){
+  for(const invite of await orphanInvites(A,(label,status)=>log(labelPrefix+label+' = '+status))){
    try{
     ensure(uuid.test(invite.id)&&emailPattern.exec(invite.email)?.[1]==='contributor');
     const found=await clerk.users.getUserList({emailAddress:[invite.email],limit:2});
