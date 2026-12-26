@@ -178,6 +178,7 @@ function Console({request,email,signOut}:StaffContext){
         <span className={s.tag}>Console</span>
       </div>
       <div className="flex items-center gap-3 min-w-0">
+        {!active&&<a href="/ministry" className="rounded-lg px-3 py-2 text-sm font-medium text-[#343DD2] underline">Minister inbox</a>}
         <span className="hidden truncate sm:block text-sm text-slate-500">{email}</span>
         <Button tone="ghost" onClick={async()=>{
           if(active&&!confirm('Sign out and stop broadcasting from this browser?'))return;

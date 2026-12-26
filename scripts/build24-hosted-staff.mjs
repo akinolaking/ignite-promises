@@ -32,7 +32,7 @@ export function staffQAEligible(env){
    (/^[a-f0-9]{40}$/.test(env.PROMISES_BUILD23_QA_EXPECTED_SHA||'')&&env.VERCEL_GIT_COMMIT_SHA===env.PROMISES_BUILD23_QA_EXPECTED_SHA);
   if(!scoped)return false;
   if(mode==='setup')return !env.PROMISES_SUPER_ADMINS&&(!env.PROMISES_STAFF_ADMIN_EMAILS||env.PROMISES_STAFF_ADMIN_EMAILS==='{}');
-  if(['run','hold','recover'].includes(mode))return !!pinned(env)&&env.PROMISES_STAFF_EMAIL_SIGNIN==='true'&&env.PROMISES_ASSIGNED_STAFF_EMAIL_SIGNIN==='true'&&
+  if(['run','hold','seedui','recover'].includes(mode))return !!pinned(env)&&env.PROMISES_STAFF_EMAIL_SIGNIN==='true'&&env.PROMISES_ASSIGNED_STAFF_EMAIL_SIGNIN==='true'&&
     ['PROMISES_FEEDBACK_V1','PROMISES_TODAY_V2','PROMISES_PRAYER_BOARD_V3','PROMISES_DECISION_V3','PROMISES_FAITH_V3','PROMISES_MINISTRY_APPLICATION_V3'].every(k=>env[k]==='true');
   if(mode==='cleanup')return !!pinned(env)&&env.PROMISES_STAFF_EMAIL_SIGNIN==='true'&&env.PROMISES_ASSIGNED_STAFF_EMAIL_SIGNIN==='true';
   return false;
@@ -360,10 +360,44 @@ export async function checkBuild23HostedStaff(env=process.env,{fetcher=fetch,mak
    const pin=pinned(env),user=await clerk.users.getUser(pin.id);
    ensure(verifiedFixture(user,pin.email,'admin'));
    const A={user,email:pin.email,role:'admin',session:null,touched:false};fixtures.push(A);
-   if(['run','hold','recover','cleanup'].includes(mode)){
+   async function held(role){
+    const entry=JSON.parse(env.PROMISES_BUILD24_UI_FIXTURES||'{}')[role];
+    ensure(idPattern.test(entry?.id||'')&&emailPattern.exec(entry?.email||'')?.[1]===role);
+    const u=await clerk.users.getUser(entry.id);ensure(verifiedFixture(u,entry.email,role));
+    const f={user:u,email:entry.email,role,session:null,touched:true};fixtures.push(f);
+    await session(f);return f;
+   }
+   if(mode==='seedui'){
+    preserveAdmin=true;preserveFixtures=true;
+    const R=await held('requester'),M=await held('minister');
+    const {createHash}=await import('node:crypto');
+    const key=createHash('sha256').update(JSON.stringify([M.user.id,'QA Applicant','Synthetic staging church'])).digest('hex').slice(0,32);
+    const member=expect(await call(R,'/v1/operations'));
+    ensure(member.ministers.some(m=>m.key===key&&m.name==='QA Applicant'&&m.ministry==='Synthetic staging church'));
+    const requestId=env.PROMISES_BUILD24_UI_REQUEST_ID;ensure(uuid.test(requestId||''));
+    const request=expect(await post(R,'/v1/operations','care',{requestId,minister:key,adult:true,consent:true,message:'Synthetic Build24 minister inbox workflow. Please pray for patience.'}));
+    ensure(uuid.test(request.id));
+    const inbox=expect(await staff(M,'/v1/ministry'));
+    const open=inbox.cases.find(c=>c.id===request.id);
+    ensure(open?.status==='open'&&!open.message);
+    tell('member-to-assigned-minister case submitted, verified hidden before acceptance','passed');
+    log(labelPrefix+'UI_CASE '+JSON.stringify({id:request.id,requestId}));
+   }else if(['run','hold','recover','cleanup'].includes(mode)){
     await init(A);
     const status=expect(await staff(A,'/v1/staffMfa'));ensure(status.state==='verified'&&status.method==='clerk_email_code'&&status.factorAge<5);
     tell('temporary pinned test admin genuine email-code authorization','passed');
+    if(mode==='cleanup'&&env.PROMISES_BUILD24_UI_CASE_ID){
+      await step('actual browser minister reply read back by original requester',async()=>{
+        ensure(uuid.test(env.PROMISES_BUILD24_UI_CASE_ID));
+        const R=await held('requester');
+        const home=expect(await call(R,'/v1/operations'));
+        const row=home.requests.find(c=>c.id===env.PROMISES_BUILD24_UI_CASE_ID);
+        ensure(row?.reply==='Synthetic inbox reply verified in the browser.'&&['responded','closed'].includes(row.status));
+      });
+      // held() added already-known fixtures to the list; recoverPrevious
+      // performs all exact marker-bound cleanup. Avoid duplicate deletion.
+      for(let j=fixtures.length-1;j>=0;j--)if(fixtures[j]!==A)fixtures.splice(j,1);
+    }
     await recoverPrevious(A);tell('previous synthetic fixtures and pending invitation recovery','passed');
     if(!['run','hold'].includes(mode)){preserveAdmin=mode==='recover';}
     else{

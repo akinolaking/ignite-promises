@@ -21,6 +21,10 @@
       "destination": "/Console.html"
     },
     {
+      "source": "/ministry",
+      "destination": "/ministry.html"
+    },
+    {
       "source": "/api/:action(config|me|entries|spiritualState|live|media|billing|stripeWebhook|paystackWebhook|partners|prayerShares|account|operations|cockpit|ministry|reviews|today|todayEditorial|faith|faithEditorial|staffMfa|staffMembers|notifications|feedback|feedbackStaff|prayerBoard|prayerBoardStaff)",
       "destination": "/api?__action=:action"
     },
@@ -216,6 +220,14 @@
     }
   ],
   "headers": [
+    {
+      "source": "/ministry",
+      "headers": [{"key":"Cache-Control","value":"private, no-store, max-age=0"},{"key":"X-Robots-Tag","value":"noindex, nofollow"}]
+    },
+    {
+      "source": "/ministry.html",
+      "headers": [{"key":"Cache-Control","value":"private, no-store, max-age=0"},{"key":"X-Robots-Tag","value":"noindex, nofollow"}]
+    },
     {
       "source": "/downloads/Promises-1.0.0-22.apk",
       "headers": [

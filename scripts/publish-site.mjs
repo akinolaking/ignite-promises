@@ -9,7 +9,7 @@ const out=join(root,'public')
 const source=join(root,'site','out')
 const pages={index:'Website',cockpit:'Cockpit',console:'Console',join:'Invite'}
 const files=await readdir(source)
-for(const page of [...Object.keys(pages),'privacy','terms'])if(!files.includes(page+'.html'))throw Error('Missing page '+page)
+for(const page of [...Object.keys(pages),'privacy','terms','ministry'])if(!files.includes(page+'.html'))throw Error('Missing page '+page)
 await rm(out,{recursive:true,force:true})
 await cp(source,out,{recursive:true})
 // An index.txt here takes precedence over the host-specific HTML rewrites on Vercel.
@@ -24,4 +24,4 @@ await publishCurrentAndroid(out)
 for(const file of await readdir(out,{recursive:true})){
  if(/(?:^|\/)(?:Promises\.html|Landing\.html|Auth\.html|engine\.mjs|app\.mjs|.*\.map|\.env.*)$/.test(file))throw Error('Unexpected published file '+file)
 }
-console.log('Published landing, legal, live invitations, Cockpit and Console')
+console.log('Published landing, legal, live invitations, Cockpit, Console and Minister inbox')

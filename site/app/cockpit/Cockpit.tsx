@@ -162,11 +162,11 @@ export function Workspace({request,signOut,email}:StaffContext) {
   if(finished||!data)return <main className="ops ops-gate">
     <img src="/brand.svg" alt="" width={42} height={42}/>
     <h1>{independent?'Independent review':'Promises Cockpit'}</h1>
-    {finished?<p role="status">{finished==='accepted'?'Invitation accepted. Open Console to view your assignments.':'Invitation declined.'}</p>:error?<p role="alert">{error}</p>:<Spinner label="Checking access…"/>}
+    {finished?<p role="status">{finished==='accepted'?'Invitation accepted. Open the minister inbox to view your assignments.':'Invitation declined.'}</p>:error?<p role="alert">{error}</p>:<Spinner label="Checking access…"/>}
     {(error||finished)&&<div className="ops-actions justify-center">
       {!finished&&<><Btn disabled={busy} onClick={()=>void load()}>Refresh</Btn>
         <Btn disabled={busy} onClick={()=>{clear();setIndependent(!independent)}}>{independent?'Staff access':'Independent reviewer access'}</Btn></>}
-      {finished==='accepted'&&<a href="https://console.mypromises.xyz/">Open Console</a>}
+      {finished==='accepted'&&<a href="/ministry">Open minister inbox</a>}
       <Btn onClick={()=>void leave()}>Sign out</Btn>
     </div>}
   </main>
