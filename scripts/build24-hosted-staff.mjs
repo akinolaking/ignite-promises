@@ -48,6 +48,8 @@ function verifiedFixture(u,email,role){
  u.emailAddresses[0].verification?.status==='verified'&&!u.twoFactorEnabled;
 }
 const sessionsWithFapiToken=new WeakMap();
+// Respect Clerk's development email-code rate limits across all fixtures.
+let lastPrepareAt=0;const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const httpCode=value=>Number.isInteger(value)&&value>=100&&value<=599?String(value):'unavailable';
 // Official development email code test flow: Clerk Docs "Test emails and
 // phones", "Testing", and Frontend API. A fresh FAPI client must complete
@@ -68,7 +70,11 @@ export async function signInClerkEmailCode({env,clerk,user,email,fetcher=fetch,d
  await refreshTestingToken();
  let devJwt=null;
  const cookies=new Map();
- async function fapi(label,path,method='GET',fields={}){
+ async function fapi(label,path,method='GET',fields={},retried=false){
+  if(label==='prepare test email code'){
+    const remaining=20000-(Date.now()-lastPrepareAt);if(remaining>0)await wait(remaining);
+    lastPrepareAt=Date.now();
+  }
   ensure(/^\/v1\/(?:dev_browser|client(?:\/sign_ins(?:\/sia_[A-Za-z0-9]+(?:\/(?:prepare_first_factor|attempt_first_factor))?)?|\/sessions\/sess_[A-Za-z0-9]+\/(?:touch|tokens))?)$/.test(path));
   if(Date.now()-tokenAt>45000)await refreshTestingToken();
   const url=new URL(path,origin);
@@ -83,7 +89,13 @@ export async function signInClerkEmailCode({env,clerk,user,email,fetcher=fetch,d
   let res;
   try{res=await fetcher(url,{method,headers,body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)})}
   catch{diagnostic(label,'transport unavailable');throw Error('Clerk development transport failed')}
-  diagnostic(label,'HTTP '+res.status);ensure(res.ok);
+  diagnostic(label,'HTTP '+res.status);
+  if(res.status===429&&label==='prepare test email code'&&!retried){
+    const header=res.headers.get('Retry-After');const seconds=header&&/^\d+$/.test(header)?Number(header):60;
+    const delay=header&&!/^\d+$/.test(header)?Math.max(0,Date.parse(header)-Date.now()):seconds*1000;
+    if(Number.isFinite(delay)&&delay<=120000){diagnostic('respect provider Retry-After','waiting');await wait(Math.max(delay,60000));return fapi(label,path,method,fields,true);}
+  }
+  ensure(res.ok);
   const fresh=res.headers.get('Clerk-Db-Jwt');if(fresh)devJwt=fresh;
   for(const cookie of res.headers.getSetCookie?.()||[]){
    const pair=cookie.split(';',1)[0],idx=pair.indexOf('='),key=pair.slice(0,idx),value=pair.slice(idx+1);
