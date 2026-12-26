@@ -41,6 +41,20 @@ export function build23MigrationEligible(env) {
     env.VERCEL_ENV==='production' && env.PROMISES_BUILD23_STAGE==='true';
 }
 export async function migrate(env=process.env) {
+  // Test-only Build24 candidate, existing isolated restricted schema only.
+  if(env.VERCEL_GIT_COMMIT_REF==='feature/promises-build24-acceptance-20261226'){
+    if(env.PROMISES_BUILD24_STAGE_QA!=='true')return;
+    if(env.VERCEL_PROJECT_ID!=='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b'||env.VERCEL_PROJECT_PRODUCTION_URL!=='ignite-promises-testing.vercel.app'||env.VERCEL_ENV!=='production'||env.NEON_PROJECT_ID!=='rough-queen-87958143'||!env.CLERK_SECRET_KEY?.startsWith('sk_test_')||!env.CLERK_PUBLISHABLE_KEY?.startsWith('pk_test_')||env.VERCEL_GIT_COMMIT_SHA!==env.PROMISES_BUILD23_QA_EXPECTED_SHA||!/^[a-f0-9]{40}$/.test(env.PROMISES_BUILD23_QA_EXPECTED_SHA||''))throw Error('Build24 isolated QA exact binding refused');
+    if(env.PROMISES_BUILD23_STAFF_QA==='true'){
+      const result=await (await import('./build24-hosted-staff.mjs')).checkBuild23HostedStaff(env);
+      if(result?.status==='not-armed')throw Error('Build24 exact staff QA not armed');
+    }
+    if(env.PROMISES_BUILD23_HOSTED_QA==='true'){
+      const result=await (await import('./build24-hosted-check.mjs')).checkBuild23Hosted(env);
+      if(result?.status==='not-armed')throw Error('Build24 exact member QA not armed');
+    }
+    return;
+  }
   const existing=env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin';
   const testing=env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b'&&
     env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app'&&
