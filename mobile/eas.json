@@ -123,6 +123,62 @@
         "EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME": "true",
         "EXPO_PUBLIC_PROMISES_VERCEL_RELAY_PRODUCTION": "true"
       }
+    },
+    "experience-device": {
+      "extends": "elevation-device",
+      "autoIncrement": false,
+      "env": {
+        "EXPO_PUBLIC_BUILD_CHANNEL": "testing",
+        "EXPO_PUBLIC_API_URL": "https://ignite-promises-testing.vercel.app",
+        "EXPO_PUBLIC_PROMISES_DASHBOARD_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PROFILE_COUNTRY_V2": "true",
+        "EXPO_PUBLIC_PROMISES_NOTIFICATIONS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_SCRIPTURE_V2": "true",
+        "EXPO_PUBLIC_PROMISES_GATHERINGS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_QUIET_TIME_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PRAYER_JOURNEY_V2": "true",
+        "EXPO_PUBLIC_PROMISES_RHYTHMS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_JOURNEY_INSIGHTS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_SPIRITUAL_SYNC_V2": "true",
+        "EXPO_PUBLIC_PROMISES_EXPERIENCE_V3": "true",
+        "EXPO_PUBLIC_PROMISES_FEEDBACK_V1": "true",
+        "EXPO_PUBLIC_PROMISES_UNIFIED_REMINDERS_V3": "true",
+        "EXPO_PUBLIC_PROMISES_TODAY_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3": "true",
+        "EXPO_PUBLIC_PROMISES_DECISION_V3": "true",
+        "EXPO_PUBLIC_PROMISES_FAITH_V3": "true"
+      }
+    },
+    "experience-release-apk": {
+      "extends": "elevation-release-apk",
+      "autoIncrement": false,
+      "env": {
+        "PROMISES_ELEVATION_RELEASE_APPROVED": "true",
+        "EXPO_PUBLIC_BUILD_CHANNEL": "production",
+        "EXPO_PUBLIC_API_URL": "https://api.mypromises.xyz",
+        "EXPO_PUBLIC_PROMISES_DASHBOARD_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PROFILE_COUNTRY_V2": "true",
+        "EXPO_PUBLIC_PROMISES_NOTIFICATIONS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_SCRIPTURE_V2": "true",
+        "EXPO_PUBLIC_PROMISES_GATHERINGS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_QUIET_TIME_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PRAYER_JOURNEY_V2": "true",
+        "EXPO_PUBLIC_PROMISES_RHYTHMS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_JOURNEY_INSIGHTS_V2": "true",
+        "EXPO_PUBLIC_PROMISES_SPIRITUAL_SYNC_V2": "true",
+        "EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME": "true",
+        "EXPO_PUBLIC_PROMISES_VERCEL_RELAY_PRODUCTION": "true",
+        "EXPO_PUBLIC_PROMISES_EXPERIENCE_V3": "true",
+        "EXPO_PUBLIC_PROMISES_FEEDBACK_V1": "true",
+        "EXPO_PUBLIC_PROMISES_UNIFIED_REMINDERS_V3": "true",
+        "EXPO_PUBLIC_PROMISES_TODAY_V2": "true",
+        "EXPO_PUBLIC_PROMISES_PRAYER_BOARD_V3": "true",
+        "EXPO_PUBLIC_PROMISES_DECISION_V3": "true",
+        "EXPO_PUBLIC_PROMISES_FAITH_V3": "true",
+        "PROMISES_BUILD23_RELEASE_APPROVED": "false"
+      }
     }
   }
 }

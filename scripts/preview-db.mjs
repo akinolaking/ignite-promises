@@ -34,14 +34,21 @@ export function elevationMigrationEligible(env) {
     env.VERCEL_GIT_COMMIT_REF==='feature/promises-elevation-20261226' &&
     env.VERCEL_ENV==='production' && env.PROMISES_ELEVATION_STAGE==='true';
 }
+export function build23MigrationEligible(env) {
+  return env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b' &&
+    env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app' &&
+    env.VERCEL_GIT_COMMIT_REF==='feature/promises-build23-20261226' &&
+    env.VERCEL_ENV==='production' && env.PROMISES_BUILD23_STAGE==='true';
+}
 export async function migrate(env=process.env) {
   const existing=env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/promises-edge-checkin';
   const testing=env.VERCEL_PROJECT_ID==='prj_tmpdz7K6wMb7018FhHJ84eKOAO4b'&&
     env.VERCEL_PROJECT_PRODUCTION_URL==='ignite-promises-testing.vercel.app'&&
     env.VERCEL_GIT_COMMIT_REF==='feature/today-contributors-cockpit'&&env.VERCEL_ENV==='production';
   const elevation=elevationMigrationEligible(env);
-  if(!existing&&!testing&&!elevation)return;
-  if((testing||elevation)&&(!env.CLERK_SECRET_KEY?.startsWith('sk_test_')||!env.CLERK_PUBLISHABLE_KEY?.startsWith('pk_test_')))throw Error('Verify sandbox identity binding');
+  const build23=build23MigrationEligible(env);
+  if(!existing&&!testing&&!elevation&&!build23)return;
+  if((testing||elevation||build23)&&(!env.CLERK_SECRET_KEY?.startsWith('sk_test_')||!env.CLERK_PUBLISHABLE_KEY?.startsWith('pk_test_')))throw Error('Verify sandbox identity binding');
   if (env.NEON_PROJECT_ID!=='rough-queen-87958143'||!env.DATABASE_URL) throw Error('Verify branch preview database binding');
   const url=env.DATABASE_URL_UNPOOLED||env.DATABASE_URL;
   if (!URL.parse(url)?.hostname.endsWith('.neon.tech')) throw Error('Preview Neon endpoint missing');
