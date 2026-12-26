@@ -25,6 +25,116 @@ CREATE POLICY promises_block_owner ON public.promises_partner_blocks TO promises
 
 -- Serialise changes for each pair. A fresh invitation can never override a
 -- block in either direction. Only the blocker can revoke their own block.
+-- Explicit prayer request snapshots. Separate from private on-device prayer
+-- notes and from mood sharing. A verified link is the only recipient scope;
+-- ending the link or deleting an account cascades the shared snapshots.
+CREATE TABLE IF NOT EXISTS public.promises_prayer_shares (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ link_id uuid NOT NULL REFERENCES public.promises_partners(link_id) ON DELETE CASCADE,
+ sender text NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[a-zA-Z0-9-]{1,80}$'),
+ body text NOT NULL CHECK(length(body) BETWEEN 1 AND 500),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ expires_at timestamptz NOT NULL DEFAULT (clock_timestamp()+interval '24 hours'),
+ UNIQUE(link_id,sender,request_key)
+);
+ALTER TABLE public.promises_prayer_shares ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.promises_prayer_shares FROM PUBLIC,promises_runtime;
+
+CREATE OR REPLACE FUNCTION public.promises_prayer_share_list()
+RETURNS SETOF jsonb LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ WITH expired AS (
+   DELETE FROM public.promises_prayer_shares s USING public.promises_partners p
+   WHERE p.link_id=s.link_id AND nullif(current_setting('app.user_id',true),'') IN(p.owner_id,p.partner_id)
+     AND s.expires_at<=clock_timestamp()
+   RETURNING s.id
+ ), visible AS (
+  SELECT s.*,p.owner_id,p.partner_id,p.display_name,p.partner_name,me.uid
+  FROM public.promises_prayer_shares s
+  JOIN public.promises_partners p ON p.link_id=s.link_id
+  CROSS JOIN (SELECT nullif(current_setting('app.user_id',true),'') AS uid) me
+  WHERE me.uid IN(p.owner_id,p.partner_id)
+    AND p.verified_at IS NOT NULL AND NOT p.ghost
+    AND s.sender IN(p.owner_id,p.partner_id)
+    AND s.expires_at>clock_timestamp()
+    AND NOT EXISTS (SELECT FROM public.promises_profiles WHERE owner_id IN(p.owner_id,p.partner_id) AND partner_quiet)
+    AND NOT EXISTS (SELECT FROM public.promises_partner_blocks WHERE
+      (owner_id=p.owner_id AND blocked_id=p.partner_id) OR (owner_id=p.partner_id AND blocked_id=p.owner_id))
+ )
+ SELECT jsonb_build_object('id',id,'linkId',link_id,'mine',sender=uid,
+   'name',CASE WHEN uid=owner_id THEN partner_name ELSE display_name END,
+   'requestKey',CASE WHEN sender=uid THEN request_key END,
+   'text',body,'sharedAt',created_at,'expiresAt',expires_at)
+ FROM visible ORDER BY created_at DESC,id LIMIT 100;
+$$;
+
+CREATE OR REPLACE FUNCTION public.promises_share_prayer(target uuid,request_key text,body text)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE uid text:=nullif(current_setting('app.user_id',true),'');
+ link public.promises_partners%ROWTYPE; answer uuid; stamp timestamptz:=clock_timestamp();
+BEGIN
+ IF uid IS NULL OR request_key IS NULL OR request_key !~ '^[a-zA-Z0-9-]{1,80}$' OR
+    body IS NULL OR char_length(trim(body)) NOT BETWEEN 1 AND 500 THEN RETURN NULL; END IF;
+ SELECT * INTO link FROM public.promises_partners WHERE link_id=target
+   AND uid IN(owner_id,partner_id) AND verified_at IS NOT NULL AND NOT ghost FOR UPDATE;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ IF EXISTS(SELECT FROM public.promises_profiles WHERE owner_id IN(link.owner_id,link.partner_id) AND partner_quiet) OR
+    EXISTS(SELECT FROM public.promises_partner_blocks WHERE
+      (owner_id=link.owner_id AND blocked_id=link.partner_id) OR (owner_id=link.partner_id AND blocked_id=link.owner_id))
+ THEN RETURN NULL; END IF;
+ DELETE FROM public.promises_prayer_shares s WHERE s.link_id=target AND s.expires_at<=stamp;
+ IF (SELECT count(*) FROM public.promises_prayer_shares s WHERE s.link_id=target AND s.sender=uid
+     AND s.request_key<>promises_share_prayer.request_key)>=5 THEN RETURN NULL; END IF;
+ INSERT INTO public.promises_prayer_shares(link_id,sender,request_key,body,created_at,expires_at)
+ VALUES(target,uid,promises_share_prayer.request_key,trim(promises_share_prayer.body),stamp,stamp+interval '24 hours')
+ ON CONFLICT ON CONSTRAINT promises_prayer_shares_link_id_sender_request_key_key DO UPDATE
+ SET body=excluded.body,created_at=excluded.created_at,expires_at=excluded.expires_at
+ RETURNING id INTO answer;
+ RETURN answer;
+END; $$;
+
+CREATE OR REPLACE FUNCTION public.promises_revoke_prayer_share(target uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE uid text:=nullif(current_setting('app.user_id',true),'');
+BEGIN
+ IF uid IS NULL THEN RETURN false; END IF;
+ DELETE FROM public.promises_prayer_shares s USING public.promises_partners p
+ WHERE s.id=target AND p.link_id=s.link_id AND uid IN(p.owner_id,p.partner_id);
+ RETURN FOUND;
+END; $$;
+
+CREATE OR REPLACE FUNCTION public.promises_hide_prayer_shares()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+ IF NEW.ghost AND NOT OLD.ghost OR NEW.verified_at IS NULL THEN
+   DELETE FROM public.promises_prayer_shares WHERE link_id=NEW.link_id;
+ END IF;
+ RETURN NEW;
+END; $$;
+DROP TRIGGER IF EXISTS promises_hide_prayer_shares ON public.promises_partners;
+CREATE TRIGGER promises_hide_prayer_shares AFTER UPDATE OF ghost,verified_at ON public.promises_partners
+ FOR EACH ROW EXECUTE FUNCTION public.promises_hide_prayer_shares();
+REVOKE ALL ON FUNCTION public.promises_prayer_share_list(),public.promises_share_prayer(uuid,text,text),
+ public.promises_revoke_prayer_share(uuid),public.promises_hide_prayer_shares() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.promises_prayer_share_list(),public.promises_share_prayer(uuid,text,text),
+ public.promises_revoke_prayer_share(uuid) TO promises_runtime;
+
+-- Optional account-bound backup of private spiritual activity. No user ID or
+-- device Focus preferences are accepted from clients. A null payload is a
+-- revocation marker preventing stale-device recreation without fresh consent.
+CREATE TABLE IF NOT EXISTS public.promises_spiritual_state (
+ owner_id text PRIMARY KEY,
+ payload jsonb CHECK(payload IS NULL OR (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=100000)),
+ revision uuid NOT NULL DEFAULT gen_random_uuid()
+);
+ALTER TABLE public.promises_spiritual_state ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.promises_spiritual_state FROM PUBLIC,promises_runtime;
+GRANT SELECT,INSERT,UPDATE ON public.promises_spiritual_state TO promises_runtime;
+DROP POLICY IF EXISTS promises_spiritual_owner ON public.promises_spiritual_state;
+CREATE POLICY promises_spiritual_owner ON public.promises_spiritual_state TO promises_runtime
+ USING (owner_id=nullif(current_setting('app.user_id',true),''))
+ WITH CHECK (owner_id=nullif(current_setting('app.user_id',true),''));
+
 CREATE OR REPLACE FUNCTION public.promises_accept_partner(digest text, label text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE uid text := nullif(current_setting('app.user_id',true),''); host text;
@@ -133,7 +243,7 @@ DO $triggers$
 DECLARE item record;
 BEGIN
   FOR item IN SELECT * FROM (VALUES
-    ('promises_profiles','owner_id'), ('promises_entries','owner_id'),
+    ('promises_profiles','owner_id'), ('promises_entries','owner_id'), ('promises_spiritual_state','owner_id'),
     ('promises_live_sessions','owner_id'), ('promises_live_delegate','member'),
     ('promises_partners','owner_id,partner_id'), ('promises_partner_blocks','owner_id,blocked_id'),
     ('promises_consents','owner_id'), ('promises_consent_records','owner_id'),
@@ -200,6 +310,7 @@ BEGIN
     DELETE FROM public.promises_today_access WHERE owner_id=uid;
     UPDATE public.promises_today_audit SET actor_id=retired WHERE actor_id=uid;
     DELETE FROM public.promises_entries WHERE owner_id=uid;
+    DELETE FROM public.promises_spiritual_state WHERE owner_id=uid;
     DELETE FROM public.promises_profiles WHERE owner_id=uid;
     DELETE FROM public.promises_partners WHERE uid IN(owner_id,partner_id);
     DELETE FROM public.promises_partner_blocks WHERE uid IN(owner_id,blocked_id);

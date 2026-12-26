@@ -4,6 +4,7 @@ import { actionResponse } from './response-contracts.mjs';
 // Required fields are listed first. A trailing ? denotes a conditional or optional field.
 const invitations={acceptInvite:'id induction',declineInvite:'id'};
 export const actions={
+  prayerShares:{share:'link requestKey text confirmed',revoke:'id'},
   staffMembers:{suspend:'id confirmation',restore:'id confirmation'},
   today:{follow:'id',unfollow:'id',save:'id',unsave:'id'},
   todayEditorial:{claim:'',invite:'name email ministry avatar?',submit:'contributorId title days',publish:'id start isDefault reviewed rights',retire:'id',revoke:'id'},
@@ -39,6 +40,7 @@ export const actions={
     accept:'id',close:'id',reply:'id reply',escalate:'id',returnCase:'id'}
 };
 const instructions={
+  prayerShares:'Member-only explicit sharing with a currently verified prayer partner for 24 hours. No private journal is submitted. Revocation remains available without renewed consent.',
   staffMembers:'Super administrator only. Recent verification required. Protected admin accounts cannot be suspended.',
   today:'Signed-in members can follow contributors and save a delivered card. Public reads use scope=public.',
   todayEditorial:'Staff and contributors must use fresh MFA for writes. Only administrators publish, schedule, invite or revoke.',
@@ -54,6 +56,12 @@ const boolean=new Set('accepted privacy training evidence adult consent verified
 const integer=new Set(['confirmedAt','at','days']);
 const writeOnly=new Set(['token','pass','code','seat','challenge','confirmation','sdp']);
 function field(name,key){
+  if(name==='prayerShares'){
+    if(['id','link'].includes(key))return {type:'string',format:'uuid'};
+    if(key==='requestKey')return {type:'string',pattern:'^[a-zA-Z0-9-]{1,80}$'};
+    if(key==='text')return {type:'string',minLength:1,maxLength:500};
+    if(key==='confirmed')return {const:true};
+  }
   if(name==='today'||name==='todayEditorial'){
     if(['id','contributorId'].includes(key))return {type:'string',format:'uuid'};
     if(key==='start')return {type:'string',format:'date'};

@@ -2,6 +2,9 @@ export function partnerRepository(connect) {
   return async userId => {
     const sql = await connect({userId});
     return {
+      prayerShares: async () => (await sql`SELECT item FROM public.promises_prayer_share_list() AS item`).map(r=>r.item),
+      revokePrayerShare: id => sql`SELECT public.promises_revoke_prayer_share(${id}::uuid)`,
+      sharePrayer: async (link,key,text) => (await sql`SELECT public.promises_share_prayer(${link}::uuid,${key},${text}) AS id`)[0]?.id,
       list: async () => (await sql`SELECT item FROM public.promises_partner_links() AS item`).map(row=>row.item),
       quiet: async () => (await sql`SELECT partner_quiet AS quiet FROM promises_profiles WHERE owner_id=${userId}`)[0]?.quiet===true,
       setQuiet: enabled => sql`SELECT public.promises_partner_quiet(${enabled}) AS updated`,

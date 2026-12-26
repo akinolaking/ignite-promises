@@ -1,5 +1,5 @@
 import { endpoint, readBody } from '../../shared/http.mjs';
-import { bad } from '../../shared/errors.mjs';
+import { bad, Problem } from '../../shared/errors.mjs';
 
 export function journeyRoutes({ service, authenticate }) {
   return {
@@ -27,4 +27,15 @@ export function journeyRoutes({ service, authenticate }) {
       return service.save(principal, body, req.headers['x-time-zone']);
     })
   };
+}
+
+export function spiritualRoutes({service,authenticate,requireConsent,enabled=false}){
+  return {spiritualState:endpoint(['GET','POST','DELETE'],async req=>{
+    const {userId}=await authenticate(req.headers,false);
+    if(req.method==='DELETE')return service.revoke(userId);
+    if(!enabled)throw new Problem(404,'Private activity sync is not available.');
+    if(requireConsent)await requireConsent(userId);
+    if(req.method==='GET')return service.load(userId);
+    return service.save(userId,readBody(req,['expectedRevision','data']));
+  })};
 }

@@ -117,3 +117,40 @@ export function journeyService({ store, hasDatabase, readings, journalLimit, cha
     }
   };
 }
+
+const syncRevision=value=>value==='new'||typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+const field=(value,max)=>typeof value==='string'&&Array.from(value).length<=max;
+const dayValue=value=>{
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const d=new Date(value+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===value;
+};
+const shape=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+const practiceNames=['Scripture','Prayer','Reflection'];
+function validSpiritualData(data){
+  if(!shape(data,['prayers','plans','activity','insights'])||typeof data.insights!=='boolean'||
+    !Array.isArray(data.prayers)||data.prayers.length>40||!Array.isArray(data.plans)||data.plans.length>3||
+    !Array.isArray(data.activity)||data.activity.length>1464||Buffer.byteLength(JSON.stringify(data))>90000)return false;
+  const prayers=data.prayers.every(p=>shape(p,['id','title','body','created','updated','answered','testimony','updates'])&&
+    typeof p.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(p.id)&&field(p.title,100)&&p.title.trim()&&field(p.body,500)&&
+    dayValue(p.created)&&dayValue(p.updated)&&(p.answered===null||dayValue(p.answered))&&field(p.testimony,500)&&
+    Array.isArray(p.updates)&&p.updates.length<=8&&p.updates.every(u=>shape(u,['day','text'])&&dayValue(u.day)&&field(u.text,400)));
+  const plans=data.plans.every(p=>shape(p,['practice','days','time','remind','paused','snoozedUntil'])&&practiceNames.includes(p.practice)&&
+    Array.isArray(p.days)&&p.days.length>0&&p.days.length<=7&&p.days.every(d=>Number.isInteger(d)&&d>=1&&d<=7)&&
+    typeof p.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.time)&&typeof p.remind==='boolean'&&typeof p.paused==='boolean'&&
+    (p.snoozedUntil===null||Number.isSafeInteger(p.snoozedUntil)));
+  const activity=data.activity.every(a=>shape(a,['kind','day'])&&[...practiceNames,'Quiet time'].includes(a.kind)&&dayValue(a.day));
+  return prayers&&plans&&activity&&new Set(data.prayers.map(p=>p.id)).size===data.prayers.length&&
+    new Set(data.plans.map(p=>p.practice)).size===data.plans.length;
+}
+export function spiritualService(store){
+  return {
+    load: userId=>store.load(userId),
+    revoke: userId=>store.revoke(userId),
+    async save(userId,body){
+      if(!syncRevision(body.expectedRevision)||!validSpiritualData(body.data))bad('Invalid private activity.');
+      const result=await store.save(userId,body.expectedRevision,body.data);
+      if(!result)throw new Problem(409,'Private activity changed on another device.','spiritual_conflict');
+      return result;
+    }
+  };
+}

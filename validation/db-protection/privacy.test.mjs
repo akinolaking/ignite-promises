@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {neon,neonConfig} from '@neondatabase/serverless';
 import {scopedNeon} from '../../db/scoped-neon.mjs';
 import {createIdentity} from '../../server/modules/identity/index.mjs';
+import {createJourney} from '../../server/modules/journey/index.mjs';
 import {createPartners} from '../../server/modules/partners/index.mjs';
 
 const {PGlite}=createRequire(new URL('../native/package.json',import.meta.url))('@electric-sql/pglite');
@@ -41,16 +42,18 @@ async function fixture(t){
       sessionActive:async()=>true,remove:async()=>{state.removals.push(userId);if(!state.available)throw Error('temporary outage');return true;}
     })
   },{env,connect});
-  const partners=createPartners({authenticate:identity.authenticate,connect});
-  const call=handler=>async (authorization,body,status=200)=>{
+  const partners=createPartners({authenticate:identity.authenticate,connect,env:{...env,PROMISES_PRAYER_JOURNEY_V2:'true'}});
+  const spiritual=createJourney({connect,hasDatabase:()=>true,authenticate:identity.authenticate,env:{...env,PROMISES_SPIRITUAL_SYNC_V2:'true'}});
+  const spiritualOff=createJourney({connect,hasDatabase:()=>true,authenticate:identity.authenticate,env});
+  const call=handler=>async (authorization,body,status=200,method=body?'POST':'GET')=>{
     let response;
-    await handler({method:body?'POST':'GET',headers:{authorization,'content-type':'application/json'},body},
+    await handler({method,headers:{authorization,'content-type':'application/json'},body},
       {setHeader(){},status(n){this.code=n;return this},json(data){response={status:this.code,data}}});
     assert.equal(response.status,status,JSON.stringify(response));
     return response.data;
   };
   const one=async query=>(await db.query(query)).rows[0];
-  return {db,state,connect,one,account:call(identity.routes.account),partner:call(partners.routes.partners)};
+  return {db,state,connect,one,account:call(identity.routes.account),partner:call(partners.routes.partners),prayerShare:call(partners.routes.prayerShares),spiritual:call(spiritual.spiritual.spiritualState),spiritualOff:call(spiritualOff.spiritual.spiritualState)};
 }
 
 test('only a verified owner can erase, with blocked stale writes and safe recovery after a provider outage',async t=>{
@@ -363,4 +366,77 @@ test('reapplying the partner migration preserves earlier connections but never a
   assert.equal(prior.feeling,'Worried');
   assert.equal((await partner(owner)).links[0].unverified,true);
   assert.equal((await partner(friend)).links[0].verificationCode,code);
+});
+
+test('prayer sharing is per verified link, explicit, time-limited and revocable without revealing private requests',async t=>{
+  const {partner,prayerShare,db,connect}=await fixture(t);
+  const {linkId:link,token}=await partner(owner,{action:'invite',name:'Owner'});
+  const shared={action:'share',link,requestKey:'local-prayer-1',text:'Pray for peace',confirmed:true};
+  await partner(friend,{action:'accept',name:'Friend',token});
+  await prayerShare(owner,shared,409);
+  const code=(await partner(friend)).links[0].verificationCode;
+  await partner(owner,{action:'verify',id:link,code});
+  await prayerShare(owner,{...shared,confirmed:false},400);
+  await prayerShare(owner,{...shared,privateNote:'never share'},400);
+  await prayerShare(other,shared,409);
+  const result=await prayerShare(owner,shared);
+  assert.equal(result.shared,true);
+  assert.equal((await prayerShare(owner)).shares[0].requestKey,'local-prayer-1');
+  const received=(await prayerShare(friend)).shares[0];
+  assert.equal(received.text,'Pray for peace');
+  assert.equal(received.mine,false);
+  assert.equal(received.requestKey,null);
+  assert.ok(!JSON.stringify(received).includes(owner));
+  assert.deepEqual((await prayerShare(other)).shares,[]);
+  await prayerShare(other,{action:'revoke',id:result.id});
+  assert.equal((await prayerShare(friend)).shares.length,1);
+  await assert.rejects(connect({userId:other})`SELECT * FROM public.promises_prayer_shares`.then(x=>x),/permission denied/);
+  await prayerShare(owner,{action:'revoke',id:result.id});
+  assert.deepEqual((await prayerShare(friend)).shares,[]);
+  await prayerShare(friend,{...shared,requestKey:'friend-prayer-1'});
+  assert.equal((await prayerShare(owner)).shares[0].mine,false);
+  await db.exec("UPDATE promises_prayer_shares SET expires_at=clock_timestamp()-interval '1 minute'");
+  assert.deepEqual((await prayerShare(owner)).shares,[]);
+  await prayerShare(owner,shared);
+  await partner(owner,{action:'ghost',id:link});
+  assert.deepEqual((await prayerShare(friend)).shares,[]);
+  await partner(owner,{action:'visible',id:link});
+  assert.deepEqual((await prayerShare(friend)).shares,[]);
+  await prayerShare(owner,shared);
+  await partner(friend,{action:'block',id:link});
+  assert.deepEqual((await prayerShare(owner)).shares,[]);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM public.promises_prayer_shares')).rows[0].n,0);
+});
+
+test('opt-in private spiritual backup: RLS, revisions, revocation tombstone and complete account erasure',async t=>{
+  const {db,state,connect,account,spiritual,spiritualOff}=await fixture(t);
+  const data={prayers:[{id:'test-prayer',title:'Synthetic prayer',body:'Synthetic private note',created:'2026-12-26',updated:'2026-12-26',
+    answered:null,testimony:'',updates:[]}],plans:[],activity:[],insights:false};
+  assert.deepEqual(await spiritual(owner),{data:null,revision:'new'});
+  assert.deepEqual(await spiritual(friend),{data:null,revision:'new'});
+  await spiritualOff(owner,null,404);
+  await spiritualOff(owner,{expectedRevision:'new',data},404);
+  await spiritual(owner,{expectedRevision:'new',data:{...data,focus:['quiet']}},400);
+  await spiritual(owner,{expectedRevision:'new',data:{...data,prayers:[{...data.prayers[0],ownerId:friend}]}},400);
+  const saved=await spiritual(owner,{expectedRevision:'new',data});
+  assert.match(saved.revision,/^[a-f0-9-]{36}$/);
+  assert.deepEqual(saved.data,data);
+  assert.deepEqual((await spiritual(friend)).data,null);
+  assert.deepEqual((await spiritual(owner)).data,data);
+  assert.deepEqual(await spiritual(owner,{expectedRevision:'new',data}),saved,'identical retry must be idempotent');
+  const changed={...data,insights:true};
+  const updated=await spiritual(owner,{expectedRevision:saved.revision,data:changed});
+  assert.notEqual(updated.revision,saved.revision);
+  await spiritual(owner,{expectedRevision:saved.revision,data},409);
+  const otherRead=await connect({userId:friend})`SELECT owner_id,payload FROM public.promises_spiritual_state`;
+  assert.deepEqual(otherRead,[]);
+  await assert.rejects(connect({userId:friend})`INSERT INTO public.promises_spiritual_state(owner_id,payload) VALUES(${owner},'{}')`.then(x=>x),/row-level security/);
+  const revoked=await spiritualOff(owner,null,200,'DELETE');
+  assert.equal(revoked.data,null);assert.notEqual(revoked.revision,updated.revision);
+  await spiritual(owner,{expectedRevision:updated.revision,data},409);
+  await spiritual(owner,{expectedRevision:revoked.revision,data});
+  state.available=true;
+  const {challenge}=await account(owner,request);
+  assert.equal((await account(owner,confirm(challenge))).deleted,true);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM public.promises_spiritual_state')).rows[0].n,0);
 });

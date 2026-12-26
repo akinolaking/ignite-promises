@@ -4,9 +4,9 @@ import { isIP } from 'node:net';
 // This map is shared with contract checks. The old /api/* paths still work
 // for installed mobile apps. No dynamic handler name comes from a payload.
 export const versions=Object.freeze({
-  config:'config', me:'me', entries:'entries', live:'live', media:'media',
+  config:'config', me:'me', entries:'entries', spiritualState:'spiritualState', live:'live', media:'media',
   'billing/checkout':'billing', 'webhooks/stripe':'stripeWebhook',
-  'webhooks/paystack':'paystackWebhook', partners:'partners', account:'account',
+  'webhooks/paystack':'paystackWebhook', partners:'partners', prayerShares:'prayerShares', account:'account',
   operations:'operations', cockpit:'cockpit', ministry:'ministry', reviews:'reviews', today:'today', todayEditorial:'todayEditorial',staffMfa:'staffMfa',staffMembers:'staffMembers'
 });
 export const appSites=['https://mypromises.xyz','https://app.mypromises.xyz',
@@ -19,7 +19,7 @@ export function acceptedOrigins(env) {
   }
   return hosts.filter(h=>URL.parse(h)?.origin===h&&h.startsWith('https://'));
 }
-const buckets={account:10,partners:35,billing:15,media:90,me:90,entries:35,
+const buckets={account:10,partners:35,prayerShares:35,billing:15,media:90,me:90,entries:35,spiritualState:35,
   live:360,operations:70,cockpit:90,ministry:70,reviews:40,today:60,todayEditorial:35,staffMfa:12,staffMembers:20,config:90};
 const hooks=new Set(['stripeWebhook','paystackWebhook']);
 const allowedMethods=['GET','POST','DELETE','PUT','OPTIONS'];

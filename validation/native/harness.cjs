@@ -37,14 +37,14 @@ function loadScreen(name, mocks, fetch, config=env) {
     if (id.endsWith('.mjs')) return require(path.resolve(mobile, id));
     if (id.endsWith('.ttf')) return 1;
     if (id.endsWith('.m4a'))return 123;
-    if (['./BibleReader','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
+    if (['./SpiritualRhythms','./BibleReader','./Soundtrack','./HomeWidgets','./voiceInstall','./typography','./Glyph','./SettingsMenu','./Reminders','./AccountHome','./Explore','./ScriptureInvitation','./DeviceGate','./Arrival','./RoomMusic','./MemberProfile','./Feelings','./WorshipPlayer','./Activity','./Billing','./Account', './Today','./DailyDevotional','./ModelPack', './Live','./LiveControls','./LiveConsole','./PhoneBroadcast','./Welcome','./Journal','./MemberCare','./TechnicalSupport','./Safeguarding','./CaseReview','./MinisterConsole','./Partners'].includes(id)) return mocks[id]=loadScreen(id, mocks, fetch,config);
     throw Error('Unhandled mobile import: ' + id);
   }, mod, fetch, { env:config });
   return mod.exports;
 }
 
 async function mount(t, { environment, testingHost=false, authSucceeds=false, nativeGoogle, signedIn = false, configured = signedIn, authLoaded=true, online=true,
-  platform = 'ios', apiLevel=36, respond, todayEnabled=false, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
+  platform = 'ios', apiLevel=36, respond, notificationMocks={}, todayEnabled=false, firstUse=false, initialURL=null, reduced=true,confirm=true, audioCapture, width=390, height=844, fontScale=1 }) {
   const config=environment|| (testingHost?{...env,EXPO_PUBLIC_API_URL:"https://ignite-promises-testing.vercel.app"}:env);
   const stateListeners = new Set(), networkListeners=new Set(), urlListeners=new Set(), links=[], stored=new Map();
   if(!firstUse)stored.set('promises.welcome.v1','done');
@@ -99,7 +99,7 @@ async function mount(t, { environment, testingHost=false, authSucceeds=false, na
   const user = { id: 'test-user', firstName: 'Ella' };
   const mocks = {
     react: React,
-    'expo-notifications':{getAllScheduledNotificationsAsync:async()=>[],getPermissionsAsync:async()=>({status:'undetermined'})},
+    'expo-notifications':{getAllScheduledNotificationsAsync:async()=>[],getPermissionsAsync:async()=>({status:'undetermined'}),...notificationMocks},
     'react-native': rn,
     expo: { isRunningInExpoGo: () => !configured },
     '@clerk/expo': {

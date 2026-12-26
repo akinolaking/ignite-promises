@@ -9,6 +9,7 @@ import Feather from './ScreenIcon';
 import {memberDetails,saveMemberProfile} from '../modules/journey/index.mjs';
 import {SetupProfile} from './MemberProfile';
 import {bookmarkKey,libraryKey,withBookmark} from './bookmark.mjs';
+import {eraseSpiritualData} from './spiritualRhythms.mjs';
 import * as SecureStore from 'expo-secure-store';
 import {DeviceSetup,useDeviceVisible} from './DeviceGate';
 import {ArrivalConsent} from './Arrival';
@@ -175,6 +176,7 @@ export function DeleteAccount({account}) {
       cancel();
       const key=bookmarkKey(account.userId);
       if(key&&(data?.identityPending||data?.deleted))await Promise.all([key,libraryKey(account.userId)].map(id=>withBookmark(id,k=>SecureStore.deleteItemAsync(k)).catch(()=>{})));
+      if(data?.identityPending||data?.deleted)await eraseSpiritualData(SecureStore,account.userId).catch(()=>{});
       if(data?.identityPending){
         await account.signOut();
         Alert.alert('Your Promises data has been erased','Your sign-in could not be removed yet. Sign back in and select Delete account again to finish.');

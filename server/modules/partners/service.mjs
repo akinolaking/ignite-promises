@@ -98,3 +98,22 @@ export function partnerService(store, moods) {
     bad();
   };
 }
+
+const localId=value=>typeof value==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(value);
+export function prayerShareService(store){
+  return async ({userId},body)=>{
+    const db=await store(userId);
+    if(!body)return {shares:await db.prayerShares()};
+    if(body.action==='revoke'){
+      if(!isId(body.id)||Object.keys(body).some(k=>!['action','id'].includes(k)))bad();
+      await db.revokePrayerShare(body.id);
+      return {revoked:true};
+    }
+    if(body.action!=='share'||!isId(body.link)||!localId(body.requestKey)||body.confirmed!==true||
+      typeof body.text!=='string'||!body.text.trim()||Array.from(body.text).length>500||
+      Object.keys(body).some(k=>!['action','link','requestKey','text','confirmed'].includes(k)))bad();
+    const id=await db.sharePrayer(body.link,body.requestKey,body.text.trim());
+    if(!id)throw new Problem(409,'Refresh your confirmed prayer partner and try again.');
+    return {shared:true,id};
+  };
+}

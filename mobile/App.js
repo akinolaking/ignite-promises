@@ -24,6 +24,7 @@ import {firstJourneyEligible} from './recap.mjs';
 import {dailyVerse,defaultVerse,savedMoment} from './moment.mjs';
 import {clearHomeWidgets,widgetDestination,updateMusicWidget,updateReminderWidget} from './HomeWidgets';
 import {Reminders,reconcileReminder,observeReminders,listenForReminders} from './Reminders';
+import {rhythmFlags,useSpiritualRhythms,reconcileSpiritualSignIn,useOptionalFocus,SpiritualLinks,FocusSettings,QuietTime,PrayerJourney,SpiritualRhythms,JourneyInsights} from './SpiritualRhythms';
 import {SettingsMenu} from './SettingsMenu';
 import {ModelPack} from './ModelPack';
 import {Landscape,CardStudio} from './Art';
@@ -63,7 +64,7 @@ const moodArt=[
   {icon:'cloud',tone:'#E2E9FF'},{icon:'sun',tone:'#FCE8B6'},{icon:'wind',tone:'#D8F2EA'},
   {icon:'compass',tone:'#F4E2DE'},{icon:'moon',tone:'#ECE2F9'},{icon:'droplet',tone:'#DEF0FB'},
 ];
-const sectionNames={reminders:'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
+const sectionNames={quietTime:'Quiet Time',prayerJourney:'Prayer journey',rhythms:'Spiritual rhythms',journeyInsights:'Journey insights',reminders:rhythmFlags.quiet?'Reminders & Focus':'Reminders',ministryApplication:'Ministry application',protection:'App lock',storage:'Storage and offline use',settings:'Reading and display',activity:'Activity',plan:'Plan and billing',check:'Check in',type:'Your words',voice:'Voice check-in',gate:'Voice check-in',all:'All feelings',
   options:'Your check-in',reading:'Your Promise',loading:'Your Promise',reflection:'Reflection',live:'Ignite Live',
   host:'Host studio',ministry:'Minister inbox',staff:'Mobile Console',
   report:'Report a prayer',care:'Prayer and support',partners:'Prayer partners',requests:'Requests',notices:'Data choices',
@@ -314,6 +315,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   const passageDraft=passage===dailyVerse?dailyDraftRef:draftRef;
   const privatePrayer=passage===dailyVerse||passage===defaultVerse?passageDraft.current?.editedPrayer:null;
   const [library,setLibrary]=useState(null);
+  const spiritual=useSpiritualRhythms(a,go,disconnected);
+  useOptionalFocus(library||page==='psalm'?'bible':['check','type','voice','options','all','loading','reading','reflection'].includes(page)?'check':
+    page==='devotional'?'today':page==='prayer'?'prayer':null,spiritual.data,deviceVisible);
   const [bookmarked,setBookmarked]=useState(false);
   const verseKey=bookmarkKey(a.userId);
   const verseRevision=useRef(0);
@@ -452,6 +456,9 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
   },[invite,busy,a.paused]);
   const cancel=()=>{mic.current?.abort();mic.current=null;stop.current=null;};
   function go(next,verse,returning=false){
+    const rhythmRoute={quietTime:'quiet',prayerJourney:'prayer',rhythms:'rhythms',journeyInsights:'insights'}[next];
+    if(rhythmRoute&&!rhythmFlags[rhythmRoute])return;
+    if(rhythmRoute&&parentPage.current[page]!==next)parentPage.current[next]=page;
     if(next==='savedVerses'||next==='browseBible')return setLibrary(next==='savedVerses'?'saved':'books');
     setLibrary(null);
     generation.current++;setToday(iso());
@@ -459,7 +466,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
     const fromPlayer=page==='player'||page==='listen';
     if(['models','notices','profileEdit'].includes(next))parentPage.current[next]=page;
     if(next==='plan'&&!a.proEnabled)next='profile';
-    if(['reminders','activity','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','gate','reading'].includes(page))parentPage.current[next]=page;
+    if(['reminders','activity','partners','requests','staff','plan','storage'].includes(next)&&['today','you','profile','activity','gate','reading','quietTime','prayerJourney'].includes(page))parentPage.current[next]=page;
     if(next==='offlineDraft'&&['journey','history','today','storage','settings','you'].includes(page))parentPage.current.offlineDraft=page;
     if(next==='offlineDraft'&&['reading','reflection'].includes(page))parentPage.current.offlineDraft='journey';
     if(next==='prayer'&&!['psalm','reading','loading'].includes(page))prayerFrom.current=fromPlayer?'player':'today';
@@ -814,7 +821,8 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         devotional={<TodayCard feed={todayFeed} error={todayError} open={()=>openDevotional()}/>} synced={a.sync} live={!!live} miniPlayer={miniPlayer} onGoLive={()=>go('live')}
         promise={todayMoment} reading={reading?.day===today&&(reading.invitation||reading.title===todayMoment?.ref.split(':')[0])?
           {...reading,onOpen:()=>go('psalm',reading.invitation||passage)}:null}
-        onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}/>;
+        onBookmark={bookmark} onEditProfile={a.userId?()=>go('profileEdit'):null}
+        spiritualLinks={a.userId?<SpiritualLinks where="today" go={go} busy={busy}/>:null}/>;
       case 'live':case 'host':return <>
         {!!status&&<Text accessibilityLiveRegion="polite" style={s.note}>{status}</Text>}
         <Live backRef={liveBack} account={a} session={live} setSession={setLive} identifiers={identifiers}
@@ -1002,6 +1010,7 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
             disabled={busy||!note.trim()||noteCount>limit||note.length>32000}/>}
         </>}</>;
       case 'journey':case 'history':return <>
+        {!!a.userId&&<SpiritualLinks where="journey" go={go} busy={busy}/>}
         {todayFeed&&<SavedToday feed={todayFeed} open={openDevotional} filter={journalFilter} setFilter={setJournalFilter}/>}
         {journalFilter==='personal'&&offlineDraft&&<Btn text="Review offline draft" light press={()=>go('offlineDraft')} disabled={busy}/>}
         {journalFilter==='today'&&todayFeed?null:page==='journey'&&firstJourneyEligible(entries,today,locked,before)?<>
@@ -1035,10 +1044,14 @@ function Screen({account:a,home,setHome,invite,clearInvite,initialRoute,display,
         {deviceVisible&&<Billing account={a} refresh={refresh} refreshing={refreshing} busy={busy} onJourney={()=>chooseTab('journey')}/>}
       </>;
       case 'models':return <ModelPack/>;
-      case 'reminders':return <Reminders account={a}/>;
+      case 'reminders':return <><Reminders account={a}/>{rhythmFlags.quiet&&<FocusSettings model={spiritual}/>}</>;
+      case 'quietTime':return rhythmFlags.quiet?<QuietTime model={spiritual} passage={passage} onSettings={()=>go('reminders')} onDone={()=>go(parentPage.current.quietTime||'today')}/>:null;
+      case 'prayerJourney':return rhythmFlags.prayer?<PrayerJourney key={a.userId} model={spiritual} account={a} offline={disconnected} onPartners={()=>go('partners')}/>:null;
+      case 'rhythms':return rhythmFlags.rhythms?<SpiritualRhythms model={spiritual}/>:null;
+      case 'journeyInsights':return rhythmFlags.insights?<JourneyInsights model={spiritual} entries={entries} today={today} openEntry={entry=>show(entry.moodId,entry)} onSavedVerses={()=>go('savedVerses')}/>:null;
       case 'protection':return <ProtectionSettings/>;
       case 'you':
-        return <SettingsMenu workspaces={workspaces}
+        return <SettingsMenu workspaces={workspaces} rhythmFlags={rhythmFlags}
           onApplyMinistry={()=>{ministryOrigin.current='you';go('ministryApplication');}} go={go} account={a} profile={profile} busy={busy} disconnected={disconnected} canCare={canCare}
           onCare={()=>care('you')} onSignOut={()=>Alert.alert('Sign out on this phone?','Any draft you haven’t saved will be lost.',[
             {text:'Stay signed in',style:'cancel'},{text:'Sign out',style:'destructive',onPress:a.signOut}])}
@@ -1213,6 +1226,7 @@ function Start({account,returnPage,initialLinkRead}) {
   });
   const [display,setDisplay]=useState(defaultDisplay);
   useEffect(()=>{
+    reconcileSpiritualSignIn(account);
     if(!account.userId||account.paused||account.expired||account.unverified){
       clearHomeWidgets();
       void reconcileReminder(null);

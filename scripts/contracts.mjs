@@ -1,11 +1,13 @@
 import {forAction} from './action-contracts.mjs';
-import {responseFor,journalContext,profile} from './response-contracts.mjs';
+import {responseFor,journalContext,profile,spiritualData} from './response-contracts.mjs';
 import { writeAppleAssociation } from './apple-association.mjs';
 import { versions } from '../server/shared/transport.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const routes={
+  prayerShares:['GET POST','Member-scoped, explicitly consented prayer snapshots and revocation'],
+  spiritualState:['GET POST DELETE','Optional private spiritual backup, versioned sync and cloud revocation'],
   staffMembers:['GET POST','Administrator-only member directory and account access controls'],
   staffMfa:['GET','Staff-only Clerk reverification policy and session freshness'],
   today:['GET POST','Current Friday–Thursday devotional window, follows and saved journal snapshots'],
@@ -30,6 +32,7 @@ const day={type:'string',format:'date'};
 const code={type:'string',pattern:'^[A-Z0-9]{6}$'};
 const id={type:'string',pattern:'^[a-z0-9-]+$'};
 const schemas={
+  spiritualState:{expectedRevision:{type:'string',pattern:'^(new|[a-f0-9-]{36})$'},data:spiritualData},
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
@@ -78,7 +81,7 @@ export function contract(){
       if(name==='me'||name==='entries')(op.parameters??=[]).push({name:'X-Time-Zone',in:'header',description:'IANA time zone for the member’s calendar days',schema:text});
       if(['POST','PUT'].includes(method)){
         const shape=schemas[name];
-        const required={entries:['moodId','day','ref'],me:['profile']};
+        const required={spiritualState:['expectedRevision','data'],entries:['moodId','day','ref'],me:['profile']};
         const schema=hook?{type:'object',description:'Provider event. Preserve the original request bytes for signature verification.'}:
           forAction(name)??{type:'object',properties:shape,required:required[name],additionalProperties:false};
         op.requestBody={required:true,content:{'application/json':{schema}}};
