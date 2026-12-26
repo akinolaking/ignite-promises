@@ -84,22 +84,33 @@ function Playing({url,stop,report,onInterrupted}) {
 }
 
 function DeviceAudio({playback,report,relayResume}){
-  const [source,setSource]=useState(null),[waiting,setWaiting]=useState(false);
-  const tries=useRef(0);
+  const [source,setSource]=useState(null),[waiting,setWaiting]=useState(null);
+  const tries=useRef(0),used=useRef(new Set());
   const allow=relayResume===true&&process.env.EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME==='true'&&process.env.EXPO_PUBLIC_BUILD_CHANNEL==='testing';
   useEffect(()=>{
-    if(!allow||!waiting||!source||!playback||source===playback||AppState.currentState!=='active')return;
-    if(tries.current>=3){setWaiting(false);return;}
-    tries.current++;setWaiting(false);setSource(playback);
-  },[allow,waiting,source,playback]);
+    if(!allow||!waiting||!playback||used.current.has(playback)||AppState.currentState!=='active')return;
+    if(tries.current>=3){setWaiting(null);return;}
+    tries.current++;used.current.add(playback);setWaiting(null);setSource(playback);
+  },[allow,waiting,playback]);
   useEffect(()=>{
-    const sub=AppState.addEventListener('change',state=>{if(allow&&state!=='active'){setWaiting(false);setSource(null);}});
+    if(!waiting)return;
+    const timeout=setTimeout(()=>setWaiting(null),30000);
+    return ()=>clearTimeout(timeout);
+  },[waiting]);
+  useEffect(()=>{
+    if(!allow)setWaiting(null);
+    const sub=AppState.addEventListener('change',state=>{if(allow&&state!=='active'){setWaiting(null);setSource(null);}});
     return ()=>sub.remove();
   },[allow]);
-  const interrupt=React.useCallback(()=>{if(allow&&tries.current<3&&AppState.currentState==='active')setWaiting(true);},[allow]);
-  return source?<><Playing key={source} url={source} report={report} onInterrupted={interrupt} stop={()=>{setWaiting(false);setSource(null);}}/>
-    {waiting&&<Text style={styles.note}>Reconnecting when the gathering supplies a fresh audio ticket…</Text>}</>:
-    <AudioLine label="Listen to worship audio" detail="Starts on this phone" icon="play-arrow" press={()=>{tries.current=0;setWaiting(false);setSource(playback);}}/>;
+  const interrupt=React.useCallback(()=>{
+    if(allow&&tries.current<3&&source&&AppState.currentState==='active'){
+      setWaiting(source);setSource(null);
+    }
+  },[allow,source]);
+  return source?<Playing key={source} url={source} report={report} onInterrupted={interrupt} stop={()=>{setWaiting(null);setSource(null);}}/>:
+    waiting?<><Text style={styles.note}>Reconnecting when the gathering supplies a fresh audio ticket…</Text>
+      <Pressable accessibilityRole="button" style={s.touch} onPress={()=>setWaiting(null)}><Text style={s.link}>Stop listening</Text></Pressable></>:
+    <AudioLine label="Listen to worship audio" detail="Starts on this phone" icon="play-arrow" press={()=>{if(allow&&AppState.currentState!=='active')return;tries.current=0;used.current=new Set([playback]);setWaiting(null);setSource(playback);}}/>;
 }
 
 function RoomQR({invite,size=188}){

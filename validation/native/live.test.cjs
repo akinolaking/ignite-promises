@@ -540,3 +540,53 @@ test('gated native gathering shares an arbitrary licensed edition only after pri
   await guest.tap('Refresh co-host controls');assert.ok(!guest.screen().includes('Guide the room'));
   await host.tap('End session');host.has('This session has ended');
 });
+
+test('testing native guest interruption re-fetches same admitted room with fresh signed ticket, then stops on background, revoke and end',async t=>{
+  const {signer}=await import('../../services/live-relay-vercel/protocol.mjs');
+  const visitor=randomUUID(), stream=randomUUID(), signing=signer('a'.repeat(64),'test');
+  const room={code:'AB1234',title:'Testing gathering',counts:{},total:0,ended:false,admissionRequired:true};
+  let ticketClock=Date.now(), mode='open', playback;
+  function fresh(){
+    ticketClock+=1000;
+    const ticket=signing.issue('listen',room.code,stream,visitor,ticketClock);
+    assert.equal(signing.verify('listen',room.code,stream,ticket,ticketClock),visitor);
+    return 'https://media-testing.mypromises.xyz/v1/'+room.code+'/'+stream+'.mp3?ticket='+ticket;
+  }
+  playback=fresh();
+  t.mock.timers.enable({apis:['setTimeout']});
+  const guest=await mount(t,{signedIn:true,environment:{EXPO_PUBLIC_API_URL:'https://ignite-promises-testing.vercel.app',EXPO_PUBLIC_BUILD_CHANNEL:'testing',EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_fake',EXPO_PUBLIC_PROMISES_VERCEL_RELAY_RESUME:'true'},respond:async req=>{
+    const account=memberRead(req);if(account)return account;
+    if(req.method==='GET')return Response.json(room);
+    if(req.body.action==='depart'||req.body.action==='quality')return Response.json({ok:true,code:room.code});
+    assert.equal(req.body.action,'join');assert.equal(req.body.code,room.code);
+    assert.equal(req.headers.authorization,undefined);
+    if(mode==='revoked')return Response.json({error:'revoked'},{status:403});
+    if(mode==='ended')return Response.json({...room,ended:true});
+    return Response.json({...room,admitted:true,playback,relayResume:true});
+  }});
+  const join=async()=>{await guest.tap('Go live');await guest.input(room.code);await guest.tap('Join session');await guest.tap('Listen to worship audio');};
+  const refresh=async()=>act(async()=>{t.mock.timers.tick(9000);});
+  const played=()=>guest.liveAudio.filter(event=>event.play).map(event=>event.play);
+  const first=playback;await join();
+  await guest.interruptAudio();
+  guest.has('Reconnecting when the gathering supplies a fresh audio ticket');
+  assert.deepEqual(guest.liveAudio,[{play:first},{release:first}]);
+  await refresh();assert.deepEqual(played(),[first]);
+  playback=fresh();const second=playback;
+  await refresh();assert.deepEqual(played(),[first,second]);
+  const renewals=guest.calls.filter(req=>req.body?.action==='join');assert.ok(renewals.length>=3);
+  assert.equal(new Set(renewals.map(req=>req.body.token)).size,1);
+  await guest.interruptAudio();
+  await guest.setAppState('background');playback=fresh();
+  await refresh();await guest.setAppState('active');
+  assert.deepEqual(played(),[first,second]);
+  await guest.tap('Listen to worship audio');
+  const third=playback;assert.deepEqual(played(),[first,second,third]);
+  await guest.interruptAudio();mode='revoked';playback=fresh();await refresh();
+  guest.has('You no longer have access to this session.');
+  assert.deepEqual(played(),[first,second,third]);
+  mode='open';await guest.input(room.code);await guest.tap('Join session');await guest.tap('Listen to worship audio');
+  const fourth=playback;await guest.interruptAudio();mode='ended';playback=fresh();await refresh();
+  guest.has('This session has ended');
+  assert.deepEqual(played(),[first,second,third,fourth]);
+});

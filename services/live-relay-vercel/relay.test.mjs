@@ -46,3 +46,12 @@ test('independent relay instances share Redis pubsub, actual FFmpeg, admission, 
   assert.equal((await fetch(link(visitor))).status,404);
   active=false;await once(renewed,'close');assert.equal((await fetch(link(randomUUID()))).status,404);
 });
+
+test('Marketplace Redis alias is opt-in and isolated to the exact test project',()=>{
+  const env={LIVE_RELAY_ENV:'test',LIVE_RELAY_ENABLED:'true',LIVE_RELAY_KEY:'a'.repeat(64),VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_CDcoTuy288l08trCeuelWMoBxEcw',REDIS_URL:'rediss://default:fixture@redis.invalid:6379'};
+  assert.equal(deployedConfig(env),null);
+  assert.equal(deployedConfig({...env,LIVE_RELAY_MARKETPLACE_REDIS:'true'}).redisURL,env.REDIS_URL);
+  assert.equal(deployedConfig({...env,LIVE_RELAY_MARKETPLACE_REDIS:'true',VERCEL_PROJECT_ID:'other'}),null);
+  assert.equal(deployedConfig({...env,LIVE_RELAY_MARKETPLACE_REDIS:'true',LIVE_RELAY_ENV:'production',VERCEL_PROJECT_ID:'prj_rdvLqOeH3i91SRlRtFPBGLEyzKDv'}),null);
+  assert.equal(deployedConfig({...env,LIVE_RELAY_MARKETPLACE_REDIS:'true',REDIS_URL:'redis://default:fixture@redis.invalid:6379'}),null);
+});

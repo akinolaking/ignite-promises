@@ -39,7 +39,7 @@ export function deployedConfig(env){
   if(!Object.hasOwn(contexts,environment)||env.VERCEL_PROJECT_ID!==contexts[environment]||env.VERCEL_ENV!=='production'||env.LIVE_RELAY_ENABLED!=='true')return null;
   if(!/^[a-f0-9]{64}$/i.test(env.LIVE_RELAY_KEY||''))return null;
   let url;
-  try{url=new URL(env.LIVE_RELAY_REDIS_URL);if(url.protocol!=='rediss:'||!url.password||!['','/'].includes(url.pathname)||url.search||url.hash)return null;}
+  try{url=new URL(env.LIVE_RELAY_REDIS_URL||(environment==='test'&&env.LIVE_RELAY_MARKETPLACE_REDIS==='true'?env.REDIS_URL:undefined));if(url.protocol!=='rediss:'||!url.password||!['','/'].includes(url.pathname)||url.search||url.hash)return null;}
   catch{return null;}
   const number=(value,fallback,limit)=>{const n=value===undefined?fallback:Number(value);return Number.isInteger(n)&&n>0&&n<=limit?n:null};
   // Conservative limits until actual remote load/usage approval.
