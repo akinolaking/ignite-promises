@@ -106,6 +106,7 @@
       "extends": "release-apk",
       "autoIncrement": false,
       "env": {
+        "PROMISES_ELEVATION_RELEASE_APPROVED": "true",
         "EXPO_PUBLIC_BUILD_CHANNEL": "production",
         "EXPO_PUBLIC_API_URL": "https://api.mypromises.xyz",
         "EXPO_PUBLIC_PROMISES_DASHBOARD_V2": "true",
