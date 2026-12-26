@@ -52,6 +52,16 @@ Official downloadable sources: [BSB rights](https://berean.bible/terms.htm), [BS
 
 - Gate dashboard spacing and notification changes independently, default off until approved. Use feature-specific staging flags with an existing-layout fallback and additive database migration if needed. Do not combine a navigation rewrite, dashboard rebuild or unrelated refactor with these changes.
 
+### Phase 0B — Profile identity and country
+
+- Correct the first-name persistence path from sign-up/onboarding and profile edit through the account-scoped application profile, Clerk identity profile and authorised Cockpit user management. Preserve real names, and do not infer from email addresses.
+
+- Add an optional, user-editable country using a validated ISO country code, readable name, clear/unset choice and existing design conventions. Do not infer a country from IP or request device location. Store minimal private metadata in Clerk and display it only to permitted Cockpit staff. Test create, edit, clear, reload and account boundary behaviour.
+
+- Keep profile repair and country independently gated. Verify both old and new accounts and keep names/settings intact on a transient identity-provider error.
+
+**Implementation scope:** the owner has approved all non-AI phases. AI moderation and AI emotional classifiers are deferred; deterministic private Journey insights remain in scope. Physical-device acceptance will be performed by the owner. Automated, simulated, and browser verification remains part of this work. Progress and handovers are tracked in GitHub without secrets or user records.
+
 ## 3. Phase 1 — Scripture foundation and elevated Bible reader
 
 The full Bible screen should feel like a quiet reading space, not a dense utility screen. Keep the existing theme and add a restrained reading-focused layout: clear book/chapter and translation selector, comfortable typography and line spacing, light/dark reading modes, previous/next chapter, precise search and continuous reading position.

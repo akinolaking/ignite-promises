@@ -34,3 +34,9 @@ For every progress entry: date, phase, source commit and branch, implemented vs 
 - First-name persistence investigation has started; preliminary source review shows application profile PUT persists local database profile but not Clerk's first name, while Cockpit uses Clerk's name. Verify and fix both write/read paths; test existing and newly onboarded users without exposing customer records.
 - NKJV online entitlement and complete offline rights not verified. Free app means non-commercial eligibility may apply; publisher terms still govern. No unlicensed full Bible bundling. BSB/WEB/LSV/FBV subject to confirmed exact publisher source rights.
 - Prior Gatherings audit found local 45/45 live tests passed, but incomplete mobile studio controls, Figma direct comparison blocked, and public relay health probe returned 503. No production remediation has been authorised as part of source staging.
+
+## Baseline verification checkpoint — 00:25 UTC
+
+- Build 21 release baseline ran with Node 24, locked dependencies and a workspace-local npm cache. `npm test`: 269 passed / 1 skipped (published APK artifact test opt-in), 0 failures. `node --test validation/native/*.test.cjs`: 308 passed, 0 failures. These are pre-change tests, not acceptance of new features or actual physical-device verification.
+- Country requirement incorporated into the full plan. First-name path independently confirmed: `server/modules/journey/repository.mjs` updates account-scoped profile JSON, whereas `server/modules/identity/providers/clerk.mjs` maps Cockpit staff directory names from Clerk's firstName/lastName. No current profile-to-Clerk update in that baseline path. New identity sync being implemented and tested on isolated branch.
+- GitHub branch confirmed from actual release (not legacy main); connector-published tree matched local tree. No credentials were needed in shell, notes or repository.
