@@ -1,0 +1,19 @@
+.ministry-shell{max-width:780px;margin:0 auto;padding:clamp(16px,4vw,36px);color:#11162b}
+.ministry-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;border-bottom:1px solid #dce2ef;padding:12px 0 22px;margin-bottom:20px}
+.ministry-header h1{font-family:Fraunces,Georgia,serif;font-size:clamp(28px,5vw,36px);font-weight:500;margin:.45em 0 .25em}
+.ministry-header p{color:#53607c;line-height:1.6}
+.ministry-header a{color:#343dd2;text-decoration:underline}
+.ministry-account{display:flex;align-items:center;flex-wrap:wrap;gap:12px;overflow-wrap:anywhere}
+.ministry-shell button{min-height:44px;padding:10px 14px;border:1px solid #cbd1e6;border-radius:12px;background:#fff;color:#303ac5;font-weight:500;cursor:pointer}
+.ministry-shell button:hover:not(:disabled){background:#ebeefe}
+.ministry-shell button:disabled{opacity:.5;cursor:default}
+.ministry-shell button:focus-visible,.ministry-shell input:focus-visible,.ministry-shell textarea:focus-visible,.ministry-shell summary:focus-visible{outline:3px solid #686ff0;outline-offset:3px}
+#ministry{display:grid;gap:16px;line-height:1.65}
+#ministry article,#ministry details{padding:20px;background:#f5f7fc;border:1px solid #e1e5ef;border-radius:16px;display:grid;gap:14px}
+#ministry details:not([open])>*:not(summary){display:none}
+#ministry article h3,#ministry h3{font-family:Fraunces,Georgia,serif;font-size:20px;margin:0}
+#ministry p{white-space:pre-wrap;overflow-wrap:anywhere}
+#ministry form,#ministry label{display:grid;gap:10px}
+#ministry textarea,#ministry input:not([type=checkbox]),#ministry select{width:100%;min-height:44px;padding:12px;border:1px solid #9aa8c7;border-radius:10px;background:white;color:#11162b}
+#ministry[aria-busy=true]{opacity:.75}
+#ministry summary{cursor:pointer;font-weight:600}

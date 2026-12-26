@@ -30,7 +30,7 @@ export function Access({data,ask}:AreaProps) {
   const reset=()=>{verify(false);check(false)}
   const rows=(data.assignments??[]).filter(x=>(!role||x.scope===role)&&(!state||(state==='active'?!!x.accepted:!x.accepted))&&matches(q,x.user,x.name,x.ministry,roles[x.scope],x.approver,x.accepted?'active':'pending'))
   return <>
-    <Panel title="Invite a staff member" description="Invitations expire in 24 hours. Staff must sign in with two-step verification and accept in Cockpit or the ministry Console.">
+    <Panel title="Invite a staff member" description="Invitations expire in 24 hours. Staff must sign in with verified access and accept in Cockpit or the minister inbox.">
       <form className="ops-fields" autoComplete="off" onReset={()=>{reset();setScope('reviewer')}}
         onSubmit={e=>{
           e.preventDefault()

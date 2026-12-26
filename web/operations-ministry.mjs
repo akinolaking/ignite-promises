@@ -1,14 +1,15 @@
 // Only the verified minister's assigned cases are sent to this workspace.
 let stop;
-export function mountMinistry({api, account}) {
+/** @param {{api:(path:string,method?:'GET'|'POST',body?:Record<string,unknown>)=>Promise<any>,account?:{userId?:string,suspended?:boolean},root?:HTMLElement|null,autoLoad?:boolean,assignedOnly?:boolean}} options */
+export function mountMinistry({api, account, root:target=null, autoLoad=false, assignedOnly=false}) {
   stop?.();
-  const root=document.getElementById('ministry');
+  const root=target||document.getElementById('ministry');
   if(!root)return;
   let current=true,busy=false,generation=0;
   const details=root.closest('details');
   const el=(tag,txt='')=>{const node=document.createElement(tag);node.textContent=txt;return node};
   const button=(label,fn)=>{
-    const b=el('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b;
+    const b=el('button',label);b.type='button';b.className='secondary';b.onclick=()=>{if(current&&!document.hidden&&root.contains(b))fn()};return b;
   };
   const message=el('p');message.setAttribute('role','status');
   function reset(){
@@ -16,15 +17,15 @@ export function mountMinistry({api, account}) {
     root.replaceChildren();
     if(!account?.userId||account.suspended){root.append(el('p','Sign in to access your assigned requests.'));return}
     message.textContent='For assigned ministers with two-step verification.';
-    root.append(message,button('Check for requests',()=>refresh()),
-      button('Apply or check application',()=>refresh({action:'application'})));
+    root.append(message,button('Check for requests',()=>refresh()));
+    if(!assignedOnly)root.append(button('Apply or check application',()=>refresh({action:'application'})));
   }
   const dirty=()=>[...root.querySelectorAll('[data-draft]')].some(node=>node.value.trim());
   function beforeExit(event){
     if(!dirty())return;
     event.preventDefault();event.returnValue=true;
   }
-  function hide(){if(document.hidden)reset()}
+  function hide(){if(document.hidden)reset();else if(autoLoad)void refresh()}
   function toggle(){
     if(details.open)return;
     if(dirty()&&!document.hidden&&!window.confirm('Discard unsent replies and resource drafts?')){details.open=true;return}
@@ -34,14 +35,17 @@ export function mountMinistry({api, account}) {
   document.addEventListener('visibilitychange',hide);
   window.addEventListener('pagehide',reset);
   window.addEventListener('beforeunload',beforeExit);
-  stop=()=>{
+  const dispose=()=>{
     current=false;
+    generation++;
     root.replaceChildren();
     details?.removeEventListener('toggle',toggle);
     document.removeEventListener('visibilitychange',hide);
     window.removeEventListener('pagehide',reset);
     window.removeEventListener('beforeunload',beforeExit);
+    if(stop===dispose)stop=undefined;
   };
+  stop=dispose;
   function application(record){
     root.replaceChildren(message);
     message.textContent='Ministry application';
@@ -77,6 +81,7 @@ export function mountMinistry({api, account}) {
     form.append(action,button('Cancel',()=>{if(!dirty()||confirm('Discard the application?'))reset()}));
     form.onsubmit=e=>{
       e.preventDefault();
+      if(document.hidden||!current||!root.contains(form))return;
       if(!training.checked||!conduct.checked||!name.value.trim()||!ministry.value.trim())return;
       if(confirm('Share your name, ministry and declarations with Promises administrators for review?'))
         refresh({action:'apply',name:name.value.trim(),ministry:ministry.value.trim(),proof:proof.value,training:true,conduct:true});
@@ -140,6 +145,7 @@ export function mountMinistry({api, account}) {
     titleLabel.append(title);bodyLabel.append(content);form.append(titleLabel,bodyLabel,submit);
     form.onsubmit=e=>{
       e.preventDefault();
+      if(document.hidden||!current||!root.contains(form))return;
       if(!title.value.trim()||!content.value.trim()||/(?:https?:|www\.|[<>]|@|\d(?:[\s()-]*\d){7})/i.test(title.value+' '+content.value)){
         message.textContent='Use plain text without links or contact details.';return;
       }
@@ -162,12 +168,14 @@ export function mountMinistry({api, account}) {
     return panel;
   }
   async function refresh(command){
-    if(busy||!current)return;
+    if(busy||!current||document.hidden)return;
     busy=true;
     const cycle=generation;
     let committed=false;
     root.setAttribute('aria-busy','true');
     const drafts=new Map([...root.querySelectorAll('[data-draft]')].map(field=>[field.dataset.draft,field.value]));
+    const controls=[...root.querySelectorAll('button,input,textarea,select')].map(field=>[field,field.disabled]);
+    for(const [field] of controls)field.disabled=true;
     message.textContent='Checking requests…';
     try{
       if(['application','apply','cancelApplication'].includes(command?.action)){
@@ -206,7 +214,9 @@ export function mountMinistry({api, account}) {
       if(command&&[400,429].includes(error?.status)){message.textContent='Check your submission or try again later.';return}
       reset();
       message.textContent='Access or request changed. Verify your assignment and sign in again with two-step verification.';
-    }finally{busy=false;if(current)root.removeAttribute('aria-busy')}
+    }finally{busy=false;if(current){for(const [field,disabled] of controls)field.disabled=disabled;root.removeAttribute('aria-busy');}}
   }
   reset();
+  if(autoLoad&&account?.userId&&!account.suspended)void refresh();
+  return {dispose,hasDraft:dirty};
 }
