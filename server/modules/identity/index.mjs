@@ -1,3 +1,4 @@
+import {validCountry} from '../../../modules/journey/index.mjs';
 import * as clerk from './providers/clerk.mjs';
 import { identityService } from './service.mjs';
 import { identityRoutes } from './routes.mjs';
@@ -7,7 +8,7 @@ import { privacyRepository,staffMfaRepository } from './repository.mjs';
 export function createIdentity(provider = clerk, { readOnlyTest = false, connect, env = process.env, policy } = {}) {
   const service = identityService(
     readOnlyTest ? { ...provider, billingEnabled:() => false } : provider,
-    { privacy:privacyRepository(connect), staffMfa:createStaffMfa(staffMfaRepository(connect),env), policy, env }
+    { privacy:privacyRepository(connect), staffMfa:createStaffMfa(staffMfaRepository(connect),env), policy, env, validCountry }
   );
-  return { authenticate: service.authenticate, authenticateEditorial:service.authenticateEditorial, routes: identityRoutes(service) };
+  return { authenticate: service.authenticate, authenticateEditorial:service.authenticateEditorial, syncFirstName:service.syncFirstName,syncCountry:service.syncCountry, routes: identityRoutes(service) };
 }

@@ -17,5 +17,5 @@ export const assets = Object.freeze([
   'modules/recommendations/index.mjs', 'modules/recommendations/catalogue.mjs',
   'modules/recommendations/alternatives.mjs', 'modules/recommendations/pairings.mjs',
   'modules/recommendations/service.mjs', 'modules/cards/index.mjs',
-  'modules/cards/artwork.mjs', 'modules/journey/index.mjs', 'modules/journey/service.mjs'
+  'modules/cards/artwork.mjs', 'modules/journey/index.mjs', 'modules/journey/service.mjs','modules/journey/countries.mjs'
 ]);

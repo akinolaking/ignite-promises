@@ -294,7 +294,7 @@ CREATE TABLE IF NOT EXISTS public.promises_requests(
 ALTER TABLE public.promises_requests DROP CONSTRAINT IF EXISTS promises_requests_route_check;
 ALTER TABLE public.promises_requests ADD CONSTRAINT promises_requests_route_check CHECK(route IN
   ('config','account','me','entries','operations','cockpit','ministry','reviews','partners','billing',
-   'stripeWebhook','paystackWebhook','live','media','today','todayEditorial','staffMfa','staffMembers','unknown'));
+   'stripeWebhook','paystackWebhook','live','media','today','todayEditorial','staffMfa','staffMembers','notifications','unknown'));
 CREATE INDEX IF NOT EXISTS promises_requests_at ON public.promises_requests(at DESC);
 REVOKE ALL ON public.promises_assignments,public.promises_resources,public.promises_escalations,
   public.promises_incidents,public.promises_controls,public.promises_requests FROM PUBLIC,promises_runtime;

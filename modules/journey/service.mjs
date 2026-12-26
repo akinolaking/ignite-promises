@@ -1,3 +1,4 @@
+import {validCountry} from './countries.mjs';
 import { characterCount, journalLimit } from './limits.mjs';
 
 // A guest's history lives in the caller. The authenticated API is passed in
@@ -14,7 +15,7 @@ export const validGender = value => typeof value === 'string' && Object.hasOwn(p
 const validName = value => typeof value === 'string' && value.length <= 80 &&
   !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(value);
 
-export function memberDetails({name, age, gender}) {
+export function memberDetails({name, age, gender, country}) {
   if (!validName(name) || !name.trim()) {
     return {field: 'name', error: 'Enter your first name using up to 80 characters.'};
   }
@@ -23,7 +24,9 @@ export function memberDetails({name, age, gender}) {
   if (!validGender(gender)) {
     return {field: 'gender', error: 'Choose an option, including “Prefer not to disclose”.'};
   }
-  return {profile: {name: name.trim(), age: years, gender}};
+  if (country!==undefined && !validCountry(country))
+    return {field:'country',error:'Select a country or leave it blank.'};
+  return {profile: {name: name.trim(), age: years, gender,...(country!==undefined?{country}:{})}};
 }
 
 export function mergeEntry(entries, entry) {
@@ -89,7 +92,7 @@ export async function saveEntry(entries, { moodId, day, ref, reflection, context
 
 export async function savePreferences(data, api) {
   const profile = {};
-  for (const key of ['name', 'age', 'gender', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'personalise']) {
+  for (const key of ['name', 'age', 'gender', 'goal', 'showScore', 'scene', 'tradition', 'translation', 'personalise', 'country']) {
     if (Object.hasOwn(data, key)) profile[key] = data[key];
   }
   if (api) {

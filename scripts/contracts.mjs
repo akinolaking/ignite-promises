@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const routes={
+  notifications:['GET POST','Account-scoped in-app notification inbox and read state'],
   staffMembers:['GET POST','Administrator-only member directory and account access controls'],
   staffMfa:['GET','Staff-only Clerk reverification policy and session freshness'],
   today:['GET POST','Current Friday–Thursday devotional window, follows and saved journal snapshots'],
@@ -33,7 +34,7 @@ const schemas={
   entries:{moodId:id,day,ref:text,reflection:{...text,maxLength:32000},context:journalContext,expectedRevision:{type:'string',pattern:'^(new|[a-f0-9]{64})$',description:'Use new for a new day or the returned entry revision when editing. On 409 retain the local draft and reload the saved entry.'}},
   me:{profile:{...profile,properties:{...profile.properties,age:{...profile.properties.age,minimum:16}},additionalProperties:false}}
 };
-const query={staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},today:{scope:{const:'public'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
+const query={notifications:{before:{type:'string',pattern:'^[a-f0-9]{64}$'}},staffMembers:{offset:{type:'integer',minimum:0},search:{type:'string',maxLength:100}},today:{scope:{const:'public'}},live:{code:{...code,pattern:'^[A-Za-z0-9]{6}$'}},me:{before:day,access:{enum:['1']},export:{enum:['1']}},media:{id,chapter:{enum:['WEB']}}};
 export function contract(){
   const paths={};
   for(const [path,name] of Object.entries(versions)){
@@ -79,7 +80,7 @@ export function contract(){
       if(['POST','PUT'].includes(method)){
         const shape=schemas[name];
         const required={entries:['moodId','day','ref'],me:['profile']};
-        const schema=hook?{type:'object',description:'Provider event. Preserve the original request bytes for signature verification.'}:
+        const schema=name==='notifications'?{oneOf:['read','unread','readAll'].map(action=>({type:'object',additionalProperties:false,properties:{action:{const:action},...(action==='readAll'?{}:{id:{type:'string',pattern:'^[a-f0-9]{64}$'}})},required:action==='readAll'?['action']:['action','id']}))}:name==='me'&&method==='PUT'?{type:'object',properties:{...schemas.me,repairName:{const:true}},additionalProperties:false,oneOf:[{required:['profile'],not:{required:['repairName']}},{required:['repairName'],not:{required:['profile']}}]}:hook?{type:'object',description:'Provider event. Preserve the original request bytes for signature verification.'}:
           forAction(name)??{type:'object',properties:shape,required:required[name],additionalProperties:false};
         op.requestBody={required:true,content:{'application/json':{schema}}};
       }

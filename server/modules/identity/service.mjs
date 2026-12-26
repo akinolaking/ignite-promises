@@ -75,7 +75,7 @@ const fresh = age => Number.isInteger(age) && age >= 0 && age < 5;
 const challengeHash = (user,session,token) => createHash('sha256')
   .update(JSON.stringify(['promises-erasure-v1',user,session,token])).digest('hex');
 
-export function identityService({ publicKey, verify, billingEnabled }, {privacy, staffMfa, policy, env={}}={}) {
+export function identityService({ publicKey, verify, billingEnabled }, {privacy, staffMfa, policy, env={}, validCountry=value=>value===null}={}) {
   async function staffFactor(verified,principal,credentials){
     if(credentials['x-promises-staff-mfa']!=='1'||!staffMfa)return principal;
     const alternate=await staffMfa.factorAge(verified).catch(()=>undefined);
@@ -104,7 +104,7 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
       return {paused};
     },
     async config() {
-      const config = {clerkPublishableKey: publicKey()};
+      const config = {clerkPublishableKey: publicKey(),...(env.PROMISES_PROFILE_COUNTRY_V2==='true'?{profileCountry:true}:{}),...(env.PROMISES_PROFILE_NAME_SYNC_V2==='true'?{profileNameSync:true}:{})};
       if (policy) {
         try { config.generated = Boolean((await policy()).generated); }
         catch { config.generated = false; }
@@ -164,8 +164,19 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
         const offset=Number(query.get('offset')||'0'),search=query.get('search')||'';
         if(!Number.isSafeInteger(offset)||offset<0||offset>10000||search.length>100||[...query.keys()].some(k=>!['offset','search'].includes(k))||query.getAll('offset').length>1||query.getAll('search').length>1)bad();
         await privacy.staffAudit(principal.userId,'members.read');
-        const result=await verified.memberPage(offset,search);
-        return {total:result.total,offset,users:result.users.map(x=>({...x,protected:admins.includes(x.id)}))};
+        const result=await verified.memberPage(offset,search,env.PROMISES_PROFILE_COUNTRY_V2==='true');
+        const missing=env.PROMISES_PROFILE_NAME_SYNC_V2==='true'?result.users.filter(x=>x.needsProfileName===true).map(x=>x.id):[];
+        // A directory read must never overwrite a real Clerk identity name or
+        // access an arbitrary caller-selected account. On a DB outage keep
+        // the provider's label; the owner can retry synchronization later.
+        let fallback=new Map();
+        if(missing.length&&privacy.staffProfileNames){
+          try {fallback=new Map((await privacy.staffProfileNames(principal.userId,missing)).map(row=>[row.id,row.name]));}
+          catch {}
+        }
+        return {total:result.total,offset,users:result.users.map(({needsProfileName,...x})=>({...x,protected:admins.includes(x.id),
+          ...(needsProfileName&&fallback.get(x.id)?{name:fallback.get(x.id),nameSource:'profile'}:{}),
+          ...(env.PROMISES_PROFILE_COUNTRY_V2==='true'?{country:validCountry(x.country)?x.country:null}:{})}))};
       }
       if(query.size||!['suspend','restore'].includes(body.action)||!/^user_[A-Za-z0-9]+$/.test(body.id||'')||body.confirmation!==body.action.toUpperCase())bad();
       if(admins.includes(body.id)||body.id===principal.userId)throw new Problem(403,'Super-admin accounts must be managed by the authorised identity operator.');
@@ -188,6 +199,29 @@ export function identityService({ publicKey, verify, billingEnabled }, {privacy,
       if(!await verified.sessionActive?.())throw new Problem(401,'Sign in again to continue.');
       const email=verified.user.emailAddresses?.find(e=>e.id===verified.user.primaryEmailAddressId&&e.verification?.status==='verified');
       return {...await staffFactor(verified,principal,credentials),verifiedEmail:email?.emailAddress};
+    },
+    async syncFirstName(credentials, owner, firstName, onlyIfBlank=false) {
+      const verified = await verify(credentials);
+      const principal = await accountAccess(verified,false,billingEnabled());
+      if (principal.userId !== owner || !await verified.sessionActive?.())
+        throw new Problem(401,'Sign in again to save your name.');
+      // A legacy settings client may clear its personal display name; never
+      // silently erase a person's provider name. Explicit nonblank names only.
+      if (!firstName||(onlyIfBlank&&verified.user?.firstName?.trim())) return;
+      if(typeof firstName!=='string'||firstName.length>80||
+        /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(firstName))
+        bad('Invalid first name');
+      if (!await verified.setFirstName?.(firstName))
+        throw new Problem(503,'Could not confirm the saved name. Please try again.');
+    },
+    async syncCountry(credentials,owner,country) {
+      if(!validCountry(country))bad('Invalid country');
+      const verified=await verify(credentials);
+      const principal=await accountAccess(verified,false,billingEnabled());
+      if(principal.userId!==owner||!await verified.sessionActive?.())
+        throw new Problem(401,'Sign in again to save your country.');
+      if(!await verified.setCountry?.(country))
+        throw new Problem(503,'Could not confirm your country. Please try again.');
     },
     async authenticate(credentials, withBilling = false) {
       const verified = await verify(credentials);

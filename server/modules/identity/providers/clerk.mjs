@@ -88,16 +88,14 @@ export async function verify({ authorization, origin: source }) {
         return false;
       }
     },
+    // First-name updates are scoped to the already authenticated user, never
+    // a member selected by the requesting client.
+    setFirstName:firstName=>setClerkFirstName(clerk,user,firstName),
+    setCountry:country=>setClerkCountry(clerk,user,country),
     setPaused: paused => updatePause(clerk,userId,paused),
-    async memberPage(offset,query) {
+    async memberPage(offset,query,includeCountry=false) {
       const page=await clerk.users.getUserList({limit:25,offset,...(query?{query}:{})});
-      return {total:page.totalCount,users:page.data.map(member=>{
-        const primary=member.emailAddresses?.find(e=>e.id===member.primaryEmailAddressId);
-        return {id:member.id,name:[member.firstName,member.lastName].filter(Boolean).join(' ')||primary?.emailAddress||'Member',
-          email:primary?.emailAddress??null,verified:primary?.verification?.status==='verified',
-          banned:!!member.banned,locked:!!member.locked,selfPaused:member.privateMetadata?.selfPaused===true,
-          createdAt:member.createdAt,lastSignInAt:member.lastSignInAt??null};
-      })};
+      return {total:page.totalCount,users:page.data.map(member=>directoryMember(member,includeCountry))};
     },
     async memberExists(target){return (await clerk.users.getUser(target)).id===target;},
     async memberStatus(target,suspend) {
@@ -109,6 +107,28 @@ export async function verify({ authorization, origin: source }) {
     subscription: () => clerk.billing.getUserBillingSubscription(userId),
     plans: offset => clerk.billing.getPlanList({ payerType: 'user', limit: 100, offset })
   };
+}
+
+export async function setClerkFirstName(clerk,user,firstName) {
+  if (!user?.id || !firstName) return false;
+  if (user.firstName===firstName) return true;
+  const updated=await clerk.users.updateUser(user.id,{firstName});
+  return updated?.id===user.id&&updated.firstName===firstName;
+}
+export async function setClerkCountry(clerk,user,country) {
+  if (!user?.id || !(country===null||typeof country==='string'&&/^[A-Z]{2}$/.test(country))) return false;
+  if ((user.privateMetadata?.promisesCountry??null)===country) return true;
+  const updated=await clerk.users.updateUserMetadata(user.id,{privateMetadata:{promisesCountry:country}});
+  return updated?.id===user.id&&(updated.privateMetadata?.promisesCountry??null)===country;
+}
+export function directoryMember(member,includeCountry=false) {
+  const primary=member.emailAddresses?.find(e=>e.id===member.primaryEmailAddressId);
+  return {id:member.id,name:[member.firstName,member.lastName].filter(Boolean).join(' ')||primary?.emailAddress||'Member',
+    needsProfileName:!member.firstName?.trim(),
+    email:primary?.emailAddress??null,verified:primary?.verification?.status==='verified',
+    banned:!!member.banned,locked:!!member.locked,selfPaused:member.privateMetadata?.selfPaused===true,
+    createdAt:member.createdAt,lastSignInAt:member.lastSignInAt??null,
+    ...(includeCountry?{country:typeof member.privateMetadata?.promisesCountry==='string'&&/^[A-Z]{2}$/.test(member.privateMetadata.promisesCountry)?member.privateMetadata.promisesCountry:null}:{})};
 }
 
 export function validAfterPause(current,userId,sessionId,cutoff) {

@@ -293,6 +293,24 @@ export function MemberGate({account,children}) {
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
     return ()=>controller.abort();
   },[account.userId,account.operations,account.api,account.paused,account.fromCache,resume,retry]);
+  // Older releases stored the entered first name solely in Neon. Repair
+  // that specific blank-Clerk case after current consent, using the normal
+  // account-scoped PUT. Never overwrite a nonblank provider name on load.
+  const legacyName = account.profile?.name?.trim();
+  const needsNameRepair = process.env.EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2==='true' &&
+    account.userId && account.sync && !account.fromCache && !account.paused &&
+    !account.clerkFirstName && legacyName &&
+    home?.version && home.consent?.version===home.version &&
+    !memberDetails(account.profile).error;
+  const attemptedNameRepair=useRef(null);
+  useEffect(()=>{
+    if(!needsNameRepair || attemptedNameRepair.current===account.userId || confirmed)return;
+    attemptedNameRepair.current=account.userId;
+    const controller=new AbortController();
+    account.api('/api/me','PUT',{repairName:true},controller.signal)
+      .catch(()=>{if(!controller.signal.aborted)attemptedNameRepair.current=null;});
+    return ()=>controller.abort();
+  },[needsNameRepair,account.userId,account.api,confirmed]);
   if(!account.userId)return <SafeAreaView style={s.page}><Text style={s.body}>Sign in to continue.</Text></SafeAreaView>;
   if(account.fromCache&&account.cache?.allowed(account.cacheState)&&matchesEdition(account.cacheState.version)){
     const {version}=account.cacheState;

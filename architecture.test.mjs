@@ -10,7 +10,7 @@ const files = (dir, recursive = true) => readdirSync(new URL(dir + '/', root), {
   .filter(entry => entry.isFile())
   .map(entry => path.relative(import.meta.dirname, path.join(entry.parentPath, entry.name)));
 const code = file => /\.[cm]?[jt]sx?$/.test(file) && !file.includes('.test.');
-const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations', 'today'];
+const domains = ['identity', 'journey', 'live', 'media', 'billing', 'partners', 'operations', 'today','notifications'];
 const shared = ['recommendations', 'checkin', 'cards', 'journey', 'live'].map(name => `modules/${name}/index.mjs`);
 const serverShared=['modules/today/index.mjs'];
 const server = domains.map(name => `server/modules/${name}/index.mjs`);
@@ -101,7 +101,7 @@ test('HTTP handlers leave provider calls and storage to services and repositorie
     const service = dir + 'service.mjs';
     const wired = dependencies(dir + 'index.mjs');
     const parts = [routes, service];
-    if (['journey', 'live'].includes(name)) parts.push(dir + 'repository.mjs');
+    if (['journey', 'live','notifications'].includes(name)) parts.push(dir + 'repository.mjs');
     for (const file of parts) assert.ok(wired.has(file), `Unwired ${file}`);
     assert.doesNotMatch(read(routes), /\b(?:fetch|createClerkClient|database|neon)\s*\(|\bprocess\.env/, routes);
     for (const file of sources) {

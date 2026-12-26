@@ -24,9 +24,9 @@ const choiceWords=choice('KJV','NKJV','AMP','TPT','NIV');
 const scope=choice('minister','technical','safeguarding','reviewer');
 const access={proEnabled:flag,adFree:flag,billingEnabled:flag,access:choice('included','subscription','free','unavailable'),proUntil:timestamp,factorAge:count};
 export const profile=record({name:{...text,maxLength:80},age:{type:'integer',minimum:1,maximum:120},
-  gender:choice('male','female','undisclosed'),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
+  gender:choice('male','female','undisclosed'),country:nullable({type:'string',pattern:'^[A-Z]{2}$'}),scene:choice('blue','night','green','purple'),tradition:text,translation:choiceWords,
   goal:{type:'integer',minimum:1,maximum:7},personalise:flag,showScore:flag},
-  ['name','age','gender','scene','tradition','translation','goal','personalise','showScore']);
+  ['name','age','gender','country','scene','tradition','translation','goal','personalise','showScore']);
 export const journalContext=record({moodIds:{...list(text),minItems:1,maxItems:4,uniqueItems:true},ownFeeling:{...text,maxLength:60},
   translation:choiceWords,prayer:{...text,minLength:1,maxLength:700},source:choice('Guided prayer','On-device AI draft','Your own words')},['ownFeeling']);
 export const entry=record({id:uuid,moodId:text,day,ref:text,reflection:text,context:nullable(journalContext),createdAt:timestamp,
@@ -105,13 +105,16 @@ const contributor=record({id:uuid,name:text,ministry:text,avatar:nullable(text),
 const todayFeed=record({today:text,start:text,slots:list(record({day:text,locked:flag,card:nullable(devotional)})),contributors:list(contributor),followed:list(uuid),saved:list(record({...devotional.properties,savedAt:timestamp}))});
 const todayEditorial=record({role:choice('admin','contributor','invitee'),invited:flag,contributors:list(contributor),series:list(record({id:uuid,contributorId:uuid,title:text,status:text,start:nullable(text),isDefault:flag,days:list(record(todayContent))})),audit:list(record({actor:text,event:text,subject:uuid,at:timestamp}))},['invited','audit']);
 const staffMfa=record({state:choice('verified','unavailable','unassigned','send'),factorAge:count,method:choice('clerk_email_code','clerk_mfa')},['factorAge','method']);
-const staffMembers=record({total:count,offset:count,users:list(record({id:text,name:text,email:nullable(text),verified:flag,banned:flag,locked:flag,selfPaused:flag,createdAt:count,lastSignInAt:nullable(count),protected:flag}))});
+const notificationId={type:'string',pattern:'^[a-f0-9]{64}$'};
+const notificationInbox=record({items:list(record({id:notificationId,kind:choice('checkin','care','partnerShare','partnerCheck','partnerCall','partnerPrayer'),at:timestamp,read:flag,title:text,detail:text,destination:choice('journey','requests','partners')})),unread:count,next:nullable(notificationId)});
+const staffMembers=record({total:count,offset:count,users:list(record({id:text,name:text,email:nullable(text),verified:flag,banned:flag,locked:flag,selfPaused:flag,createdAt:count,lastSignInAt:nullable(count),protected:flag,country:nullable({type:'string',pattern:'^[A-Z]{2}$'}),nameSource:choice('profile')},['country','nameSource']))});
 const publicResponses={
+  notifications:{GET:notificationInbox,POST:notificationInbox},
   staffMembers:{GET:staffMembers},
   staffMfa:{GET:staffMfa},
   today:{GET:todayFeed},todayEditorial:{GET:todayEditorial},
   reviews:{GET:reviews},
-  config:{GET:record({clerkPublishableKey:text,generated:flag},['generated'])},
+  config:{GET:record({clerkPublishableKey:text,generated:flag,profileCountry:flag,profileNameSync:flag},['generated','profileCountry','profileNameSync'])},
   me:{GET:either(record(access,['proEnabled','proUntil','factorAge']),member),PUT:nonempty('profile',profile)},
   entries:{POST:entry,DELETE:nonempty('deleted',{const:true})},
   live:{GET:room},media:{GET:either(media,chapter)},

@@ -1,6 +1,6 @@
 import { bad, Problem } from '../../shared/errors.mjs';
 
-export function preferences(profile) {
+export function preferences(profile,validCountry=value=>value===null) {
   const shortText = v => typeof v === 'string' && v.length <= 80 &&
     !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(v);
   const valid = {
@@ -10,6 +10,7 @@ export function preferences(profile) {
       (v.trim().length > 0 || !('age' in profile || 'gender' in profile)),
     age: v => Number.isInteger(v) && v >= 16 && v <= 120,
     gender: v => ['male', 'female', 'undisclosed'].includes(v),
+    country:validCountry,
     scene: v => ['blue', 'night', 'green', 'purple'].includes(v),
     tradition: shortText,
     translation: v => ['KJV', 'NKJV', 'AMP', 'TPT', 'NIV'].includes(v),
@@ -81,7 +82,7 @@ export function confirmedEntry(body, moods, limit = 2000, count = text => text.l
   return entry;
 }
 
-export function journeyService({ store, hasDatabase, readings, journalLimit, characterCount }) {
+export function journeyService({ store, hasDatabase, readings, journalLimit, characterCount, validCountry }) {
   return {
     async get({ userId, ...access }, { accessOnly, exporting, before, timeZone }) {
       if (accessOnly) return access;
@@ -96,8 +97,9 @@ export function journeyService({ store, hasDatabase, readings, journalLimit, cha
       });
       return { ...view, sync: true, entryRevisions: true, ...data };
     },
+    identityProfile:userId=>store.identityProfile(userId),
     update(userId, profile) {
-      return store.update(userId, preferences(profile));
+      return store.update(userId, preferences(profile,validCountry));
     },
     async save({ userId, adFree }, body, timeZone) {
       const entry = confirmedEntry(body, readings, journalLimit(adFree), characterCount);

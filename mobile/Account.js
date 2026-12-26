@@ -71,6 +71,8 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const devotionalPublic=method==='GET'&&path==='/api/today?scope=public'&&data===undefined;
   const devotional=path==='/api/today'&&(method==='GET'&&data===undefined||method==='POST'&&['save','unsave','follow','unfollow'].includes(data?.action));
   const anonymous = devotionalPublic || media || room || (live && ['share','join','depart','report','quality'].includes(data?.action));
+  const notifications = (method==='GET'&&data===undefined&&/^\/api\/notifications(?:\?before=[a-f0-9]{64})?$/.test(path))||
+    (path==='/api/notifications'&&method==='POST'&&['read','unread','readAll'].includes(data?.action));
   const journey = journeyRequest(path, method, data);
   const ministry = path === '/api/ministry' && (method === 'GET' || method === 'POST');
   const staff = ((path==='/api/reviews'||path==='/api/reviews?scope=staff')&&method==='GET'&&data===undefined)
@@ -81,7 +83,7 @@ async function request(path, method = 'GET', data, session, signal, operation) {
   const operations = ministry || staff || ['/api/operations','/api/partners'].includes(path) && (method === 'GET' || method === 'POST');
   const status = path === '/api/account' && method === 'POST' && ['pause','resume','deleteRequest','deleteConfirm'].includes(data?.action);
   const billing = path === '/api/billing' && method === 'GET' && data === undefined;
-  if (!anonymous && !chapter && !status && !operations && !devotional && !journey && !billing &&
+  if (!anonymous && !chapter && !status && !operations && !devotional && !journey && !billing && !notifications &&
       !(live && ['create','resume','end','roleInfo','approveGuest','removeGuest','rotatePass','cue','lock','unlock','rooms','delegate','revokeRole','acceptRole','removeListener','haltAudio','delegateEnd','openRelay','closeRelay'].includes(data?.action))) throw new Error('Unknown account endpoint.');
   if (signal?.aborted || operation?.aborted) throw changed();
   const headers = { Accept: 'application/json' };
@@ -339,7 +341,7 @@ function AccountSession({ children, session, user, signOut, setup, callback }) {
     receiveGoogle:google?(url)=>{callback.current=url;}:undefined,
     email: user?.primaryEmailAddress?.emailAddress || '',
     setupAge: session && setup.current?.sessionId === session.id ? setup.current.age : undefined,
-    userId: user?.id || null, name: user?.firstName || user?.fullName || '',
+    userId: user?.id || null, name: user?.firstName || user?.fullName || '', clerkFirstName: user?.firstName || '',
     error: error || cloud?.error || '',
     signIn: () => authenticate('sign-in'), signUp: () => authenticate('sign-up'),
     signOut: () => authenticate('sign-out'),
