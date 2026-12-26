@@ -21,3 +21,10 @@ test('contract exposes optional edition metadata and private online reader query
  assert.ok(schemas.some(s=>s.properties?.onlineOnly?.const===true));
  assert.ok(schemas.some(s=>s.properties?.shareAllowed?.const===false&&s.properties?.presentationAllowed?.const===false));
 });
+
+test('real provider acceptance probe cannot run outside explicit sandbox identity/environment',async()=>{
+ const {providerCheckEligible}=await import('./scripts/elevation-provider-check.mjs');
+ const testEnv={...isolated,NEON_PROJECT_ID:'rough-queen-87958143',CLERK_PUBLISHABLE_KEY:'pk_test_fixture',CLERK_SECRET_KEY:'sk_test_fixture',PROMISES_ELEVATION_PROVIDER_CHECK:'true'};
+ assert.equal(Boolean(providerCheckEligible(testEnv)),true);
+ for(const delta of [{CLERK_SECRET_KEY:'sk_live_fixture'},{CLERK_PUBLISHABLE_KEY:'pk_live_fixture'},{PROMISES_ELEVATION_PROVIDER_CHECK:'false'},{NEON_PROJECT_ID:'other'},{VERCEL_PROJECT_ID:'other'},{VERCEL_GIT_COMMIT_REF:'main'}]) assert.equal(Boolean(providerCheckEligible({...testEnv,...delta})),false);
+});

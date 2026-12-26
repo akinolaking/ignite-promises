@@ -52,6 +52,7 @@ export async function migrate(env=process.env) {
     await client.query(await previewSQL());
     if(testing)await (await import('./today-sandbox.mjs')).seedSandbox(client,env);
     console.log('Preview schema ready. Restricted role verified.');
+    if(elevation&&env.PROMISES_ELEVATION_PROVIDER_CHECK==='true')await (await import('./elevation-provider-check.mjs')).checkProviders(env);
   }catch(e){
     console.error('Preview migration stopped', /^[A-Z0-9]{5}$/.test(e.code)?e.code:'transport',Number(e.position)||0);
     throw Error('Preview storage verification failed');
