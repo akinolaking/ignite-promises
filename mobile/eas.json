@@ -249,8 +249,15 @@
       }
     },
     "artwork-device": {
-      "extends": "refinement-device",
+      "distribution": "internal",
+      "environment": "preview",
       "autoIncrement": false,
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
       "env": {
         "EXPO_PUBLIC_BUILD_CHANNEL": "testing",
         "EXPO_PUBLIC_API_URL": "https://ignite-promises-testing.vercel.app",
@@ -280,12 +287,12 @@
       }
     },
     "artwork-release-apk": {
-      "extends": "refinement-release-apk",
       "autoIncrement": false,
+      "environment": "production",
       "env": {
-        "PROMISES_ELEVATION_RELEASE_APPROVED": "true",
         "EXPO_PUBLIC_BUILD_CHANNEL": "production",
         "EXPO_PUBLIC_API_URL": "https://api.mypromises.xyz",
+        "PROMISES_ELEVATION_RELEASE_APPROVED": "true",
         "EXPO_PUBLIC_PROMISES_DASHBOARD_V2": "true",
         "EXPO_PUBLIC_PROMISES_PROFILE_SYNC_V2": "true",
         "EXPO_PUBLIC_PROMISES_PROFILE_COUNTRY_V2": "true",
@@ -313,6 +320,10 @@
         "PROMISES_BUILD24_RELEASE_APPROVED": "true",
         "EXPO_PUBLIC_PROMISES_ARTWORK_V5": "true",
         "PROMISES_BUILD25_RELEASE_APPROVED": "true"
+      },
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
       }
     }
   }
