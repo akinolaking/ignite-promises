@@ -35,3 +35,41 @@ test('hosted real media acceptance is explicit and sandbox-only',async()=>{
  assert.equal(Boolean(relayCheckEligible(env)),true);
  for(const delta of [{PROMISES_ELEVATION_RELAY_CHECK:'false'},{LIVE_RELAY_ENV:'production'},{PROMISES_VERCEL_RELAY_RESUME:'false'},{NEON_PROJECT_ID:'production'},{CLERK_PUBLISHABLE_KEY:'pk_live_fixture'},{CLERK_SECRET_KEY:'sk_live_fixture'},{VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qFQudtTk'},{VERCEL_GIT_COMMIT_REF:'main'}])assert.equal(Boolean(relayCheckEligible({...env,...delta})),false);
 });
+
+test('production hosted check requires exact production binding, flags, live canonical Clerk and no live billing',async()=>{
+ const {productionRelayCheckEligible}=await import('./scripts/elevation-relay-check.mjs');
+ const env={VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_6qKsWAFTiH3G1nUNEvK6qFQudtTk',
+  APP_ORIGIN:'https://app.mypromises.xyz',NEON_PROJECT_ID:'wild-poetry-04002777',
+  DATABASE_URL:'postgresql://promises_runtime:fixture@ep-green-recipe-bj64oxqj-pooler.unit.neon.tech/neondb',
+  CLERK_PUBLISHABLE_KEY:'pk_live_'+Buffer.from('clerk.mypromises.xyz$').toString('base64'),CLERK_SECRET_KEY:'sk_live_fixture',
+  PROMISES_PRODUCTION_RELAY_CHECK:'true',PROMISES_VERCEL_RELAY_PRODUCTION:'true',LIVE_RELAY_ENV:'production',PROMISES_VERCEL_RELAY_RESUME:'true'};
+ assert.equal(productionRelayCheckEligible(env),true);
+ for(const delta of [{PROMISES_PRODUCTION_RELAY_CHECK:'false'},{PROMISES_VERCEL_RELAY_PRODUCTION:'false'},
+  {LIVE_RELAY_ENV:'test'},{PROMISES_VERCEL_RELAY_RESUME:'false'},{NEON_PROJECT_ID:'rough-queen-87958143'},
+  {DATABASE_URL:'postgresql://promises_runtime:fixture@other.unit.neon.tech/neondb'},
+  {CLERK_PUBLISHABLE_KEY:'pk_live_wrong'},{CLERK_SECRET_KEY:'sk_test_fixture'},{VERCEL_PROJECT_ID:'other'},
+  {PROMISES_BILLING_MODE:'live'},{CLERK_BILLING_ENABLED:'true'}])assert.equal(productionRelayCheckEligible({...env,...delta}),false);
+ assert.equal(productionRelayCheckEligible({...env,VERCEL_PROJECT_ID:undefined,PROMISES_PRODUCTION_PROJECT_BINDING:env.VERCEL_PROJECT_ID}),true);
+ assert.equal(productionRelayCheckEligible({...env,VERCEL_PROJECT_ID:'wrong',PROMISES_PRODUCTION_PROJECT_BINDING:env.VERCEL_PROJECT_ID}),false);
+});
+
+test('production ticket redemption targets only fixed live Clerk, refuses non-fixture or incomplete session',async()=>{
+ const {productionFixtureSession}=await import('./scripts/elevation-relay-check.mjs');
+ const user={id:'user_fixture'},revoke=[];
+ const clerk={signInTokens:{
+  async createSignInToken(params){assert.deepEqual(params,{userId:user.id,expiresInSeconds:90});return {id:'ticket_fixture',token:'synthetic-ticket'};},
+  async revokeSignInToken(id){revoke.push(id);}
+ },testingTokens:{async createTestingToken(){return {token:'synthetic-testing-token'};}},
+ sessions:{async getSession(id){assert.equal(id,'sess_fixture');return {id,userId:user.id,status:'active',actor:null};}}};
+ const fetcher=async(url,opts)=>{
+  assert.equal(url.origin,'https://clerk.mypromises.xyz');assert.equal(url.pathname,'/v1/client/sign_ins');
+  assert.equal(url.searchParams.get('__clerk_testing_token'),'synthetic-testing-token');
+  assert.equal(opts.redirect,'error');assert.equal(opts.headers.origin,'https://app.mypromises.xyz');
+  assert.equal(opts.body.get('strategy'),'ticket');assert.equal(opts.body.get('ticket'),'synthetic-ticket');
+  return Response.json({response:{status:'complete',created_session_id:'sess_fixture'}});
+ };
+ assert.equal((await productionFixtureSession(clerk,user,fetcher)).userId,user.id);
+ await assert.rejects(productionFixtureSession({...clerk,sessions:{async getSession(){return {id:'sess_fixture',userId:'other',status:'active'};}}},user,fetcher),/Relay QA stopped/);
+ await assert.rejects(productionFixtureSession(clerk,user,async()=>Response.json({response:{status:'needs_second_factor'}})),/Relay QA stopped/);
+ assert.equal(revoke.length,3);
+});

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "test": "node --test *.test.mjs",
-    "build": "node scripts/production-runtime-binding.mjs && node scripts/preview-db.mjs && npm ci --prefix site --no-audit --no-fund && npm run build --prefix site && node scripts/publish-site.mjs"
+    "build": "node scripts/production-runtime-binding.mjs && node scripts/production-relay-check.mjs && node scripts/preview-db.mjs && npm ci --prefix site --no-audit --no-fund && npm run build --prefix site && node scripts/publish-site.mjs"
   },
   "dependencies": {
     "@clerk/backend": "3.39.0",
