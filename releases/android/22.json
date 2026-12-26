@@ -1,0 +1,15 @@
+{
+  "url": "https://expo.dev/artifacts/eas/WX7fgIX_WhDAvFIx-OKSrPUAbm9UCPFSL2LrwxQuqz0.apk",
+  "expoBuildId": "bbfb1a00-79c2-4601-81f5-d8efbf1b855a",
+  "source": "b7a41dda8f76524ca76e7bcdcd3612a59089ba6b",
+  "versionCode": 22,
+  "version": "1.0.0",
+  "size": 152755610,
+  "sha256": "9c17a04951ee525473f7599ffda688debb007ff11fd45986ca9c5f123c6ee5f2",
+  "certificate": "1D:48:D1:50:F2:AD:43:FD:DF:22:07:B4:E0:14:0B:DF:72:5B:45:B8:A9:B2:92:AB:36:5D:BE:C5:2D:B7:53:F3",
+  "package": "com.onenetservers.ignitepromises",
+  "channel": "production",
+  "api": "https://api.mypromises.xyz",
+  "profile": "elevation-release-apk",
+  "signatureVerified": true
+}
